@@ -63,6 +63,11 @@ Address|Reads|Published as
 One element is published as a scalar, not an array of one, so a scalar
 metric can use it. A slice is published as an array, as a whole array
 is. The values are converted as any other value (see `src/value.rs`).
+A numeric metric on a slice of an Int16 or UInt16 array reads it as
+16-bit registers joined in the metric's byte order. For example, a
+`FloatLE` metric on `ns=1;i=304[209:210]` reads a REAL that a FANUC
+robot stores low word first. See "Values held in 16-bit registers" in
+`acs-edge/docs/edge-split.md`.
 The suffix is the last `[...]` in the address and holds only digits,
 `:` and `,`, so an id such as `ns=2;s=Alarm[high]` or
 `ns=2;s=Line1[2]/Speed` is a plain node id.

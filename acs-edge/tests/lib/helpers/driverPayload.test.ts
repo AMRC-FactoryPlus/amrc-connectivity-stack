@@ -16,7 +16,7 @@ import Long from "long";
 import * as sparkplug from "sparkplug-payload";
 
 import {
-    parseTimeStampFromPayload, parseValueFromPayload,
+    byteOrder, parseTimeStampFromPayload, parseValueFromPayload,
     serialisationType, sparkplugDataType, sparkplugMetric,
 } from "../../../lib/helpers/typeHandler";
 
@@ -127,5 +127,86 @@ describe("Split driver JSON payload with an empty path", () => {
     it("cannot carry NaN or Infinity, which JSON writes as null", () => {
         expect(parse(sparkplugDataType.double, NaN).value).toBeNull();
         expect(parse(sparkplugDataType.double, Infinity).value).toBeNull();
+    });
+});
+
+/* A slice of an OPC UA Int16 or UInt16 array holding Modbus-style
+ * registers, such as a FANUC robot's holding registers, where a REAL
+ * is two registers with the low word first. The registers are joined
+ * in the metric's byte order. */
+describe("Split driver JSON payload of 16-bit registers", () => {
+    function registers (type: sparkplugDataType, value: any, order?: byteOrder, path = "") {
+        const m = metric(type, path);
+        if (order)
+            m.properties!.endianness = { type: sparkplugDataType.uInt16, value: order };
+        const buf = path
+            ? Buffer.from(JSON.stringify({ value }))
+            : driverPayload(value);
+        return parseValueFromPayload(buf, m, serialisationType.JSON);
+    }
+    const { littleEndian: LE, bigEndian: BE } = byteOrder;
+
+    it("reads a Float with the low word first when little-endian", () => {
+        expect(registers(sparkplugDataType.float, [9416, 17842], LE))
+            .toBe(5700.59765625);
+    });
+
+    it("reads a Float with the high word first when big-endian", () => {
+        expect(registers(sparkplugDataType.float, [17842, 9416], BE))
+            .toBe(5700.59765625);
+    });
+
+    it("reads registers with no byte order as little-endian, as Buffer payloads do", () => {
+        expect(registers(sparkplugDataType.float, [9416, 17842]))
+            .toBe(5700.59765625);
+    });
+
+    it("takes a register signed or unsigned", () => {
+        const signed = registers(sparkplugDataType.float, [-13372, -15802], LE);
+        expect(signed).toBe(Math.fround(-49.698989868164062));
+        expect(registers(sparkplugDataType.float, [52164, 49734], LE)).toBe(signed);
+        expect(registers(sparkplugDataType.uInt16, [-1])).toBe(65535);
+        expect(registers(sparkplugDataType.int16, [65535])).toBe(-1);
+    });
+
+    it.each([
+        ["Int32 LE",  sparkplugDataType.int32,  [0, 1],         LE, 65536],
+        ["Int32 BE",  sparkplugDataType.int32,  [1, 0],         BE, 65536],
+        ["Int32 -1",  sparkplugDataType.int32,  [-1, -1],       LE, -1],
+        ["UInt32",    sparkplugDataType.uInt32, [-1, -1],       BE, 4294967295],
+        ["Double BE", sparkplugDataType.double, [16339, 13107, 13107, 13108], BE, 0.1 + 0.2],
+        ["Int64 LE",  sparkplugDataType.int64,  [1, 0, 0, 0],   LE, 1n],
+        ["UInt64 BE", sparkplugDataType.uInt64, [0, 0, 1, 0],   BE, 65536n],
+    ])("reads %s", (_, type, regs, order, value) => {
+        expect(registers(type, regs, order)).toBe(value);
+    });
+
+    it("reads registers found by a path", () => {
+        expect(registers(sparkplugDataType.float, [9416, 17842], LE, "$.value"))
+            .toBe(5700.59765625);
+    });
+
+    it("survives the trip through Sparkplug", () => {
+        const got = registers(sparkplugDataType.float, [3858, 16918], LE);
+        expect(sparkplugTrip(sparkplugDataType.float, got)).toBe(got);
+    });
+
+    it("refuses an array of the wrong length for the type", () => {
+        expect(() => registers(sparkplugDataType.float, [1, 2, 3], LE))
+            .toThrow("it is Float, which takes 2 16-bit registers, but the value is an array of 3");
+        expect(() => registers(sparkplugDataType.int16, [], LE))
+            .toThrow("it is Int16, which takes 1 16-bit register, but the value is an array of 0");
+    });
+
+    it.each([
+        ["a fraction",      1.5,      "1.5"],
+        ["too large",       65536,    "65536"],
+        ["too small",       -32769,   "-32769"],
+        ["a string",        "5",      '"5"'],
+        ["a boolean",       true,     "true"],
+        ["null",            null,     "null"],
+    ])("refuses a register that is %s", (_, reg, shown) => {
+        expect(() => registers(sparkplugDataType.float, [reg, 0], LE))
+            .toThrow(`it is read from registers, but ${shown} is not a 16-bit register`);
     });
 });

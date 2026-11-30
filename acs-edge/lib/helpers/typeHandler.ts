@@ -663,10 +663,7 @@ export function parseValueFromPayload(msg: any, metric: sparkplugMetric, payload
                 if (payload === 0 || !Array.isArray(newVal)) {
                     return 0;
                 } else {
-                    if (newVal[0]?.type === "Buffer") {
-                        newVal[0] = Buffer.from(newVal[0].data);
-                    }
-                    return parseTypeFromString(metric.type, newVal[0]);
+                    return parseJSONValue(metric, newVal[0]);
                 }
             } else {
                 if (metric.type == sparkplugDataType.dataSet) {
@@ -687,14 +684,7 @@ export function parseValueFromPayload(msg: any, metric: sparkplugMetric, payload
                     return newVal;
                 } else if (typeof payload === 'object' && payload.hasOwnProperty('value')) {
                     // If no path is provided but the object has a 'value' property, use that.
-                    // A Buffer sent as JSON ({"type": "Buffer", "data": [...]}, how
-                    // JSON.stringify writes one and how edge-opcua sends a ByteString)
-                    // becomes a Buffer again, as the path branch above does.
-                    let val = payload.value;
-                    if (val?.type === "Buffer") {
-                        val = Buffer.from(val.data);
-                    }
-                    return parseTypeFromString(metric.type, val);
+                    return parseJSONValue(metric, payload.value);
                 }
             }
             break;
@@ -884,6 +874,74 @@ function isTimestampInMilliseconds(timestamp: number) {
 
     // Return false by default if the timestamp is outside expected ranges
     return false;
+}
+
+/* One value taken from a JSON payload, as the metric's type. A Buffer
+ * sent as JSON ({"type": "Buffer", "data": [...]}, how JSON.stringify
+ * writes one and how edge-opcua sends a ByteString) becomes a Buffer
+ * again, and an array of registers read into a numeric metric is
+ * joined into one value. */
+function parseJSONValue (metric: sparkplugMetric, val: any) {
+    if (val?.type === "Buffer")
+        return Buffer.from(val.data);
+    if (Array.isArray(val) && metric.type in REGISTERS)
+        return parseValueFromRegisters(metric, val);
+    return parseTypeFromString(metric.type, val);
+}
+
+/* A value one metric can't be read from. Unlike any other error from
+ * a reader, which skips the whole address, the device skips only the
+ * metric and reads the address's other metrics as usual. */
+export class MetricValueError extends Error {}
+
+/* How many 16-bit registers each numeric type takes. */
+const REGISTERS: { [type: string]: number } = {
+    [sparkplugDataType.int16]:  1,
+    [sparkplugDataType.uInt16]: 1,
+    [sparkplugDataType.int32]:  2,
+    [sparkplugDataType.uInt32]: 2,
+    [sparkplugDataType.float]:  2,
+    [sparkplugDataType.int64]:  4,
+    [sparkplugDataType.uInt64]: 4,
+    [sparkplugDataType.double]: 4,
+};
+
+/**
+ * Read a numeric metric from 16-bit registers sent as a JSON array, as
+ * a device that keeps Modbus-style registers in an OPC UA Int16 or
+ * UInt16 array sends a slice of it (`ns=1;i=304[209:210]` on edge-opcua).
+ *
+ * The registers are joined in the metric's byte order. Big-endian (a
+ * BE type) takes the first register as the most significant, as Modbus
+ * usually does. Little-endian (an LE type, or none, as for Buffer
+ * payloads) takes the first as the least significant. A register may be
+ * sent signed or unsigned: -1 and 65535 are the same register.
+ *
+ * Throws a MetricValueError if the array is the wrong length for the
+ * type or holds something that isn't a register: the device logs it,
+ * the metric keeps its last value, and the address's other metrics are
+ * read as usual.
+ */
+export function parseValueFromRegisters (metric: sparkplugMetric, registers: unknown[]): any {
+    const count = REGISTERS[metric.type];
+    if (registers.length != count)
+        throw new MetricValueError(`it is ${metric.type}, which takes `
+            + `${count} 16-bit register${count == 1 ? "" : "s"}, but the `
+            + `value is an array of ${registers.length}`);
+
+    const big = metric.properties?.endianness?.value == byteOrder.bigEndian;
+    const buf = Buffer.alloc(count * 2);
+    registers.forEach((reg, i) => {
+        if (!Number.isInteger(reg) || (reg as number) < -32768 || (reg as number) > 65535)
+            throw new MetricValueError(`it is read from registers, but `
+                + `${JSON.stringify(reg)} is not a 16-bit register`);
+        const word = (reg as number) & 0xffff;
+        if (big) buf.writeUInt16BE(word, i * 2);
+        else buf.writeUInt16LE(word, i * 2);
+    });
+
+    return parseValFromBuffer(metric.type,
+        big ? byteOrder.bigEndian : byteOrder.littleEndian, 0, buf);
 }
 
 function parseTypeFromString(type: string, val: any) {

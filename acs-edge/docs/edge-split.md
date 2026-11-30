@@ -628,6 +628,30 @@ Numbers may also be sent as strings, which are parsed for the metric's
 type. A `null` value is ignored, so the metric keeps its last value.
 This is the format edge-sim already uses.
 
+#### Values held in 16-bit registers
+
+Some devices keep Modbus-style registers in an OPC UA Int16 or UInt16
+array, and store a 32-bit value as two registers. A FANUC robot does
+this for its holding registers, with each REAL stored low word first.
+An address for a slice of such an array, such as
+`ns=1;i=304[209:210]` on edge-opcua, gets a JSON array of registers.
+A numeric metric reads the array as that many registers, joined in the
+metric's byte order:
+
+Metric type|Registers|Order
+---|---|---
+Int16, UInt16|1|one register, so no order
+Int32, UInt32, Float|2|BE: the first register is the most significant. LE, or no suffix: the first is the least significant, as Buffer payloads read.
+Int64, UInt64, Double|4|as above
+
+So a FANUC REAL is a `FloatLE` metric on the two registers. A register
+may be sent signed or unsigned: -1 and 65535 are the same register. An
+array of the wrong length, or one holding something that isn't a
+16-bit integer, gives that metric no value. The Edge Agent logs this
+once on the console, and the address's other metrics are read as
+usual. Before this, an array sent to a numeric metric was published as
+0 or null.
+
 ## Gathering data
 
 Each data packet carries one address, but a built-in connection hands

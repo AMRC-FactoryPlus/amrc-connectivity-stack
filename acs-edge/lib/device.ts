@@ -6,6 +6,7 @@ import { log } from "./helpers/log.js";
 import { SparkplugNode } from "./sparkplugNode.js";
 import {
     Metrics,
+    MetricValueError,
     parseNsTimestampFromPayload,
     parseSimTagsFromPayload,
     DecodedPayload,
@@ -433,11 +434,19 @@ export class Device {
                                 });
                             } else {
                                 // Standard processing for all other payload formats
-                                let newVal = parseVals ? parseValueFromPayload(decoded,
-                                    metric,
-                                    format,
-                                    this._delimiter
-                                ) : obj[addr];
+                                let newVal;
+                                try {
+                                    newVal = parseVals ? parseValueFromPayload(decoded,
+                                        metric,
+                                        format,
+                                        this._delimiter
+                                    ) : obj[addr];
+                                }
+                                catch (e) {
+                                    if (!(e instanceof MetricValueError)) throw e;
+                                    this.#metricFailed(addr, metric.name, e.message);
+                                    return;
+                                }
 
                                 // Detect misconfiguration: String metric received an object
                                 if (metric.type === sparkplugDataType.string && typeof newVal === 'object' && newVal !== null && !Buffer.isBuffer(newVal)) {
@@ -548,6 +557,18 @@ export class Device {
         console.log(`Device ${this._name}: skipped a payload on address ${addr} `
             + `that could not be read: ${why}. Later payloads that fail `
             + `the same way are not logged.`);
+    }
+
+    /* A metric that can't take the value its payload gives it. It keeps
+     * its last value, and the address's other metrics are read as usual.
+     * Logged to the console once per metric and reason, as above. */
+    #metricFailed(addr: string, name: string | undefined, why: string) {
+        const key = `${addr}\n${name}\n${why}`;
+        if (this.#failures.has(key)) return;
+        this.#failures.add(key);
+        console.log(`Device ${this._name}: metric ${name} on address ${addr} `
+            + `gets no value: ${why}. Later values that fail the same way `
+            + `are not logged.`);
     }
 
     // Kick the watchdog timer to prevent the device dying

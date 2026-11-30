@@ -3004,42 +3004,11 @@ Array [
     },
     Object {
       "isNull": false,
-      "name": "T_Int16",
-      "timestamp": "<now>",
-      "timestampNs": "<now_ns>",
-      "type": "Int16",
-      "value": Object {
-        "array": Array [
-          1,
-          2,
-        ],
-      },
-    },
-    Object {
-      "isNull": false,
       "name": "T_Int32",
       "timestamp": "<now>",
       "timestampNs": "<now_ns>",
       "type": "Int32",
-      "value": Object {
-        "array": Array [
-          1,
-          2,
-        ],
-      },
-    },
-    Object {
-      "isNull": false,
-      "name": "T_Int64",
-      "timestamp": "<now>",
-      "timestampNs": "<now_ns>",
-      "type": "Int64",
-      "value": Object {
-        "array": Array [
-          1,
-          2,
-        ],
-      },
+      "value": 131073,
     },
     Object {
       "isNull": false,
@@ -3056,42 +3025,11 @@ Array [
     },
     Object {
       "isNull": false,
-      "name": "T_UInt16",
-      "timestamp": "<now>",
-      "timestampNs": "<now_ns>",
-      "type": "UInt16",
-      "value": Object {
-        "array": Array [
-          1,
-          2,
-        ],
-      },
-    },
-    Object {
-      "isNull": false,
       "name": "T_UInt32",
       "timestamp": "<now>",
       "timestampNs": "<now_ns>",
       "type": "UInt32",
-      "value": Object {
-        "array": Array [
-          1,
-          2,
-        ],
-      },
-    },
-    Object {
-      "isNull": false,
-      "name": "T_UInt64",
-      "timestamp": "<now>",
-      "timestampNs": "<now_ns>",
-      "type": "UInt64",
-      "value": Object {
-        "array": Array [
-          1,
-          2,
-        ],
-      },
+      "value": 131073,
     },
     Object {
       "isNull": false,
@@ -3099,25 +3037,7 @@ Array [
       "timestamp": "<now>",
       "timestampNs": "<now_ns>",
       "type": "Float",
-      "value": Object {
-        "array": Array [
-          1,
-          2,
-        ],
-      },
-    },
-    Object {
-      "isNull": false,
-      "name": "T_Double",
-      "timestamp": "<now>",
-      "timestampNs": "<now_ns>",
-      "type": "Double",
-      "value": Object {
-        "array": Array [
-          1,
-          2,
-        ],
-      },
+      "value": 1.8367239361444675e-40,
     },
     Object {
       "isNull": false,
@@ -4172,19 +4092,6 @@ Array [
       "timestamp": "<now>",
       "timestampNs": "<now_ns>",
       "type": "Text",
-      "value": Object {
-        "array": Array [
-          1,
-          2,
-        ],
-      },
-    },
-    Object {
-      "isNull": false,
-      "name": "d",
-      "timestamp": "<now>",
-      "timestampNs": "<now_ns>",
-      "type": "Double",
       "value": Object {
         "array": Array [
           1,

@@ -448,11 +448,15 @@ export class Device {
                                     return;
                                 }
 
-                                // Detect misconfiguration: String metric received an object
+                                // A String metric given an array or object gets no
+                                // value: the payload format or path is wrong for it.
+                                // The other metrics on the address carry on.
                                 if (metric.type === sparkplugDataType.string && typeof newVal === 'object' && newVal !== null && !Buffer.isBuffer(newVal)) {
-                                    log(`⚠️ ERROR - Misconfiguration: Metric '${metric.name}' expects String but received object. Check payloadFormat and path config.`);
-                                    log(`   Object received: ${JSON.stringify(newVal).substring(0, 100)}...`);
-                                    newVal = null; // Publish null to indicate error
+                                    this.#metricFailed(addr, metric.name,
+                                        `it is a String but the payload gives it `
+                                        + `${Array.isArray(newVal) ? "an array" : "an object"}. `
+                                        + `Check the payload format and the metric's path`);
+                                    newVal = null;
                                 }
 
                                 // Test if the value is a bigint and convert it to a Long. This is a hack to ensure that the

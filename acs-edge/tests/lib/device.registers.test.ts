@@ -1,7 +1,7 @@
 /*
  * ACS Edge Agent
- * A numeric metric read from an array of 16-bit registers, through the
- * device as configured
+ * A numeric metric read from an array of 16-bit registers, and a String
+ * metric given an array, through the device as configured
  * Copyright 2026 University of Sheffield
  *
  * A split OPC UA driver sends an array node's slice as a JSON array.
@@ -104,5 +104,20 @@ describe("a metric that can't be read from its registers", () => {
         dev._handleData({ a: Buffer.from(JSON.stringify({ regs: [1, 2, 3], v: 2.5 })) }, true);
         expect(published).toEqual([{ name: "good", value: 2.5 }]);
         expect(logs.filter(l => /metric bad/.test(l))).toHaveLength(1);
+    });
+});
+
+describe("a String metric given an array", () => {
+    test("gets no value, says so once, and leaves the address's other metrics alone", () => {
+        const { dev, published } = make_device([
+            tag("Alarm", "String", "a"),
+            { ...tag("First", "String", "a"), path: "$.value[0]" }]);
+        for (let i = 0; i < 3; i++)
+            dev._handleData({ a: data(["SRVO-003 Deadman switch released", "(null)"]) }, true);
+        expect(published).toEqual([
+            { name: "First", value: "SRVO-003 Deadman switch released" }]);
+        const said = logs.filter(l => /metric Alarm/.test(l));
+        expect(said).toHaveLength(1);
+        expect(said[0]).toMatch(/Device D: metric Alarm on address a gets no value: it is a String but the payload gives it an array/);
     });
 });

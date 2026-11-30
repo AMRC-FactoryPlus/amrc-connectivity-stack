@@ -652,6 +652,11 @@ once on the console, and the address's other metrics are read as
 usual. Before this, an array sent to a numeric metric was published as
 0 or null.
 
+A String metric given an array or an object gets no value either,
+because the payload format or path is wrong for it, and this is also
+logged once on the console. To read one element of an array, address
+the element itself: `ns=2;s=Alarm[0]`.
+
 ## Gathering data
 
 Each data packet carries one address, but a built-in connection hands

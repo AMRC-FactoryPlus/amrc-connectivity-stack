@@ -693,15 +693,3 @@ export const UNS = {
         ReadEntireUNS:      "ffa40b36-3a61-4545-832a-2d1e8b860d63",
     },
 };
-
-export const Openmetadata = {
-  Requirement: {
-    ServiceRole: "449166c8-68eb-4381-bd98-af20ed12c5f2",
-  },
-  Service: {
-    Openmetadata: "c4660c38-0e10-444a-b5f2-bdab1e417a1e",
-  },
-  Perm: {
-    All: "aed3139d-ec43-47bf-bd73-586308fa88a7",
-  },
-};

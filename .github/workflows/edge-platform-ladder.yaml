@@ -1,0 +1,45 @@
+name: Edge platform ladder
+
+# Checks edge-helm-charts/charts/platform/ladder.yaml, the k3s and Flux
+# versions this release moves edge clusters to: the pin is the last
+# entry, no minor version is skipped, k3s build months never go
+# backwards, every image has a digest, every Flux version has its
+# folder, the old shared flux-system folder is unchanged, and Gateway
+# Depot installs the pinned k3s and the ACS chart's annotations name
+# the same pin.
+
+on:
+  pull_request:
+    branches:
+      - dev
+      - main
+      - 'feature/**'
+    paths:
+      - 'edge-helm-charts/charts/platform/**'
+      - 'edge-helm-charts/charts/flux-system/**'
+      - 'edge-helm-charts/charts/flux-system-v*/**'
+      - 'edge-helm-charts/test/platform/**'
+      - 'acs-gateway-depot/gateway/versions.env'
+      - 'deploy/Chart.yaml'
+      - '.github/workflows/edge-platform-ladder.yaml'
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.x'
+
+      - name: Install dependencies
+        working-directory: edge-helm-charts/test/platform
+        run: npm ci --no-audit --no-fund
+
+      - name: Run the checks
+        working-directory: edge-helm-charts/test/platform
+        run: npm test

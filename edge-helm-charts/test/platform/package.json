@@ -1,0 +1,11 @@
+{
+  "name": "edge-platform-ladder-test",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "yaml": "^2.3.1"
+  }
+}

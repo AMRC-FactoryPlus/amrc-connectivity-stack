@@ -81,6 +81,11 @@ objects:
         iri: app/ClusterSetupStatus
         subclassOf:
           - !u MetaDB.Class.ConfigEntry
+    !u Clusters.App.Platform:
+        name: "Edge cluster platform settings"
+        iri: app/EdgeClusterPlatform
+        subclassOf:
+          - !u MetaDB.Class.ConfigEntry
 
   !u Clusters.Perm.All:
     !u Clusters.Perm.Clusters:
@@ -179,6 +184,28 @@ configs:
               required: [apiVersion, kind]
             - type: string
               pattern: ^\{\{.*\}\}$
+    !u Clusters.App.Platform:
+      title: Edge cluster platform settings
+      description: >
+        Whether the Cluster Manager keeps this edge cluster's k3s at the
+        version this ACS release pins. It upgrades one minor version at
+        a time by writing Plans for system-upgrade-controller into the
+        cluster's repo. A cluster with no entry is left alone.
+      type: object
+      additionalProperties: false
+      properties:
+        k3s:
+          description: >
+            "follow" moves k3s up to this release's version. "off"
+            leaves it alone.
+          enum: [follow, "off"]
+          default: "off"
+        hold:
+          description: >
+            Start no new steps. A step already started is left to
+            finish.
+          type: boolean
+          default: false
     !u Clusters.App.Status:
       title: Clusters private status
       type: object
@@ -479,6 +506,7 @@ grants:
       !u Clusters.App.Cluster: false
       !u Clusters.App.Status: false
       !u Clusters.App.EdgeStatus: false
+      !u Clusters.App.Platform: false
       !u Clusters.App.Flux: false
       !u Clusters.App.HelmTemplate: false
       !u Clusters.App.K8sTemplate: false

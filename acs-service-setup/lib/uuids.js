@@ -317,6 +317,7 @@ export const Clusters = {
         Flux:               "72804a19-636b-4836-b62b-7ad1476f2b86",
         K8sTemplate:        "88436128-09a3-4c9c-b7f4-b0e495137265",
         HelmTemplate:       "729fe070-5e67-4bc7-94b5-afd75cb42b03",
+        Platform:           "086d28a6-8d4e-48b1-b180-6249c7a8d7b5",
         Status:             "f6c67e6f-e48e-4f69-b4bb-bfbddcc2a517",
     },
     Class: {

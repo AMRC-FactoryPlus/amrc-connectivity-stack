@@ -91,6 +91,11 @@ rules:
   -   apiGroups: [""]
       resources: [services]
       verbs: [get]
+  # Which API versions Flux's objects are stored at, for the Cluster
+  # Manager's Flux steps.
+  -   apiGroups: [apiextensions.k8s.io]
+      resources: [customresourcedefinitions]
+      verbs: [list]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
@@ -118,6 +123,11 @@ rules:
   - apiGroups: [source.toolkit.fluxcd.io]
     resources: [gitrepositories]
     verbs: [list, get, watch, create, update, patch, delete]
+  # Read flux-system's state, and ask Flux to reconcile after a Flux
+  # step.
+  - apiGroups: [kustomize.toolkit.fluxcd.io]
+    resources: [kustomizations]
+    verbs: [get, patch]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
@@ -133,6 +143,35 @@ roleRef:
   kind: Role
   name: edge-sync
   apiGroup: rbac.authorization.k8s.io
+---
+# Flux's controller versions and the flux migrate Job.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  namespace: flux-system
+  name: edge-sync-flux
+rules:
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: [list]
+  - apiGroups: [batch]
+    resources: [jobs]
+    verbs: [list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  namespace: flux-system
+  name: edge-sync-flux
+subjects:
+  - kind: ServiceAccount
+    name: edge-sync
+    namespace: {{ .Release.Namespace }}
+    apiGroup: ""
+roleRef:
+  kind: Role
+  name: edge-sync-flux
+  apiGroup: rbac.authorization.k8s.io
 {{- if include "edge-cluster.systemUpgrade" . }}
 ---
 # The pods that check each host can pull the k3s upgrade images.
@@ -145,6 +184,10 @@ rules:
   - apiGroups: [""]
     resources: [pods]
     verbs: [get, create, delete]
+  # Failing upgrade Jobs.
+  - apiGroups: [batch]
+    resources: [jobs]
+    verbs: [list]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding

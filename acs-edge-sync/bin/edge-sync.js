@@ -15,6 +15,7 @@ import { Edge } from "../lib/uuids.js";
 import { Deployments } from "../lib/deployments.js";
 import { Kubeseal } from "../lib/kubeseal.js";
 import { Nodes } from "../lib/nodes.js";
+import { PlatformReport } from "../lib/platform-report.js";
 import { PullTest } from "../lib/pull-test.js";
 import { ClusterStatus } from "../lib/status.js";
 
@@ -47,6 +48,13 @@ const pull = upgrade_controller && await new PullTest({
     extra_images:   [process.env.UPGRADE_KUBECTL_IMAGE].filter(i => i),
 }).init();
 
+/* Flux's versions, failing k3s upgrades and a heartbeat for the
+ * Cluster Manager's platform steps. */
+const platform = await new PlatformReport({
+    fplus, cluster, kubeconfig, status, namespace,
+    upgrade_namespace: upgrade_controller ? process.env.UPGRADE_NAMESPACE : null,
+}).init();
+
 const kubeseal = await new Kubeseal({
     fplus, cluster, status,
     namespace:      process.env.SEALED_SECRETS_NAMESPACE,
@@ -64,5 +72,6 @@ const deploy = await new Deployments({
 
 nodes.run();
 if (pull) pull.run();
+platform.run();
 kubeseal.run();
 deploy.run();

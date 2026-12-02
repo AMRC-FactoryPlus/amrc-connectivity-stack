@@ -104,7 +104,8 @@ export class PullTest {
     async init () { return this; }
 
     /* The steps the Cluster Manager wants tested: it publishes the
-     * step's version, hosts and images while it waits for the pull. */
+     * step's version, hosts and images in the cluster's platform state
+     * while the step is in its pull phase. */
     targets () {
         return rx.defer(() => this.fplus.ConfigDB
             .watch_config(Edge.App.PlatformState, this.cluster))
@@ -114,14 +115,17 @@ export class PullTest {
                     this.log("Can't watch platform state: %s", e.message);
                     return rx.timer(this.watch_retry);
                 } }),
-                rx.map(st => st?.k3s),
-                rx.filter(k => ["pulling", "pull-failed"].includes(k?.state)
-                    && k.version && k.images?.length),
-                rx.map(k => ({
-                    version:    k.version,
-                    hosts:      [...k.servers ?? [], ...k.agents ?? []],
-                    images:     [...k.images, ...this.extra],
-                    failed:     k.state == "pull-failed",
+                /* A k3s step waiting for its pull test, or blocked
+                 * because the last one failed. */
+                rx.map(st => ({ st, s: st?.step })),
+                rx.filter(({ st, s }) => s?.kind == "k3s" && s.phase == "pull"
+                    && s.to && s.images?.length
+                    && ["stepping", "blocked"].includes(st.status)),
+                rx.map(({ st, s }) => ({
+                    version:    s.to,
+                    hosts:      [...s.servers ?? [], ...s.agents ?? []],
+                    images:     [...new Set([...s.images, ...this.extra])],
+                    failed:     st.status == "blocked" && st.reason == "image-pull",
                 })),
                 rx.distinctUntilChanged((a, b) =>
                     JSON.stringify(a) == JSON.stringify(b)));
@@ -129,7 +133,10 @@ export class PullTest {
 
     run () {
         this.targets().pipe(
-            rx.switchMap(t => rx.timer(t.failed ? this.retry : 0)
+            /* After a failed test, test again every so often until
+             * the Cluster Manager moves on. */
+            rx.switchMap(t => (t.failed
+                ? rx.timer(this.retry, this.retry) : rx.of(0))
                 .pipe(rx.map(() => t))),
             rx.tap(t => this.wanted = t),
             /* A step that arrives during a test waits for it, and only

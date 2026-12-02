@@ -172,12 +172,13 @@ describe("PullTest", () => {
             return states;
         } };
         const got = firstValueFrom(pt.targets().pipe(take(2), toArray()));
-        const k3s = { state: "pulling", version: "v1.33.13+k3s2",
-            servers: ["cp"], agents: ["a"], images: [IMG] };
-        states.next({ k3s: { state: "upgrading" } });
-        states.next({ k3s });
-        states.next({ k3s: { ...k3s, since: "later" } });
-        states.next({ k3s: { ...k3s, state: "pull-failed" } });
+        const step = { kind: "k3s", phase: "pull", to: "v1.33.13+k3s2",
+            servers: ["cp"], agents: ["a"], images: [IMG, KUBECTL] };
+        states.next({ status: "stepping", step: { ...step, phase: "plans" } });
+        states.next({ status: "stepping", step: { ...step, kind: "flux" } });
+        states.next({ status: "stepping", step });
+        states.next({ status: "stepping", step, since: "later" });
+        states.next({ status: "blocked", reason: "image-pull", step });
         const [a, b] = await got;
         assert.deepEqual(a, { version: "v1.33.13+k3s2", hosts: ["cp", "a"],
             images: [IMG, KUBECTL], failed: false });
@@ -197,8 +198,8 @@ describe("PullTest", () => {
                 ? new Promise(r => finish = r) : Promise.resolve();
         };
         pt.run();
-        const step = v => ({ k3s: { state: "pulling", version: v,
-            servers: ["cp"], images: [IMG] } });
+        const step = v => ({ status: "stepping", step: { kind: "k3s",
+            phase: "pull", to: v, servers: ["cp"], images: [IMG] } });
         states.next(step("v1"));
         await new Promise(r => setTimeout(r, 5));
         states.next(step("v2"));
@@ -221,8 +222,8 @@ describe("PullTest", () => {
             : states };
         const got = firstValueFrom(pt.targets());
         await new Promise(r => setTimeout(r, 20));
-        states.next({ k3s: { state: "pulling", version: "v1.33.13+k3s2",
-            servers: ["cp"], images: [IMG] } });
+        states.next({ status: "stepping", step: { kind: "k3s", phase: "pull",
+            to: "v1.33.13+k3s2", servers: ["cp"], images: [IMG] } });
         assert.equal((await got).version, "v1.33.13+k3s2");
         assert.equal(tries, 2);
     });

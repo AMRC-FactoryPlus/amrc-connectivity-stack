@@ -97,7 +97,12 @@ function buildTagObject(tag: schemaMetric|any, suppressHistorian = false, intern
             engUnit: interner.prop(tag.engUnit, sparkplugDataType.string),
             engLow: interner.prop(tag.engLow, sparkplugDataType.float),
             engHigh: interner.prop(tag.engHigh, sparkplugDataType.float),
-            deadband: interner.prop(tag.deadBand, sparkplugDataType.string),
+            /* The CSV import and driver UIs save a numeric deadband as a
+             * number. It is published as a string property, and a number
+             * there makes the birth certificate fail to encode. */
+            deadband: interner.prop(
+                typeof tag.deadBand == "number" ? String(tag.deadBand) : tag.deadBand,
+                sparkplugDataType.string),
             tooltip: interner.prop(tag.tooltip, sparkplugDataType.string),
             documentation: interner.prop(tag.docs, sparkplugDataType.string),
             endianness: interner.prop(endianness, sparkplugDataType.uInt16),

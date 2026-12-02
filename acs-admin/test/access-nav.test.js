@@ -75,6 +75,7 @@ async function mount (render, check) {
 }
 
 const areas = el => [...el.querySelectorAll('nav button')].map(b => b.getAttribute('aria-label'))
+  .filter(l => !l.startsWith('Account'))
 const links = el => [...el.querySelectorAll('aside a')].map(a => a.textContent.trim())
 const placeholders = el => el.querySelectorAll('nav [aria-hidden="true"]').length
 
@@ -106,6 +107,24 @@ describe('NavRail', () => {
     access.check = make_checker({ status: Status.Ready, acl: DEVICE_DATA })
     await nextTick()
     expect(areas(el)).toEqual(['Home', 'Monitor', 'Data'])
+  })
+})
+
+describe('NavRail account menu', () => {
+  it('names who is signed in and logs out from the avatar', async () => {
+    let out = 0
+    const { el } = await mount(() => h(NavRail, { onLogout: () => out++ }), make_checker({ status: Status.Ready, acl: [] }))
+    const avatar = el.querySelector('button[aria-label="Account: someone"]')
+    expect(avatar.textContent.trim()).toBe('s')
+    avatar.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    await nextTick(); await nextTick()
+    const menu = document.querySelector('[role="menu"]')
+    expect(menu.textContent).toContain('Signed in as')
+    expect(menu.textContent).toContain('someone')
+    const item = [...menu.querySelectorAll('[role="menuitem"]')].find(i => i.textContent.includes('Log out'))
+    item.click()
+    await nextTick()
+    expect(out).toBe(1)
   })
 })
 

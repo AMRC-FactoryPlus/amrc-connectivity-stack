@@ -5,11 +5,15 @@
 <!-- The icon rail down the left edge: one icon per area of the Admin.
      An area shows only when the user can open something in it
      (lib/access/sections.js). Choosing an area opens its first page,
-     and the panel beside the rail lists the rest. -->
+     and the panel beside the rail lists the rest. The avatar at the
+     foot opens the account menu: who is signed in, and Log out. -->
 <script setup>
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { useServiceClientStore } from '@/store/serviceClientStore.js'
 import { useAccessStore } from '@/store/useAccessStore.js'
 import { useLayoutStore } from '@/store/layoutStore.js'
@@ -21,6 +25,7 @@ const s = useServiceClientStore()
 const access = useAccessStore()
 const l = useLayoutStore()
 const router = useRouter()
+const emit = defineEmits(['logout'])
 
 const areas = computed(() => rail_areas(access.check))
 const loading = computed(() => s.loaded && access.check.status === Status.Loading)
@@ -70,15 +75,24 @@ function choose (area) {
         </TooltipTrigger>
         <TooltipContent side="right">ACS is an implementation of the Factory+ framework</TooltipContent>
       </Tooltip>
-      <Tooltip>
-        <TooltipTrigger as-child>
-          <div tabindex="0" :aria-label="`Signed in as ${s.username}`"
-              class="flex size-8 items-center justify-center rounded-full bg-slate-200 text-xs font-semibold uppercase text-slate-700">
+      <DropdownMenu>
+        <DropdownMenuTrigger as-child>
+          <button type="button" :aria-label="`Account: ${s.username}`" title="Account"
+              class="mt-1 flex size-8 items-center justify-center rounded-full bg-slate-200 text-xs font-semibold uppercase text-slate-900 hover:bg-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950 focus-visible:ring-offset-2 data-[state=open]:bg-slate-900 data-[state=open]:text-white">
             {{ (s.username ?? '?').slice(0, 1) }}
-          </div>
-        </TooltipTrigger>
-        <TooltipContent side="right">{{ s.username }} · ACS {{ ACS_VERSION }}</TooltipContent>
-      </Tooltip>
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent side="right" align="end" :side-offset="8" class="w-60">
+          <DropdownMenuLabel class="flex flex-col gap-0.5 font-normal">
+            <span class="text-xs text-slate-500">Signed in as</span>
+            <span class="truncate font-medium text-slate-900" :title="s.username">{{ s.username }}</span>
+          </DropdownMenuLabel>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem class="gap-2" @select="emit('logout')">
+            <i class="fa-solid fa-arrow-right-from-bracket fa-fw text-xs"></i>Log out
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
     </div>
   </nav>
 </template>

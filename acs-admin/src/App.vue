@@ -6,7 +6,7 @@
   <Toaster visible-toasts="5" rich-colors class="pointer-events-auto"/>
   <SidebarProvider class="h-svh overflow-hidden bg-white">
     <template v-if="!l.fullscreen && s.loaded">
-      <NavRail/>
+      <NavRail @logout="logout"/>
       <NavPanel/>
     </template>
 
@@ -29,7 +29,7 @@
             <kbd class="ml-auto rounded border bg-slate-50 px-1.5 font-sans text-[11px] text-slate-500">{{ search_keys }}</kbd>
           </button>
           <Button title="Toggle fullscreen" variant="ghost" size="icon" @click="l.toggleFullscreen"><i class="fa-solid fa-expand"></i></Button>
-          <Button class="ml-3" variant="link" size="icon" @click="logout">Logout</Button>
+          <span class="ml-2 font-mono text-xs text-slate-500" title="ACS version">ACS {{ acs_version }}</span>
         </div>
       </header>
 

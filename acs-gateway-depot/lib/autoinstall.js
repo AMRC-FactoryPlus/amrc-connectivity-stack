@@ -55,9 +55,52 @@ function write_file (target, content, mode) {
     return `echo ${b64} | base64 -d > /target${target} && chmod ${mode} /target${target}`;
 }
 
+/* The package sources a stock Ubuntu install leaves. The gateway keeps
+ * them unless its site has an apt mirror (gateway/sh/apt.sh). */
+export function stock_sources (arch, codename) {
+    const [archive, security] = arch == "amd64"
+        ? ["http://archive.ubuntu.com/ubuntu/", "http://security.ubuntu.com/ubuntu/"]
+        : ["http://ports.ubuntu.com/ubuntu-ports/", "http://ports.ubuntu.com/ubuntu-ports/"];
+    const entry = (uri, suites) => [
+        "Types: deb",
+        `URIs: ${uri}`,
+        `Suites: ${suites}`,
+        "Components: main restricted universe multiverse",
+        "Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg",
+    ].join("\n") + "\n";
+    return entry(archive, `${codename} ${codename}-updates ${codename}-backports`)
+        + "\n" + entry(security, `${codename}-security`);
+}
+
+/* With a mirror, the installer takes its packages from us: the depot
+ * stick has no package pool of its own (see lib/mirror.js). We serve
+ * only the image's release, main and restricted, so the other suites
+ * and components are turned off. Without one, which is how a stick
+ * built by hand with its pool works, it installs from the stick. */
+function apt_config (mirror, arch, url, has_ca) {
+    if (!mirror) return { fallback: "offline-install" };
+    /* apt in the installer does not trust a private CA. It checks every
+     * file it fetches against the image's package lists, which Ubuntu
+     * signs, so it can skip the certificate check for us alone. The
+     * setting is removed from the gateway after the install. */
+    const host = new URL(url).host;
+    const conf = has_ca && url.startsWith("https:")
+        ? { conf: `Acquire::https::${host}::Verify-Peer "false";\n` } : {};
+    return {
+        "mirror-selection":     { primary: [{ uri: url, arches: [arch] }] },
+        "disable_suites":       ["updates", "backports", "security"],
+        "disable_components":   ["universe", "multiverse"],
+        geoip:                  false,
+        /* The stick cannot install without us, so say so at once. */
+        fallback:               "abort",
+        ...conf,
+    };
+}
+
 export function build_autoinstall (opts) {
-    const { box, settings, payload, public_url, progress_token } = opts;
-    const k3s = payload.k3s_for(box.inventory.arch);
+    const { box, settings, payload, public_url, progress_token, mirror } = opts;
+    const arch = box.inventory.arch;
+    const k3s = payload.k3s_for(arch);
     const curl = "curl -fsS --retry 5 --retry-delay 3"
         + (settings.has_ca ? " --cacert /cdrom/fplus-gw/ca.pem" : "");
 
@@ -78,7 +121,13 @@ export function build_autoinstall (opts) {
                 "authorized-keys":  settings.ssh_keys ?? [],
             },
             storage:    { layout: { name: "direct", match: { path: settings.disk } } },
-            apt:        { fallback: "offline-install" },
+            apt:        apt_config(mirror, arch, `${public_url}/v1/payload/ubuntu/${arch}`,
+                settings.has_ca),
+            /* The depot stick carries only this kernel's installer (see
+             * stick/build-stick.sh), so the installer must not pick the
+             * HWE kernel. Gateways need no graphics drivers. */
+            kernel:     { package: "linux-generic" },
+            drivers:    { install: false },
             updates:    "security",
             shutdown:   "poweroff",
             /* Keep the installer's own screen output, and also post each
@@ -98,11 +147,18 @@ export function build_autoinstall (opts) {
                 `${curl} -o /tmp/gateway.tar.gz ${public_url}/v1/payload/gateway-${payload.archive_sha}.tar.gz`,
                 `echo "${payload.archive_sha}  /tmp/gateway.tar.gz" | sha256sum -c`,
                 "tar -xzf /tmp/gateway.tar.gz -C /target/opt/fplus-gw",
-                `${curl} -o /target/opt/fplus-gw/payload/k3s-${box.inventory.arch} ${public_url}/v1/payload/k3s-${box.inventory.arch}`,
-                `echo "${k3s.sha}  /target/opt/fplus-gw/payload/k3s-${box.inventory.arch}" | sha256sum -c`,
+                `${curl} -o /target/opt/fplus-gw/payload/k3s-${arch} ${public_url}/v1/payload/k3s-${arch}`,
+                `echo "${k3s.sha}  /target/opt/fplus-gw/payload/k3s-${arch}" | sha256sum -c`,
                 write_file("/etc/fplus-gw/gateway.conf", gateway_conf(settings), 600),
                 "install -m 600 /run/fplus-gw/depot.json /target/etc/fplus-gw/depot.json",
                 "if [ -f /cdrom/fplus-gw/ca.pem ]; then install -m 644 /cdrom/fplus-gw/ca.pem /target/etc/fplus-gw/ca.pem; fi",
+                /* The installer leaves us as the gateway's package
+                 * source. Put Ubuntu's own back. */
+                ...(mirror ? [
+                    write_file("/etc/apt/sources.list.d/ubuntu.sources",
+                        stock_sources(arch, mirror.codename), 644),
+                    "rm -f /target/etc/apt/apt.conf.d/94curtin-config",
+                ] : []),
                 "cp /target/opt/fplus-gw/units/*.service /target/etc/systemd/system/",
                 "curtin in-target -- systemctl enable fplus-gw-firstboot.service fplus-gw-agent.service",
                 "python3 /cdrom/fplus-gw/agent.py report installed || true",

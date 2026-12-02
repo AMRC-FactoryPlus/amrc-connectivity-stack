@@ -32,6 +32,7 @@ export class Depot {
         this.store      = opts.store;
         this.clusters   = opts.clusters;
         this.payload    = opts.payload;
+        this.mirror     = opts.mirror;
         this.public_url = opts.public_url;
         this.defaults   = opts.defaults;
         this.has_ca     = opts.has_ca;
@@ -127,6 +128,7 @@ export class Depot {
                 autoinstall:    build_autoinstall({
                     box, settings: box.settings, progress_token,
                     payload: this.payload, public_url: this.public_url,
+                    mirror: this.mirror?.for_arch(box.inventory.arch),
                 }),
             };
         }

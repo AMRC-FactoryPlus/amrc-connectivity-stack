@@ -6,7 +6,7 @@
   <Toaster visible-toasts="5" rich-colors class="pointer-events-auto"/>
   <SidebarProvider>
     <Sidebar v-if="!l.fullscreen && s.loaded" class="bg-white dark:bg-slate-800 z-20">
-      <SidebarHeader class="border-b h-16">
+      <SidebarHeader class="border-b border-slate-200 dark:border-slate-800 h-16">
         <SidebarMenu>
           <SidebarMenuItem>
             <div class="flex items-center gap-2.5 h-12 pl-2">
@@ -15,7 +15,7 @@
               </div>
               <div class="flex flex-col gap-0.5 leading-none">
                 <h1 class="font-bold text-base h-4">ACS {{acs_version}}</h1>
-                <h2 class="text-gray-500 text-sm">{{s.username}}</h2>
+                <h2 class="text-gray-500 dark:text-slate-400 text-sm">{{s.username}}</h2>
               </div>
             </div>
           </SidebarMenuItem>
@@ -49,13 +49,28 @@
 
     <SidebarInset>
       <header v-if="!l.fullscreen && s.loaded"
-          class="flex justify-between items-center border-b px-4 h-16 flex-shrink-0 lg:px-6 sticky top-0 bg-white z-10">
+          class="flex justify-between items-center border-b border-slate-200 dark:border-slate-800 px-4 h-16 flex-shrink-0 lg:px-6 sticky top-0 bg-white dark:bg-slate-800 z-10">
         <div class="flex items-center justify-center gap-2">
           <i :class="`fa-solid fa-${$route.meta.icon}`"></i>
           <h3 class="text-lg font-bold tracking-tight">{{$route.meta.name}}</h3>
         </div>
         <div class="flex items-center justify-center">
           <SidebarTrigger/>
+          <DropdownMenu>
+            <DropdownMenuTrigger as-child>
+              <Button title="Theme" variant="ghost" size="icon">
+                <Sun v-if="theme.resolvedTheme.value === 'light'" class="h-4 w-4"/>
+                <Moon v-else class="h-4 w-4"/>
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuRadioGroup :model-value="theme.theme.value" @update:model-value="theme.setTheme">
+                <DropdownMenuRadioItem value="light"><Sun class="mr-2 h-4 w-4"/>Light</DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="dark"><Moon class="mr-2 h-4 w-4"/>Dark</DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="system"><Monitor class="mr-2 h-4 w-4"/>System</DropdownMenuRadioItem>
+              </DropdownMenuRadioGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
           <Button title="Toggle fullscreen" variant="ghost" size="icon" @click="l.toggleFullscreen"><i class="fa-solid fa-expand"></i></Button>
           <Button class="ml-3" variant="link" size="icon" @click="logout">Logout</Button>
         </div>
@@ -93,7 +108,7 @@
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet'
 import Nav from '@/components/Nav/Nav.vue'
@@ -105,6 +120,8 @@ import { useLayoutStore } from '@/store/layoutStore.js'
 import { useAccessStore } from '@/store/useAccessStore.js'
 import { can_see } from '@/lib/access/sections.js'
 import { useEventListener, useMagicKeys } from '@vueuse/core'
+import { Monitor, Moon, Sun } from 'lucide-vue-next'
+import { useTheme } from '@/composables/useTheme.js'
 import { useRouter } from 'vue-router'
 import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import { is_search_shortcut, request_explorer_search } from '@/lib/explorer-search.js'
@@ -159,12 +176,18 @@ export default {
       can_explore,
       s,
       l: useLayoutStore(),
+      theme: useTheme(),
       escape,
     }
   },
 
   components: {
     ExplorerFrame: defineAsyncComponent(() => import('@components/Explorer/ExplorerFrame.vue')),
+    DropdownMenuRadioGroup,
+    DropdownMenuRadioItem,
+    Monitor,
+    Moon,
+    Sun,
     NewClusterDialog,
     NewEdgeDeploymentDialog,
     MoveHostDialog,

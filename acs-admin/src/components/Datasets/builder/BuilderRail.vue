@@ -8,66 +8,66 @@
      a collapsed list of what the service will store. -->
 <template>
   <div class="flex flex-col gap-4">
-    <div class="rounded-lg border border-slate-200 bg-white p-4 shadow-sm flex flex-col gap-3">
+    <div class="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm flex flex-col gap-3">
       <div class="font-semibold">Preview</div>
       <div class="grid grid-cols-2 gap-2">
         <div>
           <div class="text-xl font-semibold leading-7 tabular-nums">{{ devices.length }}</div>
-          <div class="text-xs text-slate-500">{{ devices.length === 1 ? 'device' : 'devices' }}</div>
+          <div class="text-xs text-slate-500 dark:text-slate-400">{{ devices.length === 1 ? 'device' : 'devices' }}</div>
         </div>
         <div>
           <div class="text-xl font-semibold leading-7 tabular-nums">{{ metrics ?? '–' }}</div>
-          <div class="text-xs text-slate-500">{{ metrics === 1 ? 'metric' : 'metrics' }}</div>
+          <div class="text-xs text-slate-500 dark:text-slate-400">{{ metrics === 1 ? 'metric' : 'metrics' }}</div>
         </div>
       </div>
-      <div v-if="!items.length" class="text-sm text-slate-500">Add devices or datasets to see what they cover.</div>
-      <div v-else class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
+      <div v-if="!items.length" class="text-sm text-slate-500 dark:text-slate-400">Add devices or datasets to see what they cover.</div>
+      <div v-else class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600 dark:text-slate-300">
         <span class="flex items-center gap-1.5"><span class="h-1.5 w-1.5 rounded-full bg-green-500"></span>{{ online }} online</span>
         <span class="flex items-center gap-1.5"><span class="h-1.5 w-1.5 rounded-full bg-slate-400"></span>{{ offline.length }} offline</span>
-        <span v-if="unknownStatus" class="flex items-center gap-1.5"><span class="h-1.5 w-1.5 rounded-full bg-slate-200"></span>{{ unknownStatus }} unknown</span>
+        <span v-if="unknownStatus" class="flex items-center gap-1.5"><span class="h-1.5 w-1.5 rounded-full bg-slate-200 dark:bg-slate-700"></span>{{ unknownStatus }} unknown</span>
       </div>
       <div v-if="devices.length" class="flex flex-col gap-1.5">
-        <div class="text-xs text-slate-500">{{ caption }}</div>
+        <div class="text-xs text-slate-500 dark:text-slate-400">{{ caption }}</div>
         <div v-for="p in preview" :key="p.uuid" class="min-w-0">
           <div class="flex items-baseline justify-between gap-2 text-xs">
-            <span class="truncate text-slate-700" :title="p.name">{{ p.name }}</span>
-            <span v-if="p.note" class="shrink-0 text-amber-700">{{ p.note }}</span>
+            <span class="truncate text-slate-700 dark:text-slate-200" :title="p.name">{{ p.name }}</span>
+            <span v-if="p.note" class="shrink-0 text-amber-700 dark:text-amber-300">{{ p.note }}</span>
           </div>
-          <div class="relative mt-0.5 h-2.5 w-full overflow-hidden rounded-sm bg-slate-50" :style="{ maxWidth: `${STRIP_W}px` }">
+          <div class="relative mt-0.5 h-2.5 w-full overflow-hidden rounded-sm bg-slate-50 dark:bg-slate-800" :style="{ maxWidth: `${STRIP_W}px` }">
             <span v-for="c in p.cells" :key="c.x" class="absolute inset-y-0"
                   :style="{ left: `${c.x}px`, width: `${c.w}px`, background: c.colour }"></span>
           </div>
         </div>
-        <div v-if="devices.length > PREVIEW" class="text-xs text-slate-500">and {{ devices.length - PREVIEW }} more</div>
-        <div v-if="stripNote" class="text-xs text-slate-500">{{ stripNote }}</div>
+        <div v-if="devices.length > PREVIEW" class="text-xs text-slate-500 dark:text-slate-400">and {{ devices.length - PREVIEW }} more</div>
+        <div v-if="stripNote" class="text-xs text-slate-500 dark:text-slate-400">{{ stripNote }}</div>
       </div>
-      <div v-for="q in quiet" :key="q" class="text-xs text-amber-700">
+      <div v-for="q in quiet" :key="q" class="text-xs text-amber-700 dark:text-amber-300">
         <i class="fa-solid fa-circle-exclamation mr-1"></i>{{ q }}
       </div>
-      <div v-if="offline.length" class="text-xs text-amber-700">
+      <div v-if="offline.length" class="text-xs text-amber-700 dark:text-amber-300">
         <i class="fa-solid fa-circle-exclamation mr-1"></i>
         Offline: {{ offline.slice(0, 5).map(d => d.name).join(', ') }}<template v-if="offline.length > 5">, and {{ offline.length - 5 }} more</template>.
       </div>
-      <div v-if="hidden" class="text-xs text-slate-500">
+      <div v-if="hidden" class="text-xs text-slate-500 dark:text-slate-400">
         <i class="fa-solid fa-eye-slash mr-1"></i>
         {{ hidden }} {{ hidden === 1 ? 'dataset does' : 'datasets do' }} not show you {{ hidden === 1 ? 'its' : 'their' }} devices, so these counts are lower bounds.
       </div>
     </div>
 
-    <div class="rounded-lg border border-slate-200 bg-white p-4 shadow-sm flex flex-col gap-2">
+    <div class="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm flex flex-col gap-2">
       <button type="button" class="flex items-center gap-2 text-left font-semibold" :aria-expanded="showStore"
               @click="showStore = !showStore">
-        <i :class="`fa-solid fa-chevron-${showStore ? 'down' : 'right'} text-[10px] text-slate-500`"></i>
+        <i :class="`fa-solid fa-chevron-${showStore ? 'down' : 'right'} text-[10px] text-slate-500 dark:text-slate-400`"></i>
         What the service will store
       </button>
       <template v-if="showStore">
-        <div v-if="!rows.length" class="text-sm text-slate-500">Nothing yet.</div>
-        <div v-for="(r, i) in rows" :key="i" class="border-t border-slate-100 py-1.5 text-sm">
+        <div v-if="!rows.length" class="text-sm text-slate-500 dark:text-slate-400">Nothing yet.</div>
+        <div v-for="(r, i) in rows" :key="i" class="border-t border-slate-100 dark:border-slate-800 py-1.5 text-sm">
           <div class="flex justify-between gap-2">
             <span>{{ r.text }}</span>
-            <span class="whitespace-nowrap text-[11px] text-slate-500">{{ r.type }}</span>
+            <span class="whitespace-nowrap text-[11px] text-slate-500 dark:text-slate-400">{{ r.type }}</span>
           </div>
-          <div v-if="r.note" class="text-xs text-slate-500 break-all" :class="{ 'font-mono': r.type === 'Session limits' }">{{ r.note }}</div>
+          <div v-if="r.note" class="text-xs text-slate-500 dark:text-slate-400 break-all" :class="{ 'font-mono': r.type === 'Session limits' }">{{ r.note }}</div>
         </div>
       </template>
     </div>

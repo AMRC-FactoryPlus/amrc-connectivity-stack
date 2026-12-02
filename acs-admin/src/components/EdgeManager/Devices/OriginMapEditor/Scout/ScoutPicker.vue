@@ -17,9 +17,9 @@
         </DialogDescription>
       </DialogHeader>
       <template v-if="index">
-        <input v-model="query" type="search" class="h-8 w-full rounded-md border border-gray-300 px-2 text-xs"
+        <input v-model="query" type="search" class="h-8 w-full rounded-md border border-gray-300 dark:border-slate-700 px-2 text-xs"
             placeholder="Search names, addresses, descriptions and units" aria-label="Search the scan"/>
-        <ScoutTree ref="tree" class="border border-gray-200 bg-white"
+        <ScoutTree ref="tree" class="border border-gray-200 dark:border-slate-800 bg-white dark:bg-slate-900"
             :index="index" :rows="rows" :focus="focus" can-use
             :use-folders="filter?.kind === 'folder'"
             use-title="Choose this address"
@@ -28,7 +28,7 @@
             @toggle="toggle" @focus="id => focus = id"
             @select="choose_if_value" @use="choose"/>
       </template>
-      <p v-else class="text-sm text-gray-500">This connection has not been scanned.</p>
+      <p v-else class="text-sm text-gray-500 dark:text-slate-400">This connection has not been scanned.</p>
       <DialogFooter>
         <Button variant="outline" @click="$emit('close')">Cancel</Button>
       </DialogFooter>

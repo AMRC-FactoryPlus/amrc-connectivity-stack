@@ -6,7 +6,7 @@
      not in contact is a real fault, so it says so first. -->
 <template>
   <div class="flex flex-col gap-4">
-    <p class="text-sm text-slate-500">In service</p>
+    <p class="text-sm text-slate-500 dark:text-slate-400">In service</p>
 
     <Alert v-if="!gateway.online" variant="destructive">
       <AlertTitle class="font-semibold">This gateway is not in contact.</AlertTitle>
@@ -16,22 +16,22 @@
       </AlertDescription>
     </Alert>
 
-    <div v-if="gateway.replaces" class="flex flex-col gap-2 rounded-lg bg-slate-100 p-4 text-sm">
+    <div v-if="gateway.replaces" class="flex flex-col gap-2 rounded-lg bg-slate-100 dark:bg-slate-800 p-4 text-sm">
       <h3 class="font-semibold">Enter the connection secrets again</h3>
       <p>{{ redo }}</p>
     </div>
 
     <dl class="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm">
       <template v-if="cluster">
-        <dt class="text-slate-500">Cluster</dt>
+        <dt class="text-slate-500 dark:text-slate-400">Cluster</dt>
         <dd class="break-words">{{ cluster }}</dd>
       </template>
-      <dt class="text-slate-500">Factory+</dt>
-      <dd class="font-medium" :class="reported ? 'text-green-700' : 'text-amber-700'">
+      <dt class="text-slate-500 dark:text-slate-400">Factory+</dt>
+      <dd class="font-medium" :class="reported ? 'text-green-700 dark:text-green-300' : 'text-amber-700 dark:text-amber-300'">
         {{ reported ? 'Listed as a host of its cluster' : 'Waiting to be listed as a host of its cluster' }}
       </dd>
       <template v-if="k3s">
-        <dt class="text-slate-500">k3s version</dt>
+        <dt class="text-slate-500 dark:text-slate-400">k3s version</dt>
         <dd class="break-words">{{ k3s }}</dd>
       </template>
     </dl>

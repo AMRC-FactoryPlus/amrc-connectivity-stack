@@ -16,7 +16,7 @@
 
       <div v-if="!gateway" class="flex flex-col gap-4">
         <h1 class="text-xl font-semibold">This gateway is no longer in the list</h1>
-        <p class="text-sm text-slate-500">The gateway was removed or rejected, or it lost contact while waiting for approval. Once it boots from the depot USB stick again it appears as a new gateway.</p>
+        <p class="text-sm text-slate-500 dark:text-slate-400">The gateway was removed or rejected, or it lost contact while waiting for approval. Once it boots from the depot USB stick again it appears as a new gateway.</p>
         <AdminLogin :id="id" named/>
       </div>
 
@@ -27,12 +27,12 @@
               <h1 class="break-words text-xl font-semibold">{{ name_of(gateway) }}</h1>
               <StatePill :label="meta.label" :tone="meta.tone"/>
             </div>
-            <p class="break-words text-sm text-slate-500">{{ subline_of(gateway) }}</p>
-            <p v-if="relation" class="break-words text-sm text-slate-500">
+            <p class="break-words text-sm text-slate-500 dark:text-slate-400">{{ subline_of(gateway) }}</p>
+            <p v-if="relation" class="break-words text-sm text-slate-500 dark:text-slate-400">
               {{ relation.pre }}<RouterLink v-if="related" :to="{ name: 'GatewayDepotGateway', params: { id: related.id } }"
                   class="font-medium underline">{{ label_for(related) }}</RouterLink><template v-else>a gateway that is no longer in the list</template>{{ relation.post }}.
             </p>
-            <p class="flex items-center gap-2 text-sm" :class="contact.warn ? 'font-medium text-amber-700' : ''">
+            <p class="flex items-center gap-2 text-sm" :class="contact.warn ? 'font-medium text-amber-700 dark:text-amber-300' : ''">
               <i v-if="contact.warn" class="fa-solid fa-triangle-exclamation"></i>
               <span v-else class="size-2.5 shrink-0 rounded-full" :class="contact.tone === 'ok' ? 'bg-green-500' : 'border-2 border-slate-400'"></span>
               <span class="break-words">{{ contact.text }}</span>
@@ -48,16 +48,16 @@
         <AdminLogin v-if="kind !== 'installing'" :id="id"/>
 
         <div v-if="kind === 'replaced'" class="flex flex-col gap-4">
-          <div class="flex flex-col gap-2 rounded-lg bg-slate-100 p-4 text-sm">
+          <div class="flex flex-col gap-2 rounded-lg bg-slate-100 dark:bg-slate-800 p-4 text-sm">
             <div class="flex flex-wrap items-baseline justify-between gap-x-4">
               <h3 class="font-semibold">Replaced</h3>
-              <time v-if="gateway.replaced_at" class="text-xs text-slate-500" :datetime="new Date(gateway.replaced_at).toISOString()"
+              <time v-if="gateway.replaced_at" class="text-xs text-slate-500 dark:text-slate-400" :datetime="new Date(gateway.replaced_at).toISOString()"
                   :title="new Date(gateway.replaced_at).toLocaleString()">{{ clock(gateway.replaced_at) }}</time>
             </div>
             <p>Another gateway took this one’s place.</p>
           </div>
           <dl v-if="cluster_name(gateway)" class="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm">
-            <dt class="text-slate-500">Cluster it served</dt>
+            <dt class="text-slate-500 dark:text-slate-400">Cluster it served</dt>
             <dd class="break-words">{{ cluster_name(gateway) }}</dd>
           </dl>
         </div>
@@ -71,22 +71,22 @@
             <!-- Steps that are finished. -->
             <template v-if="step.status === 'done'">
               <template v-if="step.n === 1">
-                <p class="text-sm text-slate-500">
+                <p class="text-sm text-slate-500 dark:text-slate-400">
                   {{ gateway.approved_by ? 'Approved by ' + gateway.approved_by + (gateway.approved_at ? ', ' + clock(gateway.approved_at) : '') + '.' : 'Approved.' }}
                 </p>
                 <details>
                   <summary class="cursor-pointer py-1 text-sm font-medium">Settings chosen at approval</summary>
                   <dl class="mt-2 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm">
                     <template v-for="[label, value] in settings_rows(gateway)" :key="label">
-                      <dt class="text-slate-500">{{ label }}</dt>
+                      <dt class="text-slate-500 dark:text-slate-400">{{ label }}</dt>
                       <dd class="break-words">{{ value }}</dd>
                     </template>
                   </dl>
                 </details>
               </template>
-              <p v-else-if="step.n === 2" class="text-sm text-slate-500">The operating system is installed.</p>
-              <p v-else-if="step.n === 3" class="text-sm text-slate-500">The gateway is at the edge and in contact.</p>
-              <p v-else-if="step.n === 4" class="break-words text-sm text-slate-500">{{ onboarded_text(gateway, depot.byId) }}</p>
+              <p v-else-if="step.n === 2" class="text-sm text-slate-500 dark:text-slate-400">The operating system is installed.</p>
+              <p v-else-if="step.n === 3" class="text-sm text-slate-500 dark:text-slate-400">The gateway is at the edge and in contact.</p>
+              <p v-else-if="step.n === 4" class="break-words text-sm text-slate-500 dark:text-slate-400">{{ onboarded_text(gateway, depot.byId) }}</p>
               <InService v-else :gateway="gateway"/>
             </template>
 
@@ -96,10 +96,10 @@
             <div v-else-if="kind === 'installing'" class="flex flex-col gap-4 text-sm">
               <AdminLogin :id="id"/>
               <p class="flex items-center gap-2 text-base font-semibold" role="status">
-                <i class="fa-solid fa-circle-notch fa-spin text-slate-500" aria-hidden="true"></i>
+                <i class="fa-solid fa-circle-notch fa-spin text-slate-500 dark:text-slate-400" aria-hidden="true"></i>
                 <span class="break-words">{{ install_text }}</span>
               </p>
-              <p class="text-slate-500">
+              <p class="text-slate-500 dark:text-slate-400">
                 {{ gateway.state === 'approved' ? 'Approved' : 'Started' }} {{ install_from ? ago(install_from, now.getTime()) : '' }}{{ gateway.approved_by ? ' by ' + gateway.approved_by : '' }}.
                 The gateway powers off when the install finishes.
               </p>
@@ -126,7 +126,7 @@
                    Open, because it is what the person came here for. -->
               <details v-if="gateway.install_journal" open>
                 <summary class="cursor-pointer py-1 text-sm font-medium">Journal from the installer</summary>
-                <p class="text-slate-500">The last lines the installer wrote before it stopped. The cause is usually a few lines above the end, on a line starting <code>E:</code> or containing <code>error</code>.</p>
+                <p class="text-slate-500 dark:text-slate-400">The last lines the installer wrote before it stopped. The cause is usually a few lines above the end, on a line starting <code>E:</code> or containing <code>error</code>.</p>
                 <GatewayLog class="mt-2" :text="gateway.install_journal"/>
               </details>
               <details v-if="gateway.log">
@@ -146,13 +146,13 @@
                 </li>
                 <li class="pl-1">Power it on.</li>
               </ol>
-              <p class="break-words text-xs text-slate-500">{{ cabling }}</p>
-              <p class="text-slate-500">Once the gateway is powered on at the edge, this page shows it as ready to onboard.</p>
+              <p class="break-words text-xs text-slate-500 dark:text-slate-400">{{ cabling }}</p>
+              <p class="text-slate-500 dark:text-slate-400">Once the gateway is powered on at the edge, this page shows it as ready to onboard.</p>
             </div>
 
             <div v-else-if="kind === 'onboarding'" class="flex flex-col gap-4">
               <p class="break-words text-base font-semibold" role="status">{{ progress.step }}</p>
-              <p class="text-sm text-slate-500">Started {{ progress.started ? ago(progress.started, now.getTime()) : '' }}{{ progress.by ? ' by ' + progress.by : '' }}. Onboarding takes 3 to 10 minutes.</p>
+              <p class="text-sm text-slate-500 dark:text-slate-400">Started {{ progress.started ? ago(progress.started, now.getTime()) : '' }}{{ progress.by ? ' by ' + progress.by : '' }}. Onboarding takes 3 to 10 minutes.</p>
               <Alert v-if="!gateway.online" variant="destructive">
                 <AlertDescription>
                   The gateway is not in contact{{ gateway.last_seen ? ', and was last seen ' + ago(gateway.last_seen, now.getTime()) : '' }}. Onboarding continues once the gateway is in contact again.

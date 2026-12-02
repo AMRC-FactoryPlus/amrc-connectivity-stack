@@ -3,8 +3,8 @@
   -->
 
 <template>
-  <span class="inline-flex items-center gap-1.5 rounded px-2 py-0.5 text-xs font-medium bg-slate-100 text-slate-700 whitespace-nowrap">
-    <i :class="`fa-solid fa-fw fa-${info.icon} text-slate-500`"></i>
+  <span class="inline-flex items-center gap-1.5 rounded px-2 py-0.5 text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 whitespace-nowrap">
+    <i :class="`fa-solid fa-fw fa-${info.icon} text-slate-500 dark:text-slate-400`"></i>
     <span>{{ info.label }}</span>
   </span>
 </template>

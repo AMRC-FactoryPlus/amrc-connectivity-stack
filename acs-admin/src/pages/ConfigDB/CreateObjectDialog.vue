@@ -35,7 +35,7 @@
             <label class="text-sm font-medium">UUID</label>
             <div class="flex items-center space-x-2">
               <Switch :model-value="autoGenerateUuid" @update:model-value="toggleAutoGenerateUuid" id="auto-generate-uuid"/>
-              <div class="text-xs text-gray-600">Auto-generate UUID</div>
+              <div class="text-xs text-gray-600 dark:text-slate-300">Auto-generate UUID</div>
             </div>
           </div>
           <Input
@@ -46,8 +46,8 @@
               v-model="v$.objectUuid.$model"
               :v="v$.objectUuid"
           />
-          <div v-if="!autoGenerateUuid" class="text-xs text-slate-500">Enter a custom UUID</div>
-          <div v-else class="text-xs text-slate-500">UUID will be auto-generated</div>
+          <div v-if="!autoGenerateUuid" class="text-xs text-slate-500 dark:text-slate-400">Enter a custom UUID</div>
+          <div v-else class="text-xs text-slate-500 dark:text-slate-400">UUID will be auto-generated</div>
         </div>
       </div>
       <div class="flex flex-col gap-2">
@@ -68,18 +68,18 @@
               column2-sub-key="class.uuid"
               :multi-select="false"
           >
-            <div class="w-full border-2 border-dashed border-gray-200 hover:border-gray-300 rounded-lg p-3 pl-4 bg-gray-50 hover:bg-gray-100 gap-4">
+            <div class="w-full border-2 border-dashed border-gray-200 dark:border-slate-800 hover:border-gray-300 dark:hover:border-slate-700 rounded-lg p-3 pl-4 bg-gray-50 dark:bg-slate-800 hover:bg-gray-100 dark:hover:bg-slate-800 dark:hover:bg-slate-700 gap-4">
               <div v-if="!selectedClass.length" class="flex items-center justify-between gap-4">
                 <div class="flex flex-col items-start">
                   <div class="text-sm font-medium">Select a type</div>
-                  <div class="text-xs text-gray-400">No type selected</div>
+                  <div class="text-xs text-gray-400 dark:text-slate-500">No type selected</div>
                 </div>
-                <i class="fa-solid fa-chevron-down mr-2 text-gray-400"></i>
+                <i class="fa-solid fa-chevron-down mr-2 text-gray-400 dark:text-slate-500"></i>
               </div>
               <div v-else class="flex items-center justify-between gap-4">
                 <div class="flex flex-col items-start">
                   <div class="text-sm font-medium">{{selectedClass[0].name}}</div>
-                  <div class="text-xs text-gray-400">{{selectedClass[0].uuid}}</div>
+                  <div class="text-xs text-gray-400 dark:text-slate-500">{{selectedClass[0].uuid}}</div>
                 </div>
               </div>
             </div>
@@ -92,11 +92,11 @@
           <label class="text-sm font-medium">Configuration</label>
           <div class="flex items-center space-x-2">
             <Switch :model-value="settings.useYaml" @update:model-value="toggleYaml" id="yaml-switch"/>
-            <div class="text-xs text-gray-600">Edit as Yaml</div>
+            <div class="text-xs text-gray-600 dark:text-slate-300">Edit as Yaml</div>
           </div>
         </div>
         <MonacoEditor
-            class="editor min-h-60 w-full border border-slate-300"
+            class="editor min-h-60 w-full border border-slate-300 dark:border-slate-700"
             :language="format"
             :value="v$.config.$model"
             @change="editorChange"
@@ -114,7 +114,7 @@
           <div class="flex gap-2">
             <div class="flex items-center space-x-2">
               <Switch :model-value="createAnother" @update:model-value="toggleCreateAnother" id="create-another"/>
-              <div class="text-xs text-gray-600">Create More</div>
+              <div class="text-xs text-gray-600 dark:text-slate-300">Create More</div>
             </div>
           </div>
           <Button :disabled="v$.$invalid" @click="formSubmit" class="ml-auto">

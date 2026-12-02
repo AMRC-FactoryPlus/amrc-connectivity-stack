@@ -26,40 +26,40 @@
       <div class="flex flex-col gap-4 fix-inset">
         <!-- UNECE unit -->
         <div class="flex flex-col gap-2">
-          <label class="text-sm font-medium">UNECE unit <span class="text-red-500">*</span></label>
-          <p v-if="pending" class="text-xs text-gray-500">
+          <label class="text-sm font-medium">UNECE unit <span class="text-red-500 dark:text-red-300">*</span></label>
+          <p v-if="pending" class="text-xs text-gray-500 dark:text-slate-400">
             Choose the unit that metrics written <span class="font-mono">{{ pending }}</span>
             mean. <span class="font-mono">{{ pending }}</span> becomes one of its aliases.
           </p>
           <div v-if="code" class="flex items-center gap-2 rounded-md border px-3 py-2">
             <span class="font-mono font-medium">{{ chosen?.symbol }}</span>
             <span class="truncate">{{ chosen?.name }}</span>
-            <span class="font-mono text-gray-400 ml-auto">{{ code }}</span>
+            <span class="font-mono text-gray-400 dark:text-slate-500 ml-auto">{{ code }}</span>
             <Button v-if="!isEditMode || pending" variant="ghost" size="xs" @click="clearCode">Change</Button>
           </div>
           <template v-else>
             <Input v-model="search" placeholder="Search by symbol, name or code, e.g. kWh, litre, CEL"/>
             <div v-if="results.length" class="max-h-56 overflow-y-auto rounded-md border divide-y">
               <button v-for="u in results" :key="u.code" type="button"
-                  class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm hover:bg-slate-100"
+                  class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm hover:bg-slate-100 dark:hover:bg-slate-800"
                   @click="chooseCode(u.code)">
                 <span class="font-mono font-medium">{{ u.symbol }}</span>
                 <span class="truncate">{{ u.name }}</span>
-                <span class="font-mono text-gray-400 ml-auto">{{ u.code }}</span>
+                <span class="font-mono text-gray-400 dark:text-slate-500 ml-auto">{{ u.code }}</span>
               </button>
             </div>
-            <p v-else-if="search.trim()" class="text-xs text-gray-500">No UNECE unit matches.</p>
+            <p v-else-if="search.trim()" class="text-xs text-gray-500 dark:text-slate-400">No UNECE unit matches.</p>
           </template>
-          <p v-if="existing" class="text-xs text-red-500">
+          <p v-if="existing" class="text-xs text-red-500 dark:text-red-300">
             {{ code }} is already in the vocabulary, written {{ existing.symbol }}. Edit that unit instead.
           </p>
         </div>
 
         <!-- Symbol -->
         <div class="flex flex-col gap-2">
-          <label class="text-sm font-medium">Symbol <span class="text-red-500">*</span></label>
+          <label class="text-sm font-medium">Symbol <span class="text-red-500 dark:text-red-300">*</span></label>
           <Input v-model="symbol" placeholder="e.g. kWh" class="font-mono"/>
-          <p class="text-xs text-gray-500">
+          <p class="text-xs text-gray-500 dark:text-slate-400">
             How metrics write this unit. The unit picker writes it into new metrics.
           </p>
         </div>
@@ -73,12 +73,12 @@
         <!-- Aliases -->
         <div class="flex flex-col gap-1">
           <label class="text-sm font-medium">Aliases</label>
-          <p class="text-sm text-gray-500">Other ways metrics write this unit</p>
+          <p class="text-sm text-gray-500 dark:text-slate-400">Other ways metrics write this unit</p>
           <div class="flex flex-col gap-2 mt-2">
             <div v-for="(alias, index) in aliases" :key="index" class="flex gap-2">
               <Input v-model="aliases[index]" placeholder="e.g. kW·h" class="flex-1 font-mono"/>
               <Button variant="ghost" size="icon" @click="aliases.splice(index, 1)">
-                <i class="fa-solid fa-trash text-gray-400"></i>
+                <i class="fa-solid fa-trash text-gray-400 dark:text-slate-500"></i>
               </Button>
             </div>
             <Button variant="outline" @click="aliases.push('')" class="w-full">
@@ -88,7 +88,7 @@
           </div>
         </div>
 
-        <ul v-if="clashes.length" class="text-xs text-red-500 list-disc pl-4">
+        <ul v-if="clashes.length" class="text-xs text-red-500 dark:text-red-300 list-disc pl-4">
           <li v-for="c in clashes" :key="c.label">
             "{{ c.label }}" already means {{ c.unit.name }} ({{ c.unit.code }}).
           </li>

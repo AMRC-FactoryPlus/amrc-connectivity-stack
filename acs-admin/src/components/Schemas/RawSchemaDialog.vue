@@ -27,12 +27,12 @@
           v-model="text"
           spellcheck="false"
           :readonly="readOnly"
-          class="min-h-[420px] flex-1 rounded-md border border-slate-200 p-3 font-mono
-                 text-xs focus:outline-none focus:ring-2 focus:ring-slate-950
+          class="min-h-[420px] flex-1 rounded-md border border-slate-200 dark:border-slate-800 p-3 font-mono
+                 text-xs focus:outline-none focus:ring-2 focus:ring-slate-950 dark:focus:ring-slate-300
                  focus:ring-offset-2"
-          :class="readOnly ? 'bg-gray-50 text-slate-600' : ''"></textarea>
+          :class="readOnly ? 'bg-gray-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300' : ''"></textarea>
 
-      <p v-if="error" class="text-xs text-red-500">{{ error }}</p>
+      <p v-if="error" class="text-xs text-red-500 dark:text-red-400">{{ error }}</p>
 
       <DialogFooter>
         <Button variant="outline" @click="close(false)">

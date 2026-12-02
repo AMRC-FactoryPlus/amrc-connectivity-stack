@@ -10,24 +10,24 @@
      or a second tablet shows the same thing. Two things live on the
      tablet: a Stop pressed while offline, and the last save's summary. -->
 <template>
-  <div class="fixed inset-0 z-30 flex flex-col bg-white text-base text-slate-950">
+  <div class="fixed inset-0 z-30 flex flex-col bg-white dark:bg-slate-900 text-base text-slate-950 dark:text-slate-50">
     <!-- Top bar -->
-    <header class="flex h-[72px] shrink-0 items-center justify-between gap-3 border-b border-slate-200 px-6">
+    <header class="flex h-[72px] shrink-0 items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 px-6">
       <div class="flex min-w-0 items-center gap-3">
         <button type="button" title="Exit to Datasets" aria-label="Exit to Datasets"
-                class="-ml-2 shrink-0 rounded-md p-2 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950"
+                class="-ml-2 shrink-0 rounded-md p-2 hover:bg-slate-100 dark:hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950 dark:focus-visible:ring-slate-300"
                 @click="router.push('/datasets')">
           <img src="/favicon.svg" alt="ACS" class="block w-7">
         </button>
         <div v-if="!eq" class="truncate text-xl font-bold tracking-tight">Choose equipment</div>
         <div v-else class="min-w-0">
           <div class="truncate text-xl font-bold leading-[26px] tracking-tight" :title="eqName">{{ eqName }}</div>
-          <div class="truncate text-[13px] leading-4 text-gray-500">{{ eqWhere }}</div>
+          <div class="truncate text-[13px] leading-4 text-gray-500 dark:text-slate-400">{{ eqWhere }}</div>
         </div>
       </div>
       <div class="flex shrink-0 items-center gap-3">
         <button type="button"
-                class="flex h-[52px] items-center gap-2 rounded-md px-3 text-[15px] text-gray-600 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950"
+                class="flex h-[52px] items-center gap-2 rounded-md px-3 text-[15px] text-gray-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950 dark:focus-visible:ring-slate-300"
                 :title="operator ? 'Change who is recording' : 'Add your name'"
                 @click="operatorDialog = true">
           <i class="fa-solid fa-user"></i>
@@ -41,7 +41,7 @@
 
     <!-- Offline banner -->
     <div v-if="offline" role="status"
-         class="flex shrink-0 items-center gap-2.5 border-b border-amber-200 bg-amber-50 px-6 py-3 text-[15px] text-amber-800">
+         class="flex shrink-0 items-center gap-2.5 border-b border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950 px-6 py-3 text-[15px] text-amber-800 dark:text-amber-200">
       <i class="fa-solid fa-wifi"></i>
       <span><b>Connection lost.</b> A recording that has started keeps going on the server.</span>
     </div>
@@ -51,11 +51,11 @@
 
     <div v-else-if="ds.ready && !eq" class="flex flex-1 flex-col items-center justify-center gap-4 p-6 text-center">
       <div class="text-2xl font-semibold">Equipment not found</div>
-      <p class="max-w-md text-gray-500">It may have been deleted, or this account cannot see it.</p>
+      <p class="max-w-md text-gray-500 dark:text-slate-400">It may have been deleted, or this account cannot see it.</p>
       <Button class="h-14 px-8 text-base" @click="router.push('/kiosk')">Choose equipment</Button>
     </div>
 
-    <div v-else-if="!eq" class="flex flex-1 items-center justify-center gap-3 text-slate-500">
+    <div v-else-if="!eq" class="flex flex-1 items-center justify-center gap-3 text-slate-500 dark:text-slate-400">
       <i class="fa-solid fa-circle-notch animate-spin"></i> Loading
     </div>
 
@@ -68,11 +68,11 @@
       <section v-if="phase === 'ready'" :class="PANEL">
         <div>
           <h1 class="text-[30px] font-semibold leading-9 tracking-tight">Ready to record</h1>
-          <p class="mt-0.5 text-gray-500">{{ sending ? sending.text : devices.text }}</p>
-          <p v-if="sending?.warn" class="mt-1 text-[15px] text-amber-700">
+          <p class="mt-0.5 text-gray-500 dark:text-slate-400">{{ sending ? sending.text : devices.text }}</p>
+          <p v-if="sending?.warn" class="mt-1 text-[15px] text-amber-700 dark:text-amber-300">
             <i class="fa-solid fa-circle-exclamation mr-1"></i>{{ sending.warn }}. You can still record.
           </p>
-          <p v-else-if="!sending && devices.offline.length" class="mt-1 text-[15px] text-amber-700">
+          <p v-else-if="!sending && devices.offline.length" class="mt-1 text-[15px] text-amber-700 dark:text-amber-300">
             <i class="fa-solid fa-circle-exclamation mr-1"></i>{{ offlineText }}. You can still record.
           </p>
         </div>
@@ -81,41 +81,41 @@
           <KioskTags :tags="draftTags" :suggestions="suggestions(draftTags)" optional placeholder="For example a job number"
                      @update="t => draftTags = t"/>
           <div class="flex flex-col gap-2">
-            <label for="kiosk-note" class="text-[15px] font-medium">Note <span class="font-normal text-gray-400">optional</span></label>
+            <label for="kiosk-note" class="text-[15px] font-medium">Note <span class="font-normal text-gray-400 dark:text-slate-500">optional</span></label>
             <input id="kiosk-note" v-model="draftNote" type="text" placeholder="For example new insert fitted" :class="FIELD"/>
           </div>
         </div>
-        <p v-if="acl_ready && !may.record" class="text-center text-[15px] text-gray-500">This account can't record on this equipment. Ask an admin for access.</p>
+        <p v-if="acl_ready && !may.record" class="text-center text-[15px] text-gray-500 dark:text-slate-400">This account can't record on this equipment. Ask an admin for access.</p>
         <button v-if="may.record" type="button" :class="BIG_START" :disabled="busy || !(operator || operatorDraft.trim())" @click="start()">
           <i v-if="busy" class="fa-solid fa-circle-notch animate-spin text-2xl"></i>
-          <i v-else class="fa-solid fa-circle text-xl text-red-400"></i>Start recording
+          <i v-else class="fa-solid fa-circle text-xl text-red-400 dark:text-red-200"></i>Start recording
         </button>
-        <p v-if="may.record && !operator && !operatorDraft.trim()" class="-mt-3 text-center text-sm text-gray-500">Enter your name to start.</p>
+        <p v-if="may.record && !operator && !operatorDraft.trim()" class="-mt-3 text-center text-sm text-gray-500 dark:text-slate-400">Enter your name to start.</p>
       </section>
 
       <!-- Recording -->
       <section v-else-if="phase === 'recording'" :class="PANEL">
         <div class="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <div class="flex items-center gap-2.5 whitespace-nowrap text-lg font-semibold text-green-600">
+            <div class="flex items-center gap-2.5 whitespace-nowrap text-lg font-semibold text-green-600 dark:text-green-400">
               <span class="h-3 w-3 rounded-full bg-green-500 motion-safe:animate-pulse"></span>Recording
-              <span v-if="refLabel" class="font-medium text-slate-700">· {{ refLabel }} reference window</span>
+              <span v-if="refLabel" class="font-medium text-slate-700 dark:text-slate-200">· {{ refLabel }} reference window</span>
             </div>
             <div class="mt-2 text-[96px] font-semibold leading-none tracking-tight tabular-nums">{{ fmt_elapsed(now - startedAt) }}</div>
           </div>
-          <div class="text-right text-[15px] leading-[22px] text-gray-700">
+          <div class="text-right text-[15px] leading-[22px] text-gray-700 dark:text-slate-200">
             <div>{{ run_name(eqName, startedAt, recording.reference) }}</div>
-            <div class="text-gray-500">Started {{ fmt_clock(startedAt, true) }}<template v-if="recording.operator"> by {{ recording.operator }}</template></div>
-            <div class="text-gray-500">
+            <div class="text-gray-500 dark:text-slate-400">Started {{ fmt_clock(startedAt, true) }}<template v-if="recording.operator"> by {{ recording.operator }}</template></div>
+            <div class="text-gray-500 dark:text-slate-400">
               <template v-if="sending">{{ sending.text }}<template v-if="sending.last != null"> · last data {{ fmt_ago(sending.last, now) }}</template></template>
               <template v-else>{{ devices.text }}</template>
             </div>
           </div>
         </div>
-        <p v-if="sending?.warn" class="text-[15px] text-amber-700">
+        <p v-if="sending?.warn" class="text-[15px] text-amber-700 dark:text-amber-300">
           <i class="fa-solid fa-circle-exclamation mr-1"></i>{{ sending.warn }}
         </p>
-        <p v-else-if="!sending && devices.offline.length" class="text-[15px] text-amber-700">
+        <p v-else-if="!sending && devices.offline.length" class="text-[15px] text-amber-700 dark:text-amber-300">
           <i class="fa-solid fa-circle-exclamation mr-1"></i>{{ offlineText }}
         </p>
         <div class="grid gap-4 md:grid-cols-2">
@@ -127,7 +127,7 @@
                    enterkeyhint="done" @focus="noteFocused = true" @blur="saveRecNote" @keydown.enter.prevent="e => e.target.blur()"/>
           </div>
         </div>
-        <p v-if="acl_ready && !may.stop_record" class="text-center text-[15px] text-gray-500">This account can't stop recordings on this equipment. Ask an admin for access.</p>
+        <p v-if="acl_ready && !may.stop_record" class="text-center text-[15px] text-gray-500 dark:text-slate-400">This account can't stop recordings on this equipment. Ask an admin for access.</p>
         <button v-if="may.stop_record" type="button" :class="BIG_STOP" :disabled="saving" @click="stop">
           <i class="fa-solid fa-stop"></i>{{ recording.reference ? 'Stop reference' : 'Stop recording' }}
         </button>
@@ -135,9 +135,9 @@
 
       <!-- Saving -->
       <section v-else-if="phase === 'saving'" class="flex flex-1 flex-col items-center justify-center gap-4" role="status">
-        <i class="fa-solid fa-circle-notch animate-spin text-[40px] text-slate-500"></i>
+        <i class="fa-solid fa-circle-notch animate-spin text-[40px] text-slate-500 dark:text-slate-400"></i>
         <div class="text-[26px] font-semibold">Saving recording</div>
-        <div v-if="savingAt" class="text-gray-500">Stopped at {{ fmt_clock(savingAt, true) }}</div>
+        <div v-if="savingAt" class="text-gray-500 dark:text-slate-400">Stopped at {{ fmt_clock(savingAt, true) }}</div>
       </section>
 
       <!-- Waiting to save (offline) -->
@@ -146,7 +146,7 @@
           <span :class="MARK" class="bg-amber-500"><i class="fa-solid fa-clock"></i></span>
           <div>
             <h1 class="text-[30px] font-semibold leading-[34px] tracking-tight">Stopped at {{ fmt_clock(pending.stoppedAt, true) }}, waiting to save</h1>
-            <p class="text-[15px] text-gray-500">This tablet keeps the stop time and sends it when the connection returns. The recording is safe on the server.</p>
+            <p class="text-[15px] text-gray-500 dark:text-slate-400">This tablet keeps the stop time and sends it when the connection returns. The recording is safe on the server.</p>
           </div>
         </div>
         <Button v-if="may.stop_record" variant="outline" class="h-[72px] gap-2 text-xl" @click="tryPending(true)">
@@ -160,8 +160,8 @@
           <span :class="MARK" class="bg-red-500"><i class="fa-solid fa-exclamation"></i></span>
           <div>
             <h1 class="text-[30px] font-semibold leading-[34px] tracking-tight">The dataset was not saved</h1>
-            <p class="text-[15px] text-gray-500">The recording is safe on the server. Try again, or leave it for an admin.</p>
-            <p v-if="failedDetail" class="mt-1 text-sm text-red-600">{{ failedDetail }}</p>
+            <p class="text-[15px] text-gray-500 dark:text-slate-400">The recording is safe on the server. Try again, or leave it for an admin.</p>
+            <p v-if="failedDetail" class="mt-1 text-sm text-red-600 dark:text-red-400">{{ failedDetail }}</p>
           </div>
         </div>
         <div class="grid grid-cols-[2fr_1fr] gap-4">
@@ -178,53 +178,53 @@
           <span :class="MARK" class="bg-green-600"><i class="fa-solid fa-check"></i></span>
           <div>
             <h1 class="text-[30px] font-semibold leading-[34px] tracking-tight">Recording saved</h1>
-            <p class="text-[15px] text-gray-500">Stored as a dataset at {{ fmt_clock(savedNow.savedAt) }}. You can leave this screen.</p>
+            <p class="text-[15px] text-gray-500 dark:text-slate-400">Stored as a dataset at {{ fmt_clock(savedNow.savedAt) }}. You can leave this screen.</p>
           </div>
         </div>
-        <div v-if="savedNow.problems?.length" class="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-[15px] text-amber-800">
+        <div v-if="savedNow.problems?.length" class="rounded-md border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950 px-4 py-3 text-[15px] text-amber-800 dark:text-amber-200">
           Saved, but these details were not: {{ savedNow.problems.join('; ') }}. An admin can add them on the dataset page.
         </div>
-        <div class="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
-          <div class="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
+        <div class="overflow-hidden rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm">
+          <div class="flex items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 px-5 py-4">
             <div class="min-w-0 truncate text-xl font-semibold tracking-tight" :title="savedNow.name">{{ savedNow.name }}</div>
             <Button variant="outline" class="h-12 shrink-0 gap-2 px-4 text-base" @click="router.push(`/datasets/${savedNow.run}`)">
               View dataset<i class="fa-solid fa-arrow-right text-[13px]"></i>
             </Button>
           </div>
           <div class="grid grid-cols-3">
-            <div v-for="(c, i) in savedCells" :key="c.label" class="px-5 py-4" :class="i < 2 ? 'border-r border-slate-200' : ''">
-              <div class="text-[13px] text-gray-500">{{ c.label }}</div>
+            <div v-for="(c, i) in savedCells" :key="c.label" class="px-5 py-4" :class="i < 2 ? 'border-r border-slate-200 dark:border-slate-800' : ''">
+              <div class="text-[13px] text-gray-500 dark:text-slate-400">{{ c.label }}</div>
               <div class="mt-px text-[30px] font-semibold leading-[34px] tracking-tight tabular-nums">{{ c.value }}</div>
             </div>
           </div>
-          <div class="flex flex-wrap items-center justify-between gap-4 border-t border-slate-200 bg-slate-50 px-5 py-3 text-sm">
+          <div class="flex flex-wrap items-center justify-between gap-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800 px-5 py-3 text-sm">
             <div class="flex flex-wrap items-center gap-2">
-              <span v-for="t in savedNow.tags ?? []" :key="t" class="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2 py-0.5 text-[13px]">
-                <i class="fa-solid fa-tag text-[10px] text-gray-500"></i>{{ t }}
+              <span v-for="t in savedNow.tags ?? []" :key="t" class="inline-flex items-center gap-1 rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-2 py-0.5 text-[13px]">
+                <i class="fa-solid fa-tag text-[10px] text-gray-500 dark:text-slate-400"></i>{{ t }}
               </span>
             </div>
-            <div class="flex flex-wrap items-center gap-3 text-gray-700">
+            <div class="flex flex-wrap items-center gap-3 text-gray-700 dark:text-slate-200">
               <span class="whitespace-nowrap">{{ savedNow.devices }} {{ savedNow.devices === 1 ? 'device' : 'devices' }}</span>
-              <span v-if="savedGap?.gap" class="inline-flex items-center gap-1.5 text-amber-700">
+              <span v-if="savedGap?.gap" class="inline-flex items-center gap-1.5 text-amber-700 dark:text-amber-300">
                 <span class="h-2 w-2 shrink-0 rounded-full bg-amber-500"></span>{{ savedGap.text }}
               </span>
-              <span v-else-if="savedGap" class="whitespace-nowrap text-green-600">No gaps</span>
+              <span v-else-if="savedGap" class="whitespace-nowrap text-green-600 dark:text-green-400">No gaps</span>
             </div>
           </div>
         </div>
         <div class="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-4">
           <button v-if="may.record" type="button" :class="BIG_PRIMARY" class="h-24 text-[26px]" :disabled="busy" @click="startNext">
-            <i class="fa-solid fa-circle text-base text-red-400"></i>Start recording
+            <i class="fa-solid fa-circle text-base text-red-400 dark:text-red-200"></i>Start recording
           </button>
           <Button v-if="may.record" variant="outline" class="h-24 flex-col gap-0.5 whitespace-normal rounded-lg" :disabled="!resumeMs || busy" @click="resume">
             <span class="text-lg font-semibold"><i class="fa-solid fa-rotate-left mr-1 text-[15px]"></i>Resume recording</span>
-            <span class="text-[13px] font-normal text-gray-500">{{ resumeText }}</span>
+            <span class="text-[13px] font-normal text-gray-500 dark:text-slate-400">{{ resumeText }}</span>
           </Button>
         </div>
       </section>
 
       <!-- Footer -->
-      <footer class="flex min-h-16 shrink-0 flex-wrap items-center justify-center gap-2 border-t border-slate-200 px-4 py-1.5">
+      <footer class="flex min-h-16 shrink-0 flex-wrap items-center justify-center gap-2 border-t border-slate-200 dark:border-slate-800 px-4 py-1.5">
         <template v-if="phase === 'recording'">
           <Button v-if="may.record" variant="ghost" class="h-[52px] gap-2 px-5 text-base" @click="openDialog('correct')">
             <i class="fa-solid fa-clock-rotate-left"></i>Correct start time
@@ -291,9 +291,9 @@ import { useAccessStore } from '@store/useAccessStore.js'
 import { dataset_access } from '@/lib/datasets/access.js'
 
 const PANEL = 'mx-auto grid w-full max-w-[920px] flex-1 auto-rows-max content-center gap-6 overflow-auto px-6 py-6 md:px-16'
-const FIELD = 'h-14 w-full rounded-md border border-slate-200 bg-white px-4 text-base outline-none focus-visible:ring-2 focus-visible:ring-slate-950 focus-visible:ring-offset-2'
-const BIG = 'inline-flex items-center justify-center gap-4 rounded-lg font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950 focus-visible:ring-offset-2 disabled:opacity-50'
-const BIG_PRIMARY = `${BIG} bg-slate-900 text-slate-50 hover:bg-slate-900/90`
+const FIELD = 'h-14 w-full rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 text-base outline-none focus-visible:ring-2 focus-visible:ring-slate-950 dark:focus-visible:ring-slate-300 focus-visible:ring-offset-2'
+const BIG = 'inline-flex items-center justify-center gap-4 rounded-lg font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950 dark:focus-visible:ring-slate-300 focus-visible:ring-offset-2 disabled:opacity-50'
+const BIG_PRIMARY = `${BIG} bg-slate-900 text-slate-50 hover:bg-slate-900 dark:hover:bg-slate-200/90`
 const BIG_START = `${BIG_PRIMARY} h-[120px] text-[32px]`
 const BIG_STOP = `${BIG} h-[120px] bg-red-500 text-[32px] text-slate-50 hover:bg-red-500/90`
 const MARK = 'inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-xl text-white'

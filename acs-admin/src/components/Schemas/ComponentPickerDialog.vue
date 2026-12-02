@@ -16,24 +16,24 @@
 
       <div class="max-h-80 overflow-y-auto border rounded-md divide-y">
         <button v-for="entry in results" :key="entry.uuid"
-            class="flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-slate-100"
-            :class="chosen === entry.uuid ? 'bg-slate-100' : ''"
+            class="flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-slate-100 dark:hover:bg-slate-800"
+            :class="chosen === entry.uuid ? 'bg-slate-100 dark:bg-slate-800' : ''"
             @click="chosen = entry.uuid">
-          <i class="fa-solid fa-fw fa-cube text-slate-700"></i>
+          <i class="fa-solid fa-fw fa-cube text-slate-700 dark:text-slate-200"></i>
           <span class="flex min-w-0 flex-1 flex-col">
             <span class="truncate text-sm font-medium">{{ entry.label }}</span>
-            <span class="truncate font-mono text-xs text-gray-400">{{ entry.uuid }}</span>
+            <span class="truncate font-mono text-xs text-gray-400 dark:text-slate-500">{{ entry.uuid }}</span>
           </span>
           <Badge v-if="entry.isDraft" variant="outline"
               class="shrink-0 gap-1.5 border-dashed font-normal">
             <i class="fa-solid fa-pen text-[8px]"></i>Draft
           </Badge>
           <span v-else-if="entry.origin === 'AMRC library'"
-              class="shrink-0 text-xs text-gray-400">
-            <i class="fa-solid fa-lock mr-1 text-[9px] text-slate-300"></i>Library
+              class="shrink-0 text-xs text-gray-400 dark:text-slate-500">
+            <i class="fa-solid fa-lock mr-1 text-[9px] text-slate-300 dark:text-slate-700"></i>Library
           </span>
         </button>
-        <p v-if="!results.length" class="px-3 py-6 text-sm text-gray-400 text-center">
+        <p v-if="!results.length" class="px-3 py-6 text-sm text-gray-400 dark:text-slate-500 text-center">
           Nothing matches.
         </p>
       </div>
@@ -42,7 +42,7 @@
         <Switch :model-value="asList" @update:model-value="v => asList = v"/>
         <div class="flex flex-col">
           <label class="text-sm font-medium">There can be more than one</label>
-          <p class="text-xs text-gray-500">
+          <p class="text-xs text-gray-500 dark:text-slate-400">
             Creates a list, so each one is named individually.
           </p>
         </div>

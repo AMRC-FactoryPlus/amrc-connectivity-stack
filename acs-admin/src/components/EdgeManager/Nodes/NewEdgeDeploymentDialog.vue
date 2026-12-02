@@ -30,7 +30,7 @@
                 <SelectItem v-for="host in hosts" :value="host.hostname" :key="host.hostname">
                   <div class="flex items-center justify-between gap-2">
                     <div class="font-medium">{{host.hostname}}</div>
-                    <div class="flex items-center justify-center gap-1.5 text-gray-400">
+                    <div class="flex items-center justify-center gap-1.5 text-gray-400 dark:text-slate-500">
                       <i class="fa-solid fa-microchip text-sm"></i>
                       <div>{{host.arch}}</div>
                     </div>

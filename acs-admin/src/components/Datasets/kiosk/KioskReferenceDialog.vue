@@ -12,12 +12,12 @@
         <DialogDescription>A short recording of the equipment in a known state.</DialogDescription>
       </DialogHeader>
       <KioskChips v-model="type" :options="types" wide/>
-      <p v-if="error" class="text-sm text-red-600">{{ error }}</p>
+      <p v-if="error" class="text-sm text-red-600 dark:text-red-400">{{ error }}</p>
       <DialogFooter class="gap-2">
         <Button variant="outline" class="h-12 px-6 text-base" :disabled="busy" @click="emit('already', type)">It already happened</Button>
         <Button class="h-12 px-6 text-base" :disabled="busy || offline" @click="emit('start', type)">
           <i v-if="busy" class="fa-solid fa-circle-notch mr-2 animate-spin"></i>
-          <i v-else class="fa-solid fa-circle mr-2 text-[10px] text-red-400"></i>Start now
+          <i v-else class="fa-solid fa-circle mr-2 text-[10px] text-red-400 dark:text-red-200"></i>Start now
         </Button>
       </DialogFooter>
     </DialogContent>

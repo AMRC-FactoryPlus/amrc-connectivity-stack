@@ -28,9 +28,9 @@
         v-if="type(key) === 'metric'"
         :is-active="isMetricSelected(key)"
         :class="[
-          'h-7 border-l -ml-2 rounded-none hover:bg-gray-100 rounded-r-full',
-          isMetricSelected(key) ? 'border-l-2 border-gray-500 !bg-gray-200/70 font-medium' : '',
-          dropKey === key ? '!bg-blue-100 ring-1 ring-inset ring-blue-400' : ''
+          'h-7 border-l -ml-2 rounded-none hover:bg-gray-100 dark:hover:bg-slate-800 rounded-r-full',
+          isMetricSelected(key) ? 'border-l-2 border-gray-500 dark:border-slate-400 !bg-gray-200 dark:bg-slate-700/70 font-medium' : '',
+          dropKey === key ? '!bg-blue-100 dark:bg-blue-900 ring-1 ring-inset ring-blue-400' : ''
         ]"
         @click="$emit('selected', [{
           key: key,
@@ -45,8 +45,8 @@
         <div class="flex items-center gap-1 justify-between w-full">
             {{ key }}
           <div class="flex items-center gap-1">
-          <i v-if="isMetricNotRecorded(key)" class="fa-solid fa-circle-exclamation text-red-500 text-xs" title="Not recorded to historian"></i>
-          <i v-else-if="isMetricInModel(key)" class="fa-solid fa-circle-check text-green-500 text-xs" title="Added to model"></i>
+          <i v-if="isMetricNotRecorded(key)" class="fa-solid fa-circle-exclamation text-red-500 dark:text-red-400 text-xs" title="Not recorded to historian"></i>
+          <i v-else-if="isMetricInModel(key)" class="fa-solid fa-circle-check text-green-500 dark:text-green-400 text-xs" title="Added to model"></i>
           </div>
         </div>
       </SidebarMenuButton>
@@ -66,7 +66,7 @@
                 v-if="'patternProperties' in schema.properties[key]"
                 variant="outline"
                 size="plain"
-                class="h-5 pl-1 pr-1.5 flex items-center justify-center gap-0.5 text-gray-500 border-gray-400 text-xs hover:!bg-gray-900 hover:!border-gray-900 hover:!text-white"
+                class="h-5 pl-1 pr-1.5 flex items-center justify-center gap-0.5 text-gray-500 dark:text-slate-400 border-gray-400 dark:border-slate-600 text-xs hover:!bg-gray-900 dark:hover:!bg-slate-700 hover:!border-gray-900 dark:hover:!border-slate-700 hover:!text-white"
                 @click.stop="newObject(key, schema)"
               >
                 <i class="fa-solid fa-plus fa-fw" style="font-size: 10px"/>
@@ -76,7 +76,7 @@
                 v-else-if="canBeDeleted()"
                 variant="ghost"
                 size="plain"
-                class="size-5 items-center justify-center gap-0.5 text-gray-500 hover:text-red-300 hidden group-hover:flex"
+                class="size-5 items-center justify-center gap-0.5 text-gray-500 dark:text-slate-400 hover:text-red-300 hidden group-hover:flex"
                 @click.stop="$emit('deleteObject', [{ key }])"
               >
                 <i class="fa-sharp fa-solid fa-trash text-xs"/>
@@ -87,7 +87,7 @@
           <CollapsibleContent>
             <div class="ml-4">
               <!-- Empty state -->
-              <div v-if="isEmptyNesting(schema, key)" class="text-sm text-gray-500 py-2">
+              <div v-if="isEmptyNesting(schema, key)" class="text-sm text-gray-500 dark:text-slate-400 py-2">
                 No items added
               </div>
 

@@ -12,10 +12,10 @@
             <DialogDescription>{{stepDescription}}</DialogDescription>
           </div>
           <div class="flex flex-col items-end gap-1.5 flex-none">
-            <span class="text-[11px] text-gray-400 whitespace-nowrap">Step {{step}} of 2</span>
+            <span class="text-[11px] text-gray-400 dark:text-slate-500 whitespace-nowrap">Step {{step}} of 2</span>
             <div class="flex gap-1">
-              <span class="w-[22px] h-[3px] rounded-sm bg-slate-900"></span>
-              <span class="w-[22px] h-[3px] rounded-sm" :class="step === 2 ? 'bg-slate-900' : 'bg-slate-200'"></span>
+              <span class="w-[22px] h-[3px] rounded-sm bg-slate-900 dark:bg-slate-100"></span>
+              <span class="w-[22px] h-[3px] rounded-sm" :class="step === 2 ? 'bg-slate-900 dark:bg-slate-100' : 'bg-slate-200 dark:bg-slate-700'"></span>
             </div>
           </div>
         </div>
@@ -23,55 +23,55 @@
 
       <!-- Step 1: choose the target host -->
       <div v-if="step === 1" class="flex flex-col gap-4 overflow-y-auto max-h-[50vh] fix-inset">
-        <div class="flex items-center gap-2.5 flex-wrap rounded-md bg-gray-50 px-3 py-2.5">
-          <span class="text-[11px] uppercase tracking-wide text-gray-400">Currently on</span>
+        <div class="flex items-center gap-2.5 flex-wrap rounded-md bg-gray-50 dark:bg-slate-800 px-3 py-2.5">
+          <span class="text-[11px] uppercase tracking-wide text-gray-400 dark:text-slate-500">Currently on</span>
           <span class="text-sm font-medium font-mono">{{currentHostname ?? 'Floating'}}</span>
           <StaleHostPill v-if="currentHostStale"/>
         </div>
 
-        <div v-if="!reportedHosts.length && !offerFloating" class="text-sm text-gray-400">
+        <div v-if="!reportedHosts.length && !offerFloating" class="text-sm text-gray-400 dark:text-slate-500">
           This cluster is not reporting any other hosts, so there is nowhere to move to.
         </div>
 
         <div v-if="reportedHosts.length" class="flex flex-col gap-2">
-          <div class="text-xs font-semibold uppercase tracking-wide text-gray-500">
+          <div class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-slate-400">
             Hosts reported by this cluster
           </div>
           <button
               v-for="host in reportedHosts"
               :key="host.hostname"
               type="button"
-              class="relative flex items-center gap-3 w-full text-left px-3.5 py-3 rounded-md bg-white ring-1 ring-inset ring-slate-200 hover:bg-gray-50"
-              :class="isSelected(host.hostname) ? 'ring-2 ring-slate-900' : ''"
+              class="relative flex items-center gap-3 w-full text-left px-3.5 py-3 rounded-md bg-white dark:bg-slate-900 ring-1 ring-inset ring-slate-200 dark:ring-slate-700 hover:bg-gray-50 dark:hover:bg-slate-800"
+              :class="isSelected(host.hostname) ? 'ring-2 ring-slate-900 dark:ring-slate-100' : ''"
               @click="selected = host.hostname"
           >
-            <span class="relative w-4 h-4 rounded-full flex-none ring-[1.5px] ring-inset ring-slate-300"
-                :class="isSelected(host.hostname) ? 'ring-[5px] ring-slate-900' : ''"></span>
+            <span class="relative w-4 h-4 rounded-full flex-none ring-[1.5px] ring-inset ring-slate-300 dark:ring-slate-700"
+                :class="isSelected(host.hostname) ? 'ring-[5px] ring-slate-900 dark:ring-slate-100' : ''"></span>
             <span class="flex flex-col gap-0.5 min-w-0 flex-1">
               <span class="text-sm font-medium font-mono">{{host.hostname}}</span>
-              <span class="flex items-center gap-1.5 text-xs text-gray-400">
+              <span class="flex items-center gap-1.5 text-xs text-gray-400 dark:text-slate-500">
                 <i class="fa-solid fa-microchip text-[10px]"></i>{{host.arch}}
               </span>
             </span>
-            <span class="text-xs text-gray-500 flex-none">{{occupancy(host.hostname)}}</span>
+            <span class="text-xs text-gray-500 dark:text-slate-400 flex-none">{{occupancy(host.hostname)}}</span>
           </button>
         </div>
 
         <div v-if="offerFloating" class="flex flex-col gap-2">
-          <div class="text-xs font-semibold uppercase tracking-wide text-gray-500">
+          <div class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-slate-400">
             Or leave it to the scheduler
           </div>
           <button
               type="button"
-              class="relative flex items-center gap-3 w-full text-left px-3.5 py-3 rounded-md bg-white ring-1 ring-inset ring-slate-200 hover:bg-gray-50"
-              :class="isSelected(null) ? 'ring-2 ring-slate-900' : ''"
+              class="relative flex items-center gap-3 w-full text-left px-3.5 py-3 rounded-md bg-white dark:bg-slate-900 ring-1 ring-inset ring-slate-200 dark:ring-slate-700 hover:bg-gray-50 dark:hover:bg-slate-800"
+              :class="isSelected(null) ? 'ring-2 ring-slate-900 dark:ring-slate-100' : ''"
               @click="selected = null; floatingChosen = true"
           >
-            <span class="relative w-4 h-4 rounded-full flex-none ring-[1.5px] ring-inset ring-slate-300"
-                :class="isSelected(null) ? 'ring-[5px] ring-slate-900' : ''"></span>
+            <span class="relative w-4 h-4 rounded-full flex-none ring-[1.5px] ring-inset ring-slate-300 dark:ring-slate-700"
+                :class="isSelected(null) ? 'ring-[5px] ring-slate-900 dark:ring-slate-100' : ''"></span>
             <span class="flex flex-col gap-0.5 flex-1">
               <span class="text-sm font-medium">Floating</span>
-              <span class="text-xs text-gray-400">Any host in the cluster. Host paths will not be guaranteed.</span>
+              <span class="text-xs text-gray-400 dark:text-slate-500">Any host in the cluster. Host paths will not be guaranteed.</span>
             </span>
           </button>
         </div>
@@ -79,22 +79,22 @@
 
       <!-- Step 2: review what comes with it -->
       <div v-if="step === 2" class="flex flex-col gap-4 overflow-y-auto max-h-[50vh] fix-inset">
-        <div class="flex items-center gap-3 rounded-md bg-gray-50 px-3 py-2.5">
-          <span class="text-sm text-gray-500 font-mono">{{currentHostname ?? 'Floating'}}</span>
-          <i class="fa-solid fa-arrow-right text-[11px] text-gray-400"></i>
+        <div class="flex items-center gap-3 rounded-md bg-gray-50 dark:bg-slate-800 px-3 py-2.5">
+          <span class="text-sm text-gray-500 dark:text-slate-400 font-mono">{{currentHostname ?? 'Floating'}}</span>
+          <i class="fa-solid fa-arrow-right text-[11px] text-gray-400 dark:text-slate-500"></i>
           <span class="text-sm font-semibold font-mono">{{targetLabel}}</span>
         </div>
 
         <div v-if="hostPortProblem"
-            class="flex gap-2.5 rounded-md bg-red-50 ring-1 ring-inset ring-red-200 p-3">
-          <i class="fa-solid fa-circle-xmark text-xs text-red-700 mt-0.5"></i>
-          <div class="text-xs leading-relaxed text-red-800">{{hostPortProblem}}</div>
+            class="flex gap-2.5 rounded-md bg-red-50 dark:bg-red-950 ring-1 ring-inset ring-red-200 dark:ring-red-900 p-3">
+          <i class="fa-solid fa-circle-xmark text-xs text-red-700 dark:text-red-300 mt-0.5"></i>
+          <div class="text-xs leading-relaxed text-red-800 dark:text-red-200">{{hostPortProblem}}</div>
         </div>
 
         <div v-if="valuesOverrideHostname"
-            class="flex gap-2.5 rounded-md bg-amber-50 ring-1 ring-inset ring-amber-200 p-3">
-          <i class="fa-solid fa-triangle-exclamation text-xs text-amber-700 mt-0.5"></i>
-          <div class="text-xs leading-relaxed text-amber-800">
+            class="flex gap-2.5 rounded-md bg-amber-50 dark:bg-amber-950 ring-1 ring-inset ring-amber-200 dark:ring-amber-900 p-3">
+          <i class="fa-solid fa-triangle-exclamation text-xs text-amber-700 dark:text-amber-300 mt-0.5"></i>
+          <div class="text-xs leading-relaxed text-amber-800 dark:text-amber-200">
             This deployment sets <span class="font-mono">hostname</span> in its own Helm values,
             which is applied after the host selected here. The move will not take effect until
             that value is removed from the deployment's values.
@@ -103,9 +103,9 @@
 
         <template v-if="isNode">
           <div v-if="anyHostPaths"
-              class="flex gap-2.5 rounded-md bg-amber-50 ring-1 ring-inset ring-amber-200 p-3">
-            <i class="fa-solid fa-triangle-exclamation text-xs text-amber-700 mt-0.5"></i>
-            <div class="text-xs leading-relaxed text-amber-800">
+              class="flex gap-2.5 rounded-md bg-amber-50 dark:bg-amber-950 ring-1 ring-inset ring-amber-200 dark:ring-amber-900 p-3">
+            <i class="fa-solid fa-triangle-exclamation text-xs text-amber-700 dark:text-amber-300 mt-0.5"></i>
+            <div class="text-xs leading-relaxed text-amber-800 dark:text-amber-200">
               Host paths are copied across unchanged. ACS cannot inspect the filesystem of
               <span class="font-semibold">{{targetLabel}}</span>, so check the hardware is
               attached there before moving.
@@ -116,20 +116,20 @@
             <div class="flex items-baseline justify-between gap-3">
               <div class="text-[13px] font-semibold">
                 Connections moving with this node
-                <span class="text-gray-400 font-medium">· {{connections.length}}</span>
+                <span class="text-gray-400 dark:text-slate-500 font-medium">· {{connections.length}}</span>
               </div>
-              <div class="text-xs text-gray-400">{{devicesUnaffected}}</div>
+              <div class="text-xs text-gray-400 dark:text-slate-500">{{devicesUnaffected}}</div>
             </div>
 
-            <div v-if="!connections.length" class="text-sm text-gray-400">
+            <div v-if="!connections.length" class="text-sm text-gray-400 dark:text-slate-500">
               This node has no connections.
             </div>
 
             <div v-for="conn in connections" :key="conn.uuid"
-                class="rounded-md ring-1 ring-inset ring-slate-200 overflow-hidden">
-              <div class="flex items-center justify-between gap-3 px-3 py-2.5 bg-gray-50">
+                class="rounded-md ring-1 ring-inset ring-slate-200 dark:ring-slate-700 overflow-hidden">
+              <div class="flex items-center justify-between gap-3 px-3 py-2.5 bg-gray-50 dark:bg-slate-800">
                 <span class="text-[13px] font-semibold">{{conn.name}}</span>
-                <span class="text-[11px] text-gray-500 px-1.5 py-0.5 rounded-full bg-white ring-1 ring-slate-200">
+                <span class="text-[11px] text-gray-500 dark:text-slate-400 px-1.5 py-0.5 rounded-full bg-white dark:bg-slate-900 ring-1 ring-slate-200 dark:ring-slate-700">
                   {{conn.driverName ?? 'no driver'}}
                 </span>
               </div>
@@ -140,7 +140,7 @@
           </div>
         </template>
 
-        <div v-else class="text-sm text-gray-400">
+        <div v-else class="text-sm text-gray-400 dark:text-slate-500">
           Nothing else references this host.
         </div>
       </div>

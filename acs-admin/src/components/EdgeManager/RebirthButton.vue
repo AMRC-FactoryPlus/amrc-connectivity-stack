@@ -6,7 +6,7 @@
           size="xs"
           variant="outline"
           :disabled="loading"
-          class="ml-auto flex items-center justify-center gap-1.5 hover:bg-gray-800 hover:text-white"
+          class="ml-auto flex items-center justify-center gap-1.5 hover:bg-gray-800 hover:text-white dark:hover:bg-slate-200 dark:hover:text-slate-900"
           @click.stop="rebirth"
         >
           <i class="fa-solid" :class="loading ? 'fa-circle-notch animate-spin' : 'fa-tower-broadcast'"></i>

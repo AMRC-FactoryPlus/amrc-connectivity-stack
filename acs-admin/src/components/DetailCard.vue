@@ -12,7 +12,7 @@
               {{badge}}
             </div>
           </div>
-          <h3 v-if="title" class="text-gray-500 text-sm flex items-center gap-1.5">
+          <h3 v-if="title" class="text-gray-500 dark:text-slate-400 text-sm flex items-center gap-1.5">
             <i v-if="titleIcon" :class="`fa-solid fa-${titleIcon} text-xs`"></i>
             <div>{{title}}</div>
           </h3>
@@ -28,17 +28,17 @@
             </component>
           </template>
           <slot name="subtitle"></slot>
-          <div v-if="subtitle" class="text-gray-500 text-sm max-w-xl">{{subtitle}}</div>
+          <div v-if="subtitle" class="text-gray-500 dark:text-slate-400 text-sm max-w-xl">{{subtitle}}</div>
           <component :is="copyable ? 'Copyable' : 'div'" v-if="detail" :text="detail" class="flex items-center">
             <div :title="detailTooltip"
-                class="flex items-center justify-center gap-1 text-xs text-gray-950 bg-gray-100 px-1.5 py-0.5 rounded-md opacity-60 hover:opacity-100">
+                class="flex items-center justify-center gap-1 text-xs text-gray-950 dark:text-slate-50 bg-gray-100 dark:bg-slate-800 px-1.5 py-0.5 rounded-md opacity-60 hover:opacity-100">
               <i v-if="detailIcon" :class="`fa-solid fa-${detailIcon}`"></i>
               <div>{{detail}}</div>
             </div>
           </component>
           <component :is="copyable ? 'Copyable' : 'div'" v-if="secondDetail" :text="secondDetail" class="flex items-center">
             <div :title="secondDetailTooltip"
-                class="flex items-center justify-center gap-1 text-xs text-gray-950 bg-gray-100 px-1.5 py-0.5 rounded-md opacity-60 hover:opacity-100">
+                class="flex items-center justify-center gap-1 text-xs text-gray-950 dark:text-slate-50 bg-gray-100 dark:bg-slate-800 px-1.5 py-0.5 rounded-md opacity-60 hover:opacity-100">
               <i v-if="secondDetailIcon" :class="`fa-solid fa-${secondDetailIcon}`"></i>
               <div>{{secondDetail}}</div>
             </div>

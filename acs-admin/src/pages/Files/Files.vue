@@ -32,7 +32,7 @@
                 <div class="font-semibold text-xl">File</div>
               </div>
               <Button title="Go to config entry" size="xs" class="flex gap-1" @click="goToObject" variant="ghost">
-                <i class="fa-solid fa-external-link text-gray-400"></i>
+                <i class="fa-solid fa-external-link text-gray-400 dark:text-slate-500"></i>
               </Button>
             </div>
             <Button class="flex mr-2" variant="outline" :disabled="!selectedRow.file_uuid" @click="download">

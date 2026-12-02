@@ -20,12 +20,12 @@
       </div>
       <div class="flex flex-col gap-1">
         <label class="text-sm font-medium">ISA-95 Placement</label>
-        <p class="text-xs text-gray-500">
+        <p class="text-xs text-gray-500 dark:text-slate-400">
           Where the device sits on the UNS. Choose at least an Enterprise.
         </p>
-        <div v-if="isa95.ready && isa95.enterprises.length === 0" class="text-sm text-gray-500">
+        <div v-if="isa95.ready && isa95.enterprises.length === 0" class="text-sm text-gray-500 dark:text-slate-400">
           There is no ISA-95 vocabulary yet. Create an Enterprise on the
-          <RouterLink to="/isa95" class="underline hover:text-gray-900" @click="close">ISA-95 page</RouterLink>
+          <RouterLink to="/isa95" class="underline hover:text-gray-900 dark:hover:text-slate-200" @click="close">ISA-95 page</RouterLink>
           first.
         </div>
         <ISA95PlacementPicker v-else v-model="placement" :disabled="submitting" required class="mt-2"

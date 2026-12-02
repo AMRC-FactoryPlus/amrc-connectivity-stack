@@ -172,7 +172,7 @@
           </div>
         </template>
       </DataTable>
-      <div v-if="object.rank === 0" class="text-center text-gray-400">Objects of rank 0 cannot have members or subclasses, nor can they be subclasses.</div>
+      <div v-if="object.rank === 0" class="text-center text-gray-400 dark:text-slate-500">Objects of rank 0 cannot have members or subclasses, nor can they be subclasses.</div>
     </div>
 
     <!-- Sidebar -->
@@ -194,7 +194,7 @@
         />
         <div class="pt-2">
           <RouterLink :to="`/configdb/applications/${UUIDs.App.Info}/${object.uuid}`">
-            <Button title="Go to object information" size="xs" class="flex gap-2 text-gray-500" variant="ghost">
+            <Button title="Go to object information" size="xs" class="flex gap-2 text-gray-500 dark:text-slate-400" variant="ghost">
               <i class="fa-solid fa-external-link"></i>
               Go to object information entry
             </Button>
@@ -215,7 +215,7 @@
         />
         <div class="pt-2">
           <RouterLink :to="`/configdb/applications/${UUIDs.App.Registration}/${object.uuid}`">
-            <Button title="Go to object registration" size="xs" class="flex gap-2 text-gray-500" variant="ghost">
+            <Button title="Go to object registration" size="xs" class="flex gap-2 text-gray-500 dark:text-slate-400" variant="ghost">
               <i class="fa-solid fa-external-link"></i>
               Go to object registration entry
             </Button>

@@ -4,21 +4,21 @@
 
 <!-- What the timeline's block styles, data strips and status dots mean. -->
 <template>
-  <div class="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-gray-500">
+  <div class="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-gray-500 dark:text-slate-400">
     <span class="inline-flex items-center gap-1.5">
-      <span class="size-2.5 rounded-sm border border-slate-300 bg-slate-100"></span>Run
+      <span class="size-2.5 rounded-sm border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800"></span>Run
     </span>
     <span class="inline-flex items-center gap-1.5">
-      <span class="size-2.5 rounded-sm border border-green-600 bg-green-50"></span>Recording now
+      <span class="size-2.5 rounded-sm border border-green-600 dark:border-green-700 bg-green-50 dark:bg-green-950"></span>Recording now
     </span>
     <span class="inline-flex items-center gap-1.5">
       <span class="size-2.5 rounded-sm border border-dashed border-slate-500"></span>Reference window
     </span>
     <span class="inline-flex items-center gap-1.5">
-      <span class="size-2.5 rounded-sm border border-dashed border-slate-300"></span>Voided
+      <span class="size-2.5 rounded-sm border border-dashed border-slate-300 dark:border-slate-700"></span>Voided
     </span>
     <span class="inline-flex items-center gap-1.5">
-      <span class="size-2.5 rounded-sm border border-slate-200"
+      <span class="size-2.5 rounded-sm border border-slate-200 dark:border-slate-800"
             style="background: repeating-linear-gradient(135deg, #f8fafc 0 3px, #e2e8f0 3px 5px)"></span>Ongoing, no time window
     </span>
     <span class="inline-flex items-center gap-1.5">

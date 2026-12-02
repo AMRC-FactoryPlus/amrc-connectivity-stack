@@ -7,12 +7,12 @@
   <Card class="flex flex-col gap-2 p-4">
     <div class="font-semibold">Included in</div>
     <RouterLink v-for="id in list" :key="id" :to="`/datasets/${id}`"
-                class="flex items-center gap-2 rounded px-1 py-0.5 text-sm hover:bg-slate-50">
-      <i :class="`fa-solid fa-fw fa-${kind_info(ds.byUuid[id]?.kind).icon} text-xs text-slate-500`"></i>
+                class="flex items-center gap-2 rounded px-1 py-0.5 text-sm hover:bg-slate-50 dark:hover:bg-slate-800">
+      <i :class="`fa-solid fa-fw fa-${kind_info(ds.byUuid[id]?.kind).icon} text-xs text-slate-500 dark:text-slate-400`"></i>
       <span class="truncate hover:underline">{{ ds.byUuid[id] ? ds.name(id) : 'A dataset you cannot see' }}</span>
-      <span class="ml-auto text-xs text-slate-500">{{ ds.byUuid[id] ? kind_info(ds.byUuid[id].kind).label : '' }}</span>
+      <span class="ml-auto text-xs text-slate-500 dark:text-slate-400">{{ ds.byUuid[id] ? kind_info(ds.byUuid[id].kind).label : '' }}</span>
     </RouterLink>
-    <div v-if="!list.length" class="text-sm text-slate-500">Not included in any other dataset you can see.</div>
+    <div v-if="!list.length" class="text-sm text-slate-500 dark:text-slate-400">Not included in any other dataset you can see.</div>
   </Card>
 </template>
 

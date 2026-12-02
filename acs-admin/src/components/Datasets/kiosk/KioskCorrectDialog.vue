@@ -12,10 +12,10 @@
         <DialogDescription>Move the start to when the work began. It cannot be in the future.</DialogDescription>
       </DialogHeader>
       <KioskTimeStepper v-model="from" label="Start" :now="now" show-day/>
-      <p v-if="from !== startedAt" class="text-sm text-gray-700">
+      <p v-if="from !== startedAt" class="text-sm text-gray-700 dark:text-slate-200">
         Was {{ fmt_clock(startedAt, true) }}. The timer counts from {{ fmt_clock(from, true) }}.
       </p>
-      <p v-if="error" class="text-sm text-red-600">{{ error }}</p>
+      <p v-if="error" class="text-sm text-red-600 dark:text-red-400">{{ error }}</p>
       <DialogFooter class="gap-2">
         <Button variant="outline" class="h-12 px-6 text-base" :disabled="busy" @click="emit('close')">Cancel</Button>
         <Button class="h-12 px-6 text-base" :disabled="busy || from === startedAt || from > now" @click="emit('save', from)">

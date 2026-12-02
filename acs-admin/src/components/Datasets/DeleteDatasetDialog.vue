@@ -28,19 +28,19 @@
         </DialogDescription>
       </DialogHeader>
 
-      <ul v-if="blocked && !owner" class="max-h-64 overflow-y-auto rounded-md border border-slate-200 divide-y">
+      <ul v-if="blocked && !owner" class="max-h-64 overflow-y-auto rounded-md border border-slate-200 dark:border-slate-800 divide-y divide-slate-200 dark:divide-slate-800">
         <li v-for="r in remaining" :key="r" class="px-3 py-2 text-sm">
           <RouterLink :to="`/datasets/${r}`" class="hover:underline" @click="close">
             {{ ds.byUuid[r] ? ds.name(r) : 'A dataset you cannot see' }}
           </RouterLink>
-          <div class="text-xs text-slate-400 font-mono">{{ r }}</div>
+          <div class="text-xs text-slate-400 dark:text-slate-500 font-mono">{{ r }}</div>
         </li>
       </ul>
 
-      <p v-if="waiting" class="text-sm text-slate-500">
+      <p v-if="waiting" class="text-sm text-slate-500 dark:text-slate-400">
         <i class="fa-solid fa-circle-notch animate-spin mr-2"></i>{{ waitingText }}
       </p>
-      <p v-if="error" class="text-sm text-red-600">{{ error }}</p>
+      <p v-if="error" class="text-sm text-red-600 dark:text-red-400">{{ error }}</p>
 
       <DialogFooter>
         <Button variant="outline" @click="close">{{ blocked && !owner ? 'Close' : 'Cancel' }}</Button>

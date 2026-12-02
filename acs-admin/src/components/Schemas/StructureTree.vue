@@ -21,7 +21,7 @@
           @click="$emit('select', node)">
 
         <button v-if="expandable(node)"
-            class="w-2.5 shrink-0 text-[8px] text-gray-400 hover:text-slate-900"
+            class="w-2.5 shrink-0 text-[8px] text-gray-400 dark:text-slate-500 hover:text-slate-900 dark:hover:text-slate-50"
             :title="isOpen(node) ? 'Collapse' : 'Expand'"
             @click.stop="toggle(node)">
           <i class="fa-solid" :class="isOpen(node) ? 'fa-chevron-down' : 'fa-chevron-right'"></i>
@@ -37,7 +37,7 @@
              instances may be named; it does not enumerate them. Only a
              device's origin map knows how many there are. -->
         <span v-if="node.kind === 'componentList'"
-            class="shrink-0 text-[10px] text-gray-400">many</span>
+            class="shrink-0 text-[10px] text-gray-400 dark:text-slate-500">many</span>
 
         <!-- Trailing slot: the unit for a metric, the kind otherwise.
              The unit is what tells two metrics apart at a glance. -->
@@ -52,19 +52,19 @@
         <span v-if="!readonly && node.kind !== 'reserved'"
             class="flex items-center shrink-0 -mr-1 opacity-0 pointer-events-none
                    group-hover:opacity-100 group-hover:pointer-events-auto">
-          <button class="h-5 w-5 text-[10px] leading-none text-slate-300 hover:text-slate-700
-                         disabled:opacity-30 disabled:hover:text-slate-300"
+          <button class="h-5 w-5 text-[10px] leading-none text-slate-300 dark:text-slate-600 hover:text-slate-700 dark:hover:text-slate-200 dark:hover:text-slate-300
+                         disabled:opacity-30 disabled:hover:text-slate-300 dark:disabled:hover:text-slate-600"
               title="Move up" :disabled="index === 0"
               @click.stop="$emit('move', { node, delta: -1 })">
             <i class="fa-solid fa-arrow-up"></i>
           </button>
-          <button class="h-5 w-5 text-[10px] leading-none text-slate-300 hover:text-slate-700
-                         disabled:opacity-30 disabled:hover:text-slate-300"
+          <button class="h-5 w-5 text-[10px] leading-none text-slate-300 dark:text-slate-600 hover:text-slate-700 dark:hover:text-slate-200 dark:hover:text-slate-300
+                         disabled:opacity-30 disabled:hover:text-slate-300 dark:disabled:hover:text-slate-600"
               title="Move down" :disabled="index === nodes.length - 1"
               @click.stop="$emit('move', { node, delta: 1 })">
             <i class="fa-solid fa-arrow-down"></i>
           </button>
-          <button class="h-5 w-5 text-[10px] leading-none text-slate-300 hover:text-red-500"
+          <button class="h-5 w-5 text-[10px] leading-none text-slate-300 dark:text-slate-600 hover:text-red-500 dark:hover:text-red-300 dark:hover:text-red-400"
               title="Remove" @click.stop="$emit('remove', node)">
             <i class="fa-solid fa-trash"></i>
           </button>
@@ -73,7 +73,7 @@
 
       <div v-if="node.kind === 'group' && isOpen(node)" class="flex">
         <div class="w-[22px] flex justify-center shrink-0">
-          <div class="w-px bg-slate-200"></div>
+          <div class="w-px bg-slate-200 dark:bg-slate-700"></div>
         </div>
         <div class="flex-1 min-w-0">
           <StructureTree
@@ -84,7 +84,7 @@
               @select="e => $emit('select', e)"
               @remove="e => $emit('remove', e)"
               @move="e => $emit('move', e)"/>
-          <p v-if="!node.children.length" class="py-1 pl-2 text-xs text-gray-400">
+          <p v-if="!node.children.length" class="py-1 pl-2 text-xs text-gray-400 dark:text-slate-500">
             Empty
           </p>
         </div>
@@ -148,10 +148,10 @@ export default {
     },
 
     rowClass (node) {
-      if (node.id === this.selectedId) return 'bg-slate-200 font-medium'
+      if (node.id === this.selectedId) return 'bg-slate-200 dark:bg-slate-700 font-medium'
       if (node.kind === NodeKind.OPAQUE)
-        return 'border border-dashed border-slate-300 bg-gray-50 hover:bg-slate-100'
-      return 'hover:bg-slate-100'
+        return 'border border-dashed border-slate-300 dark:border-slate-700 bg-gray-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800'
+      return 'hover:bg-slate-100 dark:hover:bg-slate-800'
     },
 
     labelClass (node) {
@@ -159,7 +159,7 @@ export default {
       const classes = []
       if (p.mono) classes.push('font-mono text-[13px]')
       if (p.weight) classes.push(p.weight)
-      if (node.kind === NodeKind.OPAQUE) classes.push('text-slate-500')
+      if (node.kind === NodeKind.OPAQUE) classes.push('text-slate-500 dark:text-slate-400')
       return classes.join(' ')
     },
 
@@ -180,13 +180,13 @@ export default {
     },
 
     trailingClass (node) {
-      if (node.kind === NodeKind.OPAQUE) return 'text-gray-500'
+      if (node.kind === NodeKind.OPAQUE) return 'text-gray-500 dark:text-slate-400'
       if (node.kind === NodeKind.METRIC) {
         return node.id === this.selectedId
-          ? 'font-mono text-gray-500'
-          : 'font-mono text-gray-400'
+          ? 'font-mono text-gray-500 dark:text-slate-400'
+          : 'font-mono text-gray-400 dark:text-slate-500'
       }
-      return 'text-gray-400'
+      return 'text-gray-400 dark:text-slate-500'
     },
 
     /* "3 groups · 9 metrics" tells you what is inside a collapsed group

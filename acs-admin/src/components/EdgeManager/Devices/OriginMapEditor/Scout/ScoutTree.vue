@@ -34,7 +34,7 @@
           :aria-expanded="row.has_children ? row.open : undefined"
           :aria-selected="focus === row.id"
           :draggable="is_value(row.id)"
-          class="absolute left-0 right-0 flex items-center gap-2 pr-2 text-xs border-b border-gray-100 cursor-default select-none"
+          class="absolute left-0 right-0 flex items-center gap-2 pr-2 text-xs border-b border-gray-100 dark:border-slate-800 cursor-default select-none"
           :class="row_class(row)"
           :style="{ top: `${row.index * ROW_HEIGHT}px`, height: `${ROW_HEIGHT}px` }"
           @click="on_click(row, $event)"
@@ -58,7 +58,7 @@
           <button v-if="row.has_children"
               type="button"
               tabindex="-1"
-              class="size-4 shrink-0 flex items-center justify-center text-gray-400 hover:text-gray-700"
+              class="size-4 shrink-0 flex items-center justify-center text-gray-400 dark:text-slate-500 hover:text-gray-700 dark:hover:text-slate-200 dark:hover:text-slate-300"
               :aria-label="row.open ? 'Close' : 'Open'"
               @click.stop="$emit('toggle', row.id)"
           >
@@ -66,10 +66,10 @@
           </button>
           <span v-else class="size-4 shrink-0"></span>
           <i class="fa-solid text-[10px] shrink-0"
-              :class="item(row.id).kind === 'folder' ? 'fa-folder text-gray-400' : 'fa-tag text-gray-500'"></i>
+              :class="item(row.id).kind === 'folder' ? 'fa-folder text-gray-400 dark:text-slate-500' : 'fa-tag text-gray-500 dark:text-slate-400'"></i>
           <span class="truncate" :title="item(row.id).name">{{ item(row.id).name || item(row.id).id }}</span>
           <i v-if="item(row.id).more"
-              class="fa-solid fa-ellipsis text-[10px] shrink-0 text-gray-400"
+              class="fa-solid fa-ellipsis text-[10px] shrink-0 text-gray-400 dark:text-slate-500"
               title="The scan did not list what is inside this. Scan this branch to see it."
               aria-label="Not fully listed"></i>
         </div>
@@ -77,26 +77,26 @@
         <!-- Value: at scan in grey, live in black. Next to the name so it
            - stays in view in the docked panel. -->
         <span class="w-24 shrink-0 flex items-center gap-1 min-w-0 font-mono"
-            :class="cells.get(row.id).live ? 'text-gray-900' : 'text-gray-400'"
+            :class="cells.get(row.id).live ? 'text-gray-900 dark:text-slate-50' : 'text-gray-400 dark:text-slate-500'"
             :title="cells.get(row.id).title"
             data-test="value">
           <i v-if="cells.get(row.id).error"
-              class="fa-solid fa-triangle-exclamation shrink-0 text-[10px] text-amber-600"
+              class="fa-solid fa-triangle-exclamation shrink-0 text-[10px] text-amber-600 dark:text-amber-400"
               role="img" :aria-label="cells.get(row.id).error"></i>
           <span class="truncate">{{ cells.get(row.id).text }}</span>
         </span>
 
         <!-- Address -->
-        <span class="font-mono truncate shrink-0 text-gray-600" :style="{ width: `${addressWidth}px` }" :title="address_text(row.id)">
+        <span class="font-mono truncate shrink-0 text-gray-600 dark:text-slate-300" :style="{ width: `${addressWidth}px` }" :title="address_text(row.id)">
           {{ address_text(row.id) }}
         </span>
 
-        <span class="w-16 shrink-0 text-gray-500 truncate">{{ item(row.id).type ?? '' }}</span>
-        <span class="w-6 shrink-0 text-gray-500">{{ item(row.id).access ?? '' }}</span>
+        <span class="w-16 shrink-0 text-gray-500 dark:text-slate-400 truncate">{{ item(row.id).type ?? '' }}</span>
+        <span class="w-6 shrink-0 text-gray-500 dark:text-slate-400">{{ item(row.id).access ?? '' }}</span>
 
         <!-- Mapped-to chip -->
         <span v-if="mapped(row.id).length"
-            class="shrink-0 max-w-40 truncate rounded-full bg-green-100 text-green-800 px-2 py-0.5"
+            class="shrink-0 max-w-40 truncate rounded-full bg-green-100 dark:bg-green-900 text-green-800 dark:text-green-200 px-2 py-0.5"
             :title="mapped(row.id).map(m => `${m.device}: ${m.path.join(' / ')}`).join('\n')"
         >
           {{ chip_text(row.id) }}
@@ -115,7 +115,7 @@
         <button v-if="canBranch && is_branch(row.id)"
             type="button"
             tabindex="-1"
-            class="shrink-0 hidden group-hover:inline rounded px-1.5 py-0.5 text-gray-600 hover:bg-gray-200"
+            class="shrink-0 hidden group-hover:inline rounded px-1.5 py-0.5 text-gray-600 dark:text-slate-300 hover:bg-gray-200 dark:hover:bg-slate-700"
             :class="focus === row.id ? '!inline' : ''"
             title="Scan this branch again"
             @click.stop="$emit('branch', row.id)"
@@ -123,14 +123,14 @@
         <button v-if="is_usable(row.id) && canUse"
             type="button"
             tabindex="-1"
-            class="shrink-0 hidden group-hover:inline rounded px-1.5 py-0.5 text-gray-700 hover:bg-gray-800 hover:text-white"
+            class="shrink-0 hidden group-hover:inline rounded px-1.5 py-0.5 text-gray-700 dark:text-slate-200 hover:bg-gray-800 dark:hover:bg-slate-200 hover:text-white dark:hover:text-slate-900"
             :class="focus === row.id ? '!inline' : ''"
             :title="useTitle"
             @click.stop="$emit('use', row.id)"
         >Use</button>
       </div>
     </div>
-    <div v-if="!rows.length" class="p-4 text-center text-xs text-gray-400">{{ emptyText }}</div>
+    <div v-if="!rows.length" class="p-4 text-center text-xs text-gray-400 dark:text-slate-500">{{ emptyText }}</div>
   </div>
 </template>
 
@@ -340,18 +340,18 @@ export default {
     change (id) {
       const c = this.changes
       if (!c) return null
-      if (c.added.has(id)) return { text: 'New', class: 'bg-blue-100 text-blue-800', title: 'Not in the previous scan' }
+      if (c.added.has(id)) return { text: 'New', class: 'bg-blue-100 dark:bg-blue-900 text-blue-800 dark:text-blue-200', title: 'Not in the previous scan' }
       if (c.changed.has(id))
-        return { text: 'Changed', class: 'bg-amber-100 text-amber-800', title: `Changed: ${c.changed.get(id).join(', ')}` }
-      if (c.renamed.has(id)) return { text: 'Renamed', class: 'bg-gray-100 text-gray-700', title: 'Same address, new name' }
+        return { text: 'Changed', class: 'bg-amber-100 dark:bg-amber-900 text-amber-800 dark:text-amber-200', title: `Changed: ${c.changed.get(id).join(', ')}` }
+      if (c.renamed.has(id)) return { text: 'Renamed', class: 'bg-gray-100 dark:bg-slate-800 text-gray-700 dark:text-slate-200', title: 'Same address, new name' }
       return null
     },
 
     row_class (row) {
       return [
         'group',
-        row.id === this.highlight ? 'bg-amber-50 ring-1 ring-inset ring-amber-300' : '',
-        row.id === this.focus ? 'bg-gray-200/70' : 'hover:bg-gray-100',
+        row.id === this.highlight ? 'bg-amber-50 dark:bg-amber-950 ring-1 ring-inset ring-amber-300 dark:ring-amber-800' : '',
+        row.id === this.focus ? 'bg-gray-200 dark:bg-slate-700/70' : 'hover:bg-gray-100 dark:hover:bg-slate-800',
       ]
     },
 

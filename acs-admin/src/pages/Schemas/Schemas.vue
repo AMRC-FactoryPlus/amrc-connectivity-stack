@@ -37,7 +37,7 @@
             </Tabs>
           </template>
           <template #toolbar-right>
-            <Button variant="ghost" size="sm" class="text-slate-500 whitespace-nowrap"
+            <Button variant="ghost" size="sm" class="text-slate-500 dark:text-slate-400 whitespace-nowrap"
                 @click="hideSuperseded = !hideSuperseded">
               <i class="fa-solid mr-2" :class="hideSuperseded ? 'fa-eye' : 'fa-eye-slash'"></i>
               {{ hideSuperseded ? 'Show superseded' : 'Hide superseded' }}
@@ -58,15 +58,15 @@
       </div>
 
       <!-- Detail rail -->
-      <div v-if="selected" class="w-96 shrink-0 overflow-y-auto border-l border-slate-200">
-        <div class="flex items-center justify-between gap-1 border-b border-slate-200 p-4">
+      <div v-if="selected" class="w-96 shrink-0 overflow-y-auto border-l border-slate-200 dark:border-slate-800">
+        <div class="flex items-center justify-between gap-1 border-b border-slate-200 dark:border-slate-800 p-4">
           <div class="flex min-w-0 items-center gap-2 text-xl font-semibold">
-            <i class="fa-solid fa-shapes shrink-0 text-sm text-slate-500"></i>
+            <i class="fa-solid fa-shapes shrink-0 text-sm text-slate-500 dark:text-slate-400"></i>
             <span class="truncate">{{ selected.name }}</span>
           </div>
           <Button variant="ghost" size="icon" class="h-7 w-7 shrink-0"
               @click="selectedUuid = null">
-            <i class="fa-solid fa-times text-slate-500"></i>
+            <i class="fa-solid fa-times text-slate-500 dark:text-slate-400"></i>
           </Button>
         </div>
 
@@ -76,27 +76,27 @@
                 class="gap-1.5 border-dashed font-normal">
               <i class="fa-solid fa-pen text-[8px]"></i>Draft
             </Badge>
-            <span class="text-xs text-gray-500">{{ statusLine }}</span>
+            <span class="text-xs text-gray-500 dark:text-slate-400">{{ statusLine }}</span>
           </div>
 
           <SidebarDetail icon="box" label="Origin" :value="selected.origin"/>
           <SidebarDetail icon="key" label="Schema UUID" :value="selected.schemaUuid"/>
 
-          <div class="h-px bg-slate-200"></div>
-          <div class="text-xs font-semibold uppercase tracking-wide text-slate-500">
+          <div class="h-px bg-slate-200 dark:bg-slate-700"></div>
+          <div class="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
             Lineage
           </div>
           <LineageTimeline :events="lineage" @open="openUuid"/>
 
           <template v-if="!selected.isDraft">
-            <div class="h-px bg-slate-200"></div>
+            <div class="h-px bg-slate-200 dark:bg-slate-700"></div>
             <SidebarDetail icon="microchip" label="Devices using this"
                 :value="usageSummary"/>
             <SidebarDetail icon="cubes" label="Used in schemas"
                 :value="referenceSummary"/>
           </template>
 
-          <div class="h-px bg-slate-200"></div>
+          <div class="h-px bg-slate-200 dark:bg-slate-700"></div>
           <div class="flex flex-col gap-2">
             <Button v-if="selected.isDraft" class="w-full" @click="open">
               <i class="fa-solid fa-pen-to-square mr-2"></i>Edit schema
@@ -114,7 +114,7 @@
               <i class="fa-solid fa-rocket mr-2"></i>Publish
             </Button>
             <Button v-else-if="selected.origin !== 'AMRC library'" v-show="may.new_draft" variant="ghost"
-                class="w-full justify-start text-slate-500" @click="fork">
+                class="w-full justify-start text-slate-500 dark:text-slate-400" @click="fork">
               <i class="fa-solid fa-code-branch mr-2"></i>Fork
             </Button>
 
@@ -124,7 +124,7 @@
             </Button>
           </div>
 
-          <p v-if="selected.origin === 'AMRC library'" class="text-xs text-gray-500">
+          <p v-if="selected.origin === 'AMRC library'" class="text-xs text-gray-500 dark:text-slate-400">
             This schema comes from the AMRC library. Editing creates a local copy.
           </p>
         </div>

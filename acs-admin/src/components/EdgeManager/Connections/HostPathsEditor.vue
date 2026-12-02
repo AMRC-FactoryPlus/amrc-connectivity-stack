@@ -5,7 +5,7 @@
 <template>
   <div class="flex flex-col gap-2">
     <div v-if="paths.length" class="flex flex-col gap-1.5">
-      <div class="grid grid-cols-[1fr_1fr_1.75rem] gap-2 text-[11px] text-gray-400">
+      <div class="grid grid-cols-[1fr_1fr_1.75rem] gap-2 text-[11px] text-gray-400 dark:text-slate-500">
         <span>Path on the host</span>
         <span>Path in the container</span>
         <span></span>
@@ -30,7 +30,7 @@
         <Button
             variant="ghost"
             size="plain"
-            class="h-8 w-7 text-gray-400 hover:text-red-600 hover:bg-red-50"
+            class="h-8 w-7 text-gray-400 dark:text-slate-500 hover:text-red-600 hover:bg-red-50 dark:hover:text-red-400 dark:hover:bg-red-950"
             title="Remove path"
             @click="remove(index)"
         >
@@ -38,14 +38,14 @@
         </Button>
       </div>
     </div>
-    <div v-else class="text-xs text-gray-400">
+    <div v-else class="text-xs text-gray-400 dark:text-slate-500">
       No host paths. Nothing on the host machine is passed through to this driver.
     </div>
     <div>
       <Button
           variant="ghost"
           size="plain"
-          class="h-7 px-2 gap-1.5 text-xs text-slate-700"
+          class="h-7 px-2 gap-1.5 text-xs text-slate-700 dark:text-slate-200"
           @click="add"
       >
         <i class="fa-solid fa-plus text-[10px]"></i>

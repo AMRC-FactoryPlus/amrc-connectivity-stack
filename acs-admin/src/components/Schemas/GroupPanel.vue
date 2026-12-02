@@ -8,12 +8,12 @@
       <label class="text-sm font-medium leading-none">Name</label>
       <Input :model-value="node.key" :disabled="readonly"
           @update:model-value="v => $emit('rename', v)"/>
-      <p v-if="keyError" class="text-xs text-red-500">{{ keyError }}</p>
+      <p v-if="keyError" class="text-xs text-red-500 dark:text-red-400">{{ keyError }}</p>
     </div>
 
-    <div class="rounded-md border border-slate-200 p-4">
+    <div class="rounded-md border border-slate-200 dark:border-slate-800 p-4">
       <div class="text-sm font-medium">{{ summary }}</div>
-      <p class="mt-1 text-xs text-gray-500 leading-relaxed">
+      <p class="mt-1 text-xs text-gray-500 dark:text-slate-400 leading-relaxed">
         A group organises metrics without adding a schema of its own. Use a
         component when the thing inside is a machine part worth naming.
       </p>

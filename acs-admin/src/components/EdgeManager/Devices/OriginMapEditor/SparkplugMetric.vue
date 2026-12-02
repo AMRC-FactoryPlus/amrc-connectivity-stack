@@ -27,7 +27,7 @@
   <div v-else class="@container">
   <div class="flex flex-col mb-3">
     <div class="flex items-end justify-between gap-2 w-full mb-2 h-6">
-      <div class="flex items-center gap-2 text-gray-500">
+      <div class="flex items-center gap-2 text-gray-500 dark:text-slate-400">
         <i class="fa-solid fa-timeline text-xs"></i>
         <div class="text-xs font-bold uppercase tracking-wide">{{isStatic ? 'Value' : 'Origin Map'}}</div>
       </div>
@@ -35,19 +35,19 @@
         <!-- Only offered when the driver has an interface we are not
            - currently showing, so it never appears for drivers without one. -->
         <Button v-if="driverUiSuppressed"
-            variant="outline" size="plain" class="px-2 text-gray-500 text-sm"
+            variant="outline" size="plain" class="px-2 text-gray-500 dark:text-slate-400 text-sm"
             @click="restore_driver_ui"
         >
           Use the driver's interface
         </Button>
-        <Button variant="outline" size="plain" class="px-2 text-gray-500 text-sm"
+        <Button variant="outline" size="plain" class="px-2 text-gray-500 dark:text-slate-400 text-sm"
             @click="toggleMode"
         >
           {{isStatic ? 'Use Origin Map' : 'Use static value'}}
         </Button>
       </div>
     </div>
-    <div class="rounded-lg border border-gray-300 p-5 bg-gray-100">
+    <div class="rounded-lg border border-gray-300 dark:border-slate-700 p-5 bg-gray-100 dark:bg-slate-800">
       <div class="grid gap-3 @4xl:grid-cols-[2fr_1fr_1fr]">
         <Control v-if="!isStatic" :label="addressLabel" :help="addressHelp">
           <div class="flex items-center gap-2">
@@ -70,7 +70,7 @@
         </Control>
         <Control label="Type" :help="schema.properties.Sparkplug_Type.description">
           <Select v-model="localModel.Sparkplug_Type">
-            <SelectTrigger :class="isValidType(localModel.Sparkplug_Type, availableTypes) ? '' : 'bg-red-200'">
+            <SelectTrigger :class="isValidType(localModel.Sparkplug_Type, availableTypes) ? '' : 'bg-red-200 dark:bg-red-900'">
               <SelectValue placeholder="Select type"/>
             </SelectTrigger>
             <SelectContent>
@@ -92,12 +92,12 @@
   <div class="grid @4xl:grid-cols-2 gap-3">
     <div class="flex flex-col">
       <div class="flex items-end justify-between gap-2 w-full mb-2 h-6">
-        <div class="flex items-center gap-2 text-gray-500">
+        <div class="flex items-center gap-2 text-gray-500 dark:text-slate-400">
           <i class="fa-solid fa-compass-drafting text-xs"></i>
           <div class="text-xs font-bold uppercase tracking-wide">Engineering Units</div>
         </div>
       </div>
-      <div class="rounded-lg border border-gray-300 p-5 ">
+      <div class="rounded-lg border border-gray-300 dark:border-slate-700 p-5 ">
         <div class="grid gap-3 @md:grid-cols-2">
           <Control label="Unit" :help="schema.properties.Eng_Unit.description" class="@md:col-span-2">
             <EngUnitPicker v-model="localModel.Eng_Unit" placeholder="Choose a unit, e.g. kWh"/>
@@ -123,26 +123,26 @@
     </div>
     <div class="flex flex-col">
       <div class="flex items-end justify-between gap-2 w-full mb-2 h-6">
-        <div class="flex items-center gap-2 text-gray-500">
+        <div class="flex items-center gap-2 text-gray-500 dark:text-slate-400">
           <i class="fa-solid fa-sliders text-xs"></i>
           <div class="text-xs font-bold uppercase tracking-wide">Data Processing</div>
         </div>
       </div>
-      <div class="rounded-lg border border-gray-300 p-5">
+      <div class="rounded-lg border border-gray-300 dark:border-slate-700 p-5">
         <div class="grid gap-3">
           <Control v-if="!isStatic" label="Deadband" :help="schema.properties.Deadband.description">
             <Input v-model="localModel.Deadband" placeholder="e.g. 0.1"/>
           </Control>
           <Control label="Record" :help="schema.properties.Record_To_Historian.description">
             <div @click.stop="localModel.Record_To_Historian = !localModel.Record_To_Historian"
-                class="cursor-pointer flex items-center space-x-3 w-full h-10 rounded-md border border-input px-3 py-2 text-sm ring-offset-background transition-colors  data-[checked=false]:bg-red-100 data-[checked=false]:border-red-200 bg-gray-50 hover:bg-gray-100"
+                class="cursor-pointer flex items-center space-x-3 w-full h-10 rounded-md border border-input px-3 py-2 text-sm ring-offset-background transition-colors  data-[checked=false]:bg-red-100 dark:data-[checked=false]:bg-red-950 data-[checked=false]:border-red-200 dark:data-[checked=false]:border-red-900 bg-gray-50 dark:bg-slate-800 hover:bg-gray-100 dark:hover:bg-slate-800 dark:hover:bg-slate-700"
                 :data-checked="localModel.Record_To_Historian">
               <Checkbox
                   id="record-historian"
                   v-model="localModel.Record_To_Historian"
               />
               <div class="grid ">
-                <p class="text-xs text-gray-500">
+                <p class="text-xs text-gray-500 dark:text-slate-400">
                   Record this metric in the historian
                 </p>
               </div>

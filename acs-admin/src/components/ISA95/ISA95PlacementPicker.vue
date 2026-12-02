@@ -10,12 +10,12 @@
   <div class="space-y-3">
     <div v-for="l in levels" :key="l.level">
       <div class="flex items-center justify-between mb-1">
-        <label class="text-xs font-medium text-gray-500 uppercase tracking-wide">
-          {{ l.level }}<span v-if="l.index === 0 && required" class="text-red-500"> *</span>
+        <label class="text-xs font-medium text-gray-500 dark:text-slate-400 uppercase tracking-wide">
+          {{ l.level }}<span v-if="l.index === 0 && required" class="text-red-500 dark:text-red-300"> *</span>
         </label>
         <button v-if="l.index > 0 && l.value && !disabled"
             type="button"
-            class="text-xs text-gray-400 hover:text-gray-900"
+            class="text-xs text-gray-400 dark:text-slate-500 hover:text-gray-900 dark:hover:text-slate-50"
             :title="`Clear ${l.level} and the levels below it`"
             @click="clear(l.index)"
         >
@@ -33,18 +33,18 @@
               :display-value="(v) => name_of(v)"
               :placeholder="l.placeholder"
               :disabled="!l.enabled"
-              class="bg-white pr-8 disabled:opacity-50 disabled:cursor-not-allowed"
+              class="bg-white dark:bg-slate-900 pr-8 disabled:opacity-50 disabled:cursor-not-allowed"
               @update:model-value="t => terms[l.index] = t"
           />
           <ComboboxTrigger class="absolute right-2" :disabled="!l.enabled">
-            <i class="fa-solid fa-chevron-down text-xs text-gray-400"/>
+            <i class="fa-solid fa-chevron-down text-xs text-gray-400 dark:text-slate-500"/>
           </ComboboxTrigger>
         </ComboboxAnchor>
         <ComboboxList class="w-[var(--reka-popper-anchor-width)]">
           <ComboboxEmpty v-if="!l.create">
             <template v-if="l.term && !l.canCreate && l.parentName !== null">
               <div>No {{ l.level }} matches "{{ l.term }}"{{ l.parentName ? ` under ${l.parentName}` : '' }}</div>
-              <div class="mt-1 text-xs text-gray-500 font-normal">
+              <div class="mt-1 text-xs text-gray-500 dark:text-slate-400 font-normal">
                 You can place devices but not add nodes. Ask someone who can edit the ISA-95 hierarchy to add this {{ l.level }}.
               </div>
             </template>
@@ -62,10 +62,10 @@
             {{ opt.name }}
           </ComboboxItem>
           <template v-if="l.create">
-            <div class="px-2 py-1.5 text-xs text-gray-500">
+            <div class="px-2 py-1.5 text-xs text-gray-500 dark:text-slate-400">
               No {{ l.level }} matches "{{ l.term }}"{{ l.parentName ? ` under ${l.parentName}` : '' }}
             </div>
-            <ComboboxItem :value="CREATE" :text-value="l.term" class="text-blue-700 gap-2 justify-start text-left">
+            <ComboboxItem :value="CREATE" :text-value="l.term" class="text-blue-700 dark:text-blue-300 gap-2 justify-start text-left">
               <i class="fa-solid fa-plus fa-xs"></i>
               <span>Create {{ l.level }} "{{ l.term }}"{{ l.parentName ? ` under ${l.parentName}` : '' }}</span>
             </ComboboxItem>
@@ -85,11 +85,11 @@
             @confirm="createNode"
             @cancel="cancelWarning"/>
       </div>
-      <label v-if="alias && alias.index === l.index" class="mt-2 flex items-start gap-2 text-xs text-gray-600 cursor-pointer">
+      <label v-if="alias && alias.index === l.index" class="mt-2 flex items-start gap-2 text-xs text-gray-600 dark:text-slate-300 cursor-pointer">
         <input type="checkbox" class="mt-0.5 accent-slate-900" :checked="alias.on" :disabled="busy" @change="toggleAlias">
         <span>Add "{{ alias.text }}" as an alias of {{ name_of(alias.uuid) }}, so the next search finds it</span>
       </label>
-      <div v-if="created && created.index === l.index" class="mt-2 flex items-start gap-2 text-xs text-green-700" role="status">
+      <div v-if="created && created.index === l.index" class="mt-2 flex items-start gap-2 text-xs text-green-700 dark:text-green-300" role="status">
         <i class="fa-solid fa-check mt-0.5"></i><span>{{ created.text }}</span>
       </div>
     </div>

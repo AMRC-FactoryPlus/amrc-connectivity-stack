@@ -8,7 +8,7 @@
       <label class="text-sm font-medium leading-none">Name</label>
       <Input class="font-mono" :model-value="node.key" :disabled="readonly"
           @update:model-value="v => $emit('rename', v)"/>
-      <p v-if="keyError" class="text-xs text-red-500">{{ keyError }}</p>
+      <p v-if="keyError" class="text-xs text-red-500 dark:text-red-400">{{ keyError }}</p>
     </div>
 
     <div class="flex flex-col gap-1.5">
@@ -27,9 +27,9 @@
     <div class="col-span-2 flex flex-col gap-1.5">
       <label class="text-sm font-medium leading-none">Documentation</label>
       <textarea
-          class="flex h-16 w-full resize-none rounded-md border border-slate-200 bg-white
-                 px-3 py-2 text-sm placeholder:text-slate-500
-                 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950
+          class="flex h-16 w-full resize-none rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900
+                 px-3 py-2 text-sm placeholder:text-slate-500 dark:placeholder:text-slate-400
+                 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950 dark:focus-visible:ring-slate-300
                  focus-visible:ring-offset-2 disabled:opacity-50"
           :value="text('Documentation')"
           :disabled="readonly"
@@ -49,10 +49,10 @@
           :disabled="readonly" @update:model-value="v => setNumber('Eng_High', v)"/>
     </div>
 
-    <div class="col-span-2 flex items-center justify-between border-t border-slate-200 pt-4">
+    <div class="col-span-2 flex items-center justify-between border-t border-slate-200 dark:border-slate-800 pt-4">
       <div>
         <div class="text-sm font-medium">Record to historian</div>
-        <div class="text-xs text-gray-500">
+        <div class="text-xs text-gray-500 dark:text-slate-400">
           Values are stored and queryable in Explorer.
         </div>
       </div>

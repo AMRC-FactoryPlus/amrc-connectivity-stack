@@ -11,24 +11,24 @@
      save keeps the form as it is and says what, if anything, was saved. -->
 <template>
   <div class="flex max-w-[1280px] flex-col gap-4">
-    <div v-if="!loaded" class="flex items-center gap-2 p-6 text-sm text-slate-500">
+    <div v-if="!loaded" class="flex items-center gap-2 p-6 text-sm text-slate-500 dark:text-slate-400">
       <i class="fa-solid fa-circle-notch animate-spin"></i>Loading datasets
     </div>
 
     <!-- Editing something that cannot be found or changed in place. -->
     <template v-else-if="mode === 'edit' && (!record || !shape.ok)">
       <div>
-        <button type="button" class="mb-2 inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-900" @click="cancel">
+        <button type="button" class="mb-2 inline-flex items-center gap-1.5 text-sm text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-50" @click="cancel">
           <i class="fa-solid fa-arrow-left text-[11px]"></i>Back
         </button>
         <h2 class="text-2xl font-semibold leading-[30px] tracking-tight">Edit dataset</h2>
       </div>
       <Alert class="max-w-2xl">
         <AlertTitle>
-          <i class="fa-solid fa-circle-info mr-2 text-slate-500"></i>
+          <i class="fa-solid fa-circle-info mr-2 text-slate-500 dark:text-slate-400"></i>
           {{ record ? 'This dataset cannot be edited here' : 'Dataset not found' }}
         </AlertTitle>
-        <AlertDescription class="text-slate-700">
+        <AlertDescription class="text-slate-700 dark:text-slate-200">
           {{ record ? shape.reason : 'It may have been deleted, or you may not have access to it.' }}
         </AlertDescription>
         <div class="mt-3 flex gap-2">
@@ -44,7 +44,7 @@
       <!-- Form -->
       <div class="flex min-w-0 flex-[3_1_520px] flex-col gap-5">
         <div>
-          <button type="button" class="mb-2 inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-900" @click="cancel">
+          <button type="button" class="mb-2 inline-flex items-center gap-1.5 text-sm text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-50" @click="cancel">
             <i class="fa-solid fa-arrow-left text-[11px]"></i>Back
           </button>
           <h2 class="truncate text-2xl font-semibold leading-[30px] tracking-tight" :title="title">{{ title }}</h2>
@@ -52,7 +52,7 @@
 
         <Alert v-if="saveError" variant="destructive">
           <AlertTitle><i class="fa-solid fa-circle-exclamation mr-2"></i>{{ saveError.message }}</AlertTitle>
-          <AlertDescription class="text-slate-700">
+          <AlertDescription class="text-slate-700 dark:text-slate-200">
             <p v-if="saveError.detail && !saveError.refused?.length">{{ saveError.detail }}</p>
             <div v-if="saveError.refused?.length" class="mt-1">
               <ul class="list-disc pl-5">
@@ -75,52 +75,52 @@
         </Alert>
 
         <Alert v-if="mode === 'edit' && includers.length">
-          <AlertTitle><i class="fa-solid fa-circle-info mr-2 text-slate-500"></i>Others include this dataset</AlertTitle>
-          <AlertDescription class="text-slate-700">
+          <AlertTitle><i class="fa-solid fa-circle-info mr-2 text-slate-500 dark:text-slate-400"></i>Others include this dataset</AlertTitle>
+          <AlertDescription class="text-slate-700 dark:text-slate-200">
             {{ includers.length }} other {{ includers.length === 1 ? 'dataset includes' : 'datasets include' }} this one. They change too.
           </AlertDescription>
         </Alert>
 
         <Alert v-if="emptyDuplicate">
-          <AlertTitle><i class="fa-solid fa-circle-info mr-2 text-slate-500"></i>Add the devices again</AlertTitle>
-          <AlertDescription class="text-slate-700">You cannot see what the original is made of, so the copy starts with no devices.</AlertDescription>
+          <AlertTitle><i class="fa-solid fa-circle-info mr-2 text-slate-500 dark:text-slate-400"></i>Add the devices again</AlertTitle>
+          <AlertDescription class="text-slate-700 dark:text-slate-200">You cannot see what the original is made of, so the copy starts with no devices.</AlertDescription>
         </Alert>
 
         <!-- 1. Name it -->
-        <section class="flex flex-col gap-4 rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
+        <section class="flex flex-col gap-4 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm">
           <div class="text-base font-semibold">1. Name it</div>
           <div class="flex flex-col gap-1.5">
             <label for="ds-name" class="text-sm font-medium">Name</label>
             <input id="ds-name" v-model="form.name" :class="inputClass" placeholder="For example, Rig 2 and extraction, last Tuesday"/>
           </div>
           <div class="flex flex-col gap-1.5">
-            <label for="ds-desc" class="text-sm font-medium">Description <span class="font-normal text-slate-400">optional</span></label>
+            <label for="ds-desc" class="text-sm font-medium">Description <span class="font-normal text-slate-400 dark:text-slate-500">optional</span></label>
             <input id="ds-desc" v-model="form.description" :class="inputClass" placeholder="What is it for?"/>
           </div>
           <div class="flex flex-col gap-1.5">
-            <span class="text-sm font-medium">Kind <span class="font-normal text-slate-400">optional</span></span>
-            <div class="inline-flex flex-wrap self-start rounded-md bg-slate-100 p-1" role="radiogroup" aria-label="Kind">
+            <span class="text-sm font-medium">Kind <span class="font-normal text-slate-400 dark:text-slate-500">optional</span></span>
+            <div class="inline-flex flex-wrap self-start rounded-md bg-slate-100 dark:bg-slate-800 p-1" role="radiogroup" aria-label="Kind">
               <button v-for="k in kindOptions" :key="k.id ?? 'none'" type="button" role="radio" :aria-checked="form.kind === k.id"
                       class="rounded px-3 py-1.5 text-sm font-medium transition-colors"
-                      :class="form.kind === k.id ? 'bg-white text-slate-950 shadow-sm' : 'text-slate-500 hover:text-slate-900'"
+                      :class="form.kind === k.id ? 'bg-white dark:bg-slate-900 text-slate-950 dark:text-slate-50 shadow-sm' : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-50'"
                       @click="setKind(k.id)">
                 {{ k.label }}
               </button>
             </div>
-            <div class="text-xs text-slate-500">{{ kindHelp }}</div>
+            <div class="text-xs text-slate-500 dark:text-slate-400">{{ kindHelp }}</div>
           </div>
           <div class="flex flex-col gap-1.5">
-            <span class="text-sm font-medium">Tags <span class="font-normal text-slate-400">optional</span></span>
+            <span class="text-sm font-medium">Tags <span class="font-normal text-slate-400 dark:text-slate-500">optional</span></span>
             <TagChips :tags="form.tags" editable :known="ds.allTags" @update="t => form.tags = t"/>
           </div>
         </section>
 
         <!-- 2. What it covers -->
-        <section class="flex flex-col gap-3 rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
+        <section class="flex flex-col gap-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm">
           <div class="flex flex-wrap items-start justify-between gap-2">
             <div>
               <div class="text-base font-semibold">2. What it covers</div>
-              <div class="text-sm text-slate-500">{{ coverHelp }}</div>
+              <div class="text-sm text-slate-500 dark:text-slate-400">{{ coverHelp }}</div>
             </div>
             <div class="flex shrink-0 gap-2">
               <Button v-if="!isGroup" variant="outline" size="sm" @click="devicePicker = true">
@@ -131,31 +131,31 @@
               </Button>
             </div>
           </div>
-          <div class="flex flex-col rounded-md border border-slate-200">
+          <div class="flex flex-col rounded-md border border-slate-200 dark:border-slate-800">
             <div v-for="(it, i) in form.items" :key="item_key(it)"
-                 class="flex flex-wrap items-center gap-3 border-b border-slate-100 px-3 py-2.5 last:border-b-0">
-              <i :class="`fa-solid fa-fw fa-${rowOf(it).icon} text-xs text-slate-500`"></i>
+                 class="flex flex-wrap items-center gap-3 border-b border-slate-100 dark:border-slate-800 px-3 py-2.5 last:border-b-0">
+              <i :class="`fa-solid fa-fw fa-${rowOf(it).icon} text-xs text-slate-500 dark:text-slate-400`"></i>
               <div class="min-w-0 flex-1">
                 <div class="flex items-center gap-1.5 font-medium">
                   <span class="truncate" :title="rowOf(it).name">{{ rowOf(it).name }}</span>
                   <template v-if="rowOf(it).status">
                     <span class="h-1.5 w-1.5 shrink-0 rounded-full" :class="rowOf(it).status.dot"></span>
-                    <span class="whitespace-nowrap text-[11px] font-normal text-slate-500">{{ rowOf(it).status.label }}</span>
+                    <span class="whitespace-nowrap text-[11px] font-normal text-slate-500 dark:text-slate-400">{{ rowOf(it).status.label }}</span>
                   </template>
                 </div>
-                <div class="truncate text-xs text-slate-500">{{ rowOf(it).sub }}</div>
+                <div class="truncate text-xs text-slate-500 dark:text-slate-400">{{ rowOf(it).sub }}</div>
               </div>
               <input v-if="form.kind === 'equipment' && it.type === 'device'" v-model="it.label"
                      :aria-label="`Label for ${rowOf(it).name}`" placeholder="Label, e.g. Energy"
-                     class="h-8 w-44 rounded-md border border-slate-200 px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-slate-950"/>
-              <button type="button" class="flex h-8 w-8 items-center justify-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-900"
+                     class="h-8 w-44 rounded-md border border-slate-200 dark:border-slate-800 px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-slate-950 dark:focus-visible:ring-slate-300"/>
+              <button type="button" class="flex h-8 w-8 items-center justify-center rounded-md text-slate-400 dark:text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-50"
                       :aria-label="`Remove ${rowOf(it).name}`" title="Remove" @click="form.items.splice(i, 1)">
                 <i class="fa-solid fa-xmark"></i>
               </button>
             </div>
-            <div v-if="!form.items.length" class="p-6 text-center text-sm text-slate-500">Nothing added yet.</div>
+            <div v-if="!form.items.length" class="p-6 text-center text-sm text-slate-500 dark:text-slate-400">Nothing added yet.</div>
           </div>
-          <div v-if="repeats.length" class="text-xs text-amber-700">
+          <div v-if="repeats.length" class="text-xs text-amber-700 dark:text-amber-300">
             <i class="fa-solid fa-triangle-exclamation mr-1"></i>
             {{ repeats.length === 1 ? 'One device is' : `${repeats.length} devices are` }} reached by more than one item
             ({{ repeats.slice(0, 3).map(deviceName).join(', ') }}<template v-if="repeats.length > 3">, and {{ repeats.length - 3 }} more</template>).
@@ -164,27 +164,27 @@
         </section>
 
         <!-- 3. Time window -->
-        <section v-if="showWindow" class="flex flex-col gap-3 rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
+        <section v-if="showWindow" class="flex flex-col gap-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm">
           <div>
             <div class="text-base font-semibold">3. Time window</div>
-            <div class="text-sm text-slate-500">Leave it ongoing, or limit it to a window. Times are UK time (Europe/London).</div>
+            <div class="text-sm text-slate-500 dark:text-slate-400">Leave it ongoing, or limit it to a window. Times are UK time (Europe/London).</div>
           </div>
-          <div class="inline-flex self-start rounded-md bg-slate-100 p-1">
+          <div class="inline-flex self-start rounded-md bg-slate-100 dark:bg-slate-800 p-1">
             <button v-for="m in windowModes" :key="m.id" type="button" :disabled="m.disabled" :title="m.why"
                     class="rounded px-3 py-1.5 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50"
-                    :class="form.window_mode === m.id ? 'bg-white text-slate-950 shadow-sm' : 'text-slate-500 hover:text-slate-900'"
+                    :class="form.window_mode === m.id ? 'bg-white dark:bg-slate-900 text-slate-950 dark:text-slate-50 shadow-sm' : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-50'"
                     @click="setWindowMode(m.id)">
               {{ m.label }}
             </button>
           </div>
-          <div v-if="mode === 'edit'" class="text-xs text-slate-500">
+          <div v-if="mode === 'edit'" class="text-xs text-slate-500 dark:text-slate-400">
             To add or remove the window, duplicate the dataset.
           </div>
           <template v-if="form.window_mode === 'window'">
             <div class="flex flex-wrap gap-1.5">
               <button v-for="q in QUICK" :key="q.id" type="button"
                       class="h-8 rounded-md border px-3 text-sm transition-colors"
-                      :class="form.quick === q.id ? 'border-slate-900 bg-slate-900 text-slate-50' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'"
+                      :class="form.quick === q.id ? 'border-slate-900 bg-slate-900 text-slate-50' : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'"
                       @click="setQuick(q.id)">
                 {{ q.label }}
               </button>
@@ -199,14 +199,14 @@
                 <input id="ds-to" v-model="toLocal" type="datetime-local" :class="inputClass"/>
               </div>
             </div>
-            <p v-if="windowError" class="text-sm text-red-600">{{ windowError }}</p>
+            <p v-if="windowError" class="text-sm text-red-600 dark:text-red-400">{{ windowError }}</p>
             <div v-else-if="isoWindow" class="text-sm">
               <div class="font-medium">{{ fmt_window(form.from, form.to) }}</div>
-              <div class="break-all font-mono text-xs text-slate-500">
+              <div class="break-all font-mono text-xs text-slate-500 dark:text-slate-400">
                 Stored as {{ isoWindow.from }} to {{ isoWindow.to }} (UTC, includes the start, excludes the end)
               </div>
-              <div v-if="form.to > now" class="mt-1 text-xs text-slate-600">
-                <i class="fa-solid fa-clock mr-1 text-slate-400"></i>The end is in the future. The dataset fills in as data arrives.
+              <div v-if="form.to > now" class="mt-1 text-xs text-slate-600 dark:text-slate-300">
+                <i class="fa-solid fa-clock mr-1 text-slate-400 dark:text-slate-500"></i>The end is in the future. The dataset fills in as data arrives.
               </div>
             </div>
           </template>
@@ -214,7 +214,7 @@
 
         <!-- Footer -->
         <div class="flex flex-wrap items-center justify-end gap-2">
-          <span v-if="touched && problemList.length" class="mr-auto text-sm text-red-600">{{ problemList.join(' ') }}</span>
+          <span v-if="touched && problemList.length" class="mr-auto text-sm text-red-600 dark:text-red-400">{{ problemList.join(' ') }}</span>
           <Button variant="outline" :disabled="saving" @click="cancel">Cancel</Button>
           <Button v-if="maySave" :disabled="saving" @click="save">
             <i :class="`fa-solid ${saving ? 'fa-circle-notch animate-spin' : 'fa-check'} mr-2`"></i>
@@ -270,7 +270,7 @@ const QUICK = [
   { id: 'custom', label: 'Custom' },
 ]
 
-const inputClass = 'h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-slate-950 focus-visible:ring-offset-2'
+const inputClass = 'h-10 w-full rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-slate-950 dark:focus-visible:ring-slate-300 focus-visible:ring-offset-2'
 
 const ds = useDatasetsStore()
 const route = useRoute()

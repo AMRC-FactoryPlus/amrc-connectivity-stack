@@ -68,8 +68,8 @@ export default {
 
         pillClass () {
             return BASE + (this.state === 'broken'
-                ? 'bg-red-50 ring-red-200 text-red-700'
-                : 'bg-amber-50 ring-amber-200 text-amber-700')
+                ? 'bg-red-50 dark:bg-red-950 ring-red-200 dark:ring-red-900 text-red-700 dark:text-red-300'
+                : 'bg-amber-50 dark:bg-amber-950 ring-amber-200 dark:ring-amber-900 text-amber-700 dark:text-amber-300')
         },
     },
 }

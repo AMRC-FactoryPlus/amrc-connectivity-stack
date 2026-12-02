@@ -7,7 +7,7 @@
      recorded it. It is rendered as text, and never put in the URL,
      storage or the console. -->
 <template>
-  <section v-if="secret && !secret.ack" ref="panel" class="flex flex-col gap-3 rounded-lg border border-amber-300 bg-amber-50 p-4" aria-label="Admin login">
+  <section v-if="secret && !secret.ack" ref="panel" class="flex flex-col gap-3 rounded-lg border border-amber-300 bg-amber-50 p-4 dark:border-amber-900 dark:bg-amber-950" aria-label="Admin login">
     <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
       <h3 class="text-sm font-semibold">{{ title }}</h3>
       <Button variant="outline" size="sm" class="gap-2" @click="depot.secrets[id].ack = true">
@@ -16,17 +16,17 @@
     </div>
     <p class="text-sm">This password will not be shown again once you hide it, so make a note of it now.</p>
     <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
-      <span class="w-20 shrink-0 text-sm text-slate-600">Username</span>
+      <span class="w-20 shrink-0 text-sm text-slate-600 dark:text-slate-400">Username</span>
       <span class="min-w-0 flex-1 basis-48 select-all break-all font-mono text-base font-semibold">{{ secret.user }}</span>
       <Button variant="outline" size="sm" class="gap-2" aria-label="Copy the username" @click="copy_text(secret.user, 'Username')">
         <i class="fa-solid fa-copy"></i>Copy
       </Button>
     </div>
     <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
-      <span class="w-20 shrink-0 text-sm text-slate-600">Password</span>
+      <span class="w-20 shrink-0 text-sm text-slate-600 dark:text-slate-400">Password</span>
       <span class="min-w-0 flex-1 basis-48 select-all break-all font-mono text-base font-semibold"><span
           v-for="(ch, i) in chars" :key="i"
-          :class="[ch.digit ? 'text-blue-700' : '', grouped && i > 0 && i % 4 === 0 ? 'ml-2' : '']">{{ ch.text }}</span></span>
+          :class="[ch.digit ? 'text-blue-700 dark:text-blue-400' : '', grouped && i > 0 && i % 4 === 0 ? 'ml-2' : '']">{{ ch.text }}</span></span>
       <Button variant="outline" size="sm" class="gap-2" aria-label="Copy the password" @click="copy_text(secret.password, 'Password')">
         <i class="fa-solid fa-copy"></i>Copy
       </Button>

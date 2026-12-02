@@ -13,12 +13,12 @@
     </div>
     <div class="flex items-center gap-2 flex-wrap">
       <Copyable v-if="value" :text="value">
-        <span class="flex items-center text-sm text-gray-700 hover:text-gray-950 bg-gray-50 h-6 hover:bg-gray-200 px-2 py-1 rounded-md text-nowrap truncate">{{value}}</span>
+        <span class="flex items-center text-sm text-gray-700 dark:text-slate-200 hover:text-gray-950 dark:hover:text-slate-50 bg-gray-50 dark:bg-slate-800 h-6 hover:bg-gray-200 dark:hover:bg-slate-700 px-2 py-1 rounded-md text-nowrap truncate">{{value}}</span>
       </Copyable>
-      <span v-else class="flex items-center text-sm text-gray-950 bg-gray-100 px-1.5 py-0.5 h-6 rounded-md opacity-60 hover:opacity-100 text-nowrap">-</span>
+      <span v-else class="flex items-center text-sm text-gray-950 dark:text-slate-50 bg-gray-100 dark:bg-slate-800 px-1.5 py-0.5 h-6 rounded-md opacity-60 hover:opacity-100 text-nowrap">-</span>
       <slot name="badge"></slot>
     </div>
-    <div v-if="warning" class="text-xs leading-relaxed text-amber-700">{{warning}}</div>
+    <div v-if="warning" class="text-xs leading-relaxed text-amber-700 dark:text-amber-300">{{warning}}</div>
   </div>
 </template>
 

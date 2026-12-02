@@ -7,12 +7,12 @@
      start. The runs are kept in the URL (?ids=a,b,c). -->
 <template>
   <div class="flex flex-col gap-4">
-    <RouterLink to="/datasets?view=list" class="inline-flex w-fit items-center gap-1.5 text-sm text-slate-500 hover:text-slate-900">
+    <RouterLink to="/datasets?view=list" class="inline-flex w-fit items-center gap-1.5 text-sm text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-50">
       <i class="fa-solid fa-arrow-left"></i>Datasets
     </RouterLink>
 
     <div class="flex flex-wrap items-center gap-3">
-      <h1 class="text-2xl font-semibold tracking-tight text-gray-900">Compare {{ ids.length }} {{ ids.length === 1 ? 'run' : 'runs' }}</h1>
+      <h1 class="text-2xl font-semibold tracking-tight text-gray-900 dark:text-slate-50">Compare {{ ids.length }} {{ ids.length === 1 ? 'run' : 'runs' }}</h1>
       <div class="ml-auto flex flex-wrap items-center gap-2">
         <Button size="sm" variant="outline" @click="adding = true">
           <i class="fa-solid fa-plus mr-1.5"></i>Add runs
@@ -31,10 +31,10 @@
     </div>
 
     <!-- Runs -->
-    <div class="overflow-x-auto rounded-md border border-slate-200 bg-white">
+    <div class="overflow-x-auto rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
       <table class="w-full text-sm">
-        <thead class="bg-slate-50 text-left text-xs font-medium text-slate-500">
-          <tr class="border-b border-slate-200">
+        <thead class="bg-slate-50 dark:bg-slate-800 text-left text-xs font-medium text-slate-500 dark:text-slate-400">
+          <tr class="border-b border-slate-200 dark:border-slate-800">
             <th class="w-12 px-4 py-2.5"><span class="sr-only">Line</span></th>
             <th class="px-4 py-2.5">Run</th>
             <th class="px-4 py-2.5">Start</th>
@@ -45,37 +45,37 @@
           </tr>
         </thead>
         <tbody>
-          <tr v-for="(row, i) in runRows" :key="row.uuid" class="border-b border-slate-100 last:border-0">
+          <tr v-for="(row, i) in runRows" :key="row.uuid" class="border-b border-slate-100 dark:border-slate-800 last:border-0">
             <td class="px-4 py-2.5"><LineSwatch :line-style="line_style(i)"/></td>
             <td class="px-4 py-2.5 max-w-xs">
-              <RouterLink v-if="row.r" :to="`/datasets/${row.uuid}`" class="block truncate font-medium text-slate-950 hover:underline" :title="row.name">
+              <RouterLink v-if="row.r" :to="`/datasets/${row.uuid}`" class="block truncate font-medium text-slate-950 dark:text-slate-50 hover:underline" :title="row.name">
                 {{ row.name }}
               </RouterLink>
-              <span v-else class="block truncate text-slate-500">{{ ds.ready ? 'A dataset you cannot see' : 'Loading...' }}</span>
+              <span v-else class="block truncate text-slate-500 dark:text-slate-400">{{ ds.ready ? 'A dataset you cannot see' : 'Loading...' }}</span>
               <TagChips v-if="row.r?.tags.length" :tags="row.r.tags" class="mt-1"/>
             </td>
-            <td class="px-4 py-2.5 whitespace-nowrap text-slate-700">{{ row.r?.from ? fmt_time(row.r.from) : '—' }}</td>
-            <td class="px-4 py-2.5 whitespace-nowrap text-slate-700">{{ row.duration }}</td>
-            <td class="px-4 py-2.5 whitespace-nowrap text-slate-700">{{ row.devices }}</td>
+            <td class="px-4 py-2.5 whitespace-nowrap text-slate-700 dark:text-slate-200">{{ row.r?.from ? fmt_time(row.r.from) : '—' }}</td>
+            <td class="px-4 py-2.5 whitespace-nowrap text-slate-700 dark:text-slate-200">{{ row.duration }}</td>
+            <td class="px-4 py-2.5 whitespace-nowrap text-slate-700 dark:text-slate-200">{{ row.devices }}</td>
             <td class="px-4 py-2.5 whitespace-nowrap">
-              <span v-if="row.load?.status === 'loading'" class="text-slate-500">
+              <span v-if="row.load?.status === 'loading'" class="text-slate-500 dark:text-slate-400">
                 <i class="fa-solid fa-circle-notch animate-spin mr-1.5"></i>Loading
               </span>
-              <span v-else-if="row.load?.status === 'error'" class="text-red-600" :title="row.load.error">
+              <span v-else-if="row.load?.status === 'error'" class="text-red-600 dark:text-red-400" :title="row.load.error">
                 <i class="fa-solid fa-triangle-exclamation mr-1.5"></i>{{ row.load.error }}
               </span>
-              <span v-else-if="row.load?.status === 'ready'" class="text-slate-700">
+              <span v-else-if="row.load?.status === 'ready'" class="text-slate-700 dark:text-slate-200">
                 {{ row.load.rows.toLocaleString('en-GB') }} rows
               </span>
             </td>
             <td class="px-4 py-2.5">
-              <button type="button" class="text-slate-400 hover:text-slate-900" :aria-label="`Remove ${row.name}`" @click="remove(row.uuid)">
+              <button type="button" class="text-slate-400 dark:text-slate-500 hover:text-slate-900 dark:hover:text-slate-50" :aria-label="`Remove ${row.name}`" @click="remove(row.uuid)">
                 <i class="fa-solid fa-xmark"></i>
               </button>
             </td>
           </tr>
           <tr v-if="!ids.length">
-            <td colspan="7" class="px-4 py-10 text-center text-sm text-slate-500">
+            <td colspan="7" class="px-4 py-10 text-center text-sm text-slate-500 dark:text-slate-400">
               No runs to compare. Use Add runs to choose some.
             </td>
           </tr>
@@ -84,16 +84,16 @@
     </div>
 
     <!-- Chart -->
-    <div v-if="ids.length" class="flex flex-col gap-3 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+    <div v-if="ids.length" class="flex flex-col gap-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm">
       <div class="flex flex-wrap items-center gap-2">
-        <h2 class="text-base font-semibold text-gray-900 mr-2">Metric</h2>
+        <h2 class="text-base font-semibold text-gray-900 dark:text-slate-50 mr-2">Metric</h2>
         <Input v-if="metrics.length > 12" v-model="metricSearch" class="h-8 w-56" placeholder="Filter metrics..." aria-label="Filter metrics"/>
       </div>
 
-      <div v-if="anyLoading && !metrics.length" class="flex items-center gap-2 py-8 text-sm text-slate-500">
+      <div v-if="anyLoading && !metrics.length" class="flex items-center gap-2 py-8 text-sm text-slate-500 dark:text-slate-400">
         <i class="fa-solid fa-circle-notch animate-spin"></i>Loading run data. Large runs take a while.
       </div>
-      <p v-else-if="!metrics.length" class="py-8 text-sm text-slate-500">
+      <p v-else-if="!metrics.length" class="py-8 text-sm text-slate-500 dark:text-slate-400">
         {{ readyCount ? 'The runs share no metrics.' : 'No run data to show.' }}
       </p>
 
@@ -101,24 +101,24 @@
         <div class="flex flex-wrap gap-1" role="tablist" aria-label="Metrics">
           <button v-for="m in shownMetrics" :key="m.key" type="button" role="tab"
                   class="max-w-xs truncate rounded px-2.5 py-1 text-sm transition-colors duration-150"
-                  :class="m.key === metric ? 'bg-slate-900 text-slate-50' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'"
+                  :class="m.key === metric ? 'bg-slate-900 text-slate-50' : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700'"
                   :aria-selected="m.key === metric" :title="m.title" @click="metric = m.key">
             {{ m.label }}
           </button>
-          <span v-if="!shownMetrics.length" class="text-sm text-slate-500">No metrics match.</span>
+          <span v-if="!shownMetrics.length" class="text-sm text-slate-500 dark:text-slate-400">No metrics match.</span>
         </div>
 
-        <p v-if="anyLoading" class="text-xs text-slate-500">
+        <p v-if="anyLoading" class="text-xs text-slate-500 dark:text-slate-400">
           <i class="fa-solid fa-circle-notch animate-spin mr-1"></i>Some runs are still loading. The metric list updates as they finish.
         </p>
 
         <CompareChart v-if="lines.length" :lines="lines" :unit="unit"/>
-        <p v-else class="py-8 text-sm text-slate-500">This metric is not numeric.</p>
+        <p v-else class="py-8 text-sm text-slate-500 dark:text-slate-400">This metric is not numeric.</p>
 
-        <ul v-if="lines.length && notNumeric.length" class="text-sm text-slate-500">
+        <ul v-if="lines.length && notNumeric.length" class="text-sm text-slate-500 dark:text-slate-400">
           <li v-for="n in notNumeric" :key="n">{{ n }}: this metric is not numeric.</li>
         </ul>
-        <p v-if="ids.length === 1" class="text-sm text-slate-500">Add another run to compare.</p>
+        <p v-if="ids.length === 1" class="text-sm text-slate-500 dark:text-slate-400">Add another run to compare.</p>
       </template>
     </div>
 

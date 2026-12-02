@@ -17,9 +17,9 @@
           latest-only/>
 
       <div v-if="currentSchemaUuid && selectedUuid !== currentSchemaUuid"
-          class="flex items-start gap-2.5 rounded-md bg-amber-50 px-3 py-2.5">
-        <i class="fa-solid fa-triangle-exclamation mt-0.5 text-[11px] text-amber-700"></i>
-        <div class="text-xs leading-relaxed text-amber-900">
+          class="flex items-start gap-2.5 rounded-md bg-amber-50 dark:bg-amber-950 px-3 py-2.5">
+        <i class="fa-solid fa-triangle-exclamation mt-0.5 text-[11px] text-amber-700 dark:text-amber-300"></i>
+        <div class="text-xs leading-relaxed text-amber-900 dark:text-amber-200">
           Changing the schema clears this device's configuration. The old
           configuration is downloaded first as a backup.
         </div>

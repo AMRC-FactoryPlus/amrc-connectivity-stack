@@ -12,10 +12,10 @@
         <DialogDescription>The recording stops and is kept as a voided run, with the reason you choose.</DialogDescription>
       </DialogHeader>
       <div class="flex flex-col gap-2">
-        <span class="text-sm font-medium text-slate-700">Reason</span>
+        <span class="text-sm font-medium text-slate-700 dark:text-slate-200">Reason</span>
         <KioskChips v-model="reason" :options="REASONS"/>
       </div>
-      <p v-if="error" class="text-sm text-red-600">{{ error }}</p>
+      <p v-if="error" class="text-sm text-red-600 dark:text-red-400">{{ error }}</p>
       <DialogFooter class="gap-2">
         <Button variant="outline" class="h-12 px-6 text-base" :disabled="busy" @click="emit('close')">Keep recording</Button>
         <Button variant="destructive" class="h-12 px-6 text-base" :disabled="!reason || busy" @click="emit('confirm', reason)">

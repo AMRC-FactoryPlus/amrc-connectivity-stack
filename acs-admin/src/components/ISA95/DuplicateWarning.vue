@@ -6,31 +6,31 @@
   -->
 
 <template>
-  <div class="rounded-md border border-amber-300 bg-amber-50 text-sm"
+  <div class="rounded-md border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950 text-sm"
       :class="compact ? 'p-3 space-y-2.5' : 'p-3.5 space-y-3'"
       role="group" aria-label="Possible duplicates"
       @keydown.esc.stop.prevent="!busy && $emit('cancel')">
     <div ref="title" tabindex="-1" role="status" class="flex items-start gap-2 outline-none">
-      <i class="fa-solid fa-triangle-exclamation text-amber-600 mt-0.5"></i>
+      <i class="fa-solid fa-triangle-exclamation text-amber-600 dark:text-amber-400 mt-0.5"></i>
       <div>
-        <div class="font-semibold text-amber-900">This may already exist</div>
-        <div class="text-xs text-amber-800">Duplicates split the namespace, so devices for one place end up under two nodes.</div>
+        <div class="font-semibold text-amber-900 dark:text-amber-200">This may already exist</div>
+        <div class="text-xs text-amber-800 dark:text-amber-200">Duplicates split the namespace, so devices for one place end up under two nodes.</div>
       </div>
     </div>
 
-    <div class="rounded-md border border-amber-200 bg-white divide-y divide-amber-100">
-      <div class="px-3 py-1.5 text-xs font-medium text-gray-500">{{ listHead }}</div>
+    <div class="rounded-md border border-amber-200 dark:border-amber-900 bg-white dark:bg-slate-900 divide-y divide-amber-100 dark:divide-amber-900">
+      <div class="px-3 py-1.5 text-xs font-medium text-gray-500 dark:text-slate-400">{{ listHead }}</div>
       <div v-for="m in shown" :key="m.uuid" class="flex items-start gap-3 px-3 py-2.5">
         <div class="min-w-0 flex-1">
           <div class="flex items-center gap-2">
             <span class="font-medium truncate">{{ m.name }}</span>
-            <span class="text-[10px] uppercase tracking-wide text-gray-500 border border-gray-200 rounded px-1">{{ m.level }}</span>
+            <span class="text-[10px] uppercase tracking-wide text-gray-500 dark:text-slate-400 border border-gray-200 dark:border-slate-800 rounded px-1">{{ m.level }}</span>
           </div>
-          <div v-if="m.path" class="text-xs text-gray-500 truncate">{{ m.path }}</div>
-          <div class="text-xs text-amber-800">{{ m.why }}</div>
+          <div v-if="m.path" class="text-xs text-gray-500 dark:text-slate-400 truncate">{{ m.path }}</div>
+          <div class="text-xs text-amber-800 dark:text-amber-200">{{ m.why }}</div>
         </div>
         <div class="flex flex-col items-end gap-1 shrink-0">
-          <span class="text-xs text-gray-500 tabular-nums">{{ devices(m.devices) }}</span>
+          <span class="text-xs text-gray-500 dark:text-slate-400 tabular-nums">{{ devices(m.devices) }}</span>
           <Button size="xs" variant="outline" :disabled="busy"
               :aria-label="`${actionLabel}: ${m.name}${m.path ? ', ' + m.path : ''}`"
               @click="$emit('pick', m.uuid)">

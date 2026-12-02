@@ -19,14 +19,14 @@
         <div class="flex flex-wrap gap-2">
           <button v-for="r in VOID_REASONS" :key="r" type="button"
                   :class="['rounded-full border px-3 py-1 text-sm transition-colors',
-                           choice === r ? 'border-slate-900 bg-slate-900 text-slate-50' : 'border-slate-200 hover:bg-slate-100']"
+                           choice === r ? 'border-slate-900 bg-slate-900 text-slate-50' : 'border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800']"
                   :aria-pressed="choice === r" @click="choice = r">{{ r }}</button>
         </div>
         <input v-if="choice === 'Other'" v-model="other" placeholder="Say why"
-               class="h-10 rounded-md border border-slate-200 px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950"/>
+               class="h-10 rounded-md border border-slate-200 dark:border-slate-800 px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950 dark:focus-visible:ring-slate-300"/>
       </div>
 
-      <p v-if="error" class="text-sm text-red-600">{{ error }}</p>
+      <p v-if="error" class="text-sm text-red-600 dark:text-red-400">{{ error }}</p>
 
       <DialogFooter>
         <Button variant="outline" @click="close">Cancel</Button>

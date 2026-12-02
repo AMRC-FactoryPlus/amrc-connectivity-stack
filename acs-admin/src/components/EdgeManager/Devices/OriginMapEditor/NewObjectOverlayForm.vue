@@ -11,7 +11,7 @@
           v-model="localValue"
           placeholder="Enter name for the new entry"
           @keyup.enter="validateAndCreate()"/>
-      <div v-if="v.$errors.length" class="text-red-500 text-sm">
+      <div v-if="v.$errors.length" class="text-red-500 dark:text-red-400 text-sm">
         <div v-for="(error, index) in v.$errors" :key="index">
           {{ error.$message }}
         </div>

@@ -19,7 +19,7 @@
 
       <div class="flex flex-col gap-4">
         <div class="flex flex-col gap-2">
-          <label class="text-sm font-medium">Merge into <span class="text-red-500">*</span></label>
+          <label class="text-sm font-medium">Merge into <span class="text-red-500 dark:text-red-300">*</span></label>
           <Select v-model="target" :disabled="isSubmitting || targets.length === 0">
             <SelectTrigger>
               <SelectValue>
@@ -34,12 +34,12 @@
               </SelectGroup>
             </SelectContent>
           </Select>
-          <p v-if="targets.length === 0" class="text-xs text-gray-500">
+          <p v-if="targets.length === 0" class="text-xs text-gray-500 dark:text-slate-400">
             There is no other {{ node.level }} to merge into.
           </p>
         </div>
 
-        <div class="text-sm text-gray-500">
+        <div class="text-sm text-gray-500 dark:text-slate-400">
           <template v-if="!d.ready">Loading devices...</template>
           <template v-else>
             {{ placedHere }} device{{ placedHere === 1 ? ' is' : 's are' }}
@@ -48,7 +48,7 @@
           </template>
         </div>
 
-        <div v-if="plan?.error" class="text-sm text-red-600">{{ plan.error }}</div>
+        <div v-if="plan?.error" class="text-sm text-red-600 dark:text-red-400">{{ plan.error }}</div>
       </div>
 
       <DialogFooter>

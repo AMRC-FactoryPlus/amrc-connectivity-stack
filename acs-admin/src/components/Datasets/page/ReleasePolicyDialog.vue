@@ -27,18 +27,18 @@
         <div class="flex flex-col gap-1">
           <Label for="rp-org">Data owner</Label>
           <input id="rp-org" v-model="form.organisation" placeholder="Organisation" :class="field"/>
-          <p v-if="shown.organisation" class="text-xs text-red-600">{{ shown.organisation }}</p>
+          <p v-if="shown.organisation" class="text-xs text-red-600 dark:text-red-400">{{ shown.organisation }}</p>
         </div>
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div class="flex flex-col gap-1">
             <Label for="rp-name">Contact name</Label>
             <input id="rp-name" v-model="form.contact_name" :class="field"/>
-            <p v-if="shown.contact_name" class="text-xs text-red-600">{{ shown.contact_name }}</p>
+            <p v-if="shown.contact_name" class="text-xs text-red-600 dark:text-red-400">{{ shown.contact_name }}</p>
           </div>
           <div class="flex flex-col gap-1">
             <Label for="rp-email">Contact email</Label>
             <input id="rp-email" v-model="form.contact_email" type="email" :class="field"/>
-            <p v-if="shown.contact_email" class="text-xs text-red-600">{{ shown.contact_email }}</p>
+            <p v-if="shown.contact_email" class="text-xs text-red-600 dark:text-red-400">{{ shown.contact_email }}</p>
           </div>
         </div>
 
@@ -50,15 +50,15 @@
           </div>
           <input v-model="form.terms_value" :aria-label="form.terms === 'agreement' ? 'Agreement reference' : 'Licence'"
                  :placeholder="form.terms === 'agreement' ? 'Agreement reference' : 'SPDX identifier, such as CC-BY-4.0'" :class="field"/>
-          <p v-if="shown.terms_value" class="text-xs text-red-600">{{ shown.terms_value }}</p>
+          <p v-if="shown.terms_value" class="text-xs text-red-600 dark:text-red-400">{{ shown.terms_value }}</p>
         </div>
 
         <div class="flex flex-col gap-1">
           <Label for="rp-use">Permitted use</Label>
           <textarea id="rp-use" v-model="form.permitted_use" rows="3"
                     placeholder="One paragraph, shown to everyone who gets the data"
-                    class="rounded-md border border-slate-200 bg-white px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950 focus-visible:ring-offset-2"></textarea>
-          <p v-if="shown.permitted_use" class="text-xs text-red-600">{{ shown.permitted_use }}</p>
+                    class="rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950 dark:focus-visible:ring-slate-300 focus-visible:ring-offset-2"></textarea>
+          <p v-if="shown.permitted_use" class="text-xs text-red-600 dark:text-red-400">{{ shown.permitted_use }}</p>
         </div>
 
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -69,17 +69,17 @@
           <div class="flex flex-col gap-1">
             <Label for="rp-embargo">Embargo until (optional)</Label>
             <input id="rp-embargo" v-model="form.embargo_until" type="date" :class="field"/>
-            <p v-if="shown.embargo_until" class="text-xs text-red-600">{{ shown.embargo_until }}</p>
+            <p v-if="shown.embargo_until" class="text-xs text-red-600 dark:text-red-400">{{ shown.embargo_until }}</p>
           </div>
           <div class="flex flex-col gap-1">
             <Label for="rp-review">Review by (optional)</Label>
             <input id="rp-review" v-model="form.review_by" type="date" :class="field"/>
-            <p v-if="shown.review_by" class="text-xs text-red-600">{{ shown.review_by }}</p>
+            <p v-if="shown.review_by" class="text-xs text-red-600 dark:text-red-400">{{ shown.review_by }}</p>
           </div>
         </div>
       </div>
 
-      <p v-if="error" class="text-sm text-red-600">{{ error }}</p>
+      <p v-if="error" class="text-sm text-red-600 dark:text-red-400">{{ error }}</p>
 
       <DialogFooter>
         <Button variant="outline" @click="close">Cancel</Button>
@@ -102,7 +102,7 @@ import {
   TIERS, release_policy, policy_form, policy_problems, form_policy, save_release_policy,
 } from '@/lib/datasets/release.js'
 
-const field = 'h-10 rounded-md border border-slate-200 bg-white px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950 focus-visible:ring-offset-2'
+const field = 'h-10 rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950 dark:focus-visible:ring-slate-300 focus-visible:ring-offset-2'
 
 const target = ref(null)
 const form = ref(policy_form(null))

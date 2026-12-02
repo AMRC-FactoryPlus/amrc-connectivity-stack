@@ -18,10 +18,10 @@
           <DataTable :data="g.rows" :columns="columns" :filters="[]" @row-click="row => open(row.original.id)">
             <template #toolbar-left>
               <h2 class="flex items-center gap-2 text-sm font-semibold">
-                <span class="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium tabular-nums text-slate-600">{{ g.count }}</span>
+                <span class="rounded-full bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-xs font-medium tabular-nums text-slate-600 dark:text-slate-300">{{ g.count }}</span>
                 {{ g.label }}
                 <template v-if="g.quiet">
-                  <span class="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium tabular-nums text-slate-600">{{ g.quiet }}</span>
+                  <span class="ml-2 rounded-full bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-xs font-medium tabular-nums text-slate-600 dark:text-slate-300">{{ g.quiet }}</span>
                   Not in contact
                 </template>
               </h2>

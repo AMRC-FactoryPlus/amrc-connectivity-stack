@@ -18,18 +18,18 @@
       <div class="flex flex-col gap-1.5">
         <label class="text-sm font-medium leading-none">New name</label>
         <Input v-model="name" placeholder="e.g. Robot Arm (Cell C)"/>
-        <p v-if="nameTaken" class="text-xs text-red-500">
+        <p v-if="nameTaken" class="text-xs text-red-500 dark:text-red-400">
           A schema with this name already exists.
         </p>
-        <p v-else class="text-xs text-gray-500">
+        <p v-else class="text-xs text-gray-500 dark:text-slate-400">
           Starts at version 1 with its own history, so an AMRC version 2 cannot
           collide with yours.
         </p>
       </div>
 
-      <div class="flex items-center gap-2.5 rounded-md bg-gray-50 px-3 py-2.5 text-xs
-                  text-gray-500">
-        <i class="fa-solid fa-code-branch text-slate-400"></i>
+      <div class="flex items-center gap-2.5 rounded-md bg-gray-50 dark:bg-slate-800 px-3 py-2.5 text-xs
+                  text-gray-500 dark:text-slate-400">
+        <i class="fa-solid fa-code-branch text-slate-400 dark:text-slate-500"></i>
         <span>Forked from {{ source?.name }} · {{ source?.origin }}</span>
       </div>
 

@@ -12,7 +12,7 @@
       <div class="flex flex-col justify-center gap-4 flex-1 fix-inset">
         <!-- Level -->
         <div class="flex flex-col gap-2">
-          <label class="text-sm font-medium">Level <span class="text-red-500">*</span></label>
+          <label class="text-sm font-medium">Level <span class="text-red-500 dark:text-red-300">*</span></label>
           <Select v-model="level" :disabled="isEditMode">
             <SelectTrigger>
               <SelectValue>
@@ -31,7 +31,7 @@
 
         <!-- Name -->
         <div class="flex flex-col gap-2">
-          <label class="text-sm font-medium">Name <span class="text-red-500">*</span></label>
+          <label class="text-sm font-medium">Name <span class="text-red-500 dark:text-red-300">*</span></label>
           <Input
             :placeholder="level ? `e.g. ${namePlaceholder}` : 'Select a level first'"
             v-model="v$.name.$model"
@@ -41,9 +41,9 @@
 
         <!-- Parent -->
         <div v-if="level && level !== 'Enterprise'" class="flex flex-col gap-2">
-          <label class="text-sm font-medium">Parent {{ parentLevel }} <span class="text-red-500">*</span></label>
+          <label class="text-sm font-medium">Parent {{ parentLevel }} <span class="text-red-500 dark:text-red-300">*</span></label>
           <Select v-model="parentUuid">
-            <SelectTrigger :class="{'border-red-500': v$.parentUuid.$error}">
+            <SelectTrigger :class="{'border-red-500 dark:border-red-400': v$.parentUuid.$error}">
               <SelectValue>
                 {{ parentOptions.find(p => p.uuid === parentUuid)?.name ?? `Select ${parentLevel ? 'a ' + parentLevel : 'a parent'}...` }}
               </SelectValue>
@@ -56,7 +56,7 @@
               </SelectGroup>
             </SelectContent>
           </Select>
-          <p v-if="parentOptions.length === 0" class="text-xs text-gray-500">
+          <p v-if="parentOptions.length === 0" class="text-xs text-gray-500 dark:text-slate-400">
             No {{ parentLevel }} nodes exist yet. Create one first.
           </p>
         </div>
@@ -64,7 +64,7 @@
         <!-- Aliases -->
         <div class="flex flex-col gap-1">
           <label class="text-sm font-medium">Aliases</label>
-          <p class="text-sm text-gray-500">
+          <p class="text-sm text-gray-500 dark:text-slate-400">
             Alternative names that resolve to this node when searching
           </p>
           <div class="flex flex-col gap-2 mt-2">
@@ -75,7 +75,7 @@
                 class="flex-1"
               />
               <Button variant="ghost" size="icon" @click="removeAlias(index)">
-                <i class="fa-solid fa-trash text-gray-400"></i>
+                <i class="fa-solid fa-trash text-gray-400 dark:text-slate-500"></i>
               </Button>
             </div>
             <Button variant="outline" @click="addAlias" class="w-full">

@@ -23,7 +23,7 @@
     <Skeleton v-for="i in 6" :key="i" class="mb-2 h-16 rounded-lg"/>
   </div>
   <div v-else class="flex flex-col gap-4">
-    <div v-if="depot.lost" class="rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-800" role="status">
+    <div v-if="depot.lost" class="rounded-md border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950 px-4 py-3 text-sm text-amber-800 dark:text-amber-200" role="status">
       <i class="fa-solid fa-triangle-exclamation mr-2"></i>Connection to the service lost. Retrying.
     </div>
     <slot></slot>

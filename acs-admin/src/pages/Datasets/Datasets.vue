@@ -7,7 +7,7 @@
      and the back button. -->
 <template>
   <div class="flex flex-col gap-4">
-    <div v-if="ds.error" class="rounded-md border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-700">
+    <div v-if="ds.error" class="rounded-md border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950 px-4 py-3 text-sm text-red-700 dark:text-red-300">
       <i class="fa-solid fa-triangle-exclamation mr-2"></i>{{ ds.error }}
     </div>
 

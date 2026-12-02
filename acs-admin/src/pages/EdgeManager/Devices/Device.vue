@@ -56,10 +56,10 @@
         <!-- Speech Bubble -->
         <Transition name="speech">
           <div v-if="robotBeep"
-               class="absolute z-10 left-1/2 top-[32%] transform -translate-x-1/2 bg-white dark:bg-slate-800 px-4 py-2 rounded-lg shadow-md border border-slate-200 dark:border-slate-700">
+               class="absolute z-10 left-1/2 top-[32%] transform -translate-x-1/2 bg-white dark:bg-slate-900 px-4 py-2 rounded-lg shadow-md border border-slate-200 dark:border-slate-800">
             <div class="text-sm font-medium">{{ robotBeep }}</div>
             <!-- Speech bubble triangle -->
-            <div class="absolute bottom-0 left-1/2 transform -translate-x-1/2 translate-y-1/2 rotate-45 w-2 h-2 bg-white dark:bg-slate-800 border-r border-b border-slate-200 dark:border-slate-700"></div>
+            <div class="absolute bottom-0 left-1/2 transform -translate-x-1/2 translate-y-1/2 rotate-45 w-2 h-2 bg-white dark:bg-slate-900 border-r border-b border-slate-200 dark:border-slate-800"></div>
           </div>
         </Transition>
         <EmptyState
@@ -156,7 +156,7 @@
                 <div class="flex items-center text-xs font-medium">Allow historian writes</div>
               </div>
               <div class="flex items-center justify-between gap-2">
-                <span class="text-sm text-gray-500">
+                <span class="text-sm text-gray-500 dark:text-slate-400">
                   {{ recordToHistorian ? 'On. Metrics record per their own settings.'
                     : 'Off. Nothing from this device is recorded.' }}
                 </span>
@@ -182,7 +182,7 @@
             </Button>
           </div>
           <div class="space-y-4 p-4">
-            <div v-if="!reads.schemas" class="text-sm text-gray-500">
+            <div v-if="!reads.schemas" class="text-sm text-gray-500 dark:text-slate-400">
               You don't have access to schemas.
             </div>
             <template v-else>
@@ -202,9 +202,9 @@
                  A slate glyph and three words: worth knowing on a scan,
                  not competing with device status. -->
             <RouterLink v-if="newerSchema" :to="`/schemas/${newerSchema.uuid}`"
-                class="inline-flex items-center gap-1.5 text-xs text-gray-500
-                       hover:text-slate-900">
-              <i class="fa-solid fa-circle-arrow-up text-[11px] text-slate-400"></i>
+                class="inline-flex items-center gap-1.5 text-xs text-gray-500 dark:text-slate-400
+                       hover:text-slate-900 dark:hover:text-slate-200">
+              <i class="fa-solid fa-circle-arrow-up text-[11px] text-slate-400 dark:text-slate-500"></i>
               <span>Version {{ newerSchemaVersion }} exists</span>
             </RouterLink>
           </div>
@@ -222,7 +222,7 @@
             </Button>
           </div>
           <div class="space-y-4 p-4">
-            <div v-if="!reads.connections" class="text-sm text-gray-500">
+            <div v-if="!reads.connections" class="text-sm text-gray-500 dark:text-slate-400">
               You don't have access to connections.
             </div>
             <SidebarDetail

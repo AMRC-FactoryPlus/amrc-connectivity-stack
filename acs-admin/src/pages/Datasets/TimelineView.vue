@@ -19,7 +19,7 @@
     </TimelineToolbar>
 
     <!-- Loading -->
-    <div v-if="!ds.ready" class="flex flex-col gap-px overflow-hidden rounded-md border border-slate-200 p-3">
+    <div v-if="!ds.ready" class="flex flex-col gap-px overflow-hidden rounded-md border border-slate-200 dark:border-slate-800 p-3">
       <Skeleton class="mb-2 h-6 w-full"/>
       <div v-for="i in 8" :key="i" class="flex gap-3 py-1.5">
         <Skeleton class="h-6 w-[236px]"/>
@@ -30,19 +30,19 @@
     <template v-else>
       <!-- No equipment yet. Devices are still listed below so they can be selected. -->
       <div v-if="!ds.equipment.length"
-           class="flex flex-wrap items-center justify-between gap-3 rounded-md border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700">
-        <span><i class="fa-solid fa-industry mr-2 text-slate-500"></i>No equipment yet. Equipment groups devices so you can record runs on it.</span>
+           class="flex flex-wrap items-center justify-between gap-3 rounded-md border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800 px-4 py-3 text-sm text-slate-700 dark:text-slate-200">
+        <span><i class="fa-solid fa-industry mr-2 text-slate-500 dark:text-slate-400"></i>No equipment yet. Equipment groups devices so you can record runs on it.</span>
         <Button v-if="may.create" size="sm" variant="outline" @click="router.push({ path: '/datasets/new', query: { kind: 'equipment' } })">
           <i class="fa-solid fa-plus mr-1.5"></i>New equipment
         </Button>
       </div>
 
-      <div ref="frame" class="relative select-none overflow-auto rounded-md border border-slate-200 bg-white"
+      <div ref="frame" class="relative select-none overflow-auto rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
            style="max-height: calc(100vh - 14rem)" @scroll.passive="onScroll">
         <!-- Header: label corner and tick labels -->
-        <div class="sticky top-0 z-30 flex border-b border-slate-200 bg-white"
+        <div class="sticky top-0 z-30 flex border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
              :style="{ height: `${HEADER_H}px`, width: `${fullWidth}px` }">
-          <div class="sticky left-0 z-10 flex shrink-0 items-center border-r border-slate-200 bg-white px-3 text-sm font-medium text-slate-500"
+          <div class="sticky left-0 z-10 flex shrink-0 items-center border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 text-sm font-medium text-slate-500 dark:text-slate-400"
                :style="{ width: `${labelW}px` }">
             <span class="truncate">Equipment and devices</span>
             <!-- Drag (or focus and use the arrow keys) to change the
@@ -57,11 +57,11 @@
                  @pointerdown="onResizeDown" @pointermove="onResizeMove"
                  @pointerup="onResizeUp" @pointercancel="onResizeUp"
                  @keydown="onResizeKey" @dblclick="resetLabelW">
-              <span class="absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2 group-hover:bg-slate-400 group-focus-visible:bg-slate-900"
-                    :class="resizing ? '!bg-slate-900' : ''"></span>
+              <span class="absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2 group-hover:bg-slate-400 dark:group-hover:bg-slate-500 group-focus-visible:bg-slate-900 dark:group-focus-visible:bg-slate-50"
+                    :class="resizing ? '!bg-slate-900 dark:!bg-slate-50' : ''"></span>
             </div>
           </div>
-          <div class="relative shrink-0 overflow-hidden text-xs text-slate-500" :style="{ width: `${range.width}px` }">
+          <div class="relative shrink-0 overflow-hidden text-xs text-slate-500 dark:text-slate-400" :style="{ width: `${range.width}px` }">
             <span v-for="t in shownTicks" :key="t.t"
                   class="absolute top-[9px] whitespace-nowrap"
                   :class="t.major ? 'translate-x-1 font-semibold' : '-translate-x-1/2'"
@@ -78,15 +78,15 @@
           <!-- Gridlines, future, now and selection sit over the track. -->
           <div class="pointer-events-none absolute inset-y-0" :style="{ left: `${labelW}px`, width: `${range.width}px` }">
             <span v-for="t in shownTicks" :key="t.t" class="absolute inset-y-0 z-[1] w-px"
-                  :class="t.major ? 'bg-slate-400' : 'bg-[#eef2f6]'" :style="{ left: `${t.x}px` }"></span>
+                  :class="t.major ? 'bg-slate-400 dark:bg-slate-600' : 'bg-[#eef2f6] dark:bg-slate-800'" :style="{ left: `${t.x}px` }"></span>
             <div v-if="futureX < range.width" class="absolute inset-y-0 z-[2]"
                  :style="{ left: `${futureX}px`, width: `${range.width - futureX}px`, background: FUTURE_HATCH }">
-              <span class="sticky ml-[72px] mt-1.5 inline-block text-[11px] text-slate-500" :style="{ left: `${labelW + 12}px` }">
+              <span class="sticky ml-[72px] mt-1.5 inline-block text-[11px] text-slate-500 dark:text-slate-400" :style="{ left: `${labelW + 12}px` }">
                 Future. No data yet. Selections here make a dataset that fills in as data arrives.
               </span>
             </div>
             <div v-if="nowX != null" class="absolute inset-y-0 z-[4] w-0.5 bg-slate-900" :style="{ left: `${nowX}px` }"></div>
-            <div v-if="selection" class="absolute z-[5] rounded border-2 border-dashed border-slate-900 bg-slate-900/[.06]"
+            <div v-if="selection" class="absolute z-[5] rounded border-2 border-dashed border-slate-900 dark:border-slate-50 bg-slate-900/[.06] dark:bg-slate-50/[.06]"
                  :style="{ top: `${selection.top}px`, height: `${selection.height}px`, left: `${selX.left}px`, width: `${Math.max(2, selX.right - selX.left)}px` }"></div>
             <!-- While dragging: start, end and length, beside the edge being dragged. -->
             <div v-if="selection && sel?.dragging && selX.right > selX.left" class="absolute z-[6] whitespace-nowrap rounded bg-slate-900 px-2 py-1 text-xs text-white shadow"
@@ -114,14 +114,14 @@
         </div>
       </div>
 
-      <div v-if="query.trim() && !layout.matched" class="p-6 text-center text-sm text-gray-500">
+      <div v-if="query.trim() && !layout.matched" class="p-6 text-center text-sm text-gray-500 dark:text-slate-400">
         No equipment or devices match "{{ query.trim() }}".
       </div>
 
-      <div v-if="data.stripNote.value" class="text-xs text-slate-500">
+      <div v-if="data.stripNote.value" class="text-xs text-slate-500 dark:text-slate-400">
         <i class="fa-solid fa-circle-info mr-1"></i>{{ data.stripNote.value }}
       </div>
-      <div v-if="data.error.value" class="text-xs text-red-700">
+      <div v-if="data.error.value" class="text-xs text-red-700 dark:text-red-300">
         <i class="fa-solid fa-triangle-exclamation mr-1"></i>Data strips did not load. {{ data.error.value }}
       </div>
 

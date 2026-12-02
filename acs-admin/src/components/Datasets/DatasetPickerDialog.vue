@@ -17,40 +17,40 @@
       </DialogHeader>
 
       <div class="relative">
-        <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-xs text-slate-400"></i>
+        <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-xs text-slate-400 dark:text-slate-500"></i>
         <input v-model="search" type="search" placeholder="Search by name or #tag"
-               class="h-9 w-full rounded-md border border-slate-200 pl-8 pr-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-slate-950"/>
+               class="h-9 w-full rounded-md border border-slate-200 dark:border-slate-800 pl-8 pr-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-slate-950 dark:focus-visible:ring-slate-300"/>
       </div>
 
       <div v-if="!runsOnly" class="flex flex-wrap gap-1.5">
         <button v-for="k in kindChips" :key="k.id" type="button"
                 class="h-7 rounded-full border px-3 text-xs transition-colors"
-                :class="kind === k.id ? 'border-slate-900 bg-slate-900 text-slate-50' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'"
+                :class="kind === k.id ? 'border-slate-900 bg-slate-900 text-slate-50' : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'"
                 @click="kind = k.id">
           {{ k.label }}
         </button>
       </div>
 
-      <div class="min-h-0 flex-1 overflow-y-auto rounded-md border border-slate-200">
-        <div v-if="!ds.ready" class="p-6 text-center text-sm text-slate-500">
+      <div class="min-h-0 flex-1 overflow-y-auto rounded-md border border-slate-200 dark:border-slate-800">
+        <div v-if="!ds.ready" class="p-6 text-center text-sm text-slate-500 dark:text-slate-400">
           <i class="fa-solid fa-circle-notch animate-spin mr-2"></i>Loading datasets
         </div>
-        <div v-else-if="!matched.length" class="p-6 text-center text-sm text-slate-500">
+        <div v-else-if="!matched.length" class="p-6 text-center text-sm text-slate-500 dark:text-slate-400">
           {{ runsOnly ? 'No runs match.' : 'No datasets match.' }}
         </div>
         <label v-for="r in shown" :key="r.uuid"
-               class="flex items-center gap-3 border-b border-slate-100 px-3 py-2 text-sm"
-               :class="have.has(r.uuid) ? 'opacity-50 cursor-default' : 'cursor-pointer hover:bg-slate-50'">
+               class="flex items-center gap-3 border-b border-slate-100 dark:border-slate-800 px-3 py-2 text-sm"
+               :class="have.has(r.uuid) ? 'opacity-50 cursor-default' : 'cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800'">
           <input type="checkbox" class="h-4 w-4 accent-slate-900"
                  :checked="have.has(r.uuid) || chosen.has(r.uuid)" :disabled="have.has(r.uuid)"
                  @change="toggle(r.uuid)"/>
-          <i :class="`fa-solid fa-fw fa-${kind_info(r.kind).icon} text-xs text-slate-500`"></i>
+          <i :class="`fa-solid fa-fw fa-${kind_info(r.kind).icon} text-xs text-slate-500 dark:text-slate-400`"></i>
           <div class="min-w-0 flex-1">
             <div class="truncate font-medium" :title="ds.name(r.uuid)">{{ ds.name(r.uuid) }}</div>
-            <div class="truncate text-xs text-slate-500">{{ describe(r) }}</div>
+            <div class="truncate text-xs text-slate-500 dark:text-slate-400">{{ describe(r) }}</div>
           </div>
-          <span v-if="have.has(r.uuid)" class="text-xs text-slate-500">Added</span>
-          <span v-else-if="r.invalid" class="text-xs text-red-600">Invalid</span>
+          <span v-if="have.has(r.uuid)" class="text-xs text-slate-500 dark:text-slate-400">Added</span>
+          <span v-else-if="r.invalid" class="text-xs text-red-600 dark:text-red-400">Invalid</span>
         </label>
         <div v-if="matched.length > limit" class="p-3 text-center">
           <Button variant="outline" size="xs" @click="limit += PAGE">
@@ -60,7 +60,7 @@
       </div>
 
       <DialogFooter class="items-center sm:justify-between">
-        <span class="text-sm text-slate-500">{{ chosen.size }} selected</span>
+        <span class="text-sm text-slate-500 dark:text-slate-400">{{ chosen.size }} selected</span>
         <div class="flex gap-2">
           <Button variant="outline" @click="emit('update:open', false)">Cancel</Button>
           <Button :disabled="!chosen.size" @click="confirm">

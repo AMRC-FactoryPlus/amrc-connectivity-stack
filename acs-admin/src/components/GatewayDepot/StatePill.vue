@@ -22,11 +22,11 @@ defineProps({
 })
 
 const TONES = {
-  action: 'border-amber-400 bg-amber-50 text-amber-800',
-  busy: 'border-slate-300 bg-slate-100 text-slate-700',
-  ok: 'border-green-600 bg-green-50 text-green-700',
-  bad: 'border-red-300 bg-red-50 text-red-600',
-  off: 'border-slate-300 bg-white text-slate-600',
+  action: 'border-amber-400 bg-amber-50 dark:bg-amber-950 text-amber-800 dark:text-amber-200',
+  busy: 'border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200',
+  ok: 'border-green-600 dark:border-green-700 bg-green-50 dark:bg-green-950 text-green-700 dark:text-green-300',
+  bad: 'border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950 text-red-600 dark:text-red-400',
+  off: 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300',
 }
 const DOTS = {
   action: 'bg-amber-500',

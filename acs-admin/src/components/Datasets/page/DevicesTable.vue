@@ -8,18 +8,18 @@
      window with a note on any gaps. -->
 <template>
   <Card class="overflow-hidden">
-    <div class="flex items-center justify-between border-b border-slate-200 px-4 py-3">
-      <span class="font-semibold">Devices <span class="font-normal text-slate-500">{{ rows.length }}</span></span>
+    <div class="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 px-4 py-3">
+      <span class="font-semibold">Devices <span class="font-normal text-slate-500 dark:text-slate-400">{{ rows.length }}</span></span>
     </div>
-    <div v-if="!record.structure" class="px-4 py-6 text-center text-sm text-slate-500">
+    <div v-if="!record.structure" class="px-4 py-6 text-center text-sm text-slate-500 dark:text-slate-400">
       Structure is visible to people who can edit this dataset.
     </div>
-    <div v-else-if="!rows.length" class="px-4 py-6 text-center text-sm text-slate-500">
+    <div v-else-if="!rows.length" class="px-4 py-6 text-center text-sm text-slate-500 dark:text-slate-400">
       This dataset covers no devices.
     </div>
     <div v-else class="overflow-x-auto">
       <table class="w-full text-sm">
-        <thead class="bg-slate-50 text-left text-xs text-slate-500">
+        <thead class="bg-slate-50 dark:bg-slate-800 text-left text-xs text-slate-500 dark:text-slate-400">
           <tr>
             <th class="px-4 py-2 font-medium">Device</th>
             <th class="px-4 py-2 font-medium">Label</th>
@@ -29,24 +29,24 @@
           </tr>
         </thead>
         <tbody>
-          <tr v-for="row in rows" :key="row.dd" class="border-t border-slate-100">
+          <tr v-for="row in rows" :key="row.dd" class="border-t border-slate-100 dark:border-slate-800">
             <td class="max-w-72 px-4 py-2.5">
               <div class="flex items-center gap-2 font-medium" :title="row.name">
-                <i class="fa-solid fa-microchip fa-fw text-xs text-slate-500"></i>
+                <i class="fa-solid fa-microchip fa-fw text-xs text-slate-500 dark:text-slate-400"></i>
                 <span class="truncate">{{ row.name }}</span>
                 <span :class="['size-1.5 shrink-0 rounded-full', row.status.dot]" :title="row.status.label">
                   <span class="sr-only">{{ row.status.label }}</span>
                 </span>
               </div>
-              <div v-if="row.where" class="pl-6 text-xs text-slate-500">{{ row.where }}</div>
+              <div v-if="row.where" class="pl-6 text-xs text-slate-500 dark:text-slate-400">{{ row.where }}</div>
             </td>
             <td class="px-4 py-2.5">
-              <span v-if="row.label" class="rounded border border-slate-200 px-1.5 py-0.5 text-xs font-medium">{{ row.label }}</span>
+              <span v-if="row.label" class="rounded border border-slate-200 dark:border-slate-800 px-1.5 py-0.5 text-xs font-medium">{{ row.label }}</span>
             </td>
-            <td class="px-4 py-2.5 text-right tabular-nums text-slate-700">{{ row.metrics ?? '–' }}</td>
-            <td class="whitespace-nowrap px-4 py-2.5 tabular-nums text-slate-700">{{ row.rate || '–' }}</td>
+            <td class="px-4 py-2.5 text-right tabular-nums text-slate-700 dark:text-slate-200">{{ row.metrics ?? '–' }}</td>
+            <td class="whitespace-nowrap px-4 py-2.5 tabular-nums text-slate-700 dark:text-slate-200">{{ row.rate || '–' }}</td>
             <td class="px-4 py-2.5">
-              <div class="relative h-2.5 rounded-sm bg-slate-50" :style="{ width: `${STRIP_W}px` }">
+              <div class="relative h-2.5 rounded-sm bg-slate-50 dark:bg-slate-800" :style="{ width: `${STRIP_W}px` }">
                 <span v-for="c in row.strip.cells" :key="c.x" class="absolute inset-y-0"
                       :style="{ left: `${c.x}px`, width: `${c.w}px`, background: c.colour }"></span>
               </div>
@@ -56,21 +56,21 @@
         </tbody>
       </table>
     </div>
-    <div v-if="record.structure && countNote" class="border-t border-slate-200 px-4 py-2 text-xs text-slate-500">
+    <div v-if="record.structure && countNote" class="border-t border-slate-200 dark:border-slate-800 px-4 py-2 text-xs text-slate-500 dark:text-slate-400">
       <i class="fa-solid fa-circle-info mr-1"></i>{{ countNote }}
     </div>
-    <div v-if="record.structure && error" class="border-t border-slate-200 px-4 py-2 text-xs text-red-700">
+    <div v-if="record.structure && error" class="border-t border-slate-200 dark:border-slate-800 px-4 py-2 text-xs text-red-700 dark:text-red-300">
       <i class="fa-solid fa-triangle-exclamation mr-1"></i>{{ error }}
     </div>
-    <div v-if="record.structure && subDevices" class="border-t border-slate-200 px-4 py-2 text-xs text-slate-500">
+    <div v-if="record.structure && subDevices" class="border-t border-slate-200 dark:border-slate-800 px-4 py-2 text-xs text-slate-500 dark:text-slate-400">
       <i class="fa-solid fa-filter mr-1"></i>
       {{ subDevices }} {{ subDevices === 1 ? 'part of this dataset holds' : 'parts of this dataset hold' }} only chosen metrics of a device. They are not shown here, but the CSV download includes them.
     </div>
-    <div v-if="record.structure && readOnly.length" class="border-t border-slate-200 px-4 py-2 text-xs text-slate-500">
+    <div v-if="record.structure && readOnly.length" class="border-t border-slate-200 dark:border-slate-800 px-4 py-2 text-xs text-slate-500 dark:text-slate-400">
       <i class="fa-solid fa-lock mr-1"></i>
       {{ readOnly.length }} {{ readOnly.length === 1 ? 'part of this dataset is a dataset' : 'parts of this dataset are datasets' }} you can read but not edit, so {{ readOnly.length === 1 ? 'its' : 'their' }} devices are not listed. The CSV download includes {{ readOnly.length === 1 ? 'its' : 'their' }} data.
     </div>
-    <div v-if="record.structure && hidden.length" class="border-t border-slate-200 px-4 py-2 text-xs text-slate-500">
+    <div v-if="record.structure && hidden.length" class="border-t border-slate-200 dark:border-slate-800 px-4 py-2 text-xs text-slate-500 dark:text-slate-400">
       <i class="fa-solid fa-eye-slash mr-1"></i>
       {{ hidden.length }} {{ hidden.length === 1 ? 'part of this dataset is' : 'parts of this dataset are' }} not visible to you, so their devices are not listed.
     </div>
@@ -115,11 +115,11 @@ const subDevices = computed(() => props.resolved.sub_devices?.length ?? 0)
 
 function note (g) {
   if (props.error || props.countNote) return { text: '', cls: '' }
-  if (!props.strips) return { text: props.loading ? 'Loading' : '', cls: 'text-slate-400' }
+  if (!props.strips) return { text: props.loading ? 'Loading' : '', cls: 'text-slate-400 dark:text-slate-500' }
   if (!g?.grid.length) return { text: '', cls: '' }
-  if (!g.points) return { text: 'No data in this window', cls: 'text-amber-700' }
-  if (g.gaps.length) return { text: gap_note(g.gaps), cls: 'text-amber-700' }
-  return { text: 'Complete', cls: 'text-slate-500' }
+  if (!g.points) return { text: 'No data in this window', cls: 'text-amber-700 dark:text-amber-300' }
+  if (g.gaps.length) return { text: gap_note(g.gaps), cls: 'text-amber-700 dark:text-amber-300' }
+  return { text: 'Complete', cls: 'text-slate-500 dark:text-slate-400' }
 }
 
 const rows = computed(() => props.resolved.device_datasets.map(dd => {

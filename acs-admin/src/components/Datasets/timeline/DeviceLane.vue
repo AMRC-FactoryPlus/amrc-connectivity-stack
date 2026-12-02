@@ -9,19 +9,19 @@
      arrived, and a quiet device gets an amber note from
      the time its data stopped. -->
 <template>
-  <div class="absolute left-0 flex border-b border-slate-200"
+  <div class="absolute left-0 flex border-b border-slate-200 dark:border-slate-800"
        :style="{ top: `${row.top}px`, height: `${row.h}px`, width: `${labelWidth + trackWidth}px` }">
-    <div class="sticky left-0 z-10 flex shrink-0 items-center gap-1.5 border-r border-slate-200 bg-white pl-10 pr-3 text-[13px] text-slate-700"
+    <div class="sticky left-0 z-10 flex shrink-0 items-center gap-1.5 border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 pl-10 pr-3 text-[13px] text-slate-700 dark:text-slate-200"
          :style="{ width: `${labelWidth}px` }">
-      <i class="fa-solid fa-microchip fa-fw shrink-0 text-[11px] text-slate-500"></i>
+      <i class="fa-solid fa-microchip fa-fw shrink-0 text-[11px] text-slate-500 dark:text-slate-400"></i>
       <RouterLink v-if="row.dataset" :to="`/datasets/${row.dataset}`"
-                  class="min-w-0 flex-1 truncate hover:text-slate-950 hover:underline"
+                  class="min-w-0 flex-1 truncate hover:text-slate-950 dark:hover:text-slate-50 hover:underline"
                   :title="`${row.name}: open this device's dataset`">{{ row.name }}</RouterLink>
       <span v-else class="min-w-0 flex-1 truncate" :title="row.name">{{ row.name }}</span>
       <span v-if="status" class="size-2 shrink-0 rounded-full" :class="status.dot" :title="status.label">
         <span class="sr-only">{{ status.label }}</span>
       </span>
-      <span class="shrink-0 whitespace-nowrap text-[11px] text-slate-500">{{ row.tag }}</span>
+      <span class="shrink-0 whitespace-nowrap text-[11px] text-slate-500 dark:text-slate-400">{{ row.tag }}</span>
     </div>
     <div class="relative shrink-0 cursor-crosshair" :style="{ width: `${trackWidth}px` }">
       <slot name="strip" :strip="strip" :row="row">
@@ -30,7 +30,7 @@
                 :style="{ left: `${c.x}px`, width: `${c.w}px`, background: c.colour }"></span>
         </template>
       </slot>
-      <span v-if="quiet" class="pointer-events-none absolute top-[10px] z-[3] whitespace-nowrap bg-white/80 px-1 text-xs leading-4 text-amber-700"
+      <span v-if="quiet" class="pointer-events-none absolute top-[10px] z-[3] whitespace-nowrap bg-white dark:bg-slate-900/80 px-1 text-xs leading-4 text-amber-700 dark:text-amber-300"
             :style="{ left: `${quiet.x + 4}px` }">{{ quiet.text }}</span>
     </div>
   </div>

@@ -7,7 +7,7 @@
      button. Add-on results are worked out in the browser and kept here
      only while the page is open. -->
 <template>
-  <div v-if="!loaded" class="flex items-center justify-center gap-3 p-16 text-sm text-slate-500">
+  <div v-if="!loaded" class="flex items-center justify-center gap-3 p-16 text-sm text-slate-500 dark:text-slate-400">
     <i class="fa-solid fa-circle-notch animate-spin"></i>Loading dataset
   </div>
 
@@ -22,35 +22,35 @@
 
   <div v-else class="flex min-w-0 flex-col">
     <!-- Header. -->
-    <div class="sticky top-0 z-10 flex flex-col gap-3 border-b border-slate-200 bg-white px-4 pt-4">
-      <nav class="flex min-w-0 items-center gap-2 text-sm text-slate-500" aria-label="Breadcrumb">
-        <RouterLink to="/datasets" class="whitespace-nowrap hover:text-slate-900">
+    <div class="sticky top-0 z-10 flex flex-col gap-3 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 pt-4">
+      <nav class="flex min-w-0 items-center gap-2 text-sm text-slate-500 dark:text-slate-400" aria-label="Breadcrumb">
+        <RouterLink to="/datasets" class="whitespace-nowrap hover:text-slate-900 dark:hover:text-slate-50">
           <i class="fa-solid fa-database mr-1 text-xs"></i>Datasets
         </RouterLink>
         <template v-if="equipment">
           <i class="fa-solid fa-chevron-right text-[9px]"></i>
-          <RouterLink v-if="!equipment.missing" :to="`/datasets/${equipment.uuid}`" class="truncate whitespace-nowrap hover:text-slate-900">{{ ds.name(equipment.uuid) }}</RouterLink>
+          <RouterLink v-if="!equipment.missing" :to="`/datasets/${equipment.uuid}`" class="truncate whitespace-nowrap hover:text-slate-900 dark:hover:text-slate-50">{{ ds.name(equipment.uuid) }}</RouterLink>
           <span v-else class="whitespace-nowrap">Equipment you cannot see</span>
         </template>
         <i class="fa-solid fa-chevron-right text-[9px]"></i>
-        <span class="truncate text-slate-900" :title="name">{{ name }}</span>
+        <span class="truncate text-slate-900 dark:text-slate-50" :title="name">{{ name }}</span>
       </nav>
 
       <div class="flex flex-wrap items-start justify-between gap-4">
         <div class="flex min-w-0 flex-1 flex-col gap-2">
           <div class="flex flex-wrap items-center gap-2.5">
-            <h1 class="min-w-0 max-w-full truncate text-2xl font-semibold leading-[30px] tracking-tight text-gray-900" :title="name">{{ name }}</h1>
+            <h1 class="min-w-0 max-w-full truncate text-2xl font-semibold leading-[30px] tracking-tight text-gray-900 dark:text-slate-50" :title="name">{{ name }}</h1>
             <KindBadge :kind="rec.kind"/>
             <StatusPill :record="rec" pill/>
           </div>
-          <div class="flex flex-wrap items-center gap-1.5 text-[13px] text-gray-700">
+          <div class="flex flex-wrap items-center gap-1.5 text-[13px] text-gray-700 dark:text-slate-200">
             <span class="inline-flex items-center gap-1.5">
-              <i :class="['fa-solid text-xs text-slate-500', rec.created_via === 'kiosk' ? 'fa-tablet-screen-button' : 'fa-user']"></i>
+              <i :class="['fa-solid text-xs text-slate-500 dark:text-slate-400', rec.created_via === 'kiosk' ? 'fa-tablet-screen-button' : 'fa-user']"></i>
               {{ rec.created_by ?? 'Unknown author' }}
             </span>
-            <span class="text-slate-300">|</span>
+            <span class="text-slate-300 dark:text-slate-700">|</span>
             <span>{{ fmt_window(rec.from, rec.to) }}</span>
-            <span class="text-slate-300">|</span>
+            <span class="text-slate-300 dark:text-slate-700">|</span>
             <TagChips :tags="rec.tags" :known="ds.allTags" :editable="rec.editable && may.edit" @update="saveTags"/>
           </div>
         </div>
@@ -74,9 +74,9 @@
             <DropdownMenuContent align="end" class="w-72">
               <template v-for="m in menu" :key="m.id">
                 <DropdownMenuSeparator v-if="m.id === 'delete'"/>
-                <DropdownMenuItem :disabled="!!m.reason" :class="['flex-col items-start gap-0', m.danger && 'text-red-600 focus:text-red-600']" @select="m.go">
+                <DropdownMenuItem :disabled="!!m.reason" :class="['flex-col items-start gap-0', m.danger && 'text-red-600 dark:text-red-400 focus:text-red-600 dark:focus:text-red-400']" @select="m.go">
                   <span class="flex items-center gap-2"><i :class="`fa-solid fa-fw fa-${m.icon} text-xs`"></i>{{ m.label }}</span>
-                  <span v-if="m.reason" class="pl-6 text-xs text-slate-500">{{ m.reason }}</span>
+                  <span v-if="m.reason" class="pl-6 text-xs text-slate-500 dark:text-slate-400">{{ m.reason }}</span>
                 </DropdownMenuItem>
               </template>
             </DropdownMenuContent>
@@ -87,17 +87,17 @@
       <div class="-mb-px flex gap-1 overflow-x-auto" role="tablist">
         <button v-for="t in tabs" :key="t.id" type="button" role="tab" :aria-selected="tab === t.id"
                 :class="['inline-flex h-9 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 text-sm font-medium transition-colors',
-                         tab === t.id ? 'border-slate-900 text-slate-900' : 'border-transparent text-slate-500 hover:text-slate-900']"
+                         tab === t.id ? 'border-slate-900 dark:border-slate-50 text-slate-900 dark:text-slate-50' : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-50']"
                 @click="setTab(t.id)">
           {{ t.label }}
-          <span v-if="t.id === 'add-ons' && addonCount" class="rounded bg-slate-100 px-1.5 text-[11px] text-slate-600">{{ addonCount }}</span>
+          <span v-if="t.id === 'add-ons' && addonCount" class="rounded bg-slate-100 dark:bg-slate-800 px-1.5 text-[11px] text-slate-600 dark:text-slate-300">{{ addonCount }}</span>
         </button>
       </div>
     </div>
 
     <!-- Body. -->
     <div class="flex flex-col gap-4 p-4">
-      <div v-if="ds.error" class="rounded-md border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-700">
+      <div v-if="ds.error" class="rounded-md border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950 px-4 py-3 text-sm text-red-700 dark:text-red-300">
         <i class="fa-solid fa-triangle-exclamation mr-2"></i>{{ ds.error }}
       </div>
 
@@ -105,25 +105,25 @@
         <i class="fa-solid fa-triangle-exclamation mt-0.5"></i>
         <div>
           <AlertTitle>Invalid</AlertTitle>
-          <AlertDescription class="text-gray-700">The service reports this dataset as invalid.</AlertDescription>
+          <AlertDescription class="text-gray-700 dark:text-slate-200">The service reports this dataset as invalid.</AlertDescription>
         </div>
       </Alert>
 
       <!-- Data Access keeps a deleted device's dataset for its history.
            Lists leave it out, so only a direct link reaches it. -->
       <Alert v-if="rec.device_deleted" class="flex items-start gap-3">
-        <i class="fa-solid fa-circle-info mt-0.5 text-slate-500"></i>
+        <i class="fa-solid fa-circle-info mt-0.5 text-slate-500 dark:text-slate-400"></i>
         <div>
           <AlertTitle>Device deleted</AlertTitle>
-          <AlertDescription class="text-gray-700">The device this dataset reads has been deleted. Its history is kept here, but the dataset is no longer listed.</AlertDescription>
+          <AlertDescription class="text-gray-700 dark:text-slate-200">The device this dataset reads has been deleted. Its history is kept here, but the dataset is no longer listed.</AlertDescription>
         </div>
       </Alert>
 
       <Alert v-if="rec.voided" class="flex flex-wrap items-start gap-3">
-        <i class="fa-solid fa-ban mt-0.5 text-slate-500"></i>
+        <i class="fa-solid fa-ban mt-0.5 text-slate-500 dark:text-slate-400"></i>
         <div class="min-w-0 flex-1">
           <AlertTitle>Voided</AlertTitle>
-          <AlertDescription class="text-gray-700">{{ voidText }}</AlertDescription>
+          <AlertDescription class="text-gray-700 dark:text-slate-200">{{ voidText }}</AlertDescription>
         </div>
         <Button v-if="may.edit" size="sm" variant="outline" :disabled="restoring" @click="restore">
           <i :class="['fa-solid mr-2', restoring ? 'fa-circle-notch animate-spin' : 'fa-rotate-left']"></i>Restore
@@ -131,10 +131,10 @@
       </Alert>
 
       <Alert v-if="changeText" class="flex items-start gap-3">
-        <i class="fa-solid fa-circle-info mt-0.5 text-slate-500"></i>
+        <i class="fa-solid fa-circle-info mt-0.5 text-slate-500 dark:text-slate-400"></i>
         <div>
           <AlertTitle>Equipment changed after this recording</AlertTitle>
-          <AlertDescription class="text-gray-700">{{ changeText }}</AlertDescription>
+          <AlertDescription class="text-gray-700 dark:text-slate-200">{{ changeText }}</AlertDescription>
         </div>
       </Alert>
 
@@ -147,10 +147,10 @@
       <ReleaseTab v-else-if="tab === 'release'" :key="`release-${rec.uuid}`" :record="rec"/>
       <template v-else-if="tab === 'add-ons'">
         <EnergyCarbon :record="rec" :ec="ec"/>
-        <p class="text-xs text-slate-500">
+        <p class="text-xs text-slate-500 dark:text-slate-400">
           An add-on works something out from a dataset's data. Energy and carbon is the only one so far.
           Results are not stored, so they are worked out again each time you open this page.
-          <RouterLink to="/datasets/add-ons" class="font-medium text-slate-900 underline-offset-4 hover:underline">About add-ons</RouterLink>
+          <RouterLink to="/datasets/add-ons" class="font-medium text-slate-900 dark:text-slate-50 underline-offset-4 hover:underline">About add-ons</RouterLink>
         </p>
       </template>
       <StructureTab v-else-if="tab === 'structure'" :record="rec" @delete="deleteDialog?.open(rec)"/>
@@ -167,7 +167,7 @@
             Anyone recording at the kiosk sees it stop.
           </DialogDescription>
         </DialogHeader>
-        <p v-if="stopError" class="text-sm text-red-600">{{ stopError }}</p>
+        <p v-if="stopError" class="text-sm text-red-600 dark:text-red-400">{{ stopError }}</p>
         <DialogFooter>
           <Button variant="outline" @click="stopOpen = false">Keep recording</Button>
           <Button variant="destructive" :disabled="stopping" @click="stop">

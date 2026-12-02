@@ -8,14 +8,14 @@
       <!-- Toolbar -->
       <div class="flex flex-wrap items-center gap-2">
         <div v-if="view === 'tree'" class="relative w-[300px] max-w-full">
-          <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-xs text-slate-400"></i>
+          <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-xs text-slate-400 dark:text-slate-500"></i>
           <Input v-model="q" type="search" class="h-9 pl-8" placeholder="Search names and aliases..."
               aria-label="Search the hierarchy by name or alias" :disabled="!isa95.ready"/>
         </div>
-        <div class="inline-flex rounded-md bg-slate-100 p-0.5" role="tablist" aria-label="View">
+        <div class="inline-flex rounded-md bg-slate-100 dark:bg-slate-800 p-0.5" role="tablist" aria-label="View">
           <button v-for="v in VIEWS" :key="v.id" type="button" role="tab" :aria-selected="view === v.id"
               class="inline-flex items-center gap-1.5 h-8 px-3 rounded text-sm"
-              :class="view === v.id ? 'bg-white shadow-sm font-medium' : 'text-slate-600 hover:text-slate-900'"
+              :class="view === v.id ? 'bg-white dark:bg-slate-700 shadow-sm font-medium' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-50'"
               @click="view = v.id">
             <i class="fa-solid fa-xs" :class="v.icon"></i>{{ v.label }}
           </button>
@@ -35,16 +35,16 @@
         <Button v-if="canCreate('Enterprise')" size="sm" class="gap-2" @click="newEnterprise">
           <i class="fa-solid fa-plus"></i>Enterprise
         </Button>
-        <span v-if="isa95.ready && !canEdit" class="inline-flex items-center gap-1.5 text-xs text-slate-500">
+        <span v-if="isa95.ready && !canEdit" class="inline-flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
           <i class="fa-solid fa-lock fa-xs"></i>View only
         </span>
       </div>
-      <div v-if="isa95.ready && !canEdit" class="text-xs text-slate-500 -mt-1">
+      <div v-if="isa95.ready && !canEdit" class="text-xs text-slate-500 dark:text-slate-400 -mt-1">
         You can view this hierarchy but not change it. Adding, renaming, moving and merging nodes needs edit rights on the ISA-95 vocabulary.
       </div>
 
       <!-- Loading -->
-      <div v-if="!isa95.ready" class="flex-1 rounded-md border border-slate-200 p-2 space-y-1.5">
+      <div v-if="!isa95.ready" class="flex-1 rounded-md border border-slate-200 dark:border-slate-800 p-2 space-y-1.5">
         <div v-for="i in 12" :key="i" class="flex items-center gap-2 h-[30px]" :style="{ paddingLeft: `${8 + ((i * 7) % 4) * 20}px` }">
           <Skeleton class="h-3.5 w-4"/><Skeleton class="h-5 w-20"/><Skeleton class="h-3.5" :class="['w-40', 'w-28', 'w-52', 'w-36'][i % 4]"/>
           <Skeleton class="h-3.5 w-7 ml-auto"/>
@@ -91,22 +91,22 @@
     </div>
 
     <template v-slot:sidebar>
-      <aside v-if="selectedNode" class="w-96 shrink-0 border-l border-slate-200 overflow-y-auto" aria-label="Node details">
-        <div class="p-4 border-b border-slate-200 space-y-1">
-          <nav class="flex flex-wrap items-center gap-1 text-xs text-slate-500" aria-label="Path">
+      <aside v-if="selectedNode" class="w-96 shrink-0 border-l border-slate-200 dark:border-slate-800 overflow-y-auto" aria-label="Node details">
+        <div class="p-4 border-b border-slate-200 dark:border-slate-800 space-y-1">
+          <nav class="flex flex-wrap items-center gap-1 text-xs text-slate-500 dark:text-slate-400" aria-label="Path">
             <template v-for="(c, i) in crumbs" :key="c.uuid">
-              <button type="button" class="hover:text-slate-900 hover:underline" @click="reveal(c.uuid)">{{ c.name }}</button>
+              <button type="button" class="hover:text-slate-900 dark:hover:text-slate-50 hover:underline" @click="reveal(c.uuid)">{{ c.name }}</button>
               <span v-if="i < crumbs.length - 1" aria-hidden="true">/</span>
             </template>
           </nav>
           <div class="flex items-center gap-2">
-            <i class="fa-solid fa-sitemap text-slate-500"></i>
+            <i class="fa-solid fa-sitemap text-slate-500 dark:text-slate-400"></i>
             <span class="font-semibold text-xl truncate">{{ selectedNode.name }}</span>
-            <span class="text-[10px] uppercase tracking-wide text-slate-500 border border-slate-200 rounded px-1">{{ selectedNode.level }}</span>
+            <span class="text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-800 rounded px-1">{{ selectedNode.level }}</span>
           </div>
         </div>
 
-        <div class="p-4 border-b border-slate-200 space-y-2">
+        <div class="p-4 border-b border-slate-200 dark:border-slate-800 space-y-2">
           <div class="flex flex-wrap gap-2">
             <I3xAccessButton :target="selectedNode.uuid" :via="selectedVia" :noun="selectedNode.level.toLowerCase()"
                 :name="selectedNode.name" :path="[...selectedVia, selectedNode].map(n => n.name).join(' / ')"/>
@@ -121,29 +121,29 @@
               <Button v-if="canDelete" variant="outline" size="sm" class="gap-2" @click="mergeNode(selectedNode.uuid)">
                 <i class="fa-solid fa-code-merge fa-xs"></i>Merge into...
               </Button>
-              <Button v-if="canDelete" variant="outline" size="sm" class="gap-2 text-red-600" @click="deleteNode">
+              <Button v-if="canDelete" variant="outline" size="sm" class="gap-2 text-red-600 dark:text-red-400" @click="deleteNode">
                 <i class="fa-solid fa-trash fa-xs"></i>Delete
               </Button>
             </template>
           </div>
-          <div class="text-xs text-slate-500">
+          <div class="text-xs text-slate-500 dark:text-slate-400">
             An i3X grant here covers every device under {{ selectedNode.name }}, and any added later.
           </div>
         </div>
 
-        <div v-if="duplicateOf" class="m-4 rounded-md border border-amber-300 bg-amber-50 p-3 space-y-2 text-sm" role="note">
-          <div class="flex items-center gap-2 font-semibold text-amber-900">
-            <i class="fa-solid fa-triangle-exclamation text-amber-600"></i>Possible duplicate of {{ duplicateOf.name }}
+        <div v-if="duplicateOf" class="m-4 rounded-md border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950 p-3 space-y-2 text-sm" role="note">
+          <div class="flex items-center gap-2 font-semibold text-amber-900 dark:text-amber-200">
+            <i class="fa-solid fa-triangle-exclamation text-amber-600 dark:text-amber-400"></i>Possible duplicate of {{ duplicateOf.name }}
           </div>
-          <div class="grid grid-cols-[1fr_auto] gap-x-4 text-xs text-amber-900">
+          <div class="grid grid-cols-[1fr_auto] gap-x-4 text-xs text-amber-900 dark:text-amber-200">
             <span>{{ duplicateOf.name }}</span><span class="tabular-nums">{{ devicesText(duplicateOf.uuid) }}</span>
             <span>{{ selectedNode.name }}</span><span class="tabular-nums">{{ devicesText(selectedNode.uuid) }}</span>
           </div>
-          <Button v-if="canEdit && canDelete" variant="outline" size="sm" class="gap-2 bg-white"
+          <Button v-if="canEdit && canDelete" variant="outline" size="sm" class="gap-2 bg-white dark:bg-slate-900"
               @click="mergeNode(selectedNode.uuid, duplicateOf.uuid)">
             <i class="fa-solid fa-code-merge fa-xs"></i>Merge into {{ duplicateOf.name }}...
           </Button>
-          <div v-else class="text-xs text-amber-800">Someone with edit rights to the hierarchy can merge it.</div>
+          <div v-else class="text-xs text-amber-800 dark:text-amber-200">Someone with edit rights to the hierarchy can merge it.</div>
         </div>
 
         <div class="space-y-4 p-4">
@@ -154,7 +154,7 @@
           <SidebarDetail icon="key" label="Node UUID" :value="selectedNode.uuid"/>
         </div>
       </aside>
-      <aside v-else-if="isa95.ready && isa95.data.length" class="w-96 shrink-0 border-l border-slate-200 p-6 text-sm text-slate-500">
+      <aside v-else-if="isa95.ready && isa95.data.length" class="w-96 shrink-0 border-l border-slate-200 dark:border-slate-800 p-6 text-sm text-slate-500 dark:text-slate-400">
         Select a node to see its details.
       </aside>
     </template>

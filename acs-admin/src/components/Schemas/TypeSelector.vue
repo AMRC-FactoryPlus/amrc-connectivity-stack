@@ -14,7 +14,7 @@
   <div class="flex flex-col gap-1.5">
     <div class="flex items-baseline justify-between">
       <label class="text-sm font-medium leading-none">Data type</label>
-      <span class="text-xs text-gray-500">
+      <span class="text-xs text-gray-500 dark:text-slate-400">
         {{ selected.length }} of {{ total }} selected
       </span>
     </div>
@@ -25,20 +25,20 @@
             type="button"
             :disabled="disabled"
             class="flex min-h-10 w-full flex-wrap items-center gap-1.5 rounded-md border
-                   border-slate-200 bg-white px-2 py-1.5 text-left
-                   focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950
+                   border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-2 py-1.5 text-left
+                   focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950 dark:focus-visible:ring-slate-300
                    focus-visible:ring-offset-2 disabled:opacity-50">
           <span v-for="type in selected" :key="type"
-              class="inline-flex items-center gap-1.5 rounded-md bg-slate-100 px-2 py-0.5
-                     text-xs font-medium text-slate-900">
+              class="inline-flex items-center gap-1.5 rounded-md bg-slate-100 dark:bg-slate-800 px-2 py-0.5
+                     text-xs font-medium text-slate-900 dark:text-slate-50">
             {{ type }}
             <i class="fa-solid fa-times text-[9px] opacity-50 hover:opacity-100"
                 @click.stop="remove(type)"></i>
           </span>
-          <span v-if="!selected.length" class="text-sm text-slate-500">
+          <span v-if="!selected.length" class="text-sm text-slate-500 dark:text-slate-400">
             Choose a type
           </span>
-          <span v-else class="inline-flex items-center gap-1 px-1 text-xs text-slate-500">
+          <span v-else class="inline-flex items-center gap-1 px-1 text-xs text-slate-500 dark:text-slate-400">
             <i class="fa-solid fa-plus text-[9px]"></i>Add type
           </span>
         </button>
@@ -56,7 +56,7 @@
                   class="gap-2" :value="type.name" @select="add(type.name)">
                 <i class="fa-solid fa-check w-3 text-[10px] opacity-0"></i>
                 <span class="font-mono">{{ type.name }}</span>
-                <span v-if="type.hint" class="ml-auto text-xs text-gray-400">
+                <span v-if="type.hint" class="ml-auto text-xs text-gray-400 dark:text-slate-500">
                   {{ type.hint }}
                 </span>
               </CommandItem>
@@ -69,7 +69,7 @@
                     :value="type" @select="remove(type)">
                   <i class="fa-solid fa-check w-3 text-[10px]"></i>
                   <span class="font-mono">{{ type }}</span>
-                  <span class="ml-auto text-xs text-gray-400">Remove</span>
+                  <span class="ml-auto text-xs text-gray-400 dark:text-slate-500">Remove</span>
                 </CommandItem>
               </CommandGroup>
             </template>
@@ -78,7 +78,7 @@
       </PopoverContent>
     </Popover>
 
-    <p v-if="!selected.length" class="text-xs text-gray-500">
+    <p v-if="!selected.length" class="text-xs text-gray-500 dark:text-slate-400">
       Pick more than one where a device may report either width.
     </p>
   </div>

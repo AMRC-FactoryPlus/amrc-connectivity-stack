@@ -105,27 +105,72 @@ describe('search devices', () => {
 
 describe('device status', async () => {
   const { device_status } = await import('../src/lib/home/device-data.js')
-  const now = Date.parse('2026-12-02T12:00:00Z')
   const at = (quality, timestamp, value = 1) => ({ value, quality, timestamp })
   const dev = (...comps) => ({ value: null, components: Object.fromEntries(comps.map((c, i) => [i, c])) })
 
-  it('is active when a value changed in the last five minutes', () => {
-    expect(device_status(dev(at('Good', '2026-12-02T11:58:00Z'), at('Good', '2026-12-02T09:00:00Z')), now))
-      .toEqual({ state: 'active', latest: '2026-12-02T11:58:00Z' })
+  it('is online with values, keeping the newest value time', () => {
+    expect(device_status(dev(at('Good', '2026-12-02T11:58:00Z'), at('Uncertain', '2026-12-02T09:00:00Z'))))
+      .toEqual({ state: 'online', latest: '2026-12-02T11:58:00Z' })
   })
 
-  it('is quiet when online with nothing new', () => {
-    expect(device_status(dev(at('Good', '2026-12-02T11:00:00Z')), now).state).toBe('quiet')
-    expect(device_status(dev(at('Uncertain', '2026-12-02T11:00:00Z')), now).state).toBe('quiet')
-  })
-
-  it('is offline when i3X marks its values Bad, keeping when it last sent', () => {
-    expect(device_status(dev(at('Bad', '2026-12-02T11:59:00Z')), now))
-      .toEqual({ state: 'offline', latest: '2026-12-02T11:59:00Z' })
+  it('is offline when i3X marks its values Bad', () => {
+    expect(device_status(dev(at('Bad', '2026-12-02T11:59:00Z'))).state).toBe('offline')
   })
 
   it('has no data when no value has come in, and is unknown before the read', () => {
-    expect(device_status(dev(at('GoodNoData', '2026-12-02T12:00:00Z', null)), now).state).toBe('nodata')
-    expect(device_status(null, now).state).toBe('unknown')
+    expect(device_status(dev(at('GoodNoData', '2026-12-02T12:00:00Z', null))).state).toBe('nodata')
+    expect(device_status(null).state).toBe('unknown')
+  })
+})
+
+describe('live stream items', async () => {
+  const { leaf_owners, apply_items } = await import('../src/lib/home/device-data.js')
+  const values = new Map([
+    ['d1', { components: { a: { value: 1, quality: 'Good' }, b: { value: 2, quality: 'Good' } } }],
+    ['d2', { components: { c: { value: 3, quality: 'Good' } } }],
+  ])
+
+  it('finds the device of each data point, and applies items to it', () => {
+    const owners = leaf_owners(values)
+    expect(owners.get('b')).toBe('d1')
+    const { values: next, sent } = apply_items(values, owners, [
+      { elementId: 'b', value: 5, quality: 'Good', timestamp: 't' },
+      { elementId: 'zzz', value: 9, quality: 'Good', timestamp: 't' },
+    ])
+    expect([...sent]).toEqual(['d1'])
+    expect(next.get('d1').components).toEqual({
+      a: { value: 1, quality: 'Good' }, b: { value: 5, quality: 'Good', timestamp: 't' },
+    })
+    expect(values.get('d1').components.b.value).toBe(2)
+  })
+})
+
+describe('message rates', async () => {
+  const { Rates, format_rate } = await import('../src/lib/home/device-data.js')
+
+  it('counts messages a second over the last minute', () => {
+    const r = new Rates()
+    r.watch('d', 0)
+    for (let t = 0; t < 60000; t += 250) r.hit('d', t)
+    expect(r.rate('d', 60000)).toBeCloseTo(4, 1)
+    expect(r.rate('other', 60000)).toBeNull()
+  })
+
+  it('does not read the first message as a burst', () => {
+    const r = new Rates()
+    r.watch('d', 0)
+    r.hit('d', 100)
+    expect(r.rate('d', 1000)).toBeCloseTo(0.2)
+  })
+
+  it('forgets devices no longer watched', () => {
+    const r = new Rates()
+    r.watch('d', 0)
+    r.keep_only(new Set())
+    expect(r.rate('d', 10)).toBeNull()
+  })
+
+  it('writes fast rates a second and slow ones a minute', () => {
+    expect([12.4, 4, 4.25, 0.5, 0, null].map(format_rate)).toEqual(['12/s', '4/s', '4.3/s', '30/min', '0/min', ''])
   })
 })

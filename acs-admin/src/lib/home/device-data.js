@@ -116,22 +116,16 @@ export function search_devices (devices, text) {
     });
 }
 
-/* A device that changed a value this recently counts as active. Edge
- * Agents publish on change, so a quiet device is not a broken one. */
-export const ACTIVE_WINDOW = 5 * 60 * 1000;
-
-/** Whether a device is sending data, from its value read with
- * maxDepth 0. i3X marks every value of an offline device Bad, and
- * stamps each value with when it last changed.
+/** Whether a device is online, from its value read with maxDepth 0.
+ * i3X marks every value of an offline device Bad.
  *
  * @returns { state, latest }: `latest` is the newest value time, or
  *   null; `state` is one of
  *   - unknown: not read yet.
  *   - offline: i3X says the device is offline.
  *   - nodata: online, with no values yet.
- *   - active: a value changed within ACTIVE_WINDOW of `now`.
- *   - quiet: online, with nothing new within ACTIVE_WINDOW. */
-export function device_status (value, now = Date.now()) {
+ *   - online: online, with values. */
+export function device_status (value) {
     if (!value) return { state: "unknown", latest: null };
     const comps = Object.values(value.components ?? {});
     const leaves = comps.length ? comps : [value];
@@ -142,7 +136,90 @@ export function device_status (value, now = Date.now()) {
         .at(-1) ?? null;
     if (leaves.some(c => c.quality == "Bad"))
         return { state: "offline", latest };
-    if (!latest) return { state: "nodata", latest };
-    const age = now - new Date(latest).getTime();
-    return { state: age <= ACTIVE_WINDOW ? "active" : "quiet", latest };
+    return { state: latest ? "online" : "nodata", latest };
+}
+
+/** Which device each data point belongs to, from the devices' values
+ * read with maxDepth 0: a Map of leaf elementId to device elementId.
+ * The live stream names only the leaf that changed. */
+export function leaf_owners (values) {
+    const out = new Map();
+    for (const [device, v] of values)
+        for (const leaf of Object.keys(v?.components ?? {}))
+            out.set(leaf, device);
+    return out;
+}
+
+/** Put a batch of live stream items into the devices' values.
+ *
+ * @param values  Map of device elementId to its value (maxDepth 0)
+ * @param owners  leaf_owners(values)
+ * @param items   [{ elementId, value, quality, timestamp }]
+ * @returns { values, sent }: a new Map with the items applied, and the
+ *   Set of devices that sent something in this batch. Items for a
+ *   leaf of no known device are left out. */
+export function apply_items (values, owners, items) {
+    const next = new Map(values);
+    const sent = new Set();
+    for (const it of items ?? []) {
+        const device = owners.get(it?.elementId);
+        if (!device) continue;
+        const v = next.get(device);
+        const { elementId, ...vqt } = it;
+        next.set(device, { ...v, components: { ...v?.components, [elementId]: vqt } });
+        sent.add(device);
+    }
+    return { values: next, sent };
+}
+
+/* Rates are worked out over the last minute, and over at least five
+ * seconds, so the first message does not read as a burst. */
+export const RATE_WINDOW = 60 * 1000;
+const RATE_FLOOR = 5 * 1000;
+
+/** Messages a second for each device, from when each message came.
+ * A batch of the stream counts once for each device in it: one
+ * Sparkplug message changes several values at once. */
+export class Rates {
+    constructor () {
+        this.hits = new Map();
+        this.since = new Map();
+    }
+
+    /** Start counting for a device, if not counting already. */
+    watch (device, now) {
+        if (!this.since.has(device)) this.since.set(device, now);
+    }
+
+    /** Stop counting for devices not in `keep`. */
+    keep_only (keep) {
+        for (const d of [...this.since.keys()])
+            if (!keep.has(d)) { this.since.delete(d); this.hits.delete(d); }
+    }
+
+    hit (device, now) {
+        this.watch(device, now);
+        const h = this.hits.get(device) ?? [];
+        h.push(now);
+        this.hits.set(device, h);
+    }
+
+    /** Messages a second over the window, or null when not counting. */
+    rate (device, now) {
+        const since = this.since.get(device);
+        if (since == null) return null;
+        const from = now - RATE_WINDOW;
+        const h = (this.hits.get(device) ?? []).filter(t => t > from);
+        this.hits.set(device, h);
+        const span = Math.max(RATE_FLOOR, Math.min(RATE_WINDOW, now - since));
+        return h.length / (span / 1000);
+    }
+}
+
+/** A rate as the page writes it: per second from one a second, per
+ * minute below that. */
+export function format_rate (r) {
+    if (r == null) return "";
+    if (r >= 1) return `${r >= 10 ? Math.round(r) : Math.round(r * 10) / 10}/s`;
+    return `${Math.round(r * 60)}/min`;
 }

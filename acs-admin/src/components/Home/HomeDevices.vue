@@ -2,23 +2,31 @@
   - Copyright (c) University of Sheffield AMRC 2026.
   -->
 
-<!-- Home: the devices i3X shows the user, with their latest values.
-     i3X shows each person only the devices they may read, so this
-     works the same for an administrator and for someone granted one
-     device. The block takes the room its devices need
-     (lib/home/device-data.js): one device fills it with every value,
-     a few get a card each, many get a searchable list. -->
+<!-- Home: the devices i3X shows the user, live. i3X shows each person
+     only the devices they may read, so this works the same for an
+     administrator and for someone granted one device. The block takes
+     the room its devices need (lib/home/device-data.js): one device
+     fills it with every value, a few get a card each, many get a list
+     to scroll and search.
+
+     The devices on screen are read with all their values, then
+     subscribed to through i3X: each message blinks the device's dot
+     and counts towards its message rate. A device that scrolls out of
+     the list stops streaming. -->
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import dayjs from 'dayjs'
 import relativeTime from 'dayjs/plugin/relativeTime'
+import { Button } from '@components/ui/button'
 import { Input } from '@components/ui/input'
+import DeviceDot from '@components/Home/DeviceDot.vue'
 import { useI3xClient, REL } from '@/composables/useI3xClient.js'
+import { useI3xLive } from '@/composables/useI3xLive.js'
 import { serviceClientReady } from '@store/useServiceClientReady.js'
 import { devices_from_tree, path_label, HAS_CHILDREN, ISA95_LEVEL_TYPE } from '@/lib/datasets/i3x-devices.js'
 import {
-  DEVICE_CARDS, device_status, device_view, device_points, format_value, group_points, main_points,
-  search_devices,
+  DEVICE_CARDS, Rates, apply_items, device_points, device_status, device_view, format_rate, format_value,
+  group_points, leaf_owners, main_points, search_devices,
 } from '@/lib/home/device-data.js'
 
 dayjs.extend(relativeTime)
@@ -27,10 +35,11 @@ dayjs.extend(relativeTime)
 const PER_CALL = 500
 /* Branches nest one level per schema section; stop well past that. */
 const MAX_DEPTH = 6
-/* How often the values shown are read again. */
-const REFRESH = 15000
-/* Rows of the device list shown before the search narrows it. */
-const LIST_ROWS = 8
+/* How often the values on screen are read again, to repair anything
+ * the stream missed. */
+const REPAIR = 60 * 1000
+/* List rows watched before the list has been laid out. */
+const FIRST_ROWS = 12
 
 const i3x = useI3xClient()
 
@@ -38,8 +47,11 @@ const devices = shallowRef(null)
 const error = ref(null)
 const children = shallowRef(new Map())
 const values = shallowRef(new Map())
+const owners = shallowRef(new Map())
+const blinks = shallowRef(new Map())
 const search = ref('')
 const now = ref(Date.now())
+const rates = new Rates()
 
 const view = computed(() => devices.value ? device_view(devices.value.length) : 'loading')
 const shown = computed(() => {
@@ -48,26 +60,18 @@ const shown = computed(() => {
   return []
 })
 const found = computed(() => devices.value ? search_devices(devices.value, search.value) : [])
-const rows = computed(() => found.value.slice(0, LIST_ROWS))
-/* The devices on screen: their values are read, and read again. */
-const on_screen = computed(() => view.value === 'list' ? rows.value : shown.value)
 
-/* The status dot of a device. */
-const Dot = {
-  unknown: { dot: 'bg-slate-200 animate-pulse', text: 'Checking' },
-  offline: { dot: 'bg-slate-400', text: 'Offline' },
-  nodata: { dot: 'bg-slate-200', text: 'No data yet' },
-  active: { dot: 'bg-green-500', text: 'Active' },
-  quiet: { dot: 'border-2 border-green-500', text: 'Online, quiet' },
-}
-function status (uuid) {
-  const { state, latest } = device_status(values.value.get(uuid), now.value)
-  const said = Dot[state]
-  const title = latest && state !== 'unknown'
-    ? `${said.text}. Last value ${dayjs(latest).from(now.value)}.`
-    : `${said.text}.`
-  return { dot: said.dot, title }
-}
+/* The list rows in view, as the IntersectionObserver reports them. */
+const list = ref(null)
+const in_view = shallowRef(null)
+let observer = null
+
+/* The devices on screen: read, streamed and counted. */
+const on_screen = computed(() => {
+  if (view.value !== 'list') return shown.value
+  const seen = in_view.value
+  return seen ? found.value.filter(d => seen.has(d.uuid)) : found.value.slice(0, FIRST_ROWS)
+})
 
 /* Each shown device with its points, and when it last reported. */
 const cards = computed(() => shown.value.map(d => {
@@ -76,8 +80,38 @@ const cards = computed(() => shown.value.map(d => {
   return { ...d, points, groups: group_points(points), main: main_points(points), latest: times.at(-1) ?? null }
 }))
 
+const Said = { unknown: 'Checking', offline: 'Offline', nodata: 'No data yet', online: 'Online' }
+function status (uuid) {
+  const { state, latest } = device_status(values.value.get(uuid))
+  const rate = rates.rate(uuid, now.value)
+  const parts = [Said[state]]
+  if (state === 'online' && rate != null) parts.push(`${format_rate(rate)} since you opened this page`)
+  /* A device clock a little ahead of ours must not read as the future. */
+  if (latest && state !== 'unknown') parts.push(`last value ${dayjs(Math.min(Date.parse(latest), now.value)).from(now.value)}`)
+  return {
+    state,
+    blink: blinks.value.get(uuid) ?? 0,
+    rate: format_rate(rate),
+    title: parts.join(', ') + '.',
+  }
+}
+
 const explorer = uuid => ({ path: '/explorer', query: { object: uuid } })
 const when = t => t ? dayjs(t).fromNow() : 'No data yet'
+
+/* Live updates for the devices on screen, each streaming its leaves. */
+const live = useI3xLive(items => {
+  const { values: next, sent } = apply_items(values.value, owners.value, items)
+  if (!sent.size) return
+  values.value = next
+  const at = Date.now()
+  const b = new Map(blinks.value)
+  for (const d of sent) {
+    rates.hit(d, at)
+    b.set(d, (b.get(d) ?? 0) + 1)
+  }
+  blinks.value = b
+}, { maxDepth: 0, name: 'ACS Admin Home', tag: 'home' })
 
 async function chunked (ids, fn) {
   const out = []
@@ -110,37 +144,69 @@ async function load_trees (uuids) {
   children.value = tree
 }
 
-async function load_values () {
+/* Read the values of the devices on screen, then stream them. Values
+ * come first: they say which device each streamed data point is in. */
+async function follow () {
   const uuids = on_screen.value.map(d => d.uuid)
   now.value = Date.now()
-  if (!uuids.length) return
-  const { results } = await i3x.getValueBulk(uuids, 0)
-  const next = new Map(values.value)
-  for (const r of results) if (r.success) next.set(r.elementId, r.result)
-  values.value = next
+  if (uuids.length) {
+    const { results } = await i3x.getValueBulk(uuids, 0)
+    const next = new Map(values.value)
+    for (const r of results) if (r.success) next.set(r.elementId, r.result)
+    values.value = next
+    owners.value = leaf_owners(next)
+  }
+  const at = Date.now()
+  const keep = new Set(uuids)
+  rates.keep_only(keep)
+  for (const id of uuids) rates.watch(id, at)
+  await live.watch(uuids)
 }
-const refresh = () => load_values().catch(e => console.warn('Home: device values did not refresh', e))
+const refresh = () => follow().catch(e => console.warn('Home: device values did not load', e))
 
-let timer = null
-let stop_watch = null
+/* Watch which list rows are in view; the list scrolls inside itself. */
+function observe_rows () {
+  observer?.disconnect()
+  if (!list.value) return
+  const seen = new Set()
+  observer = new IntersectionObserver(entries => {
+    for (const e of entries) {
+      const id = e.target.dataset.uuid
+      if (e.isIntersecting) seen.add(id)
+      else seen.delete(id)
+    }
+    in_view.value = new Set(seen)
+  }, { root: list.value })
+  for (const row of list.value.querySelectorAll('[data-uuid]')) observer.observe(row)
+}
+
+let repair = null
+let tick = null
+let stop_watches = []
 let gone = false
 
 onMounted(async () => {
   await serviceClientReady()
   try {
-    const list = await load_devices()
+    const list_ = await load_devices()
     if (gone) return
-    devices.value = list
-    await Promise.all([load_trees(shown.value.map(d => d.uuid)), load_values()])
+    devices.value = list_
+    await Promise.all([load_trees(shown.value.map(d => d.uuid)), follow()])
     if (gone) return
-    /* A search shows other rows; read their values for the dots once
-     * the typing stops. Made after an await, so stopped by hand. */
-    let typing = null
-    stop_watch = watch(() => on_screen.value.map(d => d.uuid).join(), () => {
-      clearTimeout(typing)
-      typing = setTimeout(refresh, 300)
-    })
-    timer = setInterval(() => { if (!document.hidden) refresh() }, REFRESH)
+    await nextTick()
+    observe_rows()
+    /* Made after an await, so stopped by hand. A search or a scroll
+     * changes the rows on screen; follow them once it settles. */
+    let settling = null
+    stop_watches = [
+      watch(() => on_screen.value.map(d => d.uuid).join(), () => {
+        clearTimeout(settling)
+        settling = setTimeout(refresh, 300)
+      }),
+      watch(found, () => nextTick(observe_rows)),
+    ]
+    tick = setInterval(() => { now.value = Date.now() }, 1000)
+    repair = setInterval(() => { if (!document.hidden) refresh() }, REPAIR)
   }
   catch (e) {
     console.warn('Home: devices did not load from i3X', e)
@@ -151,21 +217,25 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   gone = true
-  clearInterval(timer)
-  stop_watch?.()
+  clearInterval(repair)
+  clearInterval(tick)
+  observer?.disconnect()
+  for (const stop of stop_watches) stop()
 })
 </script>
 
 <template>
   <section class="flex flex-col gap-3">
-    <div class="flex flex-wrap items-baseline justify-between gap-2">
+    <div class="flex flex-wrap items-center justify-between gap-2">
       <h2 class="text-lg font-semibold tracking-tight">
         {{ view === 'one' ? 'Your device' : 'Your devices' }}
         <span v-if="devices && devices.length > 1" class="ml-1 text-sm font-normal text-slate-500">{{ devices.length }}</span>
       </h2>
-      <RouterLink v-if="view !== 'loading'" to="/explorer" class="text-sm text-slate-500 hover:text-slate-900">
-        Open the Explorer
-      </RouterLink>
+      <Button v-if="view !== 'loading'" as-child size="sm">
+        <RouterLink to="/explorer">
+          <i class="fa-solid fa-compass mr-2"></i>Open the Explorer
+        </RouterLink>
+      </Button>
     </div>
 
     <div v-if="view === 'loading'" class="flex justify-center rounded-lg border bg-white p-10 text-slate-400 shadow-sm"
@@ -181,9 +251,9 @@ onBeforeUnmount(() => {
     <div v-else-if="view === 'one'" v-for="d in cards" :key="d.uuid" class="flex flex-col gap-4 rounded-lg border bg-white p-5 shadow-sm">
       <div class="flex flex-wrap items-start justify-between gap-2">
         <div class="min-w-0">
-          <div class="flex items-center gap-2">
+          <div class="flex items-center gap-2.5">
             <RouterLink :to="explorer(d.uuid)" class="text-xl font-semibold hover:underline underline-offset-2">{{ d.name }}</RouterLink>
-            <span class="size-2.5 shrink-0 rounded-full" :class="status(d.uuid).dot" :title="status(d.uuid).title" role="img" :aria-label="status(d.uuid).title"></span>
+            <DeviceDot v-bind="status(d.uuid)" large />
           </div>
           <div class="text-sm text-slate-500">{{ path_label(d.path) }}</div>
         </div>
@@ -215,7 +285,7 @@ onBeforeUnmount(() => {
           <div class="min-w-0">
             <div class="flex items-center gap-2">
               <span class="truncate font-semibold">{{ d.name }}</span>
-              <span class="size-2 shrink-0 rounded-full" :class="status(d.uuid).dot" :title="status(d.uuid).title" role="img" :aria-label="status(d.uuid).title"></span>
+              <DeviceDot v-bind="status(d.uuid)" />
             </div>
             <div class="truncate text-xs text-slate-500">{{ path_label(d.path) }}</div>
           </div>
@@ -239,25 +309,22 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <!-- Many devices: a list to search -->
+    <!-- Many devices: a list to scroll and search -->
     <div v-else class="rounded-lg border bg-white shadow-sm">
       <div class="border-b p-3">
         <Input v-model="search" type="search" placeholder="Find a device by name or place" aria-label="Find a device" />
       </div>
-      <ul v-if="found.length">
-        <li v-for="(d, i) in rows" :key="d.uuid" :class="i && 'border-t'">
+      <ul v-if="found.length" ref="list" class="max-h-[26rem] overflow-y-auto">
+        <li v-for="(d, i) in found" :key="d.uuid" :data-uuid="d.uuid" :class="i && 'border-t'">
           <RouterLink :to="explorer(d.uuid)" class="flex items-center gap-3 px-4 py-2.5 text-sm hover:bg-slate-50">
             <i class="fa-solid fa-microchip fa-fw text-slate-400"></i>
             <span class="min-w-0 truncate font-medium">{{ d.name }}</span>
-            <span class="size-2 shrink-0 rounded-full" :class="status(d.uuid).dot" :title="status(d.uuid).title" role="img" :aria-label="status(d.uuid).title"></span>
+            <DeviceDot v-bind="status(d.uuid)" />
             <span class="ml-auto min-w-0 truncate text-xs text-slate-500">{{ path_label(d.path) }}</span>
           </RouterLink>
         </li>
       </ul>
       <div v-else class="px-4 py-6 text-sm text-slate-500">No device matches.</div>
-      <div v-if="found.length > LIST_ROWS" class="border-t px-4 py-2 text-xs text-slate-500">
-        Showing {{ LIST_ROWS }} of {{ found.length }}. Search to narrow the list.
-      </div>
     </div>
   </section>
 </template>

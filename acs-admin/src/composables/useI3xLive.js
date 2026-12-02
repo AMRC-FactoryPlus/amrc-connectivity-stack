@@ -7,12 +7,12 @@ import { useI3xClient, register_outcome } from '@composables/useI3xClient.js'
 
 export const RETRY_MS = 30 * 1000
 
-function client_id () {
+function client_id (tag) {
   // crypto.randomUUID needs a secure context; this is only a session handle.
   const id = (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function')
     ? crypto.randomUUID()
     : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
-  return `acs-admin-datasets-${id}`
+  return `acs-admin-${tag}-${id}`
 }
 
 /**
@@ -38,12 +38,16 @@ function client_id () {
  * - 'unavailable': i3X failed, or the stream is down
  *
  * @param onValues  called with each batch of stream items
- * @param opts      { client }: an i3X client, for tests. Defaults to
- *                  useI3xClient().
+ * @param opts      { client, maxDepth, name, tag }: `client` is an i3X
+ *                  client, for tests, defaulting to useI3xClient().
+ *                  `maxDepth` registers each id with that depth, so a
+ *                  device streams the leaves inside it, each under the
+ *                  leaf's own elementId. `name` and `tag` label the
+ *                  subscription and its client id in i3X.
  */
-export function useI3xLive (onValues, { client = null } = {}) {
+export function useI3xLive (onValues, { client = null, maxDepth = undefined, name = 'ACS Admin Datasets', tag = 'datasets' } = {}) {
   const i3x = client ?? useI3xClient()
-  const clientId = client_id()
+  const clientId = client_id(tag)
   let subscriptionId = null
   let stream = null
   let registered = new Set()
@@ -96,7 +100,7 @@ export function useI3xLive (onValues, { client = null } = {}) {
     }
     try {
       if (!subscriptionId) {
-        const res = await i3x.createSubscription(clientId, 'ACS Admin Datasets')
+        const res = await i3x.createSubscription(clientId, name)
         subscriptionId = res.subscriptionId
         registered = new Set()
       }
@@ -109,7 +113,7 @@ export function useI3xLive (onValues, { client = null } = {}) {
       // not ask i3X about them every time.
       const add = [...wanted].filter(id => !registered.has(id) && (again || !parked.has(id)))
       if (add.length) {
-        const results = await i3x.registerEach(clientId, subscriptionId, add)
+        const results = await i3x.registerEach(clientId, subscriptionId, add, maxDepth)
         const { ok, missing, failed } = register_outcome(results, add)
         for (const id of ok) { registered.add(id); parked.delete(id) }
         for (const id of missing) parked.set(id, 'missing')

@@ -378,6 +378,7 @@ export const Edge = {
     },
     Group: {
         EdgeGroup:          "9ba0de4b-056f-4b5e-b966-2d5d85d07767",
+        /* Retired; kept so the fixup can remove it */
         EdgePermission:     "7594cd71-e5b9-4467-88c0-b11a66d47fec",
     },
     App: {

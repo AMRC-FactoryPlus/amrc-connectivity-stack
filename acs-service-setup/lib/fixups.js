@@ -10,6 +10,7 @@ import { ServiceError, UUIDs } from "@amrc-factoryplus/service-client";
 import { fixup_edge_scout } from "./edge-scout.js";
 import { ACS, Auth, Clusters } from "./uuids.js";
 import { remove_dataset_maker } from "./remove-dataset-maker.js";
+import { remove_edge_permission_group } from "./remove-edge-permission-group.js";
 
 const APIVERSION = "factoryplus.app.amrc.co.uk/v1";
 const ACCUUID = "krbkeys.factoryplus.app.amrc.co.uk/account-uuid";
@@ -23,6 +24,7 @@ export async function fixups (ss, local) {
 
     await delete_old_entries(fplus);
     await remove_dataset_maker(fplus);
+    await remove_edge_permission_group(fplus);
     await new FixupAccounts(fplus, local).run();
     await fixup_edge_scout(fplus);
 

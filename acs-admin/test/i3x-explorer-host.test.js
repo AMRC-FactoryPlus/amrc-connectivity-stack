@@ -67,6 +67,25 @@ describe('mk_host', () => {
     expect(open_window).toHaveBeenCalledOnce()
   })
 
+  it('passes theme changes between the host and the app', () => {
+    let registered = null
+    const host = mk_host({
+      client: fake_client(),
+      on_theme: cb => { registered = cb; return () => { registered = null } },
+    })
+    const cb = vi.fn()
+    const stop = host.onThemeChange(cb)
+    registered('dark')
+    expect(cb).toHaveBeenCalledWith('dark')
+    stop()
+    expect(registered).toBe(null)
+  })
+
+  it('has no theme change channel without the console option', () => {
+    const host = mk_host({ client: fake_client() })
+    expect(typeof host.onThemeChange(() => {})).toBe('function')
+  })
+
   it('tells the app only the id and label of each action', async () => {
     const actions = vi.fn(async () => explorer_actions(
       classify_selection({ object: device, ancestors: [enterprise, site] }), VOCAB))

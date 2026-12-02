@@ -27,6 +27,7 @@ import { useServiceClientStore } from '@store/serviceClientStore.js'
 import { serviceClientReady } from '@store/useServiceClientReady.js'
 import { useISA95Store } from '@store/useISA95Store.js'
 import { useLayoutStore } from '@store/layoutStore.js'
+import { useTheme } from '@/composables/useTheme.js'
 import { HOST_KEY, classify_selection, explorer_actions, location_query, mk_host, query_location, returning_query } from '@/lib/i3x-explorer-host.js'
 import { on_explorer_search } from '@/lib/explorer-search.js'
 import I3xAccessButton from '@components/Access/I3xAccessButton.vue'
@@ -41,6 +42,13 @@ const store = useServiceClientStore()
 const layout = useLayoutStore()
 const isa95 = useISA95Store()
 onMounted(() => isa95.start())
+
+/* The console's theme, followed live: the host's theme() is read once at
+ * the app's start-up, and on_theme's registered callback is called on
+ * every later change, so the frame repaints without a reload. */
+const { resolvedTheme } = useTheme()
+let on_theme_change = null
+watch(resolvedTheme, theme => on_theme_change?.(theme))
 
 /* Device access names the levels above the device, and level access
  * needs the level's vocabulary node, so both wait for the vocabulary. */
@@ -86,7 +94,11 @@ watch(shown, now => {
 
 window[HOST_KEY] = mk_host({
   client: serviceClientReady().then(() => store.client),
-  theme: () => document.documentElement.classList.contains('dark') ? 'dark' : 'light',
+  theme: () => resolvedTheme.value,
+  on_theme (cb) {
+    on_theme_change = cb
+    return () => { if (on_theme_change === cb) on_theme_change = null }
+  },
   open_window: () => window.open(router.resolve('/explorer').href, '_blank', 'noopener'),
   async actions (selection) {
     await isa95_ready()

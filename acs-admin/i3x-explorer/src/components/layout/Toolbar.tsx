@@ -46,6 +46,14 @@ export function Toolbar() {
     localStorage.setItem('i3x-theme', theme)
   }, [theme])
 
+  // ACS: hosted, the Manager UI's own theme toggle drives this app's
+  // theme live; the toggle button below is hidden in that case.
+  useEffect(() => {
+    if (!acsHost) return
+    const unregister = acsHost.onThemeChange?.(t => setTheme(t))
+    return () => unregister?.()
+  }, [])
+
   const toggleTheme = () => setTheme(t => t === 'dark' ? 'light' : 'dark')
   // Shallow picks, not bare store hooks: a bare hook re-renders the toolbar on
   // every store write. Actions are stable refs, so including them is free.
@@ -482,7 +490,9 @@ export function Toolbar() {
             </>
           )}
         </div>
-        <button
+        {/* ACS: hosted, the Manager UI's own theme toggle is used instead;
+            this one would just be a second, disconnected control. */}
+        {!acsHost && <button
           onClick={toggleTheme}
           title={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
           aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
@@ -506,7 +516,7 @@ export function Toolbar() {
               <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
             </svg>
           )}
-        </button>
+        </button>}
       </div>
 
       {/* Never hide this: a failed connect has no other visible feedback in the

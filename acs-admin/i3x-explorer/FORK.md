@@ -82,8 +82,11 @@ upstream, so they are not tied to the Manager UI.
      Disconnect, because the Manager UI chooses the server and signs in.
      Connect stays, and reconnects through the host after a failure.
      The status bar still shows the server URL;
-   - start in the Manager UI's theme, not the operating system's. The
-     theme toggle still works;
+   - start in the Manager UI's theme, not the operating system's, and
+     follow it live when the Manager UI's own theme changes
+     (`acsHost.onThemeChange`). The app's own theme toggle button is
+     hidden with a host, since the Manager UI drives the theme instead.
+     Tests in `src/acs/toolbarHosted.test.tsx`.
    - make New window open the Manager UI's Explorer page, not the bare
      frame.
    - hide the "i3X Explorer" logo and name at the top left, because the

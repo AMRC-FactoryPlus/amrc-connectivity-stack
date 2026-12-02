@@ -12,7 +12,8 @@
  *     connection dialog;
  *   - sends the Manager UI's own Bearer token for that service, asking the
  *     host for a new one when the service refuses it;
- *   - takes the Manager UI's theme as its starting theme;
+ *   - takes the Manager UI's theme as its starting theme, and follows it
+ *     live when the Manager UI's own theme changes;
  *   - keeps the Manager UI's URL naming the selected object and tab, and
  *     opens the object a URL names (hostLocation.ts);
  *   - asks the host which of its own actions (Manage access, Build dataset)
@@ -64,6 +65,8 @@ export interface AcsExplorerHost extends LocationHost {
   token(bad?: string): Promise<string>
   /** The Manager UI's theme now. */
   theme(): HostTheme
+  /** Register what runs when the Manager UI's theme changes. Returns an unregister function. */
+  onThemeChange?(onChange: (theme: HostTheme) => void): () => void
   /** Open the Explorer page of the Manager UI in a new browser window. */
   openNewWindow(): void
   /** The host's actions on this object, none when it offers nothing. */

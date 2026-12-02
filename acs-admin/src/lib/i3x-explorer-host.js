@@ -29,6 +29,8 @@ export const ISA95_LEVEL_TYPE = "isa95-level";
  *
  * @param opts.client      a promise for the service client, or the client
  * @param opts.theme       () => "light" | "dark"
+ * @param opts.on_theme    (cb) => unregister: call cb("light" | "dark")
+ *                         when the console's theme changes
  * @param opts.open_window () => void, opens the Explorer page in a new window
  * @param opts.actions     async (selection) => the explorer_actions() for
  *                         the app's selection ({ object, ancestors })
@@ -55,6 +57,9 @@ export function mk_host (opts) {
         },
         theme () {
             return opts.theme();
+        },
+        onThemeChange (cb) {
+            return opts.on_theme ? opts.on_theme(cb) : () => {};
         },
         openNewWindow () {
             opts.open_window();

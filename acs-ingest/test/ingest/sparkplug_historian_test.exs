@@ -90,21 +90,24 @@ defmodule Ingest.SparkplugHistorianTest do
         timestamp: @t0
       )
 
-    # JS: value=231 and value=1.
+    # JS: value=231 and value=1. The JS matched schema and instance
+    # paths as substrings, so Phases/1 also applied to Phases/10, and
+    # took the bottom in birth order. These follow the framework rule
+    # (whole-segment prefix, longest path is the bottom) instead.
     {text, log} = with_log([level: :debug], fn -> dbirth(ctx, birth) end)
 
     assert text == ~S"""
            Schema_UUID:s,device=D1,group=G1,node=N1,topLevelInstance=i-top,topLevelSchema=s-top,usesInstances=i-top:,usesSchemas=s-top: value="s-top" 1792531570000000000
            Instance_UUID:s,device=D1,group=G1,node=N1,topLevelInstance=i-top,topLevelSchema=s-top,usesInstances=i-top:,usesSchemas=s-top: value="i-top" 1792531570000000000
-           Schema_UUID:s,device=D1,group=G1,node=N1,path=Phases,topLevelInstance=i-top,topLevelSchema=s-top,usesInstances=i-top:,usesSchemas=s-top:s-phases value="s-phases" 1792531570000000000
+           Schema_UUID:s,bottomLevelSchema=s-phases,device=D1,group=G1,node=N1,path=Phases,topLevelInstance=i-top,topLevelSchema=s-top,usesInstances=i-top:,usesSchemas=s-top:s-phases value="s-phases" 1792531570000000000
            Schema_UUID:s,bottomLevelInstance=i-ph1,bottomLevelSchema=s-ph1,device=D1,group=G1,node=N1,path=Phases/1,topLevelInstance=i-top,topLevelSchema=s-top,usesInstances=i-top:i-ph1,usesSchemas=s-top:s-phases:s-ph1 value="s-ph1" 1792531570000000000
            Instance_UUID:s,bottomLevelInstance=i-ph1,bottomLevelSchema=s-ph1,device=D1,group=G1,node=N1,path=Phases/1,topLevelInstance=i-top,topLevelSchema=s-top,usesInstances=i-top:i-ph1,usesSchemas=s-top:s-phases:s-ph1 value="i-ph1" 1792531570000000000
            Voltage:d,bottomLevelInstance=i-ph1,bottomLevelSchema=s-ph1,device=D1,group=G1,node=N1,path=Phases/1,topLevelInstance=i-top,topLevelSchema=s-top,unit=V,usesInstances=i-top:i-ph1,usesSchemas=s-top:s-phases:s-ph1 value=230.5 1792531570000000000
-           Schema_UUID:s,bottomLevelInstance=i-ph1,bottomLevelSchema=s-ph10,device=D1,group=G1,node=N1,path=Phases/10,topLevelInstance=i-top,topLevelSchema=s-top,usesInstances=i-top:i-ph1,usesSchemas=s-top:s-phases:s-ph1:s-ph10 value="s-ph10" 1792531570000000000
-           Voltage:d,bottomLevelInstance=i-ph1,bottomLevelSchema=s-ph10,device=D1,group=G1,node=N1,path=Phases/10,topLevelInstance=i-top,topLevelSchema=s-top,unit=V,usesInstances=i-top:i-ph1,usesSchemas=s-top:s-phases:s-ph1:s-ph10 value=231.0 1792531570000000000
-           Schema_UUID:s,bottomLevelSchema=s-ax1,device=D1,group=G1,node=N1,path=Axes/1/BaseAxis/Position,topLevelInstance=i-top,topLevelSchema=s-top,usesInstances=i-top:,usesSchemas=s-top:s-pos:s-ax1 value="s-pos" 1792531570000000000
+           Schema_UUID:s,bottomLevelSchema=s-ph10,device=D1,group=G1,node=N1,path=Phases/10,topLevelInstance=i-top,topLevelSchema=s-top,usesInstances=i-top:,usesSchemas=s-top:s-phases:s-ph10 value="s-ph10" 1792531570000000000
+           Voltage:d,bottomLevelSchema=s-ph10,device=D1,group=G1,node=N1,path=Phases/10,topLevelInstance=i-top,topLevelSchema=s-top,unit=V,usesInstances=i-top:,usesSchemas=s-top:s-phases:s-ph10 value=231.0 1792531570000000000
+           Schema_UUID:s,bottomLevelSchema=s-pos,device=D1,group=G1,node=N1,path=Axes/1/BaseAxis/Position,topLevelInstance=i-top,topLevelSchema=s-top,usesInstances=i-top:,usesSchemas=s-top:s-ax1:s-pos value="s-pos" 1792531570000000000
            Schema_UUID:s,bottomLevelSchema=s-ax1,device=D1,group=G1,node=N1,path=Axes/1,topLevelInstance=i-top,topLevelSchema=s-top,usesInstances=i-top:,usesSchemas=s-top:s-ax1 value="s-ax1" 1792531570000000000
-           Actual:d,bottomLevelSchema=s-ax1,device=D1,group=G1,node=N1,path=Axes/1/BaseAxis/Position,topLevelInstance=i-top,topLevelSchema=s-top,usesInstances=i-top:,usesSchemas=s-top:s-pos:s-ax1 value=1.5 1792531570000000000
+           Actual:d,bottomLevelSchema=s-pos,device=D1,group=G1,node=N1,path=Axes/1/BaseAxis/Position,topLevelInstance=i-top,topLevelSchema=s-top,usesInstances=i-top:,usesSchemas=s-top:s-ax1:s-pos value=1.5 1792531570000000000
            Status:s,device=D1,group=G1,node=N1,topLevelInstance=i-top,topLevelSchema=s-top,usesInstances=i-top:,usesSchemas=s-top: value="ok" 1792531570000000000
            Model\,\ "X"=1:s,device=D1,group=G1,node=N1,path=Device\ Information,topLevelInstance=i-top,topLevelSchema=s-top,usesInstances=i-top:,usesSchemas=s-top: value="a \"q\" \\ b
            c" 1792531570000000000

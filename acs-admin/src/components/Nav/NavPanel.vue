@@ -25,7 +25,7 @@ const area = computed(() =>
     <div class="flex h-16 shrink-0 items-center justify-between border-b px-4">
       <h2 class="text-base font-semibold tracking-tight">{{ area.title }}</h2>
       <button type="button" title="Hide panel" aria-label="Hide panel" @click="l.panel = false"
-          class="flex size-7 items-center justify-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-900">
+          class="flex size-7 items-center justify-center rounded-md text-slate-900 hover:bg-slate-100">
         <i class="fa-solid fa-angles-left text-xs"></i>
       </button>
     </div>
@@ -33,9 +33,9 @@ const area = computed(() =>
       <ul v-if="area.items.length" class="flex flex-col gap-0.5 px-2">
         <li v-for="item in area.items" :key="item.key">
           <RouterLink :to="item.href"
-              class="flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm text-slate-600 hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-950"
-              :class="($route.meta.section === item.key || $route.meta.name === item.title) && 'bg-slate-100 font-medium text-slate-900'">
-            <i :class="`fa-solid fa-${item.icon} fa-fw text-xs text-slate-400`"></i>
+              class="flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm text-slate-900 hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-950"
+              :class="($route.meta.section === item.key || $route.meta.name === item.title) && 'bg-slate-100 font-medium'">
+            <i :class="`fa-solid fa-${item.icon} fa-fw text-xs text-slate-900`"></i>
             <span>{{ item.title }}</span>
           </RouterLink>
         </li>

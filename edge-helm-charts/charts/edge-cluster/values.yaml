@@ -37,3 +37,16 @@ image:
   monitor:
     repository: acs-monitor
     #tag: ''
+  systemUpgrade:
+    registry: docker.io
+    repository: rancher/system-upgrade-controller
+    tag: v0.21.1
+    pullPolicy: IfNotPresent
+# system-upgrade-controller upgrades k3s on the cluster's nodes when the
+# cluster's Git repo has a Plan for it. With no Plan it does nothing.
+# It only runs on clusters that don't already have one.
+systemUpgrade:
+  enabled: true
+  namespace: system-upgrade
+  # Runs cordon and drain for each upgrade
+  kubectlImage: docker.io/rancher/kubectl:v1.30.3

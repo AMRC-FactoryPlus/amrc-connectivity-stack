@@ -62,3 +62,19 @@ describe('visualiser graph', () => {
     expect(g.mqtt).toBeUndefined()
   })
 })
+
+describe('visualiser theme', async () => {
+  const { default: Style, set_theme } = await import('../src/lib/visualiser/style.js')
+
+  it('swaps the colours in place, so the next frame draws in the new theme', () => {
+    set_theme('light')
+    expect(Style).toMatchObject({ theme: 'light', background: 'rgb(255, 255, 255)' })
+    set_theme('dark')
+    expect(Style).toMatchObject({ theme: 'dark', background: 'rgb(24,27,31)' })
+  })
+
+  it('falls back to dark for a theme it does not know', () => {
+    set_theme('sepia')
+    expect(Style.theme).toBe('dark')
+  })
+})

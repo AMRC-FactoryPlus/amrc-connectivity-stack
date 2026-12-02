@@ -16,6 +16,7 @@ import { Clusters }         from "../lib/clusters.js";
 import { Service }          from "../lib/constants.js";
 import { Depot }            from "../lib/depot.js";
 import { GIT_VERSION }      from "../lib/git-version.js";
+import { Mirror }           from "../lib/mirror.js";
 import { Payload }          from "../lib/payload.js";
 import { PUBLIC, routes }   from "../lib/routes.js";
 import { Stick }            from "../lib/stick.js";
@@ -45,11 +46,14 @@ const stick = new Stick({
     ca_file:        env.GATEWAY_CA_FILE,
 });
 
+/* The Ubuntu packages the stick leaves out, from the same volume. */
+const mirror = new Mirror({ fplus, dir: env.STICK_DIR });
+
 const store = await new Store({ fplus }).init();
 const clusters = new Clusters({ fplus });
 
 const depot = new Depot({
-    fplus, store, clusters, payload,
+    fplus, store, clusters, payload, mirror,
     /* The address gateways call us on. */
     public_url,
     has_ca:         env.GATEWAY_CA == "true",
@@ -87,7 +91,7 @@ const api = await new WebAPI({
     /* We check the caller's permission ourselves and then act with our
      * own rights, so don't pass a caller's JWT on to other services. */
     forward_jwt:    false,
-    routes:     routes({ fplus, depot, payload, stick }),
+    routes:     routes({ fplus, depot, payload, stick, mirror }),
 }).init();
 
 api.run();

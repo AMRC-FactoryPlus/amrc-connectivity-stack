@@ -4,6 +4,7 @@
  * Copyright 2026 University of Sheffield AMRC
  */
 
+import fs       from "node:fs";
 import path     from "node:path";
 
 import express  from "express";
@@ -26,6 +27,7 @@ export class APIv1 {
         this.depot      = opts.depot;
         this.payload    = opts.payload;
         this.stick      = opts.stick;
+        this.mirror     = opts.mirror;
 
         this.log = opts.fplus.debug.bound("api-v1");
         this.routes = express.Router();
@@ -81,6 +83,9 @@ export class APIv1 {
         /* The depot stick holds no settings and no secrets, and a
          * browser downloads it without Factory+ credentials. */
         api.get("/payload/:name.iso", this.wrap(this.stick_file));
+        /* The Ubuntu packages the depot stick leaves out. The installer
+         * uses this as its package mirror. */
+        api.get("/payload/ubuntu/:arch/*file", this.wrap(this.mirror_file));
 
         api.get("/gateway", this.person(this.gateway_list));
         api.get("/settings", this.person(this.settings));
@@ -128,6 +133,19 @@ export class APIv1 {
     stick_file (req, res) {
         const file = this.stick.path_for(`${req.params.name}.iso`);
         res.download(file, path.basename(file));
+    }
+
+    mirror_file (req, res) {
+        const { iso, start, size } = this.mirror.file(
+            req.params.arch, req.params.file.join("/"));
+        res.type("application/octet-stream").set("Content-Length", String(size));
+        if (size == 0) {
+            res.end();
+            return;
+        }
+        fs.createReadStream(iso, { start, end: start + size - 1 })
+            .on("error", e => res.destroy(e))
+            .pipe(res);
     }
 
     stick_status () {

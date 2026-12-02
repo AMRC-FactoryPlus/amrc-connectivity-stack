@@ -14,6 +14,10 @@ import { DepotError }       from "./errors.js";
 
 /* The gateways are amd64, and it is the one K3s binary we serve. */
 const ARCH = "amd64";
+/* The scripts that build the stick, so a new way of building it makes
+ * the stick out of date. */
+const STICK_SRC = new URL("../stick/", import.meta.url);
+const STICK_SCRIPTS = ["build-stick.sh"];
 /* A build that started this long ago has died. */
 const BUILD_LIMIT = 60 * 60 * 1000;
 
@@ -36,6 +40,8 @@ export class Stick {
         hash.update(`${this.public_url}\n${this.versions.UBUNTU_VERSION}\n`);
         hash.update(fs.readFileSync(
             path.join(this.gateway_dir, "agent", "agent.py")));
+        for (const file of STICK_SCRIPTS)
+            hash.update(fs.readFileSync(new URL(file, STICK_SRC)));
         if (this.ca_file) hash.update(fs.readFileSync(this.ca_file));
         return hash.digest("hex");
     }

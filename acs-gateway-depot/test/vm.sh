@@ -6,6 +6,7 @@
 # Runs a depot stick in a QEMU virtual machine with two network
 # ports, the way a real gateway has them:
 #   port 1 (northbound):    QEMU user network with internet access
+#                           (or none, with VM_NET=offline)
 #   port 2 (southbound): an isolated network, 192.168.1.0/24, with DHCP
 #
 #   test/vm.sh install <image.iso> [amd64|arm64]   boot the image, install, power off
@@ -46,6 +47,13 @@ ports_for () {
 # VM gets 10.0.2.16. Start them the other way round and they swap
 # addresses, which breaks a cluster that has already been created.
 #
+# With VM_NET=offline the northbound network has no internet and no DNS,
+# the way many gateways are installed. The VM reaches one thing: the
+# depot, at http://10.0.2.100, which QEMU forwards to VM_DEPOT
+# (host:port on this machine, for example a kubectl port-forward to the
+# depot's Service). Build the stick with -u http://10.0.2.100, and run
+# the depot with that PUBLIC_URL, because the VM cannot look up its name.
+#
 # Set VM_SERIAL to give a VM a different serial number, and so a
 # different hostname.
 net="$vm/net"
@@ -83,6 +91,14 @@ qemu () {
             # The router, wired to its own port on the switch.
             -netdev "user,id=u0,$fwd" -netdev "hubport,id=h1,hubid=0,netdev=u0"
             -netdev "$(port k0 router)" -netdev "hubport,id=h2,hubid=0,netdev=k0"
+            "${south[@]}"
+        )
+    elif [ "${VM_NET:-}" = offline ]; then
+        [[ "${VM_DEPOT:-}" =~ ^[^:]+:[0-9]+$ ]] \
+            || { echo "Set VM_DEPOT to the depot's host:port on this machine." >&2; exit 1; }
+        nets=(
+            -netdev "user,id=n0,restrict=on,$fwd,guestfwd=tcp:10.0.2.100:80-cmd:nc ${VM_DEPOT%:*} ${VM_DEPOT##*:}"
+            -device "virtio-net-pci,netdev=n0,mac=52:54:00:aa:00:01"
             "${south[@]}"
         )
     elif [ "${VM_NET:-}" = shared ]; then

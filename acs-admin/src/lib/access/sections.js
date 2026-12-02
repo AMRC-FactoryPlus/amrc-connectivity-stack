@@ -176,9 +176,9 @@ export const Sections = [
   }, {
     /* The Cluster Manager lists the clusters the user may manage or
      * manage the platform of. The names come from the cluster list. */
-    key: 'edge_platform', group: 'edge', title: 'Edge Platform', href: '/edge-platform', icon: 'arrow-up-from-bracket',
-    noun: 'the edge platform',
-    blurb: 'k3s and Flux versions of every edge cluster.',
+    key: 'platform_manager', group: 'edge', title: 'Platform Manager', href: '/platform-manager', icon: 'layer-group',
+    noun: 'the Platform Manager',
+    blurb: 'k3s and Flux versions of every edge cluster, against the release pin.',
     can: c => can_read_clusters(c)
       && (c.can_any(Clusters.Clusters) || c.can_any(Clusters.ManagePlatform)),
   }, {

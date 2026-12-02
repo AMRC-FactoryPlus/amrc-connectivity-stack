@@ -40,23 +40,13 @@
                 </Button>
             </template>
         </EmptyState>
-        <Tabs v-else default-value="nodes" class="flex flex-col flex-1 z-50">
+        <Tabs v-else v-model="tab" class="flex flex-col flex-1 z-50">
           <TabsContent value="nodes" class="flex-1 ">
             <div>
               <DataTable :data="nodes" :columns="nodeColumns" :filters="[]" :default-sort="initialNameSort" @rowClick="selectNode">
                 <template #toolbar-left>
                   <div class="flex items-center justify-between gap-2">
-                    <TabsList>
-                      <TabsTrigger value="nodes">
-                        {{nodes.length ? `${nodes.length}  Node${nodes.length > 1 ? 's' : ''}` : 'No Nodes'}}
-                      </TabsTrigger>
-                      <TabsTrigger value="deployments">
-                        {{deployments.length ? `${deployments.length}  Deployment${deployments.length > 1 ? 's' : ''}` : 'No Deployments'}}
-                      </TabsTrigger>
-                      <TabsTrigger value="hosts" :disabled="hosts.length === 0">
-                        {{hosts.length ? `${hosts.length} Host${hosts.length > 1 ? 's' : ''}` : 'No Hosts'}}
-                      </TabsTrigger>
-                    </TabsList>
+                    <ClusterTabList :nodes="nodes.length" :deployments="deployments.length" :hosts="hosts.length" :platform="platformVisible"/>
                   </div>
                 </template>
                 <template #toolbar-right>
@@ -85,17 +75,7 @@
             <DataTable :data="deployments" :columns="deploymentColumns" :filters="[]" :default-sort="initialNameSort" @rowClick="selectDeployment">
               <template #toolbar-left>
                 <div class="flex items-center justify-between gap-2">
-                  <TabsList>
-                    <TabsTrigger value="nodes">
-                      {{nodes.length ? `${nodes.length}  Node${nodes.length > 1 ? 's' : ''}` : 'No Nodes'}}
-                    </TabsTrigger>
-                    <TabsTrigger value="deployments">
-                      {{deployments.length ? `${deployments.length}  Deployment${deployments.length > 1 ? 's' : ''}` : 'No Deployments'}}
-                    </TabsTrigger>
-                    <TabsTrigger value="hosts" :disabled="hosts.length === 0">
-                      {{hosts.length ? `${hosts.length} Host${hosts.length > 1 ? 's' : ''}` : 'No Hosts'}}
-                    </TabsTrigger>
-                  </TabsList>
+                  <ClusterTabList :nodes="nodes.length" :deployments="deployments.length" :hosts="hosts.length" :platform="platformVisible"/>
                 </div>
               </template>
               <template #toolbar-right>
@@ -126,20 +106,19 @@
             <DataTable :data="hosts" :columns="hostColumns" :filters="[]" :default-sort="initialHostSort">
               <template #toolbar-left>
                 <div class="flex items-center justify-between gap-2">
-                  <TabsList>
-                    <TabsTrigger value="nodes">
-                      {{nodes.length ? `${nodes.length}  Node${nodes.length > 1 ? 's' : ''}` : 'No Nodes'}}
-                    </TabsTrigger>
-                    <TabsTrigger value="deployments">
-                      {{deployments.length ? `${deployments.length}  Deployment${deployments.length > 1 ? 's' : ''}` : 'No Deployments'}}
-                    </TabsTrigger>
-                    <TabsTrigger value="hosts" :disabled="hosts.length === 0">
-                      {{hosts.length ? `${hosts.length} Host${hosts.length > 1 ? 's' : ''}` : 'No Hosts'}}
-                    </TabsTrigger>
-                  </TabsList>
+                  <ClusterTabList :nodes="nodes.length" :deployments="deployments.length" :hosts="hosts.length" :platform="platformVisible"/>
                 </div>
               </template>
             </DataTable>
+          </TabsContent>
+          <TabsContent value="platform">
+            <div class="mb-2 flex items-center">
+              <ClusterTabList :nodes="nodes.length" :deployments="deployments.length" :hosts="hosts.length" :platform="platformVisible"/>
+            </div>
+            <ClusterPlatformTab :platform="platform.platform" :failed="platform.failed" :hosts="hosts ?? []"
+                :approving="approving"
+                @approve="approveStep" @hold="$refs.platformDialogs.hold()" @resume="$refs.platformDialogs.resume()"
+                @open-hosts="tab = 'hosts'"/>
           </TabsContent>
         </Tabs>
       </div>
@@ -179,7 +158,8 @@
               :value="moment(cluster.createdAt).fromNow()"
           />
         </div>
-        <ClusterPlatform v-if="bootstrapped" :client="client" :cluster="cluster.uuid" :hosts="cluster.status?.hosts ?? []"/>
+        <ClusterPlatformSettings v-if="bootstrapped && platformVisible" :platform="platform.platform"
+            @edit="$refs.platformDialogs.edit()" @hold="$refs.platformDialogs.hold()" @resume="$refs.platformDialogs.resume()"/>
         <!-- Only for people the Cluster Manager says may delete it. -->
         <div v-if="deletePlan.allowed" class="p-4 border-t space-y-2">
           <Button variant="destructiveOutline" size="sm" class="w-full gap-2" :disabled="deleteRunning || deletePlan.online.length > 0" @click="deleteCluster">
@@ -192,6 +172,8 @@
         </div>
       </div>
     </div>
+    <ClusterPlatformDialogs v-if="cluster" ref="platformDialogs" :cluster="cluster" :platform="platform.platform"
+        :hosts="hosts ?? []" @changed="platform.reload()"/>
   </EdgeContainer>
 </template>
 
@@ -221,7 +203,13 @@ import Copyable from '@components/Copyable.vue'
 import DetailCard from '@components/DetailCard.vue'
 import EmptyState from '@components/EmptyState.vue'
 import SidebarDetail from '@components/SidebarDetail.vue'
-import ClusterPlatform from '@components/EdgeManager/EdgeClusters/ClusterPlatform.vue'
+import ClusterPlatformDialogs from '@components/EdgeManager/EdgeClusters/ClusterPlatformDialogs.vue'
+import ClusterPlatformSettings from '@components/EdgeManager/EdgeClusters/ClusterPlatformSettings.vue'
+import ClusterPlatformTab from '@components/EdgeManager/EdgeClusters/ClusterPlatformTab.vue'
+import ClusterTabList from '@components/EdgeManager/EdgeClusters/ClusterTabList.vue'
+import { useClusterPlatform } from '@/composables/useClusterPlatform.js'
+import { reactive } from 'vue'
+import { useRoute } from 'vue-router'
 import moment from 'moment'
 import { useDeploymentStore } from '@store/useDeploymentStore.js'
 import { useDepotGatewayStore } from '@store/useDepotGatewayStore.js'
@@ -258,15 +246,22 @@ export default {
     Copyable,
     EdgePageSkeleton,
     SidebarDetail,
-    ClusterPlatform,
+    ClusterPlatformDialogs,
+    ClusterPlatformSettings,
+    ClusterPlatformTab,
+    ClusterTabList,
   },
 
   setup () {
     const n = useNodeStore()
+    const route = useRoute()
+    const sc = useServiceClientStore()
 
     return {
       access: useAccessStore(),
-      sc: useServiceClientStore(),
+      sc,
+      /* The cluster's k3s and Flux, from the Cluster Manager. */
+      platform: reactive(useClusterPlatform(() => route.params.clusteruuid, () => sc.client)),
       depotGateways: useDepotGatewayStore(),
       e: useEdgeClusterStore(),
       dp: useDeploymentStore(),
@@ -281,6 +276,10 @@ export default {
   },
 
   watch: {
+    /* A link with ?tab=platform opens that tab, even from this page. */
+    '$route.query.tab' (tab) {
+      if (['nodes', 'deployments', 'hosts', 'platform'].includes(tab)) this.tab = tab
+    },
     /* Ask again whenever the page shows a different cluster. */
     '$route.params.clusteruuid': {
       immediate: true,
@@ -303,6 +302,12 @@ export default {
     deleteFailedMessage () {
       return delete_failed_message(this.deletePlan.job)
     },
+    /* The Platform tab shows unless the Cluster Manager refuses this
+     * person the cluster's platform. */
+    platformVisible () {
+      return !this.platform.refused
+    },
+
     can () {
       const c = this.access.check
       return {
@@ -471,6 +476,12 @@ export default {
       this.followDelete(uuid, name)
     },
 
+    async approveStep () {
+      this.approving = true
+      await this.$refs.platformDialogs?.approve()
+      this.approving = false
+    },
+
     newNode () {
       window.events.emit('show-new-node-dialog-for-cluster', this.cluster)
     },
@@ -541,6 +552,9 @@ export default {
 
   data () {
     return {
+      /* The open tab. ?tab=platform opens the Platform tab. */
+      tab: ['nodes', 'deployments', 'hosts', 'platform'].includes(this.$route.query.tab) ? this.$route.query.tab : 'nodes',
+      approving: false,
       copyingBootstrap: false,
       deletePlan: { allowed: false, online: [] },
       deleting: false,

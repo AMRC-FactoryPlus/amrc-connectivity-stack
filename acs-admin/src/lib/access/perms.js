@@ -33,7 +33,8 @@ export const Auth = {
 
 export const Clusters = {
     Clusters:           "a40acff8-0c61-4251-bef3-d8d53e50cdd0",
-    /* Change an edge cluster's platform settings. */
+    /* Change an edge cluster's platform settings, approve its steps,
+     * and hold or resume it. */
     ManagePlatform:     "d6fc3f25-41ef-4d0f-9ea0-db442da948bb",
 };
 

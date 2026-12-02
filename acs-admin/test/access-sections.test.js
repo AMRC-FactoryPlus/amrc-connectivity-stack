@@ -75,9 +75,9 @@ const MINIMAL = {
     App.EdgeClusterConfiguration, App.HelmChartTemplate,
     App.EdgeClusterStatus, App.EdgeClusterSetupStatus)],
 }
-/* The estate view: the cluster names, and Manage edge cluster platform
- * on one cluster. */
-MINIMAL.edge_platform = [...MINIMAL.edge_cluster, ...any(Clusters.ManagePlatform)]
+/* The Platform Manager: the cluster names, and Manage edge cluster
+ * platform on one cluster. */
+MINIMAL.platform_manager = [...MINIMAL.edge_cluster, ...any(Clusters.ManagePlatform)]
 MINIMAL.edge_node = [
   ...MINIMAL.edge_cluster,
   ...members(Class.EdgeAgent), ...read(App.EdgeAgentDeployment, App.SparkplugAddress),
@@ -136,9 +136,9 @@ describe('navigation sections', () => {
     expect(keys(ready([{ permission: DataAccess.ReadDataset, target: OTHER }]))).toContain('datasets')
   })
 
-  it('shows the edge platform to people who manage clusters, too', () => {
-    expect(can_see(ready([...MINIMAL.edge_cluster, ...any(Clusters.Clusters)]), 'edge_platform')).toBe(true)
-    expect(can_see(ready(MINIMAL.edge_cluster), 'edge_platform')).toBe(false)
+  it('shows the Platform Manager to people who manage clusters, too', () => {
+    expect(can_see(ready([...MINIMAL.edge_cluster, ...any(Clusters.Clusters)]), 'platform_manager')).toBe(true)
+    expect(can_see(ready(MINIMAL.edge_cluster), 'platform_manager')).toBe(false)
   })
 
   it('needs a wildcard grant for the Gateway Depot', () => {

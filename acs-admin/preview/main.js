@@ -38,6 +38,9 @@ import { useDeploymentStore } from '../src/store/useDeploymentStore.js'
 import { useHelmChartStore } from '../src/store/useHelmChartStore.js'
 import { useDepotGatewayStore } from '../src/store/useDepotGatewayStore.js'
 import * as clusterfx from './cluster-fixtures.js'
+import * as homefx from './home-fixtures.js'
+import { useAlertStore } from '../src/store/useAlertStore.js'
+import { useClusterOnlineStore } from '../src/store/useClusterOnlineStore.js'
 
 window.events = mitt()
 
@@ -115,17 +118,45 @@ const seed = () => {
   const surface = new URL(window.location.hash.slice(1), window.location.origin)
     .searchParams.get('surface') ?? ''
 
-  /* The sidebar for one user: `acl` is none, empty, device, root or
-   * loading (nav-fixtures.js). Root also sees the cluster tree. */
+  /* The navigation for one user: `acl` is none, empty, device, root
+   * or loading (nav-fixtures.js). Root also sees the cluster tree.
+   * Home and the Visualiser run on home-fixtures.js: i3X shows the one
+   * device to `device`, and every device to root, or the first
+   * `devices=n` of them. */
   if (surface === 'nav') {
-    const user = navfx.USERS[query.get('acl') ?? 'none'] ?? navfx.USERS.none
+    const acl = query.get('acl') ?? 'none'
+    const user = navfx.USERS[acl] ?? navfx.USERS.none
     useAccessStore().check = user.check()
     useAccessStore().start = async () => {}
     stub(useEdgeClusterStore(), navfx.clusters)
     stub(useObjectStore(), navfx.objects)
     for (const store of [useNodeStore(), useDriverStore(), useDeploymentStore(), useHelmChartStore()])
       stub(store, [])
-    s.client = {}
+
+    const online = useClusterOnlineStore()
+    Object.assign(online, { start () {}, stop () {}, async track () {} })
+    navfx.clusters.forEach((c, i) => { online.state[c.uuid] = i !== 2 })
+    const alerts = useAlertStore()
+    alerts.alerts = homefx.alerts
+    alerts.watchAlerts = () => () => {}
+
+    const count = Number(query.get('devices')) || undefined
+    const devices = acl === 'root' ? homefx.all_devices.slice(0, count)
+      : acl === 'device' ? homefx.all_devices.slice(0, 1) : []
+    const i3x = homefx.make_i3x(devices)
+    const prefix = '/preview-i3x/'
+    homefx.serve_stream(prefix, i3x.items)
+
+    s.scheme = 'https'
+    s.baseUrl = 'factoryplus.example.com'
+    s.urls = { MQTT: ['mqtts://mqtt.factoryplus.example.com'] }
+    s.client = {
+      service_url: async () => new URL(prefix, window.location.origin).toString(),
+      Fetch: { fetch: i3x.fetch, service_token: async () => 'preview' },
+      MQTT: { mqtt_client: async () => homefx.make_mqtt() },
+      Directory: { fetch: async () => [404] },
+      ConfigDB: {},
+    }
     return
   }
   /* The edge cluster page, with its Delete cluster button. `delete` and

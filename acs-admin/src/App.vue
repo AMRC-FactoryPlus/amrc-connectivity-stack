@@ -29,7 +29,9 @@
             <kbd class="ml-auto rounded border bg-slate-50 px-1.5 font-sans text-[11px] text-slate-500">{{ search_keys }}</kbd>
           </button>
           <Button title="Toggle fullscreen" variant="ghost" size="icon" @click="l.toggleFullscreen"><i class="fa-solid fa-expand"></i></Button>
-          <span class="ml-2 font-mono text-xs text-slate-500" title="ACS version">ACS {{ acs_version }}</span>
+          <Badge variant="outline" class="ml-2 gap-1 font-mono font-medium text-slate-700" title="ACS version">
+            <span class="text-slate-400">ACS</span>{{ acs_version.replace(/^\((.*)\)$/, '$1') }}
+          </Badge>
         </div>
       </header>
 

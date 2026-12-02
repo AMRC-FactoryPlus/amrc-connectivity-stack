@@ -19,8 +19,8 @@ defmodule Ingest.Sparkplug.MetadataTest do
   defp uuid(name, value, alias), do: [name: name, type: :uuid, value: value, alias: alias]
 
   describe "Factory+ instances and schemas" do
-    # The harness's "Factory+ birth" scenario; output.txt has the tags the
-    # JS historian wrote from it.
+    # The harness's "Factory+ birth" scenario. The JS historian's tags
+    # for it (output.txt) differ where it matched paths as substrings.
     setup do
       metrics = [
         uuid("Schema_UUID", "s-top", 1),
@@ -54,19 +54,18 @@ defmodule Ingest.Sparkplug.MetadataTest do
       end
     end
 
-    test "match paths as substrings, so Phases/1 matches Phases/10", %{metas: metas} do
-      # usesSchemas=s-top:s-phases:s-ph1:s-ph10, bottomLevelSchema=s-ph10,
-      # usesInstances=i-top:i-ph1, bottomLevelInstance=i-ph1
+    test "match a path only as a whole-segment prefix, so Phases/1 doesn't match Phases/10",
+         %{metas: metas} do
       assert metas["Phases/10/Voltage"].schema ==
                %{
                  top: "s-top",
                  bottom: "s-ph10",
-                 full: ["s-phases", "s-ph1", "s-ph10"],
-                 uses: "s-top:s-phases:s-ph1:s-ph10"
+                 full: ["s-phases", "s-ph10"],
+                 uses: "s-top:s-phases:s-ph10"
                }
 
       assert metas["Phases/10/Voltage"].instance ==
-               %{top: "i-top", bottom: "i-ph1", full: ["i-ph1"], uses: "i-top:i-ph1"}
+               %{top: "i-top", bottom: "", full: [], uses: "i-top:"}
 
       assert metas["Phases/1/Voltage"].schema ==
                %{
@@ -75,25 +74,29 @@ defmodule Ingest.Sparkplug.MetadataTest do
                  full: ["s-phases", "s-ph1"],
                  uses: "s-top:s-phases:s-ph1"
                }
+
+      assert metas["Phases/1/Voltage"].instance ==
+               %{top: "i-top", bottom: "i-ph1", full: ["i-ph1"], uses: "i-top:i-ph1"}
     end
 
-    test "take the bottom in birth order, not by depth", %{metas: metas} do
-      # bottomLevelSchema=s-ax1, usesSchemas=s-top:s-pos:s-ax1
+    test "take the longest path as the bottom, whatever the birth's order", %{metas: metas} do
+      # The birth gives Axes/1/BaseAxis/Position before Axes/1.
       assert metas["Axes/1/BaseAxis/Position/Actual"].schema ==
                %{
                  top: "s-top",
-                 bottom: "s-ax1",
-                 full: ["s-pos", "s-ax1"],
-                 uses: "s-top:s-pos:s-ax1"
+                 bottom: "s-pos",
+                 full: ["s-ax1", "s-pos"],
+                 uses: "s-top:s-ax1:s-pos"
                }
 
       assert metas["Axes/1/BaseAxis/Position/Actual"].instance ==
                %{top: "i-top", bottom: "", full: [], uses: "i-top:"}
     end
 
-    test "never take a one-level path as the bottom", %{metas: metas} do
+    test "take a one-level path as the bottom, and \"\" when only the top applies",
+         %{metas: metas} do
       assert metas["Phases/Schema_UUID"].schema ==
-               %{top: "s-top", bottom: "", full: ["s-phases"], uses: "s-top:s-phases"}
+               %{top: "s-top", bottom: "s-phases", full: ["s-phases"], uses: "s-top:s-phases"}
 
       assert metas["Status"].schema == %{top: "s-top", bottom: "", full: [], uses: "s-top:"}
     end
@@ -106,16 +109,27 @@ defmodule Ingest.Sparkplug.MetadataTest do
     end
   end
 
-  test "the bottom compares a path's depth with the previous value's, as the JS does" do
-    # A value with slashes in it is as deep as a path.
+  test "a path applies only from the start of the name" do
     metrics = [
-      uuid("A/B/Schema_UUID", "v/1/2", 1),
-      uuid("A/B/C/Schema_UUID", "s-abc", 2),
-      [name: "A/B/C/Value", type: :double, value: 1.0, alias: 3]
+      uuid("B/Schema_UUID", "s-b", 1),
+      uuid("A/B/Schema_UUID", "s-ab", 2),
+      [name: "A/B/Value", type: :double, value: 1.0, alias: 3],
+      [name: "A/BC/Value", type: :double, value: 2.0, alias: 4],
+      [name: "A/B", type: :double, value: 3.0, alias: 5]
     ]
 
     {pairs, 0} = birth(metrics, uuid: factory_plus())
-    assert by_name(pairs)["A/B/C/Value"].schema.bottom == "v/1/2"
+    metas = by_name(pairs)
+
+    assert metas["A/B/Value"].schema == %{
+             top: nil,
+             bottom: "s-ab",
+             full: ["s-ab"],
+             uses: "null:s-ab"
+           }
+
+    assert metas["A/BC/Value"].schema == %{top: nil, bottom: "", full: [], uses: "null:"}
+    assert metas["A/B"].schema.full == ["s-ab"]
   end
 
   test "a payload that isn't Factory+ has no instances or schemas" do
@@ -140,7 +154,7 @@ defmodule Ingest.Sparkplug.MetadataTest do
 
     assert by_name(pairs)["A/Value"].schema == %{
              top: "s-2",
-             bottom: "",
+             bottom: "s-a",
              full: ["s-a"],
              uses: "s-2:s-a"
            }
@@ -160,23 +174,21 @@ defmodule Ingest.Sparkplug.MetadataTest do
     assert meta.instance == %{top: 5, bottom: "", full: [], uses: nil}
   end
 
-  test "paths are in JS object key order" do
-    # Array-index paths come first, in numeric order; a path seen again
-    # keeps its place.
+  test "full is outermost first, whatever the birth's order" do
     metrics = [
-      uuid("b/Schema_UUID", "s-b", 1),
+      uuid("b/10/02/Schema_UUID", "s-b1002", 1),
       uuid("10/Schema_UUID", "s-10", 2),
-      uuid("2/Schema_UUID", "s-2", 3),
-      uuid("a/Schema_UUID", "s-a", 4),
-      uuid("b/Schema_UUID", "s-b2", 5),
-      uuid("02/Schema_UUID", "s-02", 6),
+      uuid("b/Schema_UUID", "s-b", 3),
+      uuid("b/10/02/a/Schema_UUID", "s-b1002a", 4),
+      uuid("b/10/Schema_UUID", "s-b10", 5),
+      uuid("b/Schema_UUID", "s-b2", 6),
       [name: "b/10/02/a/Value", type: :double, value: 1.0, alias: 7]
     ]
 
     {pairs, 0} = birth(metrics, uuid: factory_plus())
 
     assert by_name(pairs)["b/10/02/a/Value"].schema.full ==
-             ["s-2", "s-10", "s-b2", "s-a", "s-02"]
+             ["s-b2", "s-b10", "s-b1002", "s-b1002a"]
   end
 
   test "metrics with no name are left out and counted" do

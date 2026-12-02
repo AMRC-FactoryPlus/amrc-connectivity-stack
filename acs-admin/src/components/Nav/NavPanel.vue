@@ -33,7 +33,7 @@ const area = computed(() =>
       <ul v-if="area.items.length" class="flex flex-col gap-0.5 px-2">
         <li v-for="item in area.items" :key="item.key">
           <RouterLink :to="item.href"
-              class="flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+              class="flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm text-slate-600 hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-950"
               :class="($route.meta.section === item.key || $route.meta.name === item.title) && 'bg-slate-100 font-medium text-slate-900'">
             <i :class="`fa-solid fa-${item.icon} fa-fw text-xs text-slate-400`"></i>
             <span>{{ item.title }}</span>

@@ -4,7 +4,7 @@
 
 <template>
   <Toaster visible-toasts="5" rich-colors class="pointer-events-auto"/>
-  <SidebarProvider>
+  <SidebarProvider class="h-svh overflow-hidden bg-white">
     <template v-if="!l.fullscreen && s.loaded">
       <NavRail/>
       <NavPanel/>

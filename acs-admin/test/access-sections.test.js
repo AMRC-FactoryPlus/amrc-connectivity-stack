@@ -15,7 +15,7 @@ import { UUIDs } from '@amrc-factoryplus/service-client'
 
 import { make_checker, Status } from '../src/lib/access/acl.js'
 import {
-  Auth, ConfigDB, DataAccess, Directory, GatewayDepot, MQTT, WILDCARD,
+  Auth, Clusters, ConfigDB, DataAccess, Directory, GatewayDepot, MQTT, WILDCARD,
 } from '../src/lib/access/perms.js'
 import { BUILD_DATASETS, READ_OBJECT } from '../src/lib/access/i3x-access.js'
 import { EdgeSim } from '../src/lib/edge-sim-uuids.js'
@@ -75,6 +75,9 @@ const MINIMAL = {
     App.EdgeClusterConfiguration, App.HelmChartTemplate,
     App.EdgeClusterStatus, App.EdgeClusterSetupStatus)],
 }
+/* The estate view: the cluster names, and Manage edge cluster platform
+ * on one cluster. */
+MINIMAL.edge_platform = [...MINIMAL.edge_cluster, ...any(Clusters.ManagePlatform)]
 MINIMAL.edge_node = [
   ...MINIMAL.edge_cluster,
   ...members(Class.EdgeAgent), ...read(App.EdgeAgentDeployment, App.SparkplugAddress),
@@ -131,6 +134,11 @@ describe('navigation sections', () => {
 
   it('shows Datasets to someone who owns a dataset', () => {
     expect(keys(ready([{ permission: DataAccess.ReadDataset, target: OTHER }]))).toContain('datasets')
+  })
+
+  it('shows the edge platform to people who manage clusters, too', () => {
+    expect(can_see(ready([...MINIMAL.edge_cluster, ...any(Clusters.Clusters)]), 'edge_platform')).toBe(true)
+    expect(can_see(ready(MINIMAL.edge_cluster), 'edge_platform')).toBe(false)
   })
 
   it('needs a wildcard grant for the Gateway Depot', () => {

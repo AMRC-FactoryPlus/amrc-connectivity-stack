@@ -44,7 +44,72 @@ const FAILED = { state: 'failed', step: 'Removing repository', error: 'The Git s
  * Directory has no monitor for it). */
 const MONITOR = 'm0000000-0000-4000-8000-0000000000a1'
 
-export function make_client (mode, reporting = 'yes') {
+/* What the fake Cluster Manager says about k3s on the cluster.
+ * `platform` is a state the Cluster Manager writes (upgrading,
+ * pulling, pull-failed, ring, held, done, off, no-controller). */
+const PIN = 'v1.34.13+k3s1'
+const step = { version: 'v1.32.13+k3s1', servers: ['gateway-1'], agents: [],
+  images: ['rancher/k3s-upgrade:v1.32.13-k3s1'] }
+const K3S = {
+  upgrading: { state: 'upgrading', ...step },
+  pulling: { state: 'pulling', ...step },
+  'pull-failed': { state: 'pull-failed', ...step,
+    reason: "gateway-1 can't pull the upgrade images: rancher/k3s-upgrade:v1.32.13-k3s1: failed to resolve reference: dial tcp: i/o timeout" },
+  ring: { state: 'ring', ...step, reason: 'waiting for 2 cluster(s) in lower rings to reach v1.32.13+k3s1' },
+  held: { state: 'held' },
+  done: { state: 'done' },
+  off: { state: 'off' },
+  'no-controller': { state: 'no-controller' },
+}
+const SETTINGS = {
+  off: {},
+  'no-controller': { k3s: 'follow' },
+  held: { k3s: 'follow', hold: true, ring: 1 },
+}
+const FOLLOW = { k3s: 'follow', ring: 1,
+  window: { days: ['sat', 'sun'], start: '22:00', end: '04:00', timezone: 'Europe/London' } }
+
+export function platform_of (platform = 'upgrading', manage = true) {
+  return {
+    settings: SETTINGS[platform] ?? FOLLOW,
+    state: { k3s: { ...(K3S[platform] ?? K3S.upgrading), pin: PIN, since: '2026-12-02T13:00:00Z' } },
+    manage,
+  }
+}
+
+const host = (hostname, k8s_version, control_plane = true) =>
+  ({ hostname, k8s_version, control_plane, ready: true })
+
+/* The estate view: one cluster in each state that needs a person or
+ * shows progress. */
+export const estate_names = [
+  ['e0000000-0000-4000-8000-000000000001', 'Assembly hall', 'done', 0],
+  ['e0000000-0000-4000-8000-000000000002', 'Cell 4 gateway', 'upgrading', 1],
+  ['e0000000-0000-4000-8000-000000000003', 'Composites line', 'ring', 2],
+  ['e0000000-0000-4000-8000-000000000004', 'Machining cell 2', 'pull-failed', 1],
+  ['e0000000-0000-4000-8000-000000000005', 'Paint shop', 'off', 0],
+  ['e0000000-0000-4000-8000-000000000006', 'Test rig', 'held', 1],
+]
+const VERSIONS = {
+  done: [host('hall-cp', PIN), host('hall-2', PIN, false)],
+  upgrading: [host('gateway-1', 'v1.31.14+k3s1')],
+  ring: [host('comp-cp', 'v1.31.14+k3s1'), host('comp-gw', 'v1.28.4+k3s2', false)],
+  'pull-failed': [host('mc2-gw', 'v1.31.14+k3s1')],
+  off: [host('paint-gw', 'v1.30.6+k3s1')],
+  held: [host('rig-gw', 'v1.33.13+k3s2')],
+}
+export const estate_clusters = estate_names.map(([uuid, name]) => ({ uuid, name, status: { hosts: [] } }))
+export const estate = estate_names.map(([uuid, , state, ring]) => {
+  const p = platform_of(state)
+  const window = ring === 1 ? FOLLOW.window : undefined
+  return {
+    uuid, hosts: VERSIONS[state], upgrade_controller: true,
+    settings: p.settings.k3s ? { ...p.settings, ring, ...(window ? { window } : {}) } : {},
+    state: p.state, manage: true,
+  }
+})
+
+export function make_client (mode, reporting = 'yes', platform = 'upgrading', manage = true) {
   const plan = job => ({
     allowed: mode !== 'none',
     name: 'Cell 4 gateway',
@@ -69,7 +134,12 @@ export function make_client (mode, reporting = 'yes') {
   }
   return {
     Fetch: {
-      fetch: async ({ method }) => {
+      fetch: async ({ method, url }) => {
+        if (url === 'v1/platform') return { status: 200, json: async () => estate }
+        if (url?.endsWith('/platform')) {
+          if (method === 'PUT') return { status: 204, json: async () => null }
+          return { status: 200, json: async () => platform_of(platform, manage) }
+        }
         if (method === 'DELETE') {
           script = [...after]
           return { status: 202, json: async () => null }

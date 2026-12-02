@@ -354,6 +354,15 @@ const routes = [
     }
   },
   {
+    path: '/edge-platform',
+    component: () => import('@pages/EdgePlatform/EdgePlatform.vue'),
+    meta: {
+      section: 'edge_platform',
+      name: 'Edge Platform',
+      icon: 'arrow-up-from-bracket'
+    }
+  },
+  {
     path: '/gateway-depot',
     component: () => import('@pages/GatewayDepot/GatewayDepot.vue'),
     meta: {

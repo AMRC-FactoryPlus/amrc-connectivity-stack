@@ -179,6 +179,7 @@
               :value="moment(cluster.createdAt).fromNow()"
           />
         </div>
+        <ClusterPlatform v-if="bootstrapped" :client="client" :cluster="cluster.uuid" :hosts="cluster.status?.hosts ?? []"/>
         <!-- Only for people the Cluster Manager says may delete it. -->
         <div v-if="deletePlan.allowed" class="p-4 border-t space-y-2">
           <Button variant="destructiveOutline" size="sm" class="w-full gap-2" :disabled="deleteRunning || deletePlan.online.length > 0" @click="deleteCluster">
@@ -220,6 +221,7 @@ import Copyable from '@components/Copyable.vue'
 import DetailCard from '@components/DetailCard.vue'
 import EmptyState from '@components/EmptyState.vue'
 import SidebarDetail from '@components/SidebarDetail.vue'
+import ClusterPlatform from '@components/EdgeManager/EdgeClusters/ClusterPlatform.vue'
 import moment from 'moment'
 import { useDeploymentStore } from '@store/useDeploymentStore.js'
 import { useDepotGatewayStore } from '@store/useDepotGatewayStore.js'
@@ -256,6 +258,7 @@ export default {
     Copyable,
     EdgePageSkeleton,
     SidebarDetail,
+    ClusterPlatform,
   },
 
   setup () {
@@ -263,6 +266,7 @@ export default {
 
     return {
       access: useAccessStore(),
+      sc: useServiceClientStore(),
       depotGateways: useDepotGatewayStore(),
       e: useEdgeClusterStore(),
       dp: useDeploymentStore(),
@@ -306,6 +310,11 @@ export default {
         newNode: can_new_node(c),
         newDeployment: can_new_deployment(c),
       }
+    },
+
+    /* The service client, once signed in. */
+    client () {
+      return this.sc.client
     },
 
     cluster () {

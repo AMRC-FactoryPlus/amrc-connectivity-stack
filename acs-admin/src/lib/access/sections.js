@@ -19,7 +19,7 @@
 import { UUIDs } from '@amrc-factoryplus/service-client'
 
 import { Status } from './acl.js'
-import { Auth, ConfigDB, DataAccess, Directory, GatewayDepot, MQTT } from './perms.js'
+import { Auth, Clusters, ConfigDB, DataAccess, Directory, GatewayDepot, MQTT } from './perms.js'
 import { READ_OBJECT } from './i3x-access.js'
 import { EdgeSim } from '../edge-sim-uuids.js'
 
@@ -173,6 +173,14 @@ export const Sections = [
     noun: 'Files',
     blurb: 'Files stored in the Files service.',
     can: c => reads_class(c, Class.File, [App.FilesConfig]),
+  }, {
+    /* The Cluster Manager lists the clusters the user may manage or
+     * manage the platform of. The names come from the cluster list. */
+    key: 'edge_platform', group: 'edge', title: 'Edge Platform', href: '/edge-platform', icon: 'arrow-up-from-bracket',
+    noun: 'the edge platform',
+    blurb: 'k3s and Flux versions of every edge cluster.',
+    can: c => can_read_clusters(c)
+      && (c.can_any(Clusters.Clusters) || c.can_any(Clusters.ManagePlatform)),
   }, {
     key: 'edge_cluster', nav: false, noun: 'this edge cluster',
     can: can_read_clusters,

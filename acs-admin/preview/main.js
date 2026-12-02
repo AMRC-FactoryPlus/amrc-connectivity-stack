@@ -78,7 +78,7 @@ const router = createRouter({
       path: '/edge-clusters/:clusteruuid/nodes/:nodeuuid/devices/:deviceuuid',
       component: Preview,
     },
-    { path: '/edge-clusters/:clusteruuid', component: Preview },
+    { path: '/edge-clusters/:clusteruuid', name: 'Cluster', component: Preview },
     /* The nav surface's links go nowhere. */
     { path: '/:any(.*)*', component: Preview },
   ],
@@ -170,7 +170,16 @@ const seed = () => {
     useAccessStore().check = navfx.USERS.root.check()
     useAccessStore().start = async () => {}
     s.client = clusterfx.make_client(query.get('delete') ?? 'offline',
-      query.get('reporting') ?? 'yes')
+      query.get('reporting') ?? 'yes', query.get('platform') ?? 'upgrading',
+      query.get('manage') !== '0')
+    return
+  }
+  /* Every cluster's k3s, from the fake Cluster Manager. */
+  if (surface === 'edge-platform') {
+    stub(useEdgeClusterStore(), clusterfx.estate_clusters)
+    useAccessStore().check = navfx.USERS.root.check()
+    useAccessStore().start = async () => {}
+    s.client = clusterfx.make_client('offline')
     return
   }
   /* The ISA-95 hierarchy surfaces write to an in-memory ConfigDB.

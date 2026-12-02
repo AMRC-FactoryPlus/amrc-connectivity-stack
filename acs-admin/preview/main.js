@@ -128,8 +128,8 @@ const seed = () => {
     s.client = {}
     return
   }
-  /* The edge cluster page, with its Delete cluster button. `delete` is
-   * offline, online or none (cluster-fixtures.js). */
+  /* The edge cluster page, with its Delete cluster button. `delete` and
+   * `reporting` are described in cluster-fixtures.js. */
   if (surface === 'edge-cluster') {
     stub(useEdgeClusterStore(), clusterfx.clusters)
     stub(useNodeStore(), clusterfx.nodes)
@@ -138,7 +138,8 @@ const seed = () => {
     useDepotGatewayStore().rxsub = { unsubscribe () {} }
     useAccessStore().check = navfx.USERS.root.check()
     useAccessStore().start = async () => {}
-    s.client = clusterfx.make_client(query.get('delete') ?? 'offline')
+    s.client = clusterfx.make_client(query.get('delete') ?? 'offline',
+      query.get('reporting') ?? 'yes')
     return
   }
   /* The ISA-95 hierarchy surfaces write to an in-memory ConfigDB.

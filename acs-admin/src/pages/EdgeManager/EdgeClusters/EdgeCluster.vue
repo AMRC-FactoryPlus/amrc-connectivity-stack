@@ -120,6 +120,9 @@
             </DataTable>
           </TabsContent>
           <TabsContent value="hosts">
+            <p v-if="stoppedMessage" class="mb-3 flex items-center gap-2 rounded-md bg-gray-100 px-3 py-2 text-sm text-gray-600">
+              <i class="fa-solid fa-plug-circle-xmark text-gray-400"></i>{{ stoppedMessage }}
+            </p>
             <DataTable :data="hosts" :columns="hostColumns" :filters="[]" :default-sort="initialHostSort">
               <template #toolbar-left>
                 <div class="flex items-center justify-between gap-2">
@@ -163,6 +166,12 @@
               :value="cluster.sparkplug"
           />
           <SidebarDetail
+              v-if="clusterOnline != null"
+              icon="signal"
+              label="Status"
+              :value="clusterStatusText"
+          />
+          <SidebarDetail
               v-if="cluster.createdAt"
               :title="cluster.createdAt"
               icon="clock"
@@ -200,6 +209,8 @@ import { Input } from '@components/ui/input/index.js'
 import { Button } from '@components/ui/button/index.js'
 import DataTable from '@components/ui/data-table/DataTable.vue'
 import { hostColumns } from './hostColumns.ts'
+import { cluster_status_text, host_status, STOPPED_MESSAGE } from '@/lib/cluster-online.js'
+import { useClusterOnlineStore } from '@store/useClusterOnlineStore.js'
 import { nodeColumns } from './nodeColumns.ts'
 import { deploymentColumns } from './deploymentColumns.ts'
 import { Alert, AlertDescription, AlertTitle } from '@components/ui/alert/index.js'
@@ -255,6 +266,7 @@ export default {
       depotGateways: useDepotGatewayStore(),
       e: useEdgeClusterStore(),
       dp: useDeploymentStore(),
+      online: useClusterOnlineStore(),
       n,
       hostColumns,
       nodeColumns,
@@ -268,7 +280,10 @@ export default {
     /* Ask again whenever the page shows a different cluster. */
     '$route.params.clusteruuid': {
       immediate: true,
-      handler () { this.loadDeletePlan() },
+      handler (uuid) {
+        this.loadDeletePlan()
+        this.online.track([uuid])
+      },
     },
   },
 
@@ -319,7 +334,23 @@ export default {
     },
 
     hosts () {
-      return this.cluster?.status?.hosts
+      const hosts = this.cluster?.status?.hosts
+      if (!Array.isArray(hosts)) return hosts
+      return hosts.map(h => ({ ...h, status: host_status(h, this.clusterOnline) }))
+    },
+
+    /* Whether the cluster is still reporting, or null if we can't
+     * tell. */
+    clusterOnline () {
+      return this.online.state[this.cluster?.uuid] ?? null
+    },
+
+    clusterStatusText () {
+      return cluster_status_text(this.clusterOnline)
+    },
+
+    stoppedMessage () {
+      return this.clusterOnline === false ? STOPPED_MESSAGE : null
     },
 
     bootstrapped () {
@@ -511,6 +542,7 @@ export default {
   },
 
   mounted () {
+    this.online.start()
     if (!this.depotGateways.rxsub) {
       this.startedDepot = true
       this.depotGateways.start()
@@ -518,6 +550,7 @@ export default {
   },
 
   unmounted () {
+    this.online.stop()
     clearTimeout(this.deleteTimer)
     if (this.startedDepot) this.depotGateways.stop()
   },

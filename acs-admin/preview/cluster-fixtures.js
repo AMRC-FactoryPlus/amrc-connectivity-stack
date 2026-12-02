@@ -39,7 +39,12 @@ export const nodes = [
  * failure, so both endings can be walked through. */
 const FAILED = { state: 'failed', step: 'Removing repository', error: 'The Git service did not answer' }
 
-export function make_client (mode) {
+/* `reporting` is `yes` (the cluster's monitor is online), `no` (it
+ * has stopped reporting, so its hosts are Unknown) or `unknown` (the
+ * Directory has no monitor for it). */
+const MONITOR = 'm0000000-0000-4000-8000-0000000000a1'
+
+export function make_client (mode, reporting = 'yes') {
   const plan = job => ({
     allowed: mode !== 'none',
     name: 'Cell 4 gateway',
@@ -75,6 +80,12 @@ export function make_client (mode) {
         return { status: 200, json: async () => plan(job) }
       },
     },
-    ConfigDB: {},
+    ConfigDB: {
+      get_config: async () => ({ group_id: 'Site-Cell_4_Gateway' }),
+      search: async () => reporting === 'unknown' ? [] : [MONITOR],
+    },
+    Directory: {
+      fetch: async () => [200, { uuid: MONITOR, online: reporting !== 'no' }],
+    },
   }
 }

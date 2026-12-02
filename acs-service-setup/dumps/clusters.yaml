@@ -565,7 +565,3 @@ grants:
     !u Auth.Perm.ReadKerberos: null
     # XXX This is root-equivalent
     !u Auth.Perm.ManageKerberos: null
-    # XXX Not much use at present due to strict ranks. Composite perms
-    # are a rank higher than ordinary perms. Unused.
-    !u Auth.Perm.ManageACL:
-      !u Edge.Group.EdgePermission: true

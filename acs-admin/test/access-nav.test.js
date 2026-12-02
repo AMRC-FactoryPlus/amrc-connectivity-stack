@@ -2,7 +2,7 @@
 /*
  * Copyright (c) University of Sheffield AMRC 2026.
  *
- * The menu, the cluster tree and the page gate, mounted in jsdom with
+ * The rail, its panel, the cluster tree and the page gate, mounted in jsdom with
  * the access store set by hand. The rules themselves are tested in
  * access-sections.test.js.
  */
@@ -12,7 +12,9 @@ import { createApp, h, nextTick } from 'vue'
 import { createPinia, defineStore } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
-import Nav from '../src/components/Nav/Nav.vue'
+import NavRail from '../src/components/Nav/NavRail.vue'
+import NavPanel from '../src/components/Nav/NavPanel.vue'
+import { useLayoutStore } from '../src/store/layoutStore.js'
 import EdgeNav from '../src/components/Nav/EdgeNav.vue'
 import PageGate from '../src/components/PageGate.vue'
 import { SidebarProvider } from '../src/components/ui/sidebar'
@@ -31,7 +33,7 @@ vi.mock('../src/components/Nav/EdgeClusterList.vue', () => ({
   default: { render: () => h('div', 'cluster tree') },
 }))
 vi.mock('../src/store/serviceClientStore.js', () => ({
-  useServiceClientStore: defineStore('service-client', { state: () => ({ loaded: false }) }),
+  useServiceClientStore: defineStore('service-client', { state: () => ({ loaded: false, username: 'someone' }) }),
 }))
 import { make_checker, Status } from '../src/lib/access/acl.js'
 import { BUILD_DATASETS, READ_OBJECT } from '../src/lib/access/i3x-access.js'
@@ -69,43 +71,101 @@ async function mount (render, check) {
   await router.isReady()
   app.mount(el)
   await nextTick()
-  return { el, access }
+  return { el, access, layout: useLayoutStore(pinia) }
 }
 
-const items = el => [...el.querySelectorAll('a')].map(a => a.textContent.trim())
-const skeletons = el => el.querySelectorAll('[data-sidebar="menu-skeleton"]').length
+const areas = el => [...el.querySelectorAll('nav button')].map(b => b.getAttribute('aria-label'))
+  .filter(l => !l.startsWith('Account'))
+const links = el => [...el.querySelectorAll('aside a')].map(a => a.textContent.trim())
+const placeholders = el => el.querySelectorAll('nav [aria-hidden="true"]').length
 
-describe('Nav', () => {
+describe('NavRail', () => {
   it('shows Home and placeholders while the ACL loads', async () => {
-    const { el } = await mount(() => h(Nav), make_checker({ status: Status.Loading }))
-    expect(items(el)).toEqual(['Home'])
-    expect(skeletons(el)).toBeGreaterThan(0)
+    const { el } = await mount(() => h(NavRail), make_checker({ status: Status.Loading }))
+    expect(areas(el)).toEqual(['Home'])
+    expect(placeholders(el)).toBeGreaterThan(0)
   })
 
   it('shows only Home to a user with no grants', async () => {
-    const { el } = await mount(() => h(Nav), make_checker({ status: Status.Ready, acl: [] }))
-    expect(items(el)).toEqual(['Home'])
-    expect(skeletons(el)).toBe(0)
+    const { el } = await mount(() => h(NavRail), make_checker({ status: Status.Ready, acl: [] }))
+    expect(areas(el)).toEqual(['Home'])
+    expect(placeholders(el)).toBe(0)
   })
 
-  it('shows the Explorer and Datasets for Device data on one device', async () => {
-    const { el } = await mount(() => h(Nav), make_checker({ status: Status.Ready, acl: DEVICE_DATA }))
-    expect(items(el)).toEqual(['Home', 'Explorer', 'Datasets'])
+  it('shows Monitor and Data for Device data on one device', async () => {
+    const { el } = await mount(() => h(NavRail), make_checker({ status: Status.Ready, acl: DEVICE_DATA }))
+    expect(areas(el)).toEqual(['Home', 'Monitor', 'Data'])
   })
 
-  it('shows every item to root', async () => {
-    const { el } = await mount(() => h(Nav), make_checker({ status: Status.Ready, root: true }))
-    expect(items(el)).toEqual([
-      'Home', 'Explorer', 'Live Activity', 'Alerts', 'Cassettes', 'Access Control',
-      'ConfigDB', 'Files', 'Bridges', 'Gateway Depot', 'ISA-95', 'Units', 'Schemas', 'Datasets',
-    ])
+  it('shows every area to root', async () => {
+    const { el } = await mount(() => h(NavRail), make_checker({ status: Status.Ready, root: true }))
+    expect(areas(el)).toEqual(['Home', 'Monitor', 'Data', 'Edge', 'Platform'])
   })
 
-  it('adds items when a grant arrives, without a reload', async () => {
-    const { el, access } = await mount(() => h(Nav), make_checker({ status: Status.Ready, acl: [] }))
+  it('adds areas when a grant arrives, without a reload', async () => {
+    const { el, access } = await mount(() => h(NavRail), make_checker({ status: Status.Ready, acl: [] }))
     access.check = make_checker({ status: Status.Ready, acl: DEVICE_DATA })
     await nextTick()
-    expect(items(el)).toEqual(['Home', 'Explorer', 'Datasets'])
+    expect(areas(el)).toEqual(['Home', 'Monitor', 'Data'])
+  })
+})
+
+describe('NavRail account menu', () => {
+  it('names who is signed in and logs out from the avatar', async () => {
+    let out = 0
+    const { el } = await mount(() => h(NavRail, { onLogout: () => out++ }), make_checker({ status: Status.Ready, acl: [] }))
+    const avatar = el.querySelector('button[aria-label="Account: someone"]')
+    expect(avatar.textContent.trim()).toBe('s')
+    avatar.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    await nextTick(); await nextTick()
+    const menu = document.querySelector('[role="menu"]')
+    expect(menu.textContent).toContain('Signed in as')
+    expect(menu.textContent).toContain('someone')
+    const item = [...menu.querySelectorAll('[role="menuitem"]')].find(i => i.textContent.includes('Log out'))
+    item.click()
+    await nextTick()
+    expect(out).toBe(1)
+  })
+})
+
+describe('NavPanel', () => {
+  const panel = async (check, area) => {
+    const m = await mount(() => h(NavPanel), check)
+    m.layout.area = area
+    m.layout.panel = true
+    await nextTick()
+    return m
+  }
+
+  it('lists only the pages in its area the user can open', async () => {
+    const { el } = await panel(make_checker({ status: Status.Ready, acl: DEVICE_DATA }), 'monitor')
+    expect(links(el)).toEqual(['Explorer'])
+  })
+
+  it('lists every page in its area to root', async () => {
+    const { el } = await panel(make_checker({ status: Status.Ready, root: true }), 'monitor')
+    expect(links(el)).toEqual(['Explorer', 'Visualiser', 'Live Activity', 'Alerts'])
+  })
+
+  it('holds the cluster tree in Edge', async () => {
+    const { el } = await panel(make_checker({ status: Status.Ready, root: true }), 'edge')
+    expect(links(el)).toEqual(['Gateway Depot', 'Bridges', 'Cassettes'])
+    expect(el.textContent).toContain('cluster tree')
+  })
+
+  it('shows nothing for an area the user can not use, and nothing on Home', async () => {
+    const none = await panel(make_checker({ status: Status.Ready, acl: DEVICE_DATA }), 'platform')
+    expect(none.el.querySelector('aside')).toBe(null)
+    app.unmount(); el.remove()
+    const home = await panel(make_checker({ status: Status.Ready, root: true }), 'home')
+    expect(home.el.querySelector('aside')).toBe(null)
+  })
+
+  it('hides when closed', async () => {
+    const { el, layout } = await panel(make_checker({ status: Status.Ready, root: true }), 'data')
+    layout.panel = false
+    await nextTick()
+    expect(el.querySelector('aside')).toBe(null)
   })
 })
 
@@ -150,5 +210,16 @@ describe('PageGate', () => {
   it('always shows a page with no section', async () => {
     const { el } = await mount(page(null), make_checker({ status: Status.Ready, acl: [] }))
     expect(el.textContent).toContain('page content')
+  })
+})
+
+describe('panel width', async () => {
+  const { clamp_panel, PANEL_WIDTH, PANEL_MIN, PANEL_MAX } = await import('../src/store/layoutStore.js')
+
+  it('keeps a dragged width inside the limits, and repairs a bad stored one', () => {
+    expect(clamp_panel(320)).toBe(320)
+    expect(clamp_panel(10)).toBe(PANEL_MIN)
+    expect(clamp_panel(5000)).toBe(PANEL_MAX)
+    expect(clamp_panel('junk')).toBe(PANEL_WIDTH)
   })
 })

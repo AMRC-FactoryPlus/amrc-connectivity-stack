@@ -37,6 +37,7 @@ interface StoreState {
   data: StoreData[]
   loading: boolean
   rxsub: rx.Subscription | null
+  starting: boolean
   ready: boolean  // Added ready state
   // Add a map to store additional bindings per UUID
   additionalBindings: Map<string, { bindings: AppBindings, subscription: rx.Subscription }>
@@ -81,12 +82,19 @@ export const useStore = (name: string, classUUID: string, appBindings: AppBindin
       data: [],
       loading: true,
       rxsub: null,
+      starting: false,
       ready: false,
       // Add a map to store additional bindings per UUID
       additionalBindings: new Map<string, { bindings: AppBindings, subscription: rx.Subscription }>
     }),
     actions: {
       async start() {
+        /* Already watching, or starting: a second subscription would
+         * only duplicate the first. Pages and the navigation panel all
+         * call start() as they mount, and the panel mounts again each
+         * time its area opens. stop() clears this. */
+        if (this.rxsub || this.starting) return
+        this.starting = true
         this.loading = true
         this.ready = false  // Reset ready state when starting
         await useObjectStore().start()
@@ -169,6 +177,7 @@ export const useStore = (name: string, classUUID: string, appBindings: AppBindin
           }).toArray())
         )
 
+        this.starting = false
         this.rxsub = details.subscribe(cs => {
           debug_log(`${name.toUpperCase()} UPDATE: %o`, cs)
           this.data = cs
@@ -273,6 +282,7 @@ export const useStore = (name: string, classUUID: string, appBindings: AppBindin
       stop() {
         this.rxsub?.unsubscribe();
         this.rxsub = null;
+        this.starting = false;
         // Clean up additional bindings
         for (const [uuid, binding] of this.additionalBindings) {
           binding.subscription?.unsubscribe();

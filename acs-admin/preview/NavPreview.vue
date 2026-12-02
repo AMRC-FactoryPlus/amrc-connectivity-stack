@@ -3,49 +3,46 @@
   -->
 
 <!--
-  - Design preview of the sidebar for a user with a given set of
-  - permissions, beside one page behind its access gate. Built from the
-  - same components as App.vue. See README.md for the query parameters.
+  - Design preview of the navigation for a user with a given set of
+  - permissions: the icon rail, the panel for the area of `page`, and
+  - the page itself. Home and the Visualiser are the real pages, on
+  - fixture data (home-fixtures.js); other pages show behind their
+  - access gate. Built from the same components as App.vue. See
+  - README.md for the query parameters.
   -
   - Not part of the shipped application.
   -->
 
 <template>
-  <SidebarProvider>
-    <Sidebar class="bg-white z-20">
-      <SidebarHeader class="border-b h-16">
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <div class="flex items-center gap-2.5 h-12 pl-2">
-              <div class="flex aspect-square size-6 items-center justify-center">
-                <img src="/favicon.svg">
-              </div>
-              <div class="flex flex-col gap-0.5 leading-none">
-                <h1 class="font-bold text-base h-4">ACS preview</h1>
-                <h2 class="text-gray-500 text-sm">{{ user }}</h2>
-              </div>
-            </div>
-          </SidebarMenuItem>
-        </SidebarMenu>
-      </SidebarHeader>
-      <SidebarContent>
-        <Nav/>
-        <EdgeNav/>
-      </SidebarContent>
-    </Sidebar>
-
-    <SidebarInset>
-      <header class="flex items-center gap-2 border-b px-4 h-16 lg:px-6">
-        <i :class="`fa-solid fa-${$route.params.deviceuuid ? 'microchip' : page?.icon ?? 'house'}`"></i>
-        <h3 class="text-lg font-bold tracking-tight">{{ $route.params.deviceuuid ? 'Device' : page?.title ?? 'Home' }}</h3>
-        <span class="ml-auto text-xs text-gray-400">Preview: nav, acl={{ acl }}</span>
+  <SidebarProvider class="h-svh overflow-hidden bg-white">
+    <NavRail/>
+    <NavPanel/>
+    <SidebarInset class="min-w-0 overflow-y-auto">
+      <header class="sticky top-0 z-10 flex h-16 shrink-0 items-center justify-between border-b bg-white px-4 lg:px-6">
+        <div class="flex items-center gap-2">
+          <i :class="`fa-solid fa-${$route.params.deviceuuid ? 'microchip' : page?.icon ?? 'house'}`"></i>
+          <h3 class="text-lg font-bold tracking-tight">{{ $route.params.deviceuuid ? 'Device' : page?.title ?? 'Home' }}</h3>
+        </div>
+        <div class="flex items-center gap-1">
+          <div class="mr-2 hidden h-9 w-56 items-center gap-2 rounded-md border bg-white px-3 text-sm text-slate-400 sm:flex">
+            <i class="fa-solid fa-magnifying-glass text-xs"></i>
+            <span>Search devices</span>
+            <kbd class="ml-auto rounded border bg-slate-50 px-1.5 font-sans text-[11px] text-slate-500">⌘K</kbd>
+          </div>
+          <Button title="Toggle fullscreen" variant="ghost" size="icon"><i class="fa-solid fa-expand"></i></Button>
+          <Badge variant="outline" class="ml-2 gap-1 font-mono font-medium text-slate-700" title="ACS version">
+            <span class="text-slate-400">ACS</span>{{ version }}
+          </Badge>
+        </div>
       </header>
-      <main class="flex flex-col lg:p-4">
+      <main class="flex flex-col p-4 lg:p-6">
         <!-- `#/edge-clusters/c/nodes/n/devices/<uuid>?surface=nav` shows
              the real device page, which gates its own parts. -->
         <Device v-if="$route.params.deviceuuid"/>
-        <PageGate v-else :section="page?.key">
-          <div class="p-10 text-sm text-gray-500">The {{ page?.title ?? 'Home' }} page shows here.</div>
+        <Home v-else-if="!page || page.key === 'home'"/>
+        <PageGate v-else :section="page.key">
+          <Visualiser v-if="page.key === 'visualiser'"/>
+          <div v-else class="p-10 text-sm text-gray-500">The {{ page.title }} page shows here.</div>
         </PageGate>
       </main>
     </SidebarInset>
@@ -53,35 +50,45 @@
 </template>
 
 <script>
-import Nav from '@components/Nav/Nav.vue'
-import EdgeNav from '@components/Nav/EdgeNav.vue'
+import NavRail from '@components/Nav/NavRail.vue'
+import NavPanel from '@components/Nav/NavPanel.vue'
 import PageGate from '@components/PageGate.vue'
 import Device from '@pages/EdgeManager/Devices/Device.vue'
-import {
-  Sidebar, SidebarContent, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuItem, SidebarProvider,
-} from '@components/ui/sidebar'
-import { section } from '@/lib/access/sections.js'
-import { USERS } from './nav-fixtures.js'
+import Home from '@pages/Home.vue'
+import Visualiser from '@pages/Visualiser.vue'
+import { Badge } from '@components/ui/badge'
+import { Button } from '@components/ui/button'
+import { SidebarInset, SidebarProvider } from '@components/ui/sidebar'
+import { area_of, section } from '@/lib/access/sections.js'
+import { useLayoutStore } from '@/store/layoutStore.js'
+import { ACS_VERSION } from '@/lib/version.js'
 
 export default {
   name: 'NavPreview',
 
   components: {
-    Nav, EdgeNav, PageGate, Device,
-    Sidebar, SidebarContent, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuItem, SidebarProvider,
+    NavRail, NavPanel, PageGate, Device, Home, Visualiser, Badge, Button, SidebarInset, SidebarProvider,
+  },
+
+  setup () {
+    return { l: useLayoutStore() }
   },
 
   computed: {
-    acl () {
-      return this.$route.query.acl ?? 'none'
-    },
-
-    user () {
-      return USERS[this.acl]?.name ?? this.acl
-    },
+    version: () => ACS_VERSION.replace(/^\((.*)\)$/, '$1'),
 
     page () {
       return section(this.$route.query.page ?? 'home')
+    },
+  },
+
+  /* The rail follows the page asked for, as App.vue follows the route. */
+  watch: {
+    page: {
+      immediate: true,
+      handler (p) {
+        this.l.area = p?.key && p.key !== 'home' ? area_of({ path: p.href }) : 'home'
+      },
     },
   },
 }

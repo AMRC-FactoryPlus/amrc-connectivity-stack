@@ -5,21 +5,21 @@
 <template>
   <SidebarMenuItem v-for="cluster in clusters" :key="cluster.uuid" v-if="clusters.length">
     <Collapsible :defaultOpen="false" class="group/collapsible-cluster">
-      <RouterLink :to="`/edge-clusters/${cluster.uuid}`">
+      <RouterLink class="block rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-950" :to="`/edge-clusters/${cluster.uuid}`">
         <Button
             title="View Cluster"
             size="sm"
             variant="ghost"
-            class="w-full text-left justify-start"
+            class="w-full min-w-0 text-left justify-start focus-visible:ring-inset focus-visible:ring-offset-0"
         >
-          <div class="flex items-center justify-center gap-2">
+          <div class="flex min-w-0 items-center gap-2">
             <CollapsibleTrigger as-child>
               <div title="Show nodes for this cluster" @click.stop.prevent class="flex items-center justify-center size-5 group/collapsible-trigger">
                 <i class="group-hover/collapsible-trigger:text-gray-900 text-gray-500 fa-solid fa-chevron-right text-xs transition-transform duration-75 group-data-[state=open]/collapsible-cluster:rotate-90"></i>
               </div>
             </CollapsibleTrigger>
             <i :class="`fa-solid fa-circle-nodes`"></i>
-            <span>{{cluster.name}}</span>
+            <span class="truncate" :title="cluster.name">{{cluster.name}}</span>
             <span v-if="online.state[cluster.uuid] != null"
                   class="size-2 shrink-0 rounded-full"
                   :class="online.state[cluster.uuid] ? 'bg-green-500' : 'bg-gray-400'"

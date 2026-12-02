@@ -45,6 +45,8 @@ export const USERS = {
 export const clusters = [
   { uuid: 'c0000000-0000-4000-8000-000000000001', name: 'Cell 1 gateway' },
   { uuid: 'c0000000-0000-4000-8000-000000000002', name: 'Machine shop' },
+  { uuid: 'c0000000-0000-4000-8000-000000000003', name: 'Assembly line' },
+  { uuid: 'c0000000-0000-4000-8000-000000000004', name: 'Test cell' },
 ]
 
 /* Names from Info, which everyone may read. */

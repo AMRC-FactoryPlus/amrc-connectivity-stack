@@ -117,7 +117,9 @@ export default defineConfig({
     proxy: {
       // The i3X Explorer has its own dev server (npm run
       // dev:i3x-explorer); the Explorer page frames it from here.
-      '/i3x-explorer/': { target: 'http://localhost:5174', ws: true },
+      // I3X_EXPLORER_PORT moves it when 5174 is taken: run that with
+      // --port set to the same number.
+      '/i3x-explorer/': { target: `http://localhost:${process.env.I3X_EXPLORER_PORT ?? 5174}`, ws: true },
     },
   },
   resolve: {

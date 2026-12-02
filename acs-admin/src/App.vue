@@ -4,60 +4,34 @@
 
 <template>
   <Toaster visible-toasts="5" rich-colors class="pointer-events-auto"/>
-  <SidebarProvider>
-    <Sidebar v-if="!l.fullscreen && s.loaded" class="bg-white dark:bg-slate-800 z-20">
-      <SidebarHeader class="border-b h-16">
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <div class="flex items-center gap-2.5 h-12 pl-2">
-              <div class="flex aspect-square size-6 items-center justify-center">
-                <img src="/favicon.svg">
-              </div>
-              <div class="flex flex-col gap-0.5 leading-none">
-                <h1 class="font-bold text-base h-4">ACS {{acs_version}}</h1>
-                <h2 class="text-gray-500 text-sm">{{s.username}}</h2>
-              </div>
-            </div>
-          </SidebarMenuItem>
-        </SidebarMenu>
-      </SidebarHeader>
-
-      <SidebarContent>
-        <Nav/>
-        <EdgeNav/>
-        <div class="mt-auto p-4">
-          <Card>
-            <CardHeader class="p-2 pt-0 md:p-4">
-              <CardTitle>Factory+</CardTitle>
-              <CardDescription>
-                The AMRC Connectivity Stack is an implementation of the
-                Factory+ framework.
-              </CardDescription>
-            </CardHeader>
-            <CardContent class="p-2 pt-0 md:p-4 md:pt-0">
-              <Button size="sm" class="w-full" as-child>
-                <a href="https://factoryplus.app.amrc.co.uk">
-                  Read More
-                </a>
-              </Button>
-            </CardContent>
-          </Card>
-        </div>
-      </SidebarContent>
-      <SidebarRail/>
-    </Sidebar>
+  <SidebarProvider class="h-svh overflow-hidden bg-white">
+    <template v-if="!l.fullscreen && s.loaded">
+      <NavRail @logout="logout"/>
+      <NavPanel/>
+    </template>
 
     <SidebarInset>
       <header v-if="!l.fullscreen && s.loaded"
           class="flex justify-between items-center border-b px-4 h-16 flex-shrink-0 lg:px-6 sticky top-0 bg-white z-10">
         <div class="flex items-center justify-center gap-2">
+          <Button v-if="!l.panel && l.area && l.area !== 'home'" variant="ghost" size="icon"
+              title="Show panel" aria-label="Show panel" class="hidden md:inline-flex -ml-2" @click="l.panel = true">
+            <i class="fa-solid fa-angles-right text-xs"></i>
+          </Button>
           <i :class="`fa-solid fa-${$route.meta.icon}`"></i>
           <h3 class="text-lg font-bold tracking-tight">{{$route.meta.name}}</h3>
         </div>
-        <div class="flex items-center justify-center">
-          <SidebarTrigger/>
+        <div class="flex items-center justify-center gap-1">
+          <button v-if="can_explore" type="button" @click="open_search"
+              class="mr-2 hidden h-9 w-56 items-center gap-2 rounded-md border bg-white px-3 text-sm text-slate-400 hover:bg-slate-50 sm:flex">
+            <i class="fa-solid fa-magnifying-glass text-xs"></i>
+            <span>Search devices</span>
+            <kbd class="ml-auto rounded border bg-slate-50 px-1.5 font-sans text-[11px] text-slate-500">{{ search_keys }}</kbd>
+          </button>
           <Button title="Toggle fullscreen" variant="ghost" size="icon" @click="l.toggleFullscreen"><i class="fa-solid fa-expand"></i></Button>
-          <Button class="ml-3" variant="link" size="icon" @click="logout">Logout</Button>
+          <Badge variant="outline" class="ml-2 gap-1 font-mono font-medium text-slate-700" title="ACS version">
+            <span class="text-slate-400">ACS</span>{{ acs_version.replace(/^\((.*)\)$/, '$1') }}
+          </Badge>
         </div>
       </header>
 
@@ -96,15 +70,15 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet'
-import Nav from '@/components/Nav/Nav.vue'
-import EdgeNav from '@/components/Nav/EdgeNav.vue'
+import NavRail from '@/components/Nav/NavRail.vue'
+import NavPanel from '@/components/Nav/NavPanel.vue'
 import PageGate from '@/components/PageGate.vue'
 import { useServiceClientStore } from '@/store/serviceClientStore.js'
 import { oidc_session } from '@/lib/oidc.js'
 import { useLayoutStore } from '@/store/layoutStore.js'
 import { useAccessStore } from '@/store/useAccessStore.js'
-import { can_see } from '@/lib/access/sections.js'
-import { useEventListener, useMagicKeys } from '@vueuse/core'
+import { area_of, can_see } from '@/lib/access/sections.js'
+import { useEventListener } from '@vueuse/core'
 import { useRouter } from 'vue-router'
 import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import { is_search_shortcut, request_explorer_search } from '@/lib/explorer-search.js'
@@ -126,16 +100,41 @@ export default {
   name: 'App',
 
   setup () {
-    const { escape } = useMagicKeys()
+    const l = useLayoutStore()
 
-    /* ⌘K / Ctrl+K on any page opens the Explorer's search. */
+    /* A bare Esc that nothing else used toggles full screen. Esc with a
+     * modifier, in a text box, or while a dialog or menu is open is
+     * left alone, so it still closes things and the browser's own
+     * shortcuts still work. */
+    useEventListener(window, 'keydown', event => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return
+      if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
+      const active = document.activeElement
+      if (active?.matches?.('input, textarea, select') || active?.isContentEditable) return
+      if (document.querySelector('[role="dialog"], [role="menu"], [role="listbox"]')) return
+      l.toggleFullscreen()
+    })
+
+    /* ⌘K / Ctrl+K on any page opens the Explorer's search, and so
+     * does the search box in the header. */
     const router = useRouter()
+    const open_search = () => {
+      if (router.currentRoute.value.path !== '/explorer') router.push('/explorer')
+      request_explorer_search()
+    }
     useEventListener(window, 'keydown', event => {
       if (!is_search_shortcut(event)) return
       event.preventDefault()
-      if (router.currentRoute.value.path !== '/explorer') router.push('/explorer')
-      request_explorer_search()
+      open_search()
     })
+    const search_keys = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K'
+
+    /* The rail highlights, and the panel lists, the area of the page
+     * the user is on. */
+    watch(() => router.currentRoute.value, route => {
+      const area = area_of(route)
+      if (area) l.area = area
+    }, { immediate: true })
 
     /* The Explorer's frame is made on the first visit to its page and
      * dropped at sign-out, so the next user starts afresh. */
@@ -157,9 +156,10 @@ export default {
       acs_version: ACS_VERSION,
       explorer_kept,
       can_explore,
+      open_search,
+      search_keys,
       s,
-      l: useLayoutStore(),
-      escape,
+      l,
     }
   },
 
@@ -200,8 +200,8 @@ export default {
     Sheet,
     SheetContent,
     SheetTrigger,
-    Nav,
-    EdgeNav,
+    NavRail,
+    NavPanel,
     PageGate,
     Toaster,
     NewConnectionDialog,
@@ -210,14 +210,6 @@ export default {
     BulkPlacementImportDialog,
     MergeISA95NodeDialog,
     MoveISA95NodeDialog,
-  },
-
-  watch: {
-    escape (pressed) {
-      if (pressed) {
-        this.l.toggleFullscreen()
-      }
-    },
   },
 
   methods: {

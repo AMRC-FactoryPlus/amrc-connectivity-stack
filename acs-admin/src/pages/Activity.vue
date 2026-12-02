@@ -98,19 +98,34 @@ export default {
   },
 
   async mounted () {
-    // Refresh lastRefreshTime every minute to force updates in computed properties
-    setInterval(() => {
+    // Refresh lastRefreshTime every second to force updates in computed properties
+    this.refreshTimer = setInterval(() => {
       this.lastRefreshTime = new Date().getTime()
-    }, 1000) // Update every 60 seconds
+    }, 1000)
 
     await serviceClientReady()
-    this.mqtt = await this.s.client.MQTT.mqtt_client()
+    const mqtt = await this.s.client.MQTT.mqtt_client()
+    /* Left the page while the client was connecting. */
+    if (this.gone) {
+      mqtt.end()
+      return
+    }
+    this.mqtt = mqtt
 
     this.mqtt.on('connect', this.onConnect)
     this.mqtt.on('error', e => console.error(`MQTT error: ${e}`))
     this.mqtt.on('message', this.onMessage)
 
     this.mqtt.subscribe('spBv1.0/#')
+  },
+
+  /* Close the subscription to the whole namespace on leaving, or it
+   * runs on, and flashes tiles that are no longer there. */
+  beforeUnmount () {
+    this.gone = true
+    clearInterval(this.refreshTimer)
+    clearInterval(this.sortTimer)
+    this.stop()
   },
 
   methods: {
@@ -172,15 +187,15 @@ export default {
           if (this.flashTimeouts[path]) {
             clearTimeout(this.flashTimeouts[path])
             if (this.$refs[path] && this.$refs[path][0]) {
-              this.$refs[path][0].classList.remove('bg-gray-200');
+              this.$refs[path]?.[0]?.classList.remove('bg-gray-200');
             }
           }
 
           // Apply flash effect and set a new timeout
           if (this.$refs[path] && this.$refs[path][0]) {
-            this.$refs[path][0].classList.add('bg-gray-200');
+            this.$refs[path]?.[0]?.classList.add('bg-gray-200');
             this.flashTimeouts[path] = setTimeout(() => {
-              this.$refs[path][0].classList.remove('bg-gray-200');
+              this.$refs[path]?.[0]?.classList.remove('bg-gray-200');
               // Clean up after the timeout executes
               delete this.flashTimeouts[path]
             }, 200)
@@ -195,14 +210,14 @@ export default {
       if (kind === 'DEATH') {
         // If the topic is a 'DEATH' then mark it for removal, but allow for cancellation
         if (this.topics.some(e => e.path === path)) {
-          this.$refs[path][0].classList.add('bg-red-800');
+          this.$refs[path]?.[0]?.classList.add('bg-red-800');
 
           // Store a cancellable timeout function
           // Mark this path for potential cancellation
           this.pendingDeletions[path] = setTimeout(() => {
             this.topics = this.topics.filter(e => e.path !== path)
             // Cleanup after deletion
-            this.$refs[path][0]?.classList.remove('bg-red-800');
+            this.$refs[path]?.[0]?.classList.remove('bg-red-800');
             delete this.pendingDeletions[path]
           }, 10000)
         }
@@ -221,9 +236,9 @@ export default {
       if (kind === 'CMD') {
         // If we have a command then flash the div yellow
         if (this.$refs[path]) {
-          this.$refs[path][0].classList.add('bg-yellow-500');
+          this.$refs[path]?.[0]?.classList.add('bg-yellow-500');
           setTimeout(() => {
-            this.$refs[path][0].classList.remove('bg-yellow-500');
+            this.$refs[path]?.[0]?.classList.remove('bg-yellow-500');
           }, 200)
         }
 
@@ -255,10 +270,10 @@ export default {
       // Flash the div
       if (this.$refs[path]) {
         // Remove the red background if it's there
-        this.$refs[path][0]?.classList.remove('bg-red-800');
-        this.$refs[path][0]?.classList.add('bg-green-500');
+        this.$refs[path]?.[0]?.classList.remove('bg-red-800');
+        this.$refs[path]?.[0]?.classList.add('bg-green-500');
         setTimeout(() => {
-          this.$refs[path][0]?.classList?.remove('bg-green-500');
+          this.$refs[path]?.[0]?.classList.remove('bg-green-500');
         }, 1000)
       }
     },

@@ -4,16 +4,16 @@
 
 <template>
   <SidebarMenuItem v-for="device in devices" :key="device.uuid" v-if="devices.length">
-    <RouterLink :to="`/edge-clusters/${cluster.uuid}/nodes/${node.uuid}/devices/${device.uuid}`">
+    <RouterLink class="block rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-950" :to="`/edge-clusters/${cluster.uuid}/nodes/${node.uuid}/devices/${device.uuid}`">
       <Button
           title="View Device"
           size="sm"
           variant="ghost"
-          class="w-full text-left justify-start ml-4"
+          class="w-full min-w-0 pl-7 text-left justify-start focus-visible:ring-inset focus-visible:ring-offset-0"
       >
-        <div class="flex items-center justify-center gap-2">
+        <div class="flex min-w-0 items-center gap-2">
           <i :class="`fa-solid fa-microchip`"></i>
-          <span>{{device.name}}</span>
+          <span class="truncate" :title="device.name">{{device.name}}</span>
         </div>
       </Button>
     </RouterLink>

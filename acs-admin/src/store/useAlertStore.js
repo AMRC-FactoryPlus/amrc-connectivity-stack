@@ -25,7 +25,7 @@ export const useAlertStore = defineStore('alert', {
 
       const info    = o => fplus.ConfigDB.get_config(UUIDs.App.Info, o)
       const name    = o => info(o).then(v => v?.name)
-      const addr    = o => fplus.Directory.get_device_address(o).then(a => a.toString())
+      const addr    = o => fplus.Directory.get_device_address(o).then(a => a?.toString())
       const link    = u => fplus.Directory.fetch(`v1/link/${u}`).then(([st, rv]) => st === 200 ? rv : null)
       const unknown = u => `Unknown (${u})`
       const first   = async (v, ...fs) => {

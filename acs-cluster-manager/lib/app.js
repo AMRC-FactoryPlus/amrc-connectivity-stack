@@ -43,6 +43,7 @@ export class App {
 
         this.edge = new EdgeDeploy({
             fplus, clusters, enrolment,
+            k3s:            this.k3s,
             realm:          env.REALM,
             http_url:       env.HTTP_API_URL,
             external_url:   env.EXTERNAL_URL,

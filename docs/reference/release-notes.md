@@ -8,6 +8,29 @@ chronological order.
 These changes have not been released yet, but are likely to appear in
 the next release.
 
+### Switching recording off now keeps a metric out of both historians
+
+A metric with **Record** switched off in its device's origin map, and
+every metric of a device with **Allow historian writes** switched off, is
+no longer written by the UNS historian. Before, only the Sparkplug
+historian left these metrics out. The UNS historian wrote them to the
+`uns` bucket, which is the bucket i3X and **UNS device** datasets read,
+so switching recording off did not stop a metric being stored.
+
+The metric is still published. Its live value is on Sparkplug and on
+the UNS as before. Only the history stops.
+
+**Check before the upgrade.** After the upgrade, a metric with
+recording off gets no new history in either bucket. If people read the
+history of such a metric through i3X today, switch **Record** on for it
+before you upgrade. To find them, open a device in the Admin UI and
+look for metrics with **Record** off. A metric added to an Edge Agent
+configuration by hand, with no `recordToDB` field on its tag, counts as
+off.
+
+Nothing is deleted. Points the UNS historian already wrote for these
+metrics stay in the `uns` bucket.
+
 ### Dataset access follows the ISA-95 hierarchy
 
 A **Device data** grant, or a **Build datasets from device** grant, on

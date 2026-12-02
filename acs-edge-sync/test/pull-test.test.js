@@ -144,6 +144,17 @@ describe("PullTest", () => {
         assert.match(r.a.reason, /no route to host/);
     });
 
+    test("fails at once when the registry has no such image", async () => {
+        let reads = 0;
+        const { pt } = pull_test(() => (reads++, { waiting: { reason: "ErrImagePull",
+            message: "rpc error: code = NotFound desc = failed to resolve reference" } }));
+        pt.deadline = 60000;
+        const r = await pt.test({ ...target, hosts: ["cp"] });
+        assert.equal(r.cp.state, "failed");
+        assert.match(r.cp.reason, /NotFound/);
+        assert.ok(reads < 5);
+    });
+
     test("gives up on a host that never finishes pulling", async () => {
         const { pt } = pull_test(() => ({ waiting: { reason: "ContainerCreating" } }));
         const r = await pt.test({ ...target, hosts: ["cp"] });

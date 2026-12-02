@@ -15,6 +15,8 @@ import { Edge }         from "./uuids.js";
 const PULL_ERRORS = new Set(["ErrImagePull", "ImagePullBackOff",
     "InvalidImageName", "ErrImageNeverPull", "RegistryUnavailable"]);
 
+const NOT_FOUND = /code = NotFound|manifest unknown/;
+
 /* How long a host may take to pull, and how often we look. */
 const DEADLINE = 5 * 60 * 1000;
 const POLL = 5000;
@@ -174,6 +176,10 @@ export class PullTest {
                     .catch(() => null);
                 last = pod_result(now);
                 if (last.state == "ok") return { state: "ok" };
+                /* The registry says the image doesn't exist, which
+                 * retrying won't change. */
+                if (last.pull_error && NOT_FOUND.test(last.reason))
+                    return { state: "failed", reason: last.reason };
                 await sleep(this.poll);
             }
             return { state: "failed",

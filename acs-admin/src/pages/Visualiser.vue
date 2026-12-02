@@ -113,21 +113,22 @@ onBeforeUnmount(() => {
 
     <div class="absolute top-3 left-3 right-3 flex flex-wrap items-start justify-between gap-2 pointer-events-none">
       <div class="flex flex-wrap items-center gap-3 rounded-md px-3 py-1.5 text-xs pointer-events-auto" :class="chip">
-        <span class="flex items-center gap-1.5" role="status">
-          <span class="size-2 rounded-full"
-              :class="state === 'live' ? 'bg-green-500' : state === 'failed' ? 'bg-red-500' : 'bg-slate-400 animate-pulse'"></span>
-          {{ state === 'live' ? 'Live' : state === 'failed' ? 'Not connected' : 'Connecting' }}
-        </span>
-        <span class="h-3 w-px" :class="dark ? 'bg-slate-600' : 'bg-slate-200'"></span>
+        <template v-if="state !== 'live'">
+          <span class="flex items-center gap-1.5" role="status">
+            <span class="size-2 rounded-full" :class="state === 'failed' ? 'bg-red-500' : 'bg-slate-400 animate-pulse'"></span>
+            {{ state === 'failed' ? 'Not connected' : 'Connecting' }}
+          </span>
+          <span class="h-3 w-px" :class="dark ? 'bg-slate-600' : 'bg-slate-200'"></span>
+        </template>
         <span v-for="item in legend" :key="item.name" class="flex items-center gap-1.5">
           <span class="size-2 rounded-full" :style="{ background: item.colour }"></span>
           {{ item.name }}
         </span>
       </div>
       <div class="flex items-center gap-1 pointer-events-auto">
-        <Button v-if="standalone" as-child variant="ghost" size="sm" :class="ghost">
-          <a :href="standalone" target="_blank" rel="noopener">
-            <i class="fa-solid fa-arrow-up-right-from-square mr-1.5"></i>Open on its own
+        <Button v-if="standalone" as-child variant="ghost" size="icon" :class="ghost">
+          <a :href="standalone" target="_blank" rel="noopener" title="Open on its own" aria-label="Open on its own">
+            <i class="fa-solid fa-arrow-up-right-from-square"></i>
           </a>
         </Button>
         <Button variant="ghost" size="icon" :class="ghost"
@@ -138,8 +139,5 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <p class="absolute bottom-3 left-3 max-w-md rounded-md px-3 py-1.5 text-xs" :class="chip">
-      Nodes fade after two quiet minutes. More than five devices on one node draw as a ring.
-    </p>
   </div>
 </template>

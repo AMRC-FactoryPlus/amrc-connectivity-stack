@@ -42,6 +42,12 @@ spec:
             # and nothing on the cluster knows what a Plan is.
             - name: UPGRADE_CONTROLLER
               value: {{ include "edge-cluster.systemUpgrade" . | default "false" | quote }}
+            # Before a k3s step, edge-sync pulls the upgrade images on
+            # each host it moves, in this namespace.
+            - name: UPGRADE_NAMESPACE
+              value: {{ .Values.systemUpgrade.namespace | quote }}
+            - name: UPGRADE_KUBECTL_IMAGE
+              value: {{ .Values.systemUpgrade.kubectlImage | quote }}
           envFrom:
             - configMapRef:
                 name: cluster-config
@@ -127,3 +133,31 @@ roleRef:
   kind: Role
   name: edge-sync
   apiGroup: rbac.authorization.k8s.io
+{{- if include "edge-cluster.systemUpgrade" . }}
+---
+# The pods that check each host can pull the k3s upgrade images.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  namespace: {{ .Values.systemUpgrade.namespace }}
+  name: edge-sync-pull-test
+rules:
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, create, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  namespace: {{ .Values.systemUpgrade.namespace }}
+  name: edge-sync-pull-test
+subjects:
+  - kind: ServiceAccount
+    name: edge-sync
+    namespace: {{ .Release.Namespace }}
+    apiGroup: ""
+roleRef:
+  kind: Role
+  name: edge-sync-pull-test
+  apiGroup: rbac.authorization.k8s.io
+{{- end }}

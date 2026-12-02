@@ -131,8 +131,12 @@ export class PullTest {
         this.targets().pipe(
             rx.switchMap(t => rx.timer(t.failed ? this.retry : 0)
                 .pipe(rx.map(() => t))),
-            rx.exhaustMap(t => rx.from(this.test(t)
-                .catch(e => this.log("Pull test failed: %s", e)))),
+            rx.tap(t => this.wanted = t),
+            /* A step that arrives during a test waits for it, and only
+             * the newest step left waiting is tested. */
+            rx.concatMap(t => t !== this.wanted ? rx.EMPTY
+                : rx.from(this.test(t)
+                    .catch(e => this.log("Pull test failed: %s", e)))),
         ).subscribe();
     }
 

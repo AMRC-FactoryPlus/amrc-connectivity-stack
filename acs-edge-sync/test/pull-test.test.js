@@ -184,6 +184,32 @@ describe("PullTest", () => {
         assert.equal(b.failed, true);
     });
 
+    test("tests the newest step once a running test finishes", async () => {
+        const { Subject } = await import("rxjs");
+        const states = new Subject();
+        const { pt } = pull_test(() => ({}));
+        pt.fplus.ConfigDB = { watch_config: () => states };
+        const tested = [];
+        let finish;
+        pt.test = t => {
+            tested.push(t.version);
+            return tested.length == 1
+                ? new Promise(r => finish = r) : Promise.resolve();
+        };
+        pt.run();
+        const step = v => ({ k3s: { state: "pulling", version: v,
+            servers: ["cp"], images: [IMG] } });
+        states.next(step("v1"));
+        await new Promise(r => setTimeout(r, 5));
+        states.next(step("v2"));
+        states.next(step("v3"));
+        await new Promise(r => setTimeout(r, 5));
+        assert.deepEqual(tested, ["v1"]);
+        finish();
+        await new Promise(r => setTimeout(r, 5));
+        assert.deepEqual(tested, ["v1", "v3"]);
+    });
+
     test("watches again when ConfigDB refuses the watch", async () => {
         const { Subject, firstValueFrom, throwError } = await import("rxjs");
         const states = new Subject();

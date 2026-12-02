@@ -199,90 +199,143 @@ configs:
     !u Clusters.App.Platform:
       title: Edge cluster platform settings
       description: >
-        Whether the Cluster Manager keeps this edge cluster's k3s at the
-        version this ACS release pins. It upgrades one minor version at
-        a time by writing Plans for system-upgrade-controller into the
-        cluster's repo. A cluster with no entry is left alone.
+        How the Cluster Manager moves this edge cluster's k3s and Flux
+        to the versions this ACS release pins. A cluster with no entry
+        follows the release, in ring main, inside the default window.
+        Change it through the Cluster Manager, which records who held,
+        resumed or approved. See
+        docs/architecture/edge-management/platform-manager.md.
       type: object
       additionalProperties: false
       properties:
-        k3s:
+        mode:
           description: >
-            "follow" moves k3s up to this release's version. "off"
-            leaves it alone.
-          enum: [follow, "off"]
-          default: "off"
+            "follow" moves the cluster to each release's pin. "approve"
+            waits for someone to approve each step. "off" leaves it
+            alone.
+          enum: [follow, approve, "off"]
+          default: follow
+        ring:
+          description: >
+            Which ring of the rollout this cluster is in. A cluster
+            takes a step only once every cluster in an earlier ring has
+            reached it.
+          enum: [canary, early, main]
+          default: main
+        window:
+          description: >
+            When steps may start: "any", or days and times. Without
+            one, every day from 05:00 to 03:30 UTC, which avoids the
+            Gateway Depot's 04:00 reboot. A step already started carries
+            on.
+          oneOf:
+            - const: any
+            - type: object
+              required: [days, start, end]
+              additionalProperties: false
+              properties:
+                days:
+                  type: array
+                  minItems: 1
+                  uniqueItems: true
+                  items:
+                    enum: [mon, tue, wed, thu, fri, sat, sun]
+                start:
+                  description: The time the window opens, as HH:MM.
+                  type: string
+                  pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                end:
+                  description: >
+                    The time the window closes, as HH:MM. Before start,
+                    it closes the next day.
+                  type: string
+                  pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                timezone:
+                  description: An IANA time zone, such as Europe/London.
+                  type: string
+                  default: UTC
         hold:
           description: >
             Start no new steps. A step already started is left to
             finish.
-          type: boolean
-          default: false
-        ring:
-          description: >
-            Which ring of the rollout this cluster is in. A cluster
-            moves to a version only once every following cluster in a
-            lower ring is on it, so ring 0 goes first.
-          type: integer
-          minimum: 0
-          default: 0
-        window:
-          description: >
-            When upgrades may start. The cluster's upgrade controller
-            starts no upgrade outside it, but one already started
-            carries on. With no window, any time.
           type: object
-          required: [days, start, end]
-          additionalProperties: false
+          required: [reason]
           properties:
-            days:
-              type: array
-              minItems: 1
-              uniqueItems: true
-              items:
-                enum: [mon, tue, wed, thu, fri, sat, sun]
-            start:
-              description: The time the window opens, as HH:MM.
-              type: string
-              pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$"
-            end:
-              description: >
-                The time the window closes, as HH:MM. Before start, it
-                closes the next day.
-              type: string
-              pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$"
-            timezone:
-              description: An IANA time zone, such as Europe/London.
-              type: string
-              default: UTC
+            reason: { type: string, minLength: 1 }
+            by: { type: string }
+            at: { type: string, format: date-time }
+        approved:
+          description: The step someone approved, in approve mode.
+          type: object
+          required: [step]
+          properties:
+            step: { type: string }
+            by: { type: string }
+            at: { type: string, format: date-time }
+        resumed:
+          description: >
+            When someone last resumed the cluster. It clears a failed
+            step from before then.
+          type: object
+          properties:
+            by: { type: string }
+            at: { type: string, format: date-time }
     !u Clusters.App.PlatformState:
       title: Edge cluster platform state
       description: >
-        Where the Cluster Manager has got to with this cluster's k3s,
-        written by the Cluster Manager. The cluster's edge-sync reads
-        the target version to check its nodes can pull the upgrade
-        images first.
+        Where the Cluster Manager has got to with this cluster's k3s
+        and Flux, written by the Cluster Manager. The cluster's
+        edge-sync reads it to test image pulls before a k3s step and to
+        ask Flux to reconcile after a Flux step.
       type: object
       properties:
-        k3s:
+        status:
+          enum: [on-pin, stepping, waiting-window, waiting-approval,
+            waiting-ring, held, blocked, below-floor, reinstall,
+            reported-only, "off"]
+        reason:
+          enum: [image-pull, node-not-ready, no-report, step-failed,
+            repo-check, no-controller, no-path, waiting-ring]
+        detail: { type: string }
+        error: { type: string }
+        pin:
           type: object
-          required: [state]
           properties:
-            state:
-              enum: ["off", held, unknown, no-controller, unsupported,
-                blocked, waiting, ring, pulling, pull-failed, upgrading,
-                done]
-            reason: { type: string }
-            version:
-              description: The version of the step under way, or the pin.
-              type: string
+            k3s: { type: string }
+            flux: { type: string }
+        current: { type: object }
+        flux:
+          type: object
+          properties:
+            folder: { type: [string, "null"] }
+        step:
+          description: The step under way.
+          type: object
+          required: [id, kind, to, phase]
+          properties:
+            id: { type: string }
+            kind: { enum: [k3s, flux] }
+            from: { type: string }
+            to: { type: string }
+            phase: { enum: [waiting, pull, plans, verify, check, migrate, switch] }
             servers: { type: array, items: { type: string } }
             agents: { type: array, items: { type: string } }
             images: { type: array, items: { type: string } }
-            since:
-              description: When the cluster went into this state.
-              type: string
-              format: date-time
+            started: { type: string, format: date-time }
+        next:
+          description: The step waiting for its ring or for approval.
+          type: object
+        failed: { type: object }
+        path: { type: array, items: { type: object } }
+        waiting_for: { type: array, items: { type: string } }
+        history:
+          type: array
+          maxItems: 20
+          items: { type: object }
+        since:
+          description: When the cluster went into this status.
+          type: string
+          format: date-time
     !u Clusters.App.Status:
       title: Clusters private status
       type: object
@@ -322,6 +375,17 @@ configs:
               echo "Maybe you need to set KUBECONFIG?" >&2
               exit 1
           fi
+          # ACS keeps an edge cluster's k3s up to date, so it must be
+          # k3s on every node.
+          not_k3s="$(kubectl get nodes \
+              -o jsonpath='{range .items[*]}{.metadata.name} {.status.nodeInfo.kubeletVersion}{"\n"}{end}' \
+              | grep -v '+k3s' || true)"
+          if [ -n "$not_k3s" ]
+          then
+              echo "ACS edge clusters must run k3s. These nodes don't:" >&2
+              echo "$not_k3s" >&2
+              exit 1
+          fi
           # With ACS_ENROL_TOKEN set to an enrolment token from the
           # cluster manager we need no administrator and ask no
           # questions.
@@ -340,9 +404,9 @@ configs:
           then
               want_flux=NO
               echo "Flux is already installed, checking compatibility..."
-              if ! flux_ver helmreleases.helm v2beta2 \
+              if ! { flux_ver helmreleases.helm v2 \
                   && flux_ver gitrepositories.source v1 \
-                  && flux_ver kustomizations.kustomize v1
+                  && flux_ver kustomizations.kustomize v1; }
               then
                   echo "Flux version is incompatible with ACS edge cluster!" >&2
                   exit 1

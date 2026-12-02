@@ -9,6 +9,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 
+import Ajv from "ajv/dist/2020.js";
+
 import { UUIDs } from "@amrc-factoryplus/service-client";
 
 import { DumpLoader } from "../lib/dumps.js";
@@ -40,14 +42,19 @@ const cm_grants = () => merged(docs(UUIDs.Service.Authentication)
 describe("Edge cluster platform settings", () => {
     const cdb = docs(UUIDs.Service.ConfigDB);
 
+    const schema_of = app => Object.assign({}, ...cdb.map(d =>
+        d.configs?.[UUIDs.App.ConfigSchema] ?? {}))[app];
+    /* ConfigDB checks entries with Ajv's 2020-12 validator. */
+    const validator = app => new Ajv({ strict: false, validateFormats: false })
+        .compile(schema_of(app));
+
     test("is an Application with a schema", () => {
         const apps = Object.assign({}, ...cdb.map(d => d.objects?.[UUIDs.Class.App] ?? {}));
         assert.equal(apps[Clusters.App.Platform]?.name, "Edge cluster platform settings");
-
-        const schemas = Object.assign({}, ...cdb.map(d => d.configs?.[UUIDs.App.ConfigSchema] ?? {}));
-        const schema = schemas[Clusters.App.Platform];
-        assert.deepEqual(schema.properties.k3s.enum, ["follow", "off"]);
-        assert.equal(schema.properties.k3s.default, "off");
+        const p = schema_of(Clusters.App.Platform).properties;
+        assert.deepEqual(p.mode.enum, ["follow", "approve", "off"]);
+        assert.equal(p.mode.default, "follow");
+        assert.deepEqual(p.ring.enum, ["canary", "early", "main"]);
     });
 
     test("the Cluster Manager can read it", () => {
@@ -62,23 +69,43 @@ describe("Edge cluster platform settings", () => {
         if (Edge) assert.equal(Edge.App.Platform, Clusters.App.Platform);
     });
 
-    test("has rings and a maintenance window", () => {
-        const schemas = Object.assign({}, ...docs(UUIDs.Service.ConfigDB)
-            .map(d => d.configs?.[UUIDs.App.ConfigSchema] ?? {}));
-        const p = schemas[Clusters.App.Platform].properties;
-        assert.equal(p.ring.type, "integer");
-        assert.deepEqual(p.window.required, ["days", "start", "end"]);
-        assert.match("22:30", new RegExp(p.window.properties.start.pattern));
-        assert.doesNotMatch("24:00", new RegExp(p.window.properties.end.pattern));
+    test("takes the settings the Cluster Manager writes", () => {
+        const valid = validator(Clusters.App.Platform);
+        const ok = [
+            {},
+            { mode: "approve", ring: "canary", window: "any" },
+            { window: { days: ["sat", "sun"], start: "22:30", end: "04:00",
+                timezone: "Europe/London" } },
+            { hold: { reason: "Line trial", by: "someone", at: "2026-12-02T10:00:00Z" } },
+            { approved: { step: "flux-2.8.8", by: "someone", at: "2026-12-02T10:00:00Z" } },
+            { resumed: { by: "someone", at: "2026-12-02T10:00:00Z" } },
+        ];
+        for (const v of ok) assert.ok(valid(v), JSON.stringify([v, valid.errors]));
+        const bad = [
+            { mode: "on" }, { ring: 0 }, { k3s: "follow" },
+            { window: "never" },
+            { window: { days: ["mon"], start: "24:00", end: "01:00" } },
+            { hold: true }, { hold: { reason: "" } },
+        ];
+        for (const v of bad) assert.ok(!valid(v), JSON.stringify(v));
     });
 
-    test("the state app keeps off a string", () => {
-        const schemas = Object.assign({}, ...docs(UUIDs.Service.ConfigDB)
-            .map(d => d.configs?.[UUIDs.App.ConfigSchema] ?? {}));
-        const states = schemas[Clusters.App.PlatformState]
-            .properties.k3s.properties.state.enum;
-        assert.ok(states.includes("off"));
-        assert.ok(states.every(s => typeof s == "string"));
+    test("takes the state the Cluster Manager writes", () => {
+        const valid = validator(Clusters.App.PlatformState);
+        const state = { status: "stepping", pin: { k3s: "v1.35.10+k3s1", flux: "2.9.6" },
+            current: { k3s: ["v1.34.13+k3s1"], flux: "2.9.6" },
+            flux: { folder: "flux-system-v2.9.6" },
+            step: { id: "k3s-v1.35.10+k3s1", kind: "k3s", from: "v1.34.13+k3s1",
+                to: "v1.35.10+k3s1", phase: "pull", servers: ["gw"], agents: [],
+                images: ["rancher/k3s-upgrade:v1.35.10-k3s1"],
+                started: "2026-12-02T10:00:00Z", by: "follow" },
+            path: [], history: [], since: "2026-12-02T10:00:00Z" };
+        assert.ok(valid(state), JSON.stringify(valid.errors));
+        assert.ok(valid({ status: "off", flux: { folder: null } }));
+        assert.ok(!valid({ status: "pulling" }));
+        const statuses = schema_of(Clusters.App.PlatformState).properties.status.enum;
+        assert.ok(statuses.includes("off"));
+        assert.ok(statuses.every(s => typeof s == "string"));
     });
 
     test("the Cluster Manager writes status, settings and state", () => {

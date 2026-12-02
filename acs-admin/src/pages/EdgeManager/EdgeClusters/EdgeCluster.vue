@@ -172,11 +172,13 @@
         </div>
         <!-- Only for people the Cluster Manager says may delete it. -->
         <div v-if="deletePlan.allowed" class="p-4 border-t space-y-2">
-          <Button variant="destructiveOutline" size="sm" class="w-full gap-2" :disabled="deleting || deletePlan.online.length > 0" @click="deleteCluster">
-            <i :class="deleting ? 'fa-solid fa-circle-notch fa-spin' : 'fa-solid fa-trash'"></i>
-            Delete cluster
+          <Button variant="destructiveOutline" size="sm" class="w-full gap-2" :disabled="deleteRunning || deletePlan.online.length > 0" @click="deleteCluster">
+            <i :class="deleteRunning ? 'fa-solid fa-circle-notch fa-spin' : deleteFailed ? 'fa-solid fa-rotate-right' : 'fa-solid fa-trash'"></i>
+            {{ deleteRunning ? 'Deleting cluster' : deleteFailed ? 'Retry delete' : 'Delete cluster' }}
           </Button>
-          <p v-if="deletePlan.online.length" class="text-sm text-gray-500">{{ onlineMessage }}</p>
+          <p v-if="deleteRunning && deletePlan.job?.step" class="text-sm text-gray-500">{{ deletePlan.job.step }}</p>
+          <p v-else-if="deleteFailed" class="text-sm text-red-600">{{ deleteFailedMessage }}</p>
+          <p v-else-if="deletePlan.online.length" class="text-sm text-gray-500">{{ onlineMessage }}</p>
         </div>
       </div>
     </div>
@@ -215,7 +217,7 @@ import { hostIsKnown } from '@utils/hosts.js'
 import DataTableSearchable from "@components/ui/data-table-searchable/DataTableSearchable.vue";
 import { useDialog } from '@/composables/useDialog'
 import { serviceClientReady } from '@store/useServiceClientReady.js'
-import { cluster_delete_message, cluster_delete_plan, delete_cluster, ONLINE_MESSAGE } from '@/lib/cluster-delete.js'
+import { cluster_delete_message, cluster_delete_plan, delete_cluster, delete_failed_message, ONLINE_MESSAGE } from '@/lib/cluster-delete.js'
 
 export default {
   components: {
@@ -271,6 +273,17 @@ export default {
   },
 
   computed: {
+    /* A delete counts as running from the moment we ask for it until
+     * the Cluster Manager says how it went. */
+    deleteRunning () {
+      return this.deleting || this.deletePlan.job?.state === 'running'
+    },
+    deleteFailed () {
+      return !this.deleteRunning && this.deletePlan.job?.state === 'failed'
+    },
+    deleteFailedMessage () {
+      return delete_failed_message(this.deletePlan.job)
+    },
     can () {
       const c = this.access.check
       return {
@@ -346,7 +359,36 @@ export default {
       await serviceClientReady()
       const plan = await cluster_delete_plan(useServiceClientStore().client, uuid)
       /* The page may have moved on to another cluster meanwhile. */
-      if (this.$route.params.clusteruuid === uuid) this.deletePlan = { online: [], ...plan }
+      if (this.$route.params.clusteruuid !== uuid) return plan
+      this.deletePlan = { online: [], ...plan }
+      if (plan.job?.state === 'running') this.followDelete(uuid, this.cluster?.name)
+      return plan
+    },
+
+    /* Ask the Cluster Manager every few seconds how a delete is going,
+     * until the cluster has gone or the delete has stopped. */
+    followDelete (uuid, name) {
+      if (this.deleteTimer) return
+      const tick = async () => {
+        this.deleteTimer = null
+        if (this.$route.params.clusteruuid !== uuid) return
+        const plan = await cluster_delete_plan(useServiceClientStore().client, uuid)
+        if (this.$route.params.clusteruuid !== uuid) return
+        if (plan.gone) {
+          this.deleting = false
+          toast.success(`Deleted ${name ?? 'the cluster'}.`)
+          this.$router.push('/')
+          return
+        }
+        this.deletePlan = { online: [], ...plan }
+        if (plan.job?.state === 'running' || (this.deleting && !plan.job)) {
+          this.deleteTimer = setTimeout(tick, 2000)
+          return
+        }
+        this.deleting = false
+        if (plan.job?.state === 'failed') toast.error(`Deleting ${name ?? 'the cluster'} stopped. The page says why.`)
+      }
+      this.deleteTimer = setTimeout(tick, 2000)
     },
 
     async deleteCluster () {
@@ -362,26 +404,31 @@ export default {
         toast.error(ONLINE_MESSAGE)
         return
       }
+      /* A retry was confirmed the first time. */
+      if (this.deletePlan.job?.state === 'failed') {
+        await this.startDelete(uuid, name)
+        return
+      }
       useDialog({
         title: 'Delete this cluster?',
         message: cluster_delete_message(name, this.deletePlan),
         confirmText: 'Delete cluster',
         destructive: true,
-        onConfirm: async () => {
-          this.deleting = true
-          try {
-            await delete_cluster(useServiceClientStore().client, uuid)
-            toast.success(`Deleting ${name}. It leaves the cluster list within a few minutes.`)
-            this.$router.push('/')
-          }
-          catch (err) {
-            toast.error(err.message)
-          }
-          finally {
-            this.deleting = false
-          }
-        },
+        onConfirm: () => this.startDelete(uuid, name),
       })
+    },
+
+    async startDelete (uuid, name) {
+      this.deleting = true
+      try {
+        await delete_cluster(useServiceClientStore().client, uuid)
+      }
+      catch (err) {
+        this.deleting = false
+        toast.error(err.message)
+        return
+      }
+      this.followDelete(uuid, name)
     },
 
     newNode () {
@@ -457,6 +504,7 @@ export default {
       copyingBootstrap: false,
       deletePlan: { allowed: false, online: [] },
       deleting: false,
+      deleteTimer: null,
       /* Whether this page started the depot gateway store. */
       startedDepot: false,
     }
@@ -470,6 +518,7 @@ export default {
   },
 
   unmounted () {
+    clearTimeout(this.deleteTimer)
     if (this.startedDepot) this.depotGateways.stop()
   },
 }

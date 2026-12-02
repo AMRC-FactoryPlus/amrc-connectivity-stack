@@ -11,10 +11,13 @@ import { UUIDs } from '@amrc-factoryplus/service-client'
 import { things } from '@/lib/node-delete.js'
 
 /**
- * Ask what deleting a cluster would remove, and whether this person
- * may. Resolves with { allowed, name, online, nodes, deployments }, or
+ * Ask what deleting a cluster would remove, whether this person may,
+ * and how a delete already started is going. Resolves with
+ * { allowed, name, online, nodes, deployments, job }, with
+ * { allowed: false, gone: true } once the cluster no longer exists, or
  * with { allowed: false } when the Cluster Manager can't be asked.
  * `online` lists the cluster's Sparkplug nodes that are still online.
+ * `job` is null, or { state: 'running' | 'failed', step, error }.
  */
 export async function cluster_delete_plan (client, cluster) {
   if (!cluster) return { allowed: false }
@@ -23,6 +26,7 @@ export async function cluster_delete_plan (client, cluster) {
       service: UUIDs.Service.Clusters,
       url: `v1/cluster/${cluster}/delete`,
     })
+    if (res?.status === 404) return { allowed: false, gone: true }
     if (res?.status !== 200) return { allowed: false }
     const body = await res.json()
     const list = v => Array.isArray(v) ? v : []
@@ -32,6 +36,7 @@ export async function cluster_delete_plan (client, cluster) {
       online: list(body?.online),
       nodes: list(body?.nodes),
       deployments: list(body?.deployments),
+      job: delete_job(body?.job),
     }
   }
   catch {
@@ -61,6 +66,26 @@ export async function delete_cluster (client, cluster) {
   if (status === 404) throw new Error('This cluster no longer exists.')
   if (status === 409) throw new Error(ONLINE_MESSAGE)
   throw new Error(`The Cluster Manager could not delete this cluster (status ${status}).`)
+}
+
+/* A delete job as the Cluster Manager reports it, or null. */
+function delete_job (job) {
+  if (job?.state !== 'running' && job?.state !== 'failed') return null
+  return {
+    state: job.state,
+    step: typeof job.step === 'string' ? job.step : '',
+    error: typeof job.error === 'string' ? job.error : '',
+  }
+}
+
+/**
+ * What to tell a person about a delete that has stopped: the step it
+ * reached and why it stopped.
+ */
+export function delete_failed_message (job) {
+  const at = job?.step ? ` at "${job.step}"` : ''
+  const why = job?.error ? `: ${job.error.replace(/\.?$/, '.')}` : '.'
+  return `Deleting this cluster stopped${at}${why} Retry carries on from where it stopped.`
 }
 
 /** Why a running cluster can't be deleted, and what to do about it. */

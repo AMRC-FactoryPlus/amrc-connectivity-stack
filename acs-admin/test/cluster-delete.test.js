@@ -4,7 +4,7 @@
 
 import { describe, it, expect } from 'vitest'
 
-import { cluster_delete_message, cluster_delete_plan, delete_cluster } from '@/lib/cluster-delete.js'
+import { cluster_delete_message, cluster_delete_plan, delete_cluster, delete_failed_message } from '@/lib/cluster-delete.js'
 
 const client = (status, body, fail = false) => ({
   Fetch: {
@@ -20,7 +20,7 @@ describe('cluster_delete_plan', () => {
   it('reads what the Cluster Manager says would go', async () => {
     const body = { allowed: true, name: 'Line 1', online: [], nodes: [{ uuid: 'n1', name: 'Signals' }], deployments: [] }
     const plan = await cluster_delete_plan(client(200, body), 'cl')
-    expect(plan).toEqual(body)
+    expect(plan).toEqual({ ...body, job: null })
     expect(client.last.url).toBe('v1/cluster/cl/delete')
   })
 
@@ -28,6 +28,18 @@ describe('cluster_delete_plan', () => {
     const plan = await cluster_delete_plan(client(200, { allowed: true, online: ['m1'] }), 'cl')
     expect(plan.online).toEqual(['m1'])
     expect(plan.nodes).toEqual([])
+  })
+
+  it('passes on a delete that is running or has failed', async () => {
+    const job = { state: 'failed', step: 'Removing repository', error: 'Git is down' }
+    expect((await cluster_delete_plan(client(200, { allowed: true, job }), 'cl')).job).toEqual(job)
+    const odd = await cluster_delete_plan(client(200, { allowed: true, job: { state: 'done' } }), 'cl')
+    expect(odd.job).toBe(null)
+  })
+
+  it('says when the cluster has gone', async () => {
+    expect(await cluster_delete_plan(client(404, null), 'cl')).toEqual({ allowed: false, gone: true })
+    expect((await cluster_delete_plan(client(500, null), 'cl')).gone).toBeUndefined()
   })
 
   it('offers no delete when refused, missing or unreachable', async () => {
@@ -50,6 +62,13 @@ describe('delete_cluster', () => {
     await expect(delete_cluster(client(409), 'cl')).rejects.toThrow(/still online/)
     await expect(delete_cluster(client(404), 'cl')).rejects.toThrow(/no longer exists/)
     await expect(delete_cluster(client(0, null, true), 'cl')).rejects.toThrow(/did not answer/)
+  })
+})
+
+describe('delete_failed_message', () => {
+  it('says where and why a delete stopped', () => {
+    expect(delete_failed_message({ state: 'failed', step: 'Removing repository', error: 'Git is down' }))
+      .toBe('Deleting this cluster stopped at "Removing repository": Git is down. Retry carries on from where it stopped.')
   })
 })
 

@@ -459,6 +459,9 @@ grants:
 
     # XXX This is nearly root-equivalent.
     !u UUIDs.Permission.Auth.ManageKerberos: null
+    # Deleting a node or cluster looks up its accounts' identities.
+    # Auth only allows this on Wildcard.
+    !u Auth.Perm.ReadKerberos: null
 
     !u UUIDs.Permission.Auth.ManageACL:
       !u Git.Perm.Pull: false

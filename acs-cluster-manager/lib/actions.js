@@ -258,6 +258,16 @@ export class Delete extends Action {
             if (!st?.uuid) return;
             this.update({ [key]: { done: false } });
 
+            /* A cluster delete removes the account itself first, and
+             * ConfigDB then refuses to change its memberships. */
+            const reg = await cdb.get_config(UUIDs.App.Registration,
+                st.uuid, { cache: "no-cache" });
+            if (!reg) {
+                this.log("op1%s/%s (%s) has already gone", key, name, st.uuid);
+                this.update({ [key]: null });
+                return;
+            }
+
             this.log("Removing op1%s/%s (%s)", key, name, st.uuid);
             const grants = await auth.find_grants({ principal: st.uuid });
             for (const g of grants) {
@@ -266,7 +276,8 @@ export class Delete extends Action {
             }
             await auth.delete_identity(st.uuid, "kerberos")
                 .catch(svc_catch(404));
-            await cdb.class_remove_member(group[key].uuid, st.uuid);
+            await cdb.class_remove_member(group[key].uuid, st.uuid)
+                .catch(svc_catch(404));
             /* I haven't worked out how to grant permission for this
              * yet. Currently this is a PATCH to Registration, and we
              * don't have support for fine-grained ACLs. */

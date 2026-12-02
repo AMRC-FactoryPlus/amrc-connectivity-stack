@@ -221,8 +221,9 @@ export class EdgeDeploy {
     /* Deleting a cluster needs its own permission, Delete clusters,
      * which administrators have and the Gateway Depot does not. The
      * Admin UI asks here first, to decide whether to offer Delete and
-     * to say what would go. Anyone may ask; only the answer for them is
-     * given. */
+     * to say what would go, and again while a delete runs, to follow
+     * it: `job` is the delete that is running or has failed, or null.
+     * Anyone may ask; only the answer for them is given. */
     async cluster_delete_plan (req, res) {
         const { cluster } = req.params;
 
@@ -234,7 +235,8 @@ export class EdgeDeploy {
         if (!plan) return res.status(404).end();
 
         const { accounts, principal_name, ...view } = plan;
-        return res.status(200).json({ allowed: true, ...view });
+        const job = this.cluster_delete.job(cluster);
+        return res.status(200).json({ allowed: true, ...view, job });
     }
 
     /* A cluster which is still running is refused with 409: see

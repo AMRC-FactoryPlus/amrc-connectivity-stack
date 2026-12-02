@@ -32,7 +32,9 @@ them.
    southbound ports, the southbound address and the disk, and approves it.
 3. The scout collects the installer settings and the install runs
    unattended. The gateway downloads the setup scripts and K3s from the
-   service, so the stick does not go out of date. It then powers off.
+   service, so the stick does not go out of date, and it installs Ubuntu's
+   packages from the service too, which keeps the stick small. It then
+   powers off.
 4. Install the gateway at the edge and power it on. On first boot it sets
    its hostname, network and firewall, and an *agent* starts calling the
    service. K3s is not set up yet, because a cluster records the address
@@ -228,6 +230,7 @@ gateway's secret in the request body.
 | `GET` | `payload/gateway-:sha.tar.gz` | The setup scripts |
 | `GET` | `payload/k3s-:arch` | The K3s binary |
 | `GET` | `payload/depot-stick-amd64.iso` | The depot stick, for a browser to download. It holds no settings and no secrets |
+| `GET` | `payload/ubuntu/:arch/...` | The package lists and pool of the Ubuntu Server image the stick is built from, laid out as a package mirror. The installer uses it to install Ubuntu's packages, which the stick leaves out. apt checks every file against the image's package lists, which Ubuntu signs |
 
 ## ConfigDB
 
@@ -271,7 +274,7 @@ Set these under `gatewayDepot` in the ACS Helm values.
 | `gateway.timezone` | `Europe/London` | The gateway's timezone |
 | `gateway.privateCASecret` | empty | A Secret whose `ca.crt` is the CA certificate, if ACS uses a private CA. The depot stick then carries it |
 | `stick.enabled` | `true` | Build the depot stick in the cluster, for download from the Admin UI |
-| `stick.storage` | `10Gi` | Space for the Ubuntu image and the stick |
+| `stick.storage` | `10Gi` | Space for the Ubuntu image and the stick. The service also serves Ubuntu's packages from the image, so it stays on the volume |
 | `stick.storageClass` | empty | The storage class for that volume. Empty means the default |
 | `stick.ubuntuIsoUrl` | empty | Where to download the Ubuntu Server image from, if not `releases.ubuntu.com` |
 
@@ -288,7 +291,16 @@ and upgrade. It downloads the Ubuntu Server image, checks it against a
 pinned checksum, adds the scout and the service's address, and writes
 the result to a volume the service serves it from. The Job does nothing
 when the stick on the volume was already built from the same address,
-scout and Ubuntu version, so most upgrades leave it alone.
+scout, build script and Ubuntu version, so most upgrades leave it alone.
+
+The stick is about 1.5 GB, so a 2 GB USB stick holds it. The Ubuntu
+image is about 4 GB, and most of that is a pool of packages for
+installing without a network, and a second kernel. The stick leaves out
+both. A gateway installs Ubuntu's packages from the service instead,
+which reads them out of the Ubuntu image on the volume, so the gateway
+gets exactly the packages a stock install from the image would give it.
+After the install, the gateway's package sources are Ubuntu's own, or
+the site's apt mirror if `gateway.aptMirror` is set.
 
 The Job needs to reach `releases.ubuntu.com`, or the address in
 `stick.ubuntuIsoUrl`. The volume attaches to one node, so the Job runs
@@ -302,7 +314,11 @@ stick/fetch.sh
 stick/build-stick.sh -u https://gateway-depot.<acs.baseUrl>
 ```
 
-Add `-C ca.pem` if the service's certificate comes from a private CA.
+Add `-C ca.pem` if the service's certificate comes from a private CA. A
+stick built this way keeps Ubuntu's package pool, because a service with
+`stick.enabled` off has no Ubuntu image to serve packages from. It is
+about 3.7 GB. Add `-l` to leave the pool out when the service does build
+its own stick, as `stick/bake.sh` does.
 
 ## Testing
 

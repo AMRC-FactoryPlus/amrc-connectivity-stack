@@ -14,6 +14,9 @@
 #   -o FILE   where to write the image (default out/depot-stick-<arch>.iso)
 #   -a ARCH   amd64 (default) or arm64
 #   -C FILE   CA certificate to trust for the service, if it is not a public one
+#   -l        leave out Ubuntu's package pool, so the image fits a 2 GB stick.
+#             Gateways then install their packages from the service, which
+#             only a service that builds its own stick can serve
 #   -t        send the installer to the serial port (for VM tests)
 #
 # Needs xorriso. Run stick/fetch.sh first to download Ubuntu.
@@ -27,13 +30,14 @@ usage () {
     exit "${1:-0}"
 }
 
-url= out= arch=amd64 ca= serial=no
-while getopts "u:o:a:C:th" flag; do
+url= out= arch=amd64 ca= serial=no lean=no
+while getopts "u:o:a:C:lth" flag; do
     case "$flag" in
         u) url="${OPTARG%/}" ;;
         o) out="$OPTARG" ;;
         a) arch="$OPTARG" ;;
         C) ca="$OPTARG" ;;
+        l) lean=yes ;;
         t) serial=yes ;;
         h) usage ;;
         *) usage 1 ;;
@@ -82,8 +86,31 @@ menuentry "Factory+ Gateway Depot (waits for approval before installing)" {
 }
 GRUB
 
+# Leave out the second (HWE) kernel, which the menu above never boots.
+# With -l, also leave out the package pool, which a Gateway Depot that
+# builds its own stick serves to gateways as they install (see
+# lib/mirror.js). The package lists stay, because the installer always
+# reads them. The installer checks the files against md5sum.txt, so that
+# loses the same lines.
+xorriso -osirrox on -indev "$iso" -extract /md5sum.txt "$stage/md5sum.txt" \
+    -find /casper -type f -name '*hwe*' \
+    2> "$stage/xorriso.log" > "$stage/hwe" || { cat "$stage/xorriso.log" >&2; exit 1; }
+chmod u+w "$stage/md5sum.txt"
+sed -n "s|^'\\(/casper/.*\\)'\$|\\1|p" "$stage/hwe" > "$stage/drop"
+grep -q '^/casper/hwe-vmlinuz$' "$stage/drop" \
+    || { echo "The Ubuntu image has no HWE kernel where this script expects it." >&2; exit 1; }
+[ "$lean" = no ] || echo /pool >> "$stage/drop"
+awk 'NR == FNR { drop["." $0] = 1; next }
+    { for (d in drop) if ($2 == d || index($2, d "/") == 1) next; print }' \
+    "$stage/drop" "$stage/md5sum.txt" > "$stage/md5sum.lean"
+drop=(-rm_r)
+while read -r file; do drop+=("$file"); done < "$stage/drop"
+drop+=(--)
+
 rm -f "$out"
 xorriso -indev "$iso" -outdev "$out" -boot_image any replay \
+    "${drop[@]}" \
+    -map "$stage/md5sum.lean" /md5sum.txt \
     -map "$stage/grub.cfg" /boot/grub/grub.cfg \
     -map "$stage/nocloud" /nocloud \
     -map "$stage/fplus-gw" /fplus-gw \

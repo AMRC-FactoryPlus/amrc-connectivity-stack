@@ -20,7 +20,8 @@ import {
 import { BUILD_DATASETS, READ_OBJECT } from '../src/lib/access/i3x-access.js'
 import { EdgeSim } from '../src/lib/edge-sim-uuids.js'
 import {
-  Sections, can_read_devices, can_see, nav_sections, page_state,
+  NavGroups, Sections, area_of, can_read_devices, can_see, nav_groups, nav_reach,
+  nav_sections, page_state, rail_areas,
 } from '../src/lib/access/sections.js'
 
 const { App, Class } = UUIDs
@@ -58,6 +59,7 @@ const NAMES = read(App.Info, App.Registration)
 const MINIMAL = {
   explorer:      any(READ_OBJECT),
   activity:      any(MQTT.ReadWholeNamespace),
+  visualiser:    any(MQTT.ReadWholeNamespace),
   alerts:        any(Directory.ReadDeviceAlerts),
   cassettes:     [...members(EdgeSim.CassetteClass), ...NAMES, ...read(EdgeSim.CassetteApp)],
   access:        any(Auth.ReadKrb),
@@ -79,6 +81,9 @@ MINIMAL.edge_node = [
 ]
 
 const keys = c => nav_sections(c).map(s => s.key)
+
+/* Sections with the same rule, which always show together. */
+const SAME_RULE = { activity: 'visualiser', visualiser: 'activity' }
 const NAV = Sections.filter(s => s.nav !== false).map(s => s.key)
 
 describe('navigation sections', () => {
@@ -103,7 +108,7 @@ describe('navigation sections', () => {
     for (const key of NAV.filter(k => k !== 'home' && k !== 'units')) {
       const shown = keys(ready(MINIMAL[key]))
       expect(shown, key).toContain(key)
-      expect(shown.filter(k => k !== key && k !== 'home' && k !== 'units'), key).toEqual([])
+      expect(shown.filter(k => k !== key && k !== SAME_RULE[key] && k !== 'home' && k !== 'units'), key).toEqual([])
     }
   })
 
@@ -116,7 +121,7 @@ describe('navigation sections', () => {
   })
 
   it('shows the Explorer and Datasets for Device data on one device', () => {
-    expect(keys(ready(DEVICE_DATA))).toEqual(['home', 'explorer', 'units', 'datasets'])
+    expect(keys(ready(DEVICE_DATA))).toEqual(['home', 'explorer', 'datasets', 'units'])
   })
 
   it('shows the Explorer for Browse in i3X alone, and Datasets for Build datasets alone', () => {
@@ -155,6 +160,61 @@ describe('navigation sections', () => {
 
   it('shows only Home while the ACL loads', () => {
     expect(keys(make_checker({ status: Status.Loading }))).toEqual(['home'])
+  })
+})
+
+describe('menu groups and the rail', () => {
+  it('puts every menu section but Home in a group that exists', () => {
+    const groups = NavGroups.map(g => g.key)
+    for (const s of Sections.filter(s => s.nav !== false && s.key !== 'home'))
+      expect(groups, s.key).toContain(s.group)
+  })
+
+  it('gives every menu section a description for the Home page', () => {
+    for (const s of Sections.filter(s => s.nav !== false && s.key !== 'home'))
+      expect(s.blurb, s.key).toBeTruthy()
+  })
+
+  it('leaves out a group the user can open nothing in', () => {
+    expect(nav_groups(ready(DEVICE_DATA)).map(g => [g.key, g.items.map(i => i.key)])).toEqual([
+      ['monitor', ['explorer']],
+      ['data', ['datasets', 'units']],
+    ])
+  })
+
+  it('has no groups while the ACL loads', () => {
+    expect(nav_groups(make_checker({ status: Status.Loading }))).toEqual([])
+  })
+
+  it('shows Home, and the areas with something in them, on the rail', () => {
+    expect(rail_areas(ready(DEVICE_DATA)).map(a => a.key)).toEqual(['home', 'monitor', 'data'])
+    expect(rail_areas(ready([])).map(a => a.key)).toEqual(['home'])
+    expect(rail_areas(make_checker({ status: Status.Loading })).map(a => a.key)).toEqual(['home'])
+  })
+
+  it('shows Edge on the rail for the cluster tree alone', () => {
+    const edge = rail_areas(ready(MINIMAL.edge_cluster)).find(a => a.key === 'edge')
+    expect(edge).toMatchObject({ items: [], tree: true })
+  })
+
+  it('shows every area to root', () => {
+    const root = make_checker({ status: Status.Ready, root: true })
+    expect(rail_areas(root).map(a => a.key)).toEqual(['home', ...NavGroups.map(g => g.key)])
+  })
+
+  it('counts the menu pages the user can open', () => {
+    expect(nav_reach(ready(DEVICE_DATA))).toEqual({ can: 3, of: NAV.length - 1 })
+    expect(nav_reach(make_checker({ status: Status.Loading })).can).toBe(null)
+  })
+
+  it('places each page in its area', () => {
+    expect(area_of({ path: '/' })).toBe('home')
+    expect(area_of({ path: '/visualiser', meta: { section: 'visualiser' } })).toBe('monitor')
+    expect(area_of({ path: '/datasets/123', meta: { section: 'datasets' } })).toBe('data')
+    expect(area_of({ path: '/datasets', meta: {} })).toBe('data')
+    expect(area_of({ path: '/edge-clusters/a/nodes/b/devices/c', meta: {} })).toBe('edge')
+    expect(area_of({ path: '/access-control/principals', meta: { section: 'access' } })).toBe('platform')
+    expect(area_of({ path: '/kiosk', meta: {} })).toBe(null)
   })
 })
 

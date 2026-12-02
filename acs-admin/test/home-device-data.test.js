@@ -1,0 +1,104 @@
+/*
+ * Copyright (c) University of Sheffield AMRC 2026.
+ */
+
+/**
+ * The Home page's device block: how much room it takes for the number
+ * of devices the user can see, and how a device's values are named.
+ */
+
+import { describe, it, expect } from 'vitest'
+
+import {
+  device_view, device_points, group_points, main_points, format_value, search_devices,
+} from '../src/lib/home/device-data.js'
+
+const DEV = 'dev'
+const children = new Map([
+  [DEV, [
+    { elementId: 'env', displayName: 'Environmental', isComposition: true },
+    { elementId: 'status', displayName: 'Status', isComposition: false },
+  ]],
+  ['env', [
+    { elementId: 'temp', displayName: 'Temperature', isComposition: false },
+    { elementId: 'hum', displayName: 'Humidity', isComposition: false },
+  ]],
+])
+const value = {
+  components: {
+    temp: { value: 21.5, quality: 'Good', timestamp: '2026-12-02T10:00:00Z' },
+    status: { value: 'Running', quality: 'Good', timestamp: '2026-12-02T10:00:00Z' },
+  },
+}
+
+describe('device view', () => {
+  it('fills the block for one device, cards a few, lists many', () => {
+    expect([0, 1, 2, 6, 7, 500].map(device_view)).toEqual(['none', 'one', 'cards', 'cards', 'list', 'list'])
+  })
+})
+
+describe('device points', () => {
+  it('names each value by its branch in the schema', () => {
+    expect(device_points(DEV, children, value).map(p => [p.group, p.name, p.value])).toEqual([
+      ['Environmental', 'Temperature', 21.5],
+      ['Environmental', 'Humidity', null],
+      ['', 'Status', 'Running'],
+    ])
+  })
+
+  it('groups by the top branch and names deeper ones in the point', () => {
+    const deep = new Map([
+      [DEV, [{ elementId: 'info', displayName: 'Info', isComposition: true }]],
+      ['info', [
+        { elementId: 'bat', displayName: 'Battery', isComposition: true },
+        { elementId: 'hum', displayName: 'Humidity', isComposition: true },
+      ]],
+      ['bat', [{ elementId: 'pct', displayName: 'Percentage', isComposition: false }]],
+      ['hum', [{ elementId: 'h', displayName: 'Humidity', isComposition: false }]],
+    ])
+    expect(device_points(DEV, deep, null).map(p => [p.group, p.name])).toEqual([
+      ['Info', 'Battery / Percentage'],
+      ['Info', 'Humidity'],
+    ])
+  })
+
+  it('does not loop on a tree that points back on itself', () => {
+    const loop = new Map([[DEV, [{ elementId: 'a', isComposition: true }]], ['a', [{ elementId: DEV, isComposition: true }]]])
+    expect(device_points(DEV, loop, null)).toEqual([])
+  })
+
+  it('groups points in the order they came', () => {
+    const g = group_points(device_points(DEV, children, value))
+    expect(g.map(x => [x.name, x.points.length])).toEqual([['Environmental', 2], ['', 1]])
+  })
+})
+
+describe('main points', () => {
+  it('puts numbers first and points with no value last', () => {
+    const p = device_points(DEV, children, value)
+    expect(main_points(p, 2).map(x => x.name)).toEqual(['Temperature', 'Status'])
+    expect(main_points(p).map(x => x.name)).toEqual(['Temperature', 'Status', 'Humidity'])
+  })
+})
+
+describe('format value', () => {
+  it('writes values plainly', () => {
+    expect(format_value(null)).toBe('–')
+    expect(format_value(1234)).toBe('1,234')
+    expect(format_value(21.56789)).toBe('21.568')
+    expect(format_value(true)).toBe('True')
+    expect(format_value('bluetooth')).toBe('bluetooth')
+  })
+})
+
+describe('search devices', () => {
+  const devices = [
+    { name: 'Robot 1', path: ['AMRC', 'Factory 2050'] },
+    { name: 'Press', path: ['AMRC', 'Cymru'] },
+  ]
+  it('matches every word against the name and path', () => {
+    expect(search_devices(devices, 'amrc robot').map(d => d.name)).toEqual(['Robot 1'])
+    expect(search_devices(devices, 'cymru').map(d => d.name)).toEqual(['Press'])
+    expect(search_devices(devices, '  ')).toHaveLength(2)
+  })
+})

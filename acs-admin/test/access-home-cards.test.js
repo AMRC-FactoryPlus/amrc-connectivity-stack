@@ -30,12 +30,12 @@ const CLUSTERS = [
 describe('Home blocks', () => {
   it('shows nothing but the loading state while the ACL loads', () => {
     const b = home_blocks(make_checker({ status: Status.Loading }))
-    expect(b).toMatchObject({ loading: true, clusters: false, alerts: false, access: false, areas: [] })
+    expect(b).toMatchObject({ loading: true, clusters: false, alerts: false, devices: false, access: false, areas: [] })
   })
 
   it('shows no block, and no pages, to a user with no grants', () => {
     const b = home_blocks(ready([]))
-    expect(b).toMatchObject({ loading: false, clusters: false, alerts: false, access: false, areas: [] })
+    expect(b).toMatchObject({ loading: false, clusters: false, alerts: false, devices: false, access: false, areas: [] })
     expect(b.reach.can).toBe(0)
   })
 
@@ -49,6 +49,7 @@ describe('Home blocks', () => {
       ['data', ['datasets']],
     ])
     expect(b.clusters).toBe(false)
+    expect(b.devices).toBe(true)
   })
 
   it('shows the clusters only with the reads the cluster list needs', () => {
@@ -73,7 +74,7 @@ describe('Home blocks', () => {
   it('shows every block to root, and when Auth is too old to say', () => {
     for (const c of [make_checker({ status: Status.Ready, root: true }), make_checker({ status: Status.Unknown })]) {
       const b = home_blocks(c)
-      expect(b).toMatchObject({ clusters: true, alerts: true, access: true })
+      expect(b).toMatchObject({ clusters: true, alerts: true, devices: true, access: true })
       expect(b.reach.can).toBe(b.reach.of)
     }
   })

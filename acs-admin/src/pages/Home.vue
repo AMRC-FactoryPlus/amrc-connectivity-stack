@@ -3,15 +3,19 @@
   -->
 
 <!-- The Home page: this install's addresses, how the edge is doing,
-     the active alerts, and every page the user can open. Each block
-     shows only when the user can read what it is built from
-     (lib/access/home-cards.js), so nobody sees a block that would sit
-     empty or loading for ever. -->
+     the active alerts, the user's devices, and every page the user can
+     open. Each block shows only when the user can read what it is
+     built from (lib/access/home-cards.js), so nobody sees a block that
+     would sit empty or loading for ever, and each row is laid out for
+     the blocks it holds, so a missing block leaves no gap.
+     Someone without the edge cluster view sees their devices first;
+     an administrator sees the edge first. -->
 <script setup>
 import { computed, onBeforeUnmount, onMounted, shallowRef, watch } from 'vue'
 import dayjs from 'dayjs'
 import relativeTime from 'dayjs/plugin/relativeTime'
 import Copyable from '@components/Copyable.vue'
+import HomeDevices from '@components/Home/HomeDevices.vue'
 import { useServiceClientStore } from '@/store/serviceClientStore.js'
 import { useAccessStore } from '@/store/useAccessStore.js'
 import { useAlertStore } from '@/store/useAlertStore.js'
@@ -40,6 +44,15 @@ const clusters = computed(() => clusters_store.value
   : [])
 const clusters_ready = computed(() => clusters_store.value?.ready ?? false)
 const reporting = computed(() => clusters.value.filter(c => online.state[c.uuid]).length)
+
+/* Grid classes for a row of n blocks, so the row is always full. */
+const tiles = computed(() => [blocks.value.clusters, blocks.value.alerts, connections.value.length > 0].filter(Boolean).length)
+const tile_cols = computed(() => ({ 1: '', 2: 'sm:grid-cols-2', 3: 'sm:grid-cols-2 xl:grid-cols-3' })[tiles.value] ?? '')
+const lists_cols = computed(() => blocks.value.clusters && blocks.value.alerts ? 'lg:grid-cols-2' : '')
+const area_cols = computed(() => ({
+  1: '', 2: 'md:grid-cols-2', 3: 'md:grid-cols-2 xl:grid-cols-3',
+})[blocks.value.areas.length] ?? 'md:grid-cols-2 xl:grid-cols-4')
+const devices_first = computed(() => blocks.value.devices && !blocks.value.clusters)
 
 const shown_alerts = computed(() =>
   alerts.alerts.toSorted((a, b) => b.since - a.since).slice(0, ALERTS_SHOWN))
@@ -80,8 +93,10 @@ onBeforeUnmount(() => {
       </p>
     </section>
 
+    <HomeDevices v-if="devices_first" />
+
     <!-- At a glance, and how to reach this install -->
-    <section v-if="blocks.clusters || blocks.alerts || connections.length" class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+    <section v-if="tiles" class="grid gap-4" :class="tile_cols">
       <div v-if="blocks.clusters" class="rounded-lg border bg-white p-5 shadow-sm">
         <div class="text-sm text-slate-500">Edge clusters reporting</div>
         <div class="mt-2 flex items-baseline gap-1.5">
@@ -99,7 +114,8 @@ onBeforeUnmount(() => {
           {{ alerts.alerts.length }}
         </div>
       </RouterLink>
-      <div v-if="connections.length" class="rounded-lg border bg-white py-1.5 shadow-sm sm:col-span-2 xl:col-span-1">
+      <div v-if="connections.length" class="rounded-lg border bg-white py-1.5 shadow-sm"
+          :class="tiles === 3 && 'sm:col-span-2 xl:col-span-1'">
         <div v-for="(c, i) in connections" :key="c.key"
             class="flex items-center gap-3 px-4 py-1.5" :class="i && 'border-t'">
           <span class="w-24 shrink-0 text-xs text-slate-500">{{ c.label }}</span>
@@ -111,7 +127,7 @@ onBeforeUnmount(() => {
     </section>
 
     <!-- Alerts and clusters, side by side -->
-    <section v-if="blocks.clusters || blocks.alerts" class="grid gap-4 lg:grid-cols-2">
+    <section v-if="blocks.clusters || blocks.alerts" class="grid gap-4" :class="lists_cols">
       <div v-if="blocks.alerts" class="rounded-lg border bg-white shadow-sm">
         <div class="flex items-center justify-between border-b px-4 py-3">
           <h2 class="font-semibold">Active alerts</h2>
@@ -157,6 +173,8 @@ onBeforeUnmount(() => {
       </div>
     </section>
 
+    <HomeDevices v-if="blocks.devices && !devices_first" />
+
     <!-- Every page the user can open -->
     <section v-if="blocks.areas.length" class="flex flex-col gap-3">
       <div class="flex flex-wrap items-baseline justify-between gap-2">
@@ -170,7 +188,7 @@ onBeforeUnmount(() => {
           <template v-else>Ask an administrator if you need more.</template>
         </p>
       </div>
-      <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+      <div class="grid gap-4" :class="area_cols">
         <div v-for="area in blocks.areas" :key="area.key" class="rounded-lg border bg-white shadow-sm">
           <div class="flex items-center gap-2 border-b px-4 py-3 text-sm font-semibold">
             <i :class="`fa-solid fa-${area.icon} fa-fw text-slate-400`"></i>{{ area.title }}

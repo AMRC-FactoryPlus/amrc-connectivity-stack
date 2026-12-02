@@ -15,6 +15,8 @@ import { can_read_clusters, can_see, nav_reach, rail_areas } from './sections.js
 /** The blocks of the Home page the user can see.
  * - clusters: the edge clusters and whether each is reporting.
  * - alerts: the active alerts.
+ * - devices: the devices i3X shows the user, with their values. It
+ *   needs the same grant as the Explorer, where its links go.
  * - access: a link to Access Control, to see who can do what.
  * - areas: the rail's areas, Home aside, with the pages in each.
  * - reach: how many of the menu's pages the user can open.
@@ -26,6 +28,7 @@ export function home_blocks (c) {
     loading,
     clusters: !loading && can_read_clusters(c),
     alerts: !loading && can_see(c, 'alerts'),
+    devices: !loading && can_see(c, 'explorer'),
     access: !loading && can_see(c, 'access'),
     areas: rail_areas(c).filter(a => a.key !== 'home' && a.items.length),
     reach: nav_reach(c),

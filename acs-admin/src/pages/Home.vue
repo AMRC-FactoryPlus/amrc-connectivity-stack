@@ -72,27 +72,16 @@ onBeforeUnmount(() => {
 <template>
   <div class="flex flex-col gap-8 px-4 pt-4 lg:px-2 lg:pt-2 max-w-[1400px]">
 
-    <!-- This install and how to reach it -->
-    <section class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:items-start">
-      <div class="flex flex-col gap-1">
-        <h1 class="text-3xl font-semibold tracking-tight break-all">{{ s.baseUrl || 'Factory+' }}</h1>
-        <p class="text-sm text-slate-500">
-          Signed in as <span class="font-medium text-slate-700">{{ s.username }}</span>, ACS {{ ACS_VERSION }}
-        </p>
-      </div>
-      <div v-if="connections.length" class="rounded-lg border bg-white shadow-sm">
-        <div v-for="(c, i) in connections" :key="c.key"
-            class="flex items-center gap-3 px-4 py-2.5" :class="i && 'border-t'">
-          <span class="w-36 shrink-0 text-xs text-slate-500">{{ c.label }}</span>
-          <Copyable :text="c.value" class="min-w-0 flex-1">
-            <span class="block truncate font-mono text-sm text-slate-900">{{ c.value }}</span>
-          </Copyable>
-        </div>
-      </div>
+    <!-- This install -->
+    <section class="flex flex-col gap-1">
+      <h1 class="text-3xl font-semibold tracking-tight break-all">{{ s.baseUrl || 'Factory+' }}</h1>
+      <p class="text-sm text-slate-500">
+        Signed in as <span class="font-medium text-slate-700">{{ s.username }}</span>, ACS {{ ACS_VERSION }}
+      </p>
     </section>
 
-    <!-- At a glance -->
-    <section v-if="blocks.clusters || blocks.alerts" class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+    <!-- At a glance, and how to reach this install -->
+    <section v-if="blocks.clusters || blocks.alerts || connections.length" class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
       <div v-if="blocks.clusters" class="rounded-lg border bg-white p-5 shadow-sm">
         <div class="text-sm text-slate-500">Edge clusters reporting</div>
         <div class="mt-2 flex items-baseline gap-1.5">
@@ -110,6 +99,15 @@ onBeforeUnmount(() => {
           {{ alerts.alerts.length }}
         </div>
       </RouterLink>
+      <div v-if="connections.length" class="rounded-lg border bg-white py-1.5 shadow-sm sm:col-span-2 xl:col-span-1">
+        <div v-for="(c, i) in connections" :key="c.key"
+            class="flex items-center gap-3 px-4 py-1.5" :class="i && 'border-t'">
+          <span class="w-24 shrink-0 text-xs text-slate-500">{{ c.label }}</span>
+          <Copyable :text="c.value" class="min-w-0 flex-1">
+            <span class="block truncate font-mono text-[13px] text-slate-900">{{ c.value }}</span>
+          </Copyable>
+        </div>
+      </div>
     </section>
 
     <!-- Alerts and clusters, side by side -->

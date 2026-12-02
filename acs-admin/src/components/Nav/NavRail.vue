@@ -49,8 +49,8 @@ function choose (area) {
         <button type="button" @click="choose(area)"
             :aria-label="area.title"
             :aria-current="l.area === area.key ? 'page' : undefined"
-            class="flex size-10 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950"
-            :class="l.area === area.key && 'bg-slate-900 text-white hover:bg-slate-900/90 hover:text-white'">
+            class="flex size-10 items-center justify-center rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950"
+            :class="l.area === area.key ? 'bg-slate-900 text-white hover:bg-slate-900/90' : 'text-slate-900 hover:bg-slate-100'">
           <i :class="`fa-solid fa-${area.icon} fa-fw`"></i>
         </button>
       </TooltipTrigger>
@@ -64,7 +64,7 @@ function choose (area) {
       <Tooltip>
         <TooltipTrigger as-child>
           <a href="https://factoryplus.app.amrc.co.uk" target="_blank" rel="noopener" aria-label="About Factory+"
-              class="flex size-10 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-900">
+              class="flex size-10 items-center justify-center rounded-md text-slate-900 hover:bg-slate-100">
             <i class="fa-solid fa-circle-info fa-fw"></i>
           </a>
         </TooltipTrigger>

@@ -85,7 +85,7 @@ describe('Home connections', () => {
     expect(home_connections(s).map(c => [c.label, c.value])).toEqual([
       ['MQTT broker', 'mqtts://mqtt.example.test'],
       ['Directory', 'https://directory.example.test'],
-      ['Standalone visualiser', 'https://visualiser.example.test'],
+      ['Visualiser', 'https://visualiser.example.test'],
     ])
   })
 

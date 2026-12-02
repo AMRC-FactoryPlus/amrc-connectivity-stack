@@ -39,7 +39,7 @@ export function home_connections (s) {
   const out = (s.urls?.MQTT ?? []).map(value => ({ key: `mqtt:${value}`, label: 'MQTT broker', value }))
   if (s.scheme && s.baseUrl) {
     out.push({ key: 'directory', label: 'Directory', value: `${s.scheme}://directory.${s.baseUrl}` })
-    out.push({ key: 'visualiser', label: 'Standalone visualiser', value: `${s.scheme}://visualiser.${s.baseUrl}` })
+    out.push({ key: 'visualiser', label: 'Visualiser', value: `${s.scheme}://visualiser.${s.baseUrl}` })
   }
   return out
 }

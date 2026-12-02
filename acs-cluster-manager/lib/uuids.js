@@ -12,6 +12,8 @@ export const Edge = {
         HelmChart:      "729fe070-5e67-4bc7-94b5-afd75cb42b03",
         K8sTemplate:    "88436128-09a3-4c9c-b7f4-b0e495137265",
         Bootstrap:      "a807d8fc-63ff-48bb-85c7-82b93beb606e",
+        /* Whether we keep a cluster's k3s up to date. */
+        Platform:       "086d28a6-8d4e-48b1-b180-6249c7a8d7b5",
     },
     Class: {
         Cluster:    "f24d354d-abc1-4e32-98e1-0667b3e40b61",

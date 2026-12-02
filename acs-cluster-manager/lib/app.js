@@ -11,6 +11,7 @@ import { Clusters }     from "./clusters.js";
 import { Enrolment }    from "./enrol.js";
 import { GIT_VERSION }  from "./git-version.js";
 import { EdgeDeploy }   from "./edge-deploy.js";
+import { K3sSteps }     from "./k3s-steps.js";
 import { Edge }         from "./uuids.js";
 
 export class App {
@@ -37,6 +38,8 @@ export class App {
             external_domain:    env.EXTERNAL_DOMAIN,
             org_prefix:         env.ORGANISATION_PREFIX,
         });
+
+        this.k3s = new K3sSteps({ fplus });
 
         this.edge = new EdgeDeploy({
             fplus, clusters, enrolment,
@@ -79,5 +82,6 @@ export class App {
     run () {
         this.api.run();
         this.clusters.run();
+        this.k3s.run();
     }
 }

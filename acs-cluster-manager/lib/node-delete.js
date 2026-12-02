@@ -41,8 +41,10 @@ export const secret_name = node => `edge-agent-sensitive-information-${node}`;
  * cluster is online, and krbkeys cannot finish if the node object has
  * gone first. So: remove the deployment, wait for krbkeys, do its work
  * ourselves if it has not happened in time, and only then delete the
- * objects. Every step tolerates having been done already, so a delete
- * that stopped part way can be run again. */
+ * objects. With `wait` 0 the cluster is offline: we do krbkeys' work at
+ * once and the deployment goes with the node object. Every step
+ * tolerates having been done already, so a delete that stopped part
+ * way can be run again. */
 export class NodeDelete {
     constructor (opts) {
         this.fplus      = opts.fplus;
@@ -124,13 +126,23 @@ export class NodeDelete {
         /* Read these before the deployment goes, for the fallback. */
         const role = await this.agent_role(plan.deployment);
 
-        this.log("Removing the deployment of %s", node);
-        await cdb.delete_config(App.EdgeAgentDeployment, node)
-            .catch(svc_catch(404));
+        if (this.wait) {
+            this.log("Removing the deployment of %s", node);
+            await cdb.delete_config(App.EdgeAgentDeployment, node)
+                .catch(svc_catch(404));
 
-        if (!await this.wait_for_krbkeys(node)) {
-            this.log("The cluster has not removed agent %s; removing its account here",
-                node);
+            if (!await this.wait_for_krbkeys(node)) {
+                this.log("The cluster has not removed agent %s; removing its account here",
+                    node);
+                await this.remove_account(node, role);
+            }
+        }
+        else {
+            /* The cluster is offline, so nothing on it will act on the
+             * deployment going. Keep it until the node object goes with
+             * it: a cluster delete finds the cluster's nodes by their
+             * deployments, and must find this one again if it stops
+             * part way. */
             await this.remove_account(node, role);
         }
 
@@ -180,7 +192,8 @@ export class NodeDelete {
     /* What krbkeys does when the cluster is online. */
     async remove_account (node, role) {
         const { Auth, ConfigDB } = this.fplus;
-        await Auth.delete_identity(node, "kerberos");
+        await Auth.delete_identity(node, "kerberos")
+            .catch(svc_catch(404));
         if (role)
             await ConfigDB.class_remove_member(role, node)
                 .catch(svc_catch(404));

@@ -238,6 +238,21 @@ describe("deleting a cluster", () => {
         assert.equal(repos.size, 0);
     });
 
+    test("finds a node again after its delete stopped part way", async () => {
+        const { cdb, cd } = world();
+        /* Stop after the node's account has gone, before its object. */
+        const nd = cd.node_delete;
+        const grants = nd.remove_grants.bind(nd);
+        nd.remove_grants = async () => { throw new Error("Auth is down"); };
+        await assert.rejects(cd.run(await cd.plan(CLUSTER)), /Auth is down/);
+        nd.remove_grants = grants;
+
+        const again = await cd.plan(CLUSTER);
+        assert.deepEqual(again.nodes, [{ uuid: NODE, name: "Signals" }]);
+        await cd.run(again);
+        assert.ok(!cdb.objects.has(NODE));
+    });
+
     test("removes the cluster's own accounts before the status that records them", async () => {
         const { cdb, cd } = world();
         /* The operator's Delete clears the status, then the delete

@@ -318,6 +318,7 @@ export const Clusters = {
         K8sTemplate:        "88436128-09a3-4c9c-b7f4-b0e495137265",
         HelmTemplate:       "729fe070-5e67-4bc7-94b5-afd75cb42b03",
         Platform:           "086d28a6-8d4e-48b1-b180-6249c7a8d7b5",
+        PlatformState:      "a36397b0-df82-49f0-8896-365cf07d1a23",
         Status:             "f6c67e6f-e48e-4f69-b4bb-bfbddcc2a517",
     },
     Class: {
@@ -334,6 +335,7 @@ export const Clusters = {
         Secrets:            "07fba27a-0d01-4c07-875b-d25345261d3a",
         CreateSecrets:      "a558eb08-e3fc-449f-8492-ae4f2514714b",
         DeleteClusters:     "52824e33-e416-4ce8-b094-02b2dfc658ab",
+        ManagePlatform:     "d6fc3f25-41ef-4d0f-9ea0-db442da948bb",
     },
     Resource: {
         GitRepo:        "03827afc-d4dc-11f0-9645-dfc5bcb16bc6",

@@ -86,6 +86,11 @@ objects:
         iri: app/EdgeClusterPlatform
         subclassOf:
           - !u MetaDB.Class.ConfigEntry
+    !u Clusters.App.PlatformState:
+        name: "Edge cluster platform state"
+        iri: app/EdgeClusterPlatformState
+        subclassOf:
+          - !u MetaDB.Class.ConfigEntry
 
   !u Clusters.Perm.All:
     !u Clusters.Perm.Clusters:
@@ -106,6 +111,13 @@ objects:
     !u Clusters.Perm.DeleteClusters:
         name: "Delete clusters"
         iri: clusters/perm/DeleteClusters
+    # Change an edge cluster's platform settings: whether its k3s
+    # follows the release, hold, ring and maintenance window. Checked
+    # against the cluster, so a site can manage only its own clusters.
+    # The Cluster Manager makes the change.
+    !u Clusters.Perm.ManagePlatform:
+        name: "Manage edge cluster platform"
+        iri: clusters/perm/ManagePlatform
 
   !u Local.RepoGroup.Shared:
     !u Local.Repo.HelmCharts:
@@ -206,6 +218,71 @@ configs:
             finish.
           type: boolean
           default: false
+        ring:
+          description: >
+            Which ring of the rollout this cluster is in. A cluster
+            moves to a version only once every following cluster in a
+            lower ring is on it, so ring 0 goes first.
+          type: integer
+          minimum: 0
+          default: 0
+        window:
+          description: >
+            When upgrades may start. The cluster's upgrade controller
+            starts no upgrade outside it, but one already started
+            carries on. With no window, any time.
+          type: object
+          required: [days, start, end]
+          additionalProperties: false
+          properties:
+            days:
+              type: array
+              minItems: 1
+              uniqueItems: true
+              items:
+                enum: [mon, tue, wed, thu, fri, sat, sun]
+            start:
+              description: The time the window opens, as HH:MM.
+              type: string
+              pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+            end:
+              description: >
+                The time the window closes, as HH:MM. Before start, it
+                closes the next day.
+              type: string
+              pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+            timezone:
+              description: An IANA time zone, such as Europe/London.
+              type: string
+              default: UTC
+    !u Clusters.App.PlatformState:
+      title: Edge cluster platform state
+      description: >
+        Where the Cluster Manager has got to with this cluster's k3s,
+        written by the Cluster Manager. The cluster's edge-sync reads
+        the target version to check its nodes can pull the upgrade
+        images first.
+      type: object
+      properties:
+        k3s:
+          type: object
+          required: [state]
+          properties:
+            state:
+              enum: ["off", held, unknown, no-controller, unsupported,
+                blocked, waiting, ring, pulling, pull-failed, upgrading,
+                done]
+            reason: { type: string }
+            version:
+              description: The version of the step under way, or the pin.
+              type: string
+            servers: { type: array, items: { type: string } }
+            agents: { type: array, items: { type: string } }
+            images: { type: array, items: { type: string } }
+            since:
+              description: When the cluster went into this state.
+              type: string
+              format: date-time
     !u Clusters.App.Status:
       title: Clusters private status
       type: object
@@ -507,6 +584,7 @@ grants:
       !u Clusters.App.Status: false
       !u Clusters.App.EdgeStatus: false
       !u Clusters.App.Platform: false
+      !u Clusters.App.PlatformState: false
       !u Clusters.App.Flux: false
       !u Clusters.App.HelmTemplate: false
       !u Clusters.App.K8sTemplate: false
@@ -521,6 +599,15 @@ grants:
     !u UUIDs.Permission.ConfigDB.WriteConfig:
       !u UUIDs.App.Info: false
       !u Clusters.App.Status: false
+      # Each cluster's edge-sync sends its status through the Cluster
+      # Manager, which checks it comes from that cluster's own sync
+      # account. ConfigDB can only grant writes per app, not per
+      # cluster.
+      !u Clusters.App.EdgeStatus: false
+      # Changed through the Cluster Manager, which checks Manage edge
+      # cluster platform against the cluster.
+      !u Clusters.App.Platform: false
+      !u Clusters.App.PlatformState: false
       !u Git.App.Config: false
       !u UUIDs.App.SparkplugAddress: false
       # Deleting an edge node removes its deployment first, so the

@@ -304,8 +304,13 @@ grants:
       !u Clusters.App.HelmTemplate: false
       !u Edge.App.Deployment: false
       !u Edge.App.ClusterStatus: false
-    !u ConfigDB.Perm.WriteConfig:
-      !u Edge.App.ClusterStatus: false
+      # The k3s step under way, so it can check the nodes can pull the
+      # upgrade images first.
+      !u Clusters.App.PlatformState: false
+    # No WriteConfig on the cluster status: ConfigDB grants writes per
+    # app, so that would let any cluster write any other cluster's
+    # status, including its kubeseal certificate. Edge-sync sends its
+    # status through the Cluster Manager instead.
     !u ACS.Perm.Composite.EdgeNodeConsumer:
       !u ACS.Device.ConfigDB: false
   !u Local.Role.EdgeMonitor:

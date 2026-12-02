@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { UUIDs } from "@amrc-factoryplus/service-client";
 
 import { DumpLoader } from "../lib/dumps.js";
-import { ACS, Clusters, ConfigDB, Git, GatewayDepot } from "../lib/uuids.js";
+import { ACS, Auth, Clusters, ConfigDB, Git, GatewayDepot } from "../lib/uuids.js";
 
 const DUMPS = new URL("../dumps/", import.meta.url);
 
@@ -72,6 +72,12 @@ describe("Cluster Manager grants for deleting a cluster", () => {
         for (const klass of [Clusters.Class.Cluster, ACS.Class.EdgeDeployment,
                 Clusters.Class.Account, "Local.Role.EdgeSync", "Local.Role.EdgeMonitor"])
             assert.equal(del?.[klass], true, klass);
+    });
+
+    test("may read identities, to find the accounts it removes", () => {
+        /* Auth refuses every identity lookup without this, so a node
+         * delete stopped and a cluster delete left the edge accounts. */
+        assert.ok(Auth.Perm.ReadKerberos in grants);
     });
 
     test("may remove the cluster config and the repo", () => {

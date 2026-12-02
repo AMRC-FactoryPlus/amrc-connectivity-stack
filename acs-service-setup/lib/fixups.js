@@ -40,7 +40,7 @@ async function delete_old_entries (fplus) {
     }
 }
 
-class FixupAccounts {
+export class FixupAccounts {
     constructor (fplus, local) {
         this.fplus = fplus;
         this.log = fplus.debug.bound("accounts");
@@ -54,7 +54,7 @@ class FixupAccounts {
 
     async set_owner (obj, owner) {
         if (!owner) {
-            this.log("Can't find correct owner for %s");
+            this.log("Can't find correct owner for %s", obj);
             return;
         }
         this.log("Setting ownership of %s to %s", obj, owner);
@@ -128,10 +128,13 @@ class FixupAccounts {
         }
 
         /* Now we have to place the edge accounts with their owners. To
-         * do this we need to extract the clusters from the UPNs. */
+         * do this we need to extract the clusters from the UPNs. An
+         * account left behind by a cluster delete can have lost its
+         * identity; it has no cluster, so leave it alone. */
         const upns = await Promise.all([...krbkeys, ...for_kk]
             .map(u => auth.get_identity(u, "kerberos")
-                .then(upn => [u, /^[^/]+\/([^/@]+)/.exec(upn)?.[1]])));
+                .catch(ServiceError.check(404))
+                .then(upn => [u, /^[^/]+\/([^/@]+)/.exec(upn ?? "")?.[1]])));
         const clusters = new Map(upns.filter(([u, c]) => c));
 
         const cluster_kk = new Map([...krbkeys]

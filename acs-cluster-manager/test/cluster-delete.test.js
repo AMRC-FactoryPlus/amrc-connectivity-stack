@@ -4,8 +4,8 @@
  * Copyright 2026 University of Sheffield AMRC
  *
  * The ConfigDB, Auth, Directory, Git service, KDC and the cluster
- * operator are replaced by fakes. The fake operator does what its
- * Delete action does when a cluster's config goes.
+ * operator are replaced by fakes. The fake operator's `remove` does
+ * what its Delete action does.
  */
 
 import assert           from "node:assert/strict";
@@ -93,7 +93,7 @@ class FakeAuth {
 /* A cluster that was set up, with one node, one other deployment and
  * all four accounts. `online` lists the Sparkplug nodes the Directory
  * reports as online. */
-function world ({ online = [], operator = true } = {}) {
+function world ({ online = [] } = {}) {
     const cdb = new FakeConfigDB();
     const auth = new FakeAuth();
 
@@ -125,26 +125,24 @@ function world ({ online = [], operator = true } = {}) {
     auth.grants.set("g-bridge", { principal: "admin", target: BRIDGE });
     auth.grants.set("g-other", { principal: "admin", target: "cluster-other" });
 
-    /* The cluster operator's status, and what its Delete action does
-     * when the config goes. */
+    /* The cluster operator's status, and what its Delete action does.
+     * `removed` records the clusters it was asked to take apart, and
+     * whether the config had gone by then. */
     let status = { spec: { name: NAME }, ready: true,
         flux: { uuid: FLUX, done: true }, krbkeys: { uuid: KRBKEYS, done: true } };
+    const removed = [];
     const clusters = {
         cluster_status: async uuid => uuid == CLUSTER ? status : {},
-    };
-    const real_delete = cdb.delete_config.bind(cdb);
-    cdb.delete_config = async (app, obj) => {
-        await real_delete(app, obj);
-        if (operator && app == Edge.App.Cluster && obj == CLUSTER) {
-            setTimeout(() => {
-                for (const acc of [FLUX, KRBKEYS])
-                    auth.identities.delete(`${acc}/kerberos`);
-                auth.grants.delete("g-flux-pull");
-                cdb.configs.delete(cdb.key(Git.App.Config, CLUSTER));
-                cdb.configs.delete(cdb.key(App.SparkplugAddress, CLUSTER));
-                status = {};
-            }, 5);
-        }
+        remove: async uuid => {
+            removed.push([uuid, cdb.has(Edge.App.Cluster, uuid)]);
+            if (uuid != CLUSTER || !Object.keys(status).length) return;
+            for (const acc of [FLUX, KRBKEYS])
+                auth.identities.delete(`${acc}/kerberos`);
+            auth.grants.delete("g-flux-pull");
+            cdb.configs.delete(cdb.key(Git.App.Config, CLUSTER));
+            cdb.configs.delete(cdb.key(App.SparkplugAddress, CLUSTER));
+            status = {};
+        },
     };
 
     const Directory = {
@@ -165,10 +163,8 @@ function world ({ online = [], operator = true } = {}) {
     };
 
     const fplus = { debug, ConfigDB: cdb, Auth: auth, Directory, Git: Git_ };
-    const cd = new ClusterDelete({
-        fplus, clusters, enrolment, realm: REALM, wait: 200, poll: 5,
-    });
-    return { cdb, auth, repos, kdc, cd };
+    const cd = new ClusterDelete({ fplus, clusters, enrolment, realm: REALM });
+    return { cdb, auth, repos, kdc, cd, removed };
 }
 
 describe("planning a cluster delete", () => {
@@ -242,10 +238,78 @@ describe("deleting a cluster", () => {
         assert.equal(repos.size, 0);
     });
 
-    test("stops if the cluster operator does not take the cluster apart", async () => {
-        const { cdb, cd } = world({ operator: false });
-        await assert.rejects(cd.run(await cd.plan(CLUSTER)), /has not removed/);
-        assert.ok(cdb.objects.has(CLUSTER), "the cluster object is kept for a retry");
+    test("removes the cluster's own accounts before the status that records them", async () => {
+        const { cdb, cd } = world();
+        /* The operator's Delete clears the status, then the delete
+         * stops. A second run can no longer read the accounts from the
+         * status, so they must have gone already. */
+        const remove = cd.clusters.remove;
+        cd.clusters.remove = async uuid => {
+            await remove(uuid);
+            throw new Error("Stopped");
+        };
+        await assert.rejects(cd.run(await cd.plan(CLUSTER)), /Stopped/);
+        cd.clusters.remove = remove;
+
+        await cd.run(await cd.plan(CLUSTER));
+        for (const obj of [CLUSTER, FLUX, KRBKEYS, SYNC, MONITOR])
+            assert.ok(!cdb.objects.has(obj), `${obj} is gone`);
+    });
+
+    test("runs the operator's Delete itself once the config has gone", async () => {
+        const { cd, removed } = world();
+        await cd.run(await cd.plan(CLUSTER));
+        assert.deepEqual(removed, [[CLUSTER, false]]);
+    });
+});
+
+/* Wait for a background delete to finish one way or the other. */
+async function settle (cd, cluster) {
+    for (let i = 0; i < 100 && cd.job(cluster)?.state == "running"; i++)
+        await new Promise(r => setTimeout(r, 2));
+}
+
+describe("following a cluster delete", () => {
+    test("a delete that succeeds leaves no job", async () => {
+        const { cdb, cd } = world();
+        cd.start(await cd.plan(CLUSTER), "admin");
+        assert.equal(cd.job(CLUSTER).state, "running");
+        await settle(cd, CLUSTER);
+        assert.equal(cd.job(CLUSTER), null);
+        assert.ok(!cdb.objects.has(CLUSTER));
+    });
+
+    test("a delete that fails says at which step and why", async () => {
+        const { cd } = world();
+        cd.fplus.Git.fetch = async () => { throw new Error("Git is down"); };
+        cd.start(await cd.plan(CLUSTER), "admin");
+        await settle(cd, CLUSTER);
+        assert.deepEqual(cd.job(CLUSTER), {
+            state: "failed", step: "Removing repository", error: "Git is down",
+        });
+    });
+
+    test("a failed delete can be started again", async () => {
+        const { cdb, cd } = world();
+        const git = cd.fplus.Git.fetch;
+        cd.fplus.Git.fetch = async () => { throw new Error("Git is down"); };
+        cd.start(await cd.plan(CLUSTER), "admin");
+        await settle(cd, CLUSTER);
+        cd.fplus.Git.fetch = git;
+
+        cd.start(await cd.plan(CLUSTER), "admin");
+        await settle(cd, CLUSTER);
+        assert.equal(cd.job(CLUSTER), null);
+        assert.ok(!cdb.objects.has(CLUSTER));
+    });
+
+    test("a second start while one runs does nothing", async () => {
+        const { cd, removed } = world();
+        const plan = await cd.plan(CLUSTER);
+        cd.start(plan, "admin");
+        cd.start(plan, "admin");
+        await settle(cd, CLUSTER);
+        assert.equal(removed.length, 1);
     });
 });
 
@@ -265,6 +329,7 @@ async function route (method, perms, plan) {
     const cluster_delete = {
         plan: async () => plan,
         start: (p, who) => started.push([p, who]),
+        job: () => ({ state: "failed", step: "Removing repository", error: "Git is down" }),
     };
     const ed = new EdgeDeploy({ fplus, cluster_delete });
 
@@ -309,6 +374,12 @@ describe("cluster routes", () => {
         assert.equal(yes.body.name, NAME);
         assert.ok(!("accounts" in yes.body));
         assert.ok(!("principal_name" in yes.body));
+    });
+
+    test("the plan says how a delete is going", async () => {
+        const res = await route("cluster_delete_plan", [Edge.Perm.DeleteClusters], plan);
+        assert.deepEqual(res.body.job,
+            { state: "failed", step: "Removing repository", error: "Git is down" });
     });
 
     test("404 for something that is not a cluster", async () => {

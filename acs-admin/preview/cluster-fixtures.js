@@ -31,20 +31,49 @@ export const nodes = [
 ]
 
 /* `delete` is `offline` (may delete), `online` (may, but the cluster is
- * still running) or `none` (no Delete clusters permission). */
+ * still running), `none` (no Delete clusters permission), `running` (a
+ * delete is under way) or `failed` (a delete stopped part way).
+ *
+ * After a Delete or Retry the fake Cluster Manager reports two steps,
+ * then, from `failed`, the cluster as gone, and from anything else a
+ * failure, so both endings can be walked through. */
+const FAILED = { state: 'failed', step: 'Removing repository', error: 'The Git service did not answer' }
+
 export function make_client (mode) {
-  const plan = {
+  const plan = job => ({
     allowed: mode !== 'none',
     name: 'Cell 4 gateway',
     online: mode === 'online' ? ['m0000000-0000-4000-8000-0000000000a1'] : [],
     nodes: nodes.map(({ uuid, name }) => ({ uuid, name })),
     deployments: [],
+    job,
+  })
+  const start = {
+    running: { state: 'running', step: 'Removing accounts', error: null },
+    failed: FAILED,
+  }[mode] ?? null
+  const after = [
+    { state: 'running', step: 'Removing configuration', error: null },
+    { state: 'running', step: 'Removing repository', error: null },
+    mode === 'failed' ? 'gone' : FAILED,
+  ]
+  let script = null
+  const answer = () => {
+    if (!script) return start
+    return script.length > 1 ? script.shift() : script[0]
   }
   return {
     Fetch: {
-      fetch: async ({ method }) => method === 'DELETE'
-        ? { status: 202, json: async () => null }
-        : { status: 200, json: async () => mode === 'none' ? { allowed: false } : plan },
+      fetch: async ({ method }) => {
+        if (method === 'DELETE') {
+          script = [...after]
+          return { status: 202, json: async () => null }
+        }
+        if (mode === 'none') return { status: 200, json: async () => ({ allowed: false }) }
+        const job = answer()
+        if (job === 'gone') return { status: 404, json: async () => null }
+        return { status: 200, json: async () => plan(job) }
+      },
     },
     ConfigDB: {},
   }

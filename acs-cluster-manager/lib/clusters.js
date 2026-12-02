@@ -15,11 +15,25 @@ import rx       from "rxjs";
 import Template from "json-templates";
 
 import * as rxx         from "@amrc-factoryplus/rx-util";
-import { UUIDs }        from "@amrc-factoryplus/service-client";
+import { UUIDs, ServiceError } from "@amrc-factoryplus/service-client";
 
 import { Update, Delete }       from "./actions.js";
 import { Checkout }             from "./checkout.js";
 import { Edge }                 from "./uuids.js";
+
+/* How often we read every cluster's config from scratch, as well as
+ * following change notifications. The notifications can stop arriving
+ * on a connection that stays open, and without this a new or deleted
+ * cluster would then wait for our next restart. */
+const RECHECK = 5 * 60 * 1000;
+
+/* Two Maps of cluster configs, compared by value. */
+function same_clusters (a, b) {
+    if (a === b) return true;
+    if (!a || !b || a.size != b.size) return false;
+    return a.every((conf, uuid) =>
+        b.has(uuid) && JSON.stringify(conf) == JSON.stringify(b.get(uuid)));
+}
 
 export class Clusters {
     constructor (opts) {
@@ -32,6 +46,7 @@ export class Clusters {
 
         this.log        = this.fplus.debug.bound("edge");
         this.cdb        = this.fplus.ConfigDB;
+        this.recheck    = opts.recheck ?? RECHECK;
     }
 
     async init () {
@@ -51,7 +66,7 @@ export class Clusters {
         /* [uuid, patch] requesting status updates */
         this.status_updates = new rx.Subject();
 
-        const clusters = cdb.search_app(App.Cluster);
+        const clusters = this._init_clusters(cdb);
 
         this.status = this._init_status(cdb);
         this.status_patches = this._init_status_patches(cdb);
@@ -106,6 +121,31 @@ export class Clusters {
         });
     }
 
+    /* Obs of Map(uuid, config) of every cluster's config. Follows
+     * change notifications, and reads the whole app every `recheck`
+     * ms in case they have stopped. Emits only when something has
+     * changed. */
+    _init_clusters (cdb) {
+        const app = Edge.App.Cluster;
+        const read_all = async () => {
+            const uuids = await cdb.list_configs(app);
+            const confs = await Promise.all(
+                uuids.map(uuid => cdb.get_config(app, uuid)));
+            return Imm.Map(uuids.map((uuid, i) => [uuid, confs[i]]))
+                .filter(conf => conf != null);
+        };
+        const rechecks = rx.timer(this.recheck, this.recheck).pipe(
+            rx.exhaustMap(() => rx.from(read_all()).pipe(
+                rx.catchError(e => {
+                    this.log("Cluster recheck failed: %s", e);
+                    return rx.EMPTY;
+                }))));
+
+        return rx.merge(cdb.search_app(app), rechecks).pipe(
+            rx.distinctUntilChanged(same_clusters),
+            rx.share());
+    }
+
     /* Obs of Map(uuid, status) tracking current cluster status */
     _init_status (cdb) {
         const app = Edge.App.Status;
@@ -148,8 +188,14 @@ export class Clusters {
             /* It is important these happen in the right order */
             rx.concatMap(([uuid, patch]) => {
                 /* Patch the ConfigDB entry */
+                /* The entry may be gone already: a cluster delete
+                 * and our own Delete action can both remove it. */
                 const task = patch == null
-                    ? cdb.delete_config(app, uuid)
+                    ? cdb.delete_config(app, uuid).catch(e => {
+                        if (e instanceof ServiceError && e.status == 404)
+                            return;
+                        throw e;
+                    })
                     : cdb.patch_config(app, uuid, "merge", patch);
                 /* Make sure we succeed before trying the next */
                 return rx.from(task).pipe(rx.retry({ delay: 5000 }));
@@ -202,6 +248,20 @@ export class Clusters {
         /* Push status updates to the ConfigDB */
         this.status_patches.subscribe();
         this.cluster_updates.subscribe();
+    }
+
+    /* Take a cluster apart now, as our Delete action does when its
+     * config goes, without waiting to be told the config has gone.
+     * Resolves when the setup status is gone. Does nothing for a
+     * cluster with no status. */
+    async remove (uuid) {
+        const status = await this.cluster_status(uuid);
+        if (!Object.keys(status).length) return;
+        await new Delete(this, uuid, undefined, structuredClone(status))
+            .apply();
+        /* Delete.apply queues the status removal; wait for it. */
+        await rx.firstValueFrom(this.status.pipe(
+            rx.filter(st => !st.has(uuid))));
     }
 
     async cluster_status (uuid) {

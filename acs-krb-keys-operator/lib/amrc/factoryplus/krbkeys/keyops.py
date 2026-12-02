@@ -5,11 +5,35 @@
 from    datetime    import datetime
 import  json
 import  krb5
+import  kopf
 import  secrets
 import  time
 
 from    .context    import kk_ctx
 from    .util       import KtData, fields, log
+
+# Errors which mean the key we hold is wrong. Only these may lead to a
+# new key: anything else (no KDC, a timeout, clock skew) says nothing
+# about the key, and replacing a working password breaks every copy of
+# it held outside this cluster.
+REJECTED = {
+    -1765328378:    "client not found",         # KDC_ERR_C_PRINCIPAL_UNKNOWN
+    -1765328361:    "password has expired",     # KDC_ERR_KEY_EXP
+    -1765328360:    "preauthentication failed", # KDC_ERR_PREAUTH_FAILED
+    -1765328353:    "decrypt integrity failed", # KRB5KRB_AP_ERR_BAD_INTEGRITY
+    -1765328203:    "keytab entry not found",   # KRB5_KT_NOTFOUND
+    -1765328171:    "keytab is unreadable",     # KRB5_KT_BADVNO
+}
+
+def rejected (princ, err):
+    code = getattr(err, "err_code", None)
+    if code in REJECTED:
+        log(f"Current key for {princ} is rejected: {REJECTED[code]}")
+        return True
+
+    raise kopf.TemporaryError(
+        f"Cannot verify key for {princ}, will retry: {err}",
+        delay=60)
 
 @fields
 class KeyOpStatus:
@@ -55,8 +79,9 @@ class Keytab (KeyOps):
                 try:
                     kpr = krb5.parse_name_flags(ctx, princ.encode(), 0)
                     krb5.get_init_creds_keytab(ctx, kpr, gic, kth)
-                except krb5.Krb5Error:
-                    return None
+                except krb5.Krb5Error as err:
+                    if rejected(princ, err):
+                        return None
 
         return KeyOpStatus()
 
@@ -124,8 +149,9 @@ class Password (KeyOps):
         try:
             kpr = krb5.parse_name_flags(ctx, princ.encode(), 0)
             krb5.get_init_creds_password(ctx, kpr, gic, secret)
-        except krb5.Krb5Error:
-            return None
+        except krb5.Krb5Error as err:
+            if rejected(princ, err):
+                return None
 
         return KeyOpStatus()
 

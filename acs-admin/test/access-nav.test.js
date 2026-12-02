@@ -130,7 +130,7 @@ describe('NavPanel', () => {
 
   it('holds the cluster tree in Edge', async () => {
     const { el } = await panel(make_checker({ status: Status.Ready, root: true }), 'edge')
-    expect(links(el)).toEqual(['Bridges', 'Gateway Depot', 'Cassettes'])
+    expect(links(el)).toEqual(['Gateway Depot', 'Bridges', 'Cassettes'])
     expect(el.textContent).toContain('cluster tree')
   })
 
@@ -191,5 +191,16 @@ describe('PageGate', () => {
   it('always shows a page with no section', async () => {
     const { el } = await mount(page(null), make_checker({ status: Status.Ready, acl: [] }))
     expect(el.textContent).toContain('page content')
+  })
+})
+
+describe('panel width', async () => {
+  const { clamp_panel, PANEL_WIDTH, PANEL_MIN, PANEL_MAX } = await import('../src/store/layoutStore.js')
+
+  it('keeps a dragged width inside the limits, and repairs a bad stored one', () => {
+    expect(clamp_panel(320)).toBe(320)
+    expect(clamp_panel(10)).toBe(PANEL_MIN)
+    expect(clamp_panel(5000)).toBe(PANEL_MAX)
+    expect(clamp_panel('junk')).toBe(PANEL_WIDTH)
   })
 })

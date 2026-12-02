@@ -83,7 +83,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="flex flex-col gap-8 px-4 pt-4 lg:px-2 lg:pt-2 max-w-[1400px]">
+  <div class="flex flex-col gap-8 px-4 pt-4 lg:px-2 lg:pt-2">
 
     <!-- This install -->
     <section class="flex flex-col gap-1">

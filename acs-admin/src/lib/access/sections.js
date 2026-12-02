@@ -140,16 +140,16 @@ export const Sections = [
     blurb: 'The engineering units metrics are measured in.',
     can: c => read_apps(c, [App.EngineeringUnit, App.Info]),
   }, {
-    key: 'bridges', group: 'edge', title: 'Bridges', href: '/bridges', icon: 'arrow-down-up-across-line',
-    noun: 'bridges',
-    blurb: 'MQTT bridges to and from other brokers.',
-    can: c => reads_class(c, Class.Bridge, [App.EdgeAgentDeployment, App.HelmChartTemplate]),
-  }, {
     /* The Gateway Depot accepts only a wildcard grant. */
     key: 'gateway_depot', group: 'edge', title: 'Gateway Depot', href: '/gateway-depot', icon: 'warehouse',
     noun: 'the Gateway Depot',
     blurb: 'Provision new cell gateways.',
     can: c => c.can_wild(GatewayDepot.Provision),
+  }, {
+    key: 'bridges', group: 'edge', title: 'Bridges', href: '/bridges', icon: 'arrow-down-up-across-line',
+    noun: 'bridges',
+    blurb: 'MQTT bridges to and from other brokers.',
+    can: c => reads_class(c, Class.Bridge, [App.EdgeAgentDeployment, App.HelmChartTemplate]),
   }, {
     key: 'cassettes', group: 'edge', title: 'Cassettes', href: '/cassette-decks', icon: 'cassette-tape',
     noun: 'cassettes',

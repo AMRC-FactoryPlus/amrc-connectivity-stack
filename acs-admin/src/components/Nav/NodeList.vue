@@ -7,21 +7,21 @@
     <Collapsible :defaultOpen="false" class="group/collapsible">
       <!-- TODO: This should navigate to the cluster page when clicked -->
       <!-- TODO: Ctrl+Click should expand instead of click -->
-      <RouterLink :to="`/edge-clusters/${cluster.uuid}/nodes/${node.uuid}`">
+      <RouterLink class="block rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-950" :to="`/edge-clusters/${cluster.uuid}/nodes/${node.uuid}`">
         <Button
             title="View Node"
             size="sm"
             variant="ghost"
-            class="w-full text-left justify-start"
+            class="w-full min-w-0 text-left justify-start focus-visible:ring-inset focus-visible:ring-offset-0"
         >
-          <div class="flex items-center justify-center gap-2">
+          <div class="flex min-w-0 items-center gap-2">
             <CollapsibleTrigger as-child>
               <div @click.stop.prevent class="flex items-center justify-center size-5 group/collapsible-trigger">
                 <i class="group-hover/collapsible-trigger:text-gray-500 fa-solid fa-chevron-right text-xs transition-transform duration-75 group-data-[state=open]/collapsible:rotate-90"></i>
               </div>
             </CollapsibleTrigger>
             <i :class="`fa-solid fa-cube`"></i>
-            <span>{{node.name}}</span>
+            <span class="truncate" :title="node.name">{{node.name}}</span>
           </div>
         </Button>
       </RouterLink>

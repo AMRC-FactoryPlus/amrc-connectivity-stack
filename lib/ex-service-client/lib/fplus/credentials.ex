@@ -131,10 +131,15 @@ defmodule FPlus.Credentials do
   defp gss_reason({:krb_error, code}) when is_atom(code), do: {:krb_error, code}
   defp gss_reason(reason), do: :krb_redact.reason(reason)
 
+  # While its supervisor restarts the process there is no TGT to use,
+  # which callers already handle as not logged in yet. Exiting instead
+  # would take them down too, such as the MQTT connection.
   defp call(server, request, timeout) do
     GenServer.call(server, request, timeout)
   catch
     :exit, {:timeout, _} -> {:error, :timeout}
+    :exit, {reason, _} when reason in [:noproc, :killed, :shutdown] -> {:error, :unavailable}
+    :exit, {{:shutdown, _}, _} -> {:error, :unavailable}
   end
 
   # The process

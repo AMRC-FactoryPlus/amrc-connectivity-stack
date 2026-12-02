@@ -20,6 +20,11 @@
             </CollapsibleTrigger>
             <i :class="`fa-solid fa-circle-nodes`"></i>
             <span>{{cluster.name}}</span>
+            <span v-if="online.state[cluster.uuid] != null"
+                  class="size-2 shrink-0 rounded-full"
+                  :class="online.state[cluster.uuid] ? 'bg-green-500' : 'bg-gray-400'"
+                  :title="cluster_status_text(online.state[cluster.uuid])"
+                  :aria-label="cluster_status_text(online.state[cluster.uuid])"></span>
           </div>
         </Button>
       </RouterLink>
@@ -51,6 +56,8 @@ import { useDeploymentStore } from '@store/useDeploymentStore.js'
 import { useHelmChartStore } from '@store/useHelmChartStore.js'
 import { useAccessStore } from '@store/useAccessStore.js'
 import { can_new_cluster } from '@/lib/access/perms-edge.js'
+import { useClusterOnlineStore } from '@store/useClusterOnlineStore.js'
+import { cluster_status_text } from '@/lib/cluster-online.js'
 
 export default {
 
@@ -64,7 +71,9 @@ export default {
       dp: useDeploymentStore(),
       hc: useHelmChartStore(),
       access: useAccessStore(),
+      online: useClusterOnlineStore(),
       can_new_cluster,
+      cluster_status_text,
     }
   },
 
@@ -88,7 +97,19 @@ export default {
     },
   },
 
+  watch: {
+    clusters: {
+      immediate: true,
+      handler (clusters) { this.online.track(clusters.map(c => c.uuid)) },
+    },
+  },
+
+  unmounted () {
+    this.online.stop()
+  },
+
   async mounted () {
+    this.online.start()
     await this.n.start()
     await this.c.start()
     await this.d.start()

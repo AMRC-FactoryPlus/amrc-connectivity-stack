@@ -6,6 +6,7 @@ import type {ColumnDef} from '@tanstack/vue-table'
 import {h} from 'vue'
 
 import DataTableColumnHeader from '@/components/ui/data-table/DataTableColumnHeader.vue'
+import {HOST_STATUS} from '@/lib/cluster-online.js'
 
 export interface Host {
     arch: string,
@@ -15,6 +16,8 @@ export interface Host {
     os_version: string,
     ready: boolean,
     specialised: string,
+    /* 'online', 'offline' or 'unknown', from host_status */
+    status?: string,
 }
 
 export const hostColumns: ColumnDef<Host>[] = [
@@ -93,16 +96,17 @@ export const hostColumns: ColumnDef<Host>[] = [
         },
     },
     {
-        accessorKey: 'ready',
-        accessorFn: (row) => row.ready,
+        accessorKey: 'status',
+        accessorFn: (row) => row.status ?? (row.ready ? 'online' : 'offline'),
         header: ({column}) => h(DataTableColumnHeader, {
             column,
             title: 'Status'
         }),
 
         cell: ({row}) => {
+            const status = HOST_STATUS[row.getValue('status') as string] ?? HOST_STATUS.unknown
             return h('div', {class: 'flex max-w-[500px] truncate'}, [
-                h('div', {class: `max-w-[500px] truncate px-1.5 py-0.5 rounded-md text-sm font-bold uppercase tracking-wide text-white ${row.getValue('ready') ? 'bg-green-600' : 'bg-red-600'}`},  row.getValue('ready') ? 'Online' : 'Offline'),
+                h('div', {class: `max-w-[500px] truncate px-1.5 py-0.5 rounded-md text-sm font-bold uppercase tracking-wide text-white ${status.colour}`}, status.label),
             ])
         },
         filterFn: (row, id, value) => {

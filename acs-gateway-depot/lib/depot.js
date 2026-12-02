@@ -9,6 +9,7 @@ import timers from "timers/promises";
 
 import { State }        from "./constants.js";
 import { DepotError }   from "./errors.js";
+import { join_version } from "./k3s.js";
 import { build_autoinstall, hash_password, random_password }
     from "./autoinstall.js";
 
@@ -64,6 +65,7 @@ export class Depot {
         return {
             defaults:       { admin_user: this.defaults.admin_user },
             k3s_version:    this.payload.versions.K3S_VERSION,
+            k3s_previous:   this.payload.versions.K3S_PREVIOUS,
         };
     }
 
@@ -446,6 +448,11 @@ export class Depot {
             if (!address)
                 throw new DepotError(409,
                     "That gateway has not reported its northbound address.");
+            /* Refuse now, on the form, if the first gateway already
+             * says its cluster runs a k3s we cannot join. The version is
+             * checked again when it hands over the token. */
+            if (server.report?.k3s)
+                this.join_k3s(box, server.report.k3s, name);
             ob.server = server.id;
             ob.cluster = server.onboard.cluster;
             work = () => this.join_with_server(box, server,
@@ -456,11 +463,21 @@ export class Depot {
             if (!/^https:\/\/\S+$/.test(body.k3s_url ?? "") || !body.k3s_token)
                 throw new DepotError(400,
                     "Choose the gateway to join, or give the cluster's address (https://host:6443) and its join token.");
-            const job = { type: "onboard", mode,
-                k3s_url: body.k3s_url, k3s_token: body.k3s_token };
+            const cluster = { k3s_url: body.k3s_url, k3s_token: body.k3s_token };
             work = async () => {
+                this.step(box, "Asking the cluster which k3s version it runs");
+                const { version } = await this.run_job(box,
+                    { type: "k3s-version", ...cluster }, 2 * 60 * 1000)
+                    .catch(err => {
+                        throw new DepotError(502,
+                            `The gateway could not ask the cluster which k3s version it runs. ${err.message}`);
+                    });
+                const k3s = this.join_k3s(box, version, cluster.k3s_url, true);
+
                 this.step(box, "Waiting for the gateway to join the cluster");
-                await this.run_job(box, job, 30 * 60 * 1000);
+                await this.run_job(box,
+                    { type: "onboard", mode, ...cluster, ...k3s },
+                    30 * 60 * 1000);
                 this.finish_onboard(box, true);
             };
         }
@@ -509,7 +526,8 @@ export class Depot {
         try {
             await this.run_job(box,
                 { type: "onboard", mode: "create",
-                    bootstrap_url: bootstrap, token },
+                    bootstrap_url: bootstrap, token,
+                    ...this.k3s_job(box, this.payload.versions.K3S_VERSION) },
                 45 * 60 * 1000);
         }
         finally {
@@ -535,17 +553,44 @@ export class Depot {
     async join_with_server (box, server, k3s_url) {
         const name = server.report?.hostname ?? "the first gateway";
         this.step(box, `Asking ${name} for a join token`);
-        const { token } = await this.run_job(server,
+        const { token, version } = await this.run_job(server,
             { type: "join-token" }, 5 * 60 * 1000);
         if (!token)
             throw new DepotError(502, `${name} did not return a join token.`);
+        /* The first gateway says which k3s its API server runs. An agent
+         * from before it did only reports its own binary's version. */
+        const k3s = this.join_k3s(box, version || server.report?.k3s, name);
 
         this.step(box, `The gateway is joining the cluster of ${name}`);
         await this.run_job(box,
-            { type: "onboard", mode: "join", k3s_url, k3s_token: token },
+            { type: "onboard", mode: "join", k3s_url, k3s_token: token, ...k3s },
             30 * 60 * 1000);
         this.finish_onboard(box, false);
         await this.wait_for_host(box, server.onboard.cluster.uuid);
+    }
+
+    /* What an onboard job says about the K3s to install. */
+    k3s_job (box, version) {
+        const k3s = this.payload.k3s_for(box.inventory.arch, version);
+        return { k3s_version: k3s.version, k3s_sha256: k3s.sha };
+    }
+
+    /* The K3s for a gateway joining a cluster whose control plane runs
+     * `control`, or an error for the person if we cannot join it. */
+    join_k3s (box, control, where, by_hand = false) {
+        try {
+            return this.k3s_job(box, join_version(control, this.payload.versions));
+        }
+        catch (err) {
+            if (!(err instanceof DepotError)) throw err;
+            /* A token from `k3s token create` lets the gateway ask the
+             * cluster's API server. The node-token file may not. */
+            const msg = by_hand && !control
+                ? `${err.message} Make a join token on the cluster with "k3s token create" and try again.`
+                : err.message;
+            this.log("Refusing to join gateway %s to %s: %s", box.id, where, msg);
+            throw new DepotError(err.status, msg);
+        }
     }
 
     finish_onboard (box, reported) {

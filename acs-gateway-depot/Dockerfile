@@ -18,14 +18,20 @@ RUN sh -ex <<'SHELL'
     npm install --save=false --omit=dev --install-links
 SHELL
 COPY --chown=node . .
-# The gateways are amd64. The K3s version and its checksum are pinned in
-# gateway/versions.env. We serve the binary to a gateway while it
-# installs, so the depot stick does not go out of date.
+# The gateways are amd64. The K3s versions and their checksums are pinned
+# in gateway/versions.env: the release pin, which new clusters get, and
+# the ladder entry before it, for joining a cluster that has not moved to
+# the pin yet. We serve the binaries to a gateway while it installs, so
+# the depot stick does not go out of date.
 RUN sh -ex <<'SHELL'
     . ./gateway/versions.env
-    mkdir k3s
-    wget -O k3s/k3s-amd64 "https://github.com/k3s-io/k3s/releases/download/$(echo "$K3S_VERSION" | sed 's/+/%2B/')/k3s"
-    echo "$K3S_SHA256_amd64  k3s/k3s-amd64" | sha256sum -c
+    get () {
+        mkdir -p "k3s/$1"
+        wget -O "k3s/$1/k3s-amd64" "https://github.com/k3s-io/k3s/releases/download/$(echo "$1" | sed 's/+/%2B/')/k3s"
+        echo "$2  k3s/$1/k3s-amd64" | sha256sum -c
+    }
+    get "$K3S_VERSION" "$K3S_SHA256_amd64"
+    get "$K3S_PREVIOUS" "$K3S_PREVIOUS_SHA256_amd64"
 SHELL
 # Declare this late: changing an ARG reruns every RUN after it
 ARG revision=unknown

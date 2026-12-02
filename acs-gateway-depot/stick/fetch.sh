@@ -3,7 +3,9 @@
 # Copyright 2026 University of Sheffield AMRC
 #
 # Downloads what a gateway install needs and checks it against the
-# checksums in versions.env: the Ubuntu Server image and the K3s binary.
+# checksums in versions.env: the Ubuntu Server image and the K3s binaries
+# (the pin as k3s-<arch>, and the version before it as
+# k3s-<arch>-<version>, for joining a cluster that has not moved yet).
 # Run this on a machine with internet access. Files land in cache/, or
 # in $DEPOT_CACHE if that is set.
 #
@@ -52,6 +54,10 @@ if [ "${STICK_ONLY:-}" != yes ]; then
     k3s_sha="K3S_SHA256_$arch"
     fetch "k3s-$arch" \
         "https://github.com/k3s-io/k3s/releases/download/${K3S_VERSION//+/%2B}/$k3s_asset" \
+        "${!k3s_sha}"
+    k3s_sha="K3S_PREVIOUS_SHA256_$arch"
+    fetch "k3s-$arch-$K3S_PREVIOUS" \
+        "https://github.com/k3s-io/k3s/releases/download/${K3S_PREVIOUS//+/%2B}/$k3s_asset" \
         "${!k3s_sha}"
 fi
 

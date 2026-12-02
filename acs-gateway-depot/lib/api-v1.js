@@ -80,6 +80,7 @@ export class APIv1 {
             this.wrap(this.install_journal));
         api.get("/payload/gateway-:sha.tar.gz", this.wrap(this.archive));
         api.get("/payload/k3s-:arch", this.wrap(this.k3s));
+        api.get("/payload/k3s/:version/k3s-:arch", this.wrap(this.k3s));
         /* The depot stick holds no settings and no secrets, and a
          * browser downloads it without Factory+ credentials. */
         api.get("/payload/:name.iso", this.wrap(this.stick_file));
@@ -127,7 +128,8 @@ export class APIv1 {
 
     k3s (req, res) {
         res.type("application/octet-stream")
-            .sendFile(this.payload.k3s_for(req.params.arch).file);
+            .sendFile(this.payload.k3s_for(req.params.arch,
+                req.params.version ?? this.payload.versions.K3S_VERSION).file);
     }
 
     stick_file (req, res) {

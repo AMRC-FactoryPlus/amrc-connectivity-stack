@@ -97,6 +97,16 @@ const routes = [
     },
   },
   {
+    /* Loaded on demand: only its page draws the graph. */
+    path: '/visualiser',
+    component: () => import('@pages/Visualiser.vue'),
+    meta: {
+      section: 'visualiser',
+      name: 'Visualiser',
+      icon: 'circle-nodes',
+    },
+  },
+  {
     path: "/login",
     component: Login,
     meta: {

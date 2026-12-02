@@ -49,8 +49,10 @@ UNS. The UNS historian starts writing a device when it first appears
 on the UNS, and Data Access does not fall back to the `default` bucket
 for earlier windows.
 
-The `uns` bucket holds some metrics the `default` bucket does not:
-metrics marked transient, which the Sparkplug historian drops. A
+Neither historian writes a metric marked transient, which is a metric
+with recording switched off. The `uns` bucket can still hold points
+for such a metric that the `default` bucket does not, written by ACS
+7.11.0 and earlier, where the UNS historian wrote transient metrics. A
 download of a `UNS device` dataset returns everything the bucket holds
 for the device, so it can include these. It does not include the birth
 metadata (`Instance_UUID` and `Schema_UUID`) or the `Device Control`
@@ -492,8 +494,8 @@ through both stores appears once for each, and a download reads it from
 both. A device with no origin map has `"metrics": []`.
 
 The list comes from the origin map, not from the bucket. A download of
-a `UNS device` dataset can also return transient metrics, which the
-list does not show (see [UNS device](#uns-device)).
+a `UNS device` dataset can also return points the bucket holds for
+transient metrics, which the list does not show (see [UNS device](#uns-device)).
 
 A metric's `path` is its full Sparkplug metric name. Send it as a
 `metrics` selector to `POST v1/data/:uuid` to download only that

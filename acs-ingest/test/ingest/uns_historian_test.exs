@@ -147,7 +147,23 @@ defmodule Ingest.UnsHistorianTest do
 
       assert point(1.5, Simulated: "false", RunId: "run-7") == [line("X:d", 1.5)]
       assert point(1.5, Simulated: "TRUE") == [line("X:d", 1.5)]
-      assert point(1.5, Transient: "true") == [line("X:d", 1.5)]
+    end
+
+    # Differs: the JS wrote these, so a metric with recording switched
+    # off was still in the UNS bucket.
+    test "a transient metric is skipped when Transient is exactly \"true\"" do
+      {points, log} = with_log(fn -> point(1.5, Transient: "true") end)
+      assert points == []
+      assert log =~ ~s(Skipped a message on "#{@dev}/X": it is transient)
+      refute log =~ "[warning]"
+
+      batch = ~s({"timestamp":"#{@t1}","value":1.5,"batch":[{"timestamp":"#{@t2}","value":2.5}]})
+      assert points(@dev <> "/X", batch, props(Transient: "true")) == []
+
+      assert point(1.5, Transient: "false") == [line("X:d", 1.5)]
+      assert point(1.5, Transient: "TRUE") == [line("X:d", 1.5)]
+      assert point(1.5, Transient: "") == [line("X:d", 1.5)]
+      assert point(1.5, Transient: nil) == [line("X:d", 1.5)]
     end
 
     test "the unit" do
@@ -440,15 +456,13 @@ defmodule Ingest.UnsHistorianTest do
     # Differs: MQTT.js made each an array. The JS wrote two Units
     # unescaped, which InfluxDB can't parse, and crashed on two paths.
     test "a message with a property the historian reads given twice is skipped" do
-      for key <- ~w(Unit Type InstanceUUIDPath SchemaUUIDPath Simulated RunId) do
+      for key <- ~w(Unit Type InstanceUUIDPath SchemaUUIDPath Transient Simulated RunId) do
         props = props(Simulated: "true", RunId: "r") ++ [{key, "x"}]
         assert skipped(json(1), props) == "it has the user property #{key} more than once"
       end
 
       # Others don't matter.
-      assert point(1, InstanceUUID: "i-top") == [line("X:d", "1.0")]
-
-      assert points(@dev <> "/X", json(1), props() ++ [{"Transient", "true"}]) == [
+      assert points(@dev <> "/X", json(1), props() ++ [{"InstanceUUID", "i-top"}]) == [
                line("X:d", "1.0")
              ]
     end

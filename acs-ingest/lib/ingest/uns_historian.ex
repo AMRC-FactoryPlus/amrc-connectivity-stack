@@ -6,7 +6,8 @@ defmodule Ingest.UnsHistorian do
   @moduledoc """
   The UNS historian: an `Ingest.Uns.Consumer` that writes the messages
   under `UNS/v1` to InfluxDB. It writes the points the JS UNS historian
-  it replaced wrote, except where those were wrong or crashed it.
+  it replaced wrote, except where those were wrong or crashed it, and
+  except for transient metrics, which it doesn't write.
 
   It runs in the UNS path's workers, so decoding and encoding are spread
   across the cores, and hands each message's lines to an
@@ -57,8 +58,15 @@ defmodule Ingest.UnsHistorian do
 
   ## Skips
 
-  The rule is that a value is never written with the wrong type or the
-  wrong value. A message is skipped, with a warning, when:
+  A message whose `Transient` user property is exactly `"true"` is
+  skipped, with a debug log. Its metric has recording to the historian
+  switched off, and the Sparkplug historian skips it too. The JS wrote
+  these, so switching recording off only kept a metric out of the
+  Sparkplug historian's bucket. A message with no `Transient` is
+  written.
+
+  Otherwise the rule is that a value is never written with the wrong
+  type or the wrong value. A message is skipped, with a warning, when:
 
     * it has no user properties, or no `InstanceUUIDPath` or
       `SchemaUUIDPath`, or one of those the historian reads more than
@@ -99,7 +107,7 @@ defmodule Ingest.UnsHistorian do
   @bytes ~w(Bytes File)
 
   # The user properties the historian reads.
-  @read ~w(InstanceUUIDPath SchemaUUIDPath Unit Type Simulated RunId)
+  @read ~w(InstanceUUIDPath SchemaUUIDPath Transient Unit Type Simulated RunId)
 
   @levels ~w(enterprise site area workCenter workUnit)
 
@@ -122,9 +130,14 @@ defmodule Ingest.UnsHistorian do
     topic = String.replace_invalid(topic)
 
     with {:ok, props} <- user_properties(properties),
+         :ok <- recorded(props),
          {:ok, samples} <- UnsPayload.decode(payload) do
       lines(topic, props, samples, received)
     else
+      :transient ->
+        Logger.debug("Skipped a message on #{inspect(topic)}: it is transient")
+        []
+
       {:error, reason} ->
         Logger.warning("Skipped a message on #{inspect(topic)}: #{reason}")
         []
@@ -165,6 +178,11 @@ defmodule Ingest.UnsHistorian do
   defp required(props, key) do
     if Map.has_key?(props, key), do: :ok, else: {:error, "it has no #{key} user property"}
   end
+
+  # A transient metric is one with recording to the historian switched
+  # off. Only "true" says so, as with Simulated.
+  defp recorded(%{"Transient" => "true"}), do: :transient
+  defp recorded(_props), do: :ok
 
   defp lines(topic, props, [payload | batch], received) do
     segments = String.split(topic, "/")

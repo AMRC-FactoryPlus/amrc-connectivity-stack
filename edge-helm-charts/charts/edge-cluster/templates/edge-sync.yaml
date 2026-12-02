@@ -37,6 +37,11 @@ spec:
               value: /config/krb5-conf/krb5.conf
             - name: KUBESEAL_TEMP
               value: /cert
+            # Tells the Cluster Manager it may write k3s upgrade Plans.
+            # Flux rejects the whole cluster repo if a Plan is there
+            # and nothing on the cluster knows what a Plan is.
+            - name: UPGRADE_CONTROLLER
+              value: {{ include "edge-cluster.systemUpgrade" . | default "false" | quote }}
           envFrom:
             - configMapRef:
                 name: cluster-config

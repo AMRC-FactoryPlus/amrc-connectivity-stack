@@ -24,6 +24,9 @@ export class Nodes {
         this.cluster = opts.cluster;
         this.kc = opts.kubeconfig;
         this.namespace = opts.namespace;
+        /* Whether this cluster runs system-upgrade-controller, so the
+         * Cluster Manager may write k3s upgrade Plans for it. */
+        this.upgrade_controller = !!opts.upgrade_controller;
 
         this.cdb = this.fplus.ConfigDB;
         this.log = this.fplus.debug.log.bind(this.fplus.debug, "hosts");
@@ -78,7 +81,10 @@ export class Nodes {
         return rx.of(nodes.valueSeq().toArray()).pipe(
             rx.tap(hosts => 
                 this.log("Updating hosts for %s: %o", this.cluster, hosts)),
-            rx.map(hosts => ({ hosts })),
+            rx.map(hosts => ({
+                hosts,
+                upgrade_controller: this.upgrade_controller,
+            })),
             rx.mergeMap(data => 
                 cdb.patch_config(app, this.cluster, "merge", data)),
             rxx.retry_backoff(5000,

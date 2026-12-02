@@ -32,6 +32,7 @@ const namespace = kubeconfig
 
 const nodes = await new Nodes({
     fplus, cluster, kubeconfig, namespace,
+    upgrade_controller: process.env.UPGRADE_CONTROLLER == "true",
 }).init();
 
 const kubeseal = await new Kubeseal({

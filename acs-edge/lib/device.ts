@@ -3,6 +3,7 @@
  */
 
 import { log } from "./helpers/log.js";
+import { inside_deadband } from "./helpers/deadband.js";
 import { SparkplugNode } from "./sparkplugNode.js";
 import {
     Metrics,
@@ -415,11 +416,13 @@ export class Device {
                                         processedValue = Long.fromString(processedValue.toString());
                                     }
 
-                                    // If it has a sensible value and is different from the current value.
+                                    // If it has a sensible value, is different from the current value
+                                    // and has moved outside the metric's deadband.
                                     // false is a value: without it a Boolean metric never published false,
                                     // and so never published again after its first true.
                                     if ((processedValue || processedValue === 0 || processedValue === false)
-                                        && (metric.value !== processedValue)) {
+                                        && (metric.value !== processedValue)
+                                        && !inside_deadband(metric, processedValue)) {
                                         // Create a copy of the metric with the new value and timestamp.
                                         // timestampNs takes precedence for sub-ms precision, same as
                                         // the non-batched JSON path.
@@ -465,12 +468,12 @@ export class Device {
                                     newVal = Long.fromString(newVal.toString());
                                 }
 
-                                // If it has a sensible value...
-                                // + Use the deadband here
-
+                                // If it has a sensible value, is different from the current value
+                                // and has moved outside the metric's deadband
                                 if (
                                     (newVal || newVal == 0)
                                     && (metric.value !== newVal)
+                                    && !inside_deadband(metric, newVal)
                                 ) {
                                     // Extract timestamps from the payload if provided.
                                     // timestampNs takes precedence for sub-ms precision;

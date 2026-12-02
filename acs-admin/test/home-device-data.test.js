@@ -102,3 +102,30 @@ describe('search devices', () => {
     expect(search_devices(devices, '  ')).toHaveLength(2)
   })
 })
+
+describe('device status', async () => {
+  const { device_status } = await import('../src/lib/home/device-data.js')
+  const now = Date.parse('2026-12-02T12:00:00Z')
+  const at = (quality, timestamp, value = 1) => ({ value, quality, timestamp })
+  const dev = (...comps) => ({ value: null, components: Object.fromEntries(comps.map((c, i) => [i, c])) })
+
+  it('is active when a value changed in the last five minutes', () => {
+    expect(device_status(dev(at('Good', '2026-12-02T11:58:00Z'), at('Good', '2026-12-02T09:00:00Z')), now))
+      .toEqual({ state: 'active', latest: '2026-12-02T11:58:00Z' })
+  })
+
+  it('is quiet when online with nothing new', () => {
+    expect(device_status(dev(at('Good', '2026-12-02T11:00:00Z')), now).state).toBe('quiet')
+    expect(device_status(dev(at('Uncertain', '2026-12-02T11:00:00Z')), now).state).toBe('quiet')
+  })
+
+  it('is offline when i3X marks its values Bad, keeping when it last sent', () => {
+    expect(device_status(dev(at('Bad', '2026-12-02T11:59:00Z')), now))
+      .toEqual({ state: 'offline', latest: '2026-12-02T11:59:00Z' })
+  })
+
+  it('has no data when no value has come in, and is unknown before the read', () => {
+    expect(device_status(dev(at('GoodNoData', '2026-12-02T12:00:00Z', null)), now).state).toBe('nodata')
+    expect(device_status(null, now).state).toBe('unknown')
+  })
+})

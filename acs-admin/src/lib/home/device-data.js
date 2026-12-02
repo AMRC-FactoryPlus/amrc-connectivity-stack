@@ -115,3 +115,34 @@ export function search_devices (devices, text) {
         return words.every(w => hay.includes(w));
     });
 }
+
+/* A device that changed a value this recently counts as active. Edge
+ * Agents publish on change, so a quiet device is not a broken one. */
+export const ACTIVE_WINDOW = 5 * 60 * 1000;
+
+/** Whether a device is sending data, from its value read with
+ * maxDepth 0. i3X marks every value of an offline device Bad, and
+ * stamps each value with when it last changed.
+ *
+ * @returns { state, latest }: `latest` is the newest value time, or
+ *   null; `state` is one of
+ *   - unknown: not read yet.
+ *   - offline: i3X says the device is offline.
+ *   - nodata: online, with no values yet.
+ *   - active: a value changed within ACTIVE_WINDOW of `now`.
+ *   - quiet: online, with nothing new within ACTIVE_WINDOW. */
+export function device_status (value, now = Date.now()) {
+    if (!value) return { state: "unknown", latest: null };
+    const comps = Object.values(value.components ?? {});
+    const leaves = comps.length ? comps : [value];
+    const latest = leaves
+        .filter(c => c.value != null && c.timestamp)
+        .map(c => c.timestamp)
+        .sort()
+        .at(-1) ?? null;
+    if (leaves.some(c => c.quality == "Bad"))
+        return { state: "offline", latest };
+    if (!latest) return { state: "nodata", latest };
+    const age = now - new Date(latest).getTime();
+    return { state: age <= ACTIVE_WINDOW ? "active" : "quiet", latest };
+}

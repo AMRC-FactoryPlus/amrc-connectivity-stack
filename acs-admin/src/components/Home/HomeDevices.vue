@@ -9,7 +9,7 @@
      (lib/home/device-data.js): one device fills it with every value,
      a few get a card each, many get a searchable list. -->
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import dayjs from 'dayjs'
 import relativeTime from 'dayjs/plugin/relativeTime'
 import { Input } from '@components/ui/input'
@@ -17,7 +17,8 @@ import { useI3xClient, REL } from '@/composables/useI3xClient.js'
 import { serviceClientReady } from '@store/useServiceClientReady.js'
 import { devices_from_tree, path_label, HAS_CHILDREN, ISA95_LEVEL_TYPE } from '@/lib/datasets/i3x-devices.js'
 import {
-  DEVICE_CARDS, device_view, device_points, format_value, group_points, main_points, search_devices,
+  DEVICE_CARDS, device_status, device_view, device_points, format_value, group_points, main_points,
+  search_devices,
 } from '@/lib/home/device-data.js'
 
 dayjs.extend(relativeTime)
@@ -38,6 +39,7 @@ const error = ref(null)
 const children = shallowRef(new Map())
 const values = shallowRef(new Map())
 const search = ref('')
+const now = ref(Date.now())
 
 const view = computed(() => devices.value ? device_view(devices.value.length) : 'loading')
 const shown = computed(() => {
@@ -46,6 +48,26 @@ const shown = computed(() => {
   return []
 })
 const found = computed(() => devices.value ? search_devices(devices.value, search.value) : [])
+const rows = computed(() => found.value.slice(0, LIST_ROWS))
+/* The devices on screen: their values are read, and read again. */
+const on_screen = computed(() => view.value === 'list' ? rows.value : shown.value)
+
+/* The status dot of a device. */
+const Dot = {
+  unknown: { dot: 'bg-slate-200 animate-pulse', text: 'Checking' },
+  offline: { dot: 'bg-slate-400', text: 'Offline' },
+  nodata: { dot: 'bg-slate-200', text: 'No data yet' },
+  active: { dot: 'bg-green-500', text: 'Active' },
+  quiet: { dot: 'border-2 border-green-500', text: 'Online, quiet' },
+}
+function status (uuid) {
+  const { state, latest } = device_status(values.value.get(uuid), now.value)
+  const said = Dot[state]
+  const title = latest && state !== 'unknown'
+    ? `${said.text}. Last value ${dayjs(latest).from(now.value)}.`
+    : `${said.text}.`
+  return { dot: said.dot, title }
+}
 
 /* Each shown device with its points, and when it last reported. */
 const cards = computed(() => shown.value.map(d => {
@@ -89,13 +111,18 @@ async function load_trees (uuids) {
 }
 
 async function load_values () {
-  const uuids = shown.value.map(d => d.uuid)
+  const uuids = on_screen.value.map(d => d.uuid)
+  now.value = Date.now()
   if (!uuids.length) return
   const { results } = await i3x.getValueBulk(uuids, 0)
-  values.value = new Map(results.filter(r => r.success).map(r => [r.elementId, r.result]))
+  const next = new Map(values.value)
+  for (const r of results) if (r.success) next.set(r.elementId, r.result)
+  values.value = next
 }
+const refresh = () => load_values().catch(e => console.warn('Home: device values did not refresh', e))
 
 let timer = null
+let stop_watch = null
 let gone = false
 
 onMounted(async () => {
@@ -104,12 +131,16 @@ onMounted(async () => {
     const list = await load_devices()
     if (gone) return
     devices.value = list
-    if (!shown.value.length) return
     await Promise.all([load_trees(shown.value.map(d => d.uuid)), load_values()])
     if (gone) return
-    timer = setInterval(() => {
-      if (!document.hidden) load_values().catch(e => console.warn('Home: device values did not refresh', e))
-    }, REFRESH)
+    /* A search shows other rows; read their values for the dots once
+     * the typing stops. Made after an await, so stopped by hand. */
+    let typing = null
+    stop_watch = watch(() => on_screen.value.map(d => d.uuid).join(), () => {
+      clearTimeout(typing)
+      typing = setTimeout(refresh, 300)
+    })
+    timer = setInterval(() => { if (!document.hidden) refresh() }, REFRESH)
   }
   catch (e) {
     console.warn('Home: devices did not load from i3X', e)
@@ -121,6 +152,7 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   gone = true
   clearInterval(timer)
+  stop_watch?.()
 })
 </script>
 
@@ -149,7 +181,10 @@ onBeforeUnmount(() => {
     <div v-else-if="view === 'one'" v-for="d in cards" :key="d.uuid" class="flex flex-col gap-4 rounded-lg border bg-white p-5 shadow-sm">
       <div class="flex flex-wrap items-start justify-between gap-2">
         <div class="min-w-0">
-          <RouterLink :to="explorer(d.uuid)" class="text-xl font-semibold hover:underline underline-offset-2">{{ d.name }}</RouterLink>
+          <div class="flex items-center gap-2">
+            <RouterLink :to="explorer(d.uuid)" class="text-xl font-semibold hover:underline underline-offset-2">{{ d.name }}</RouterLink>
+            <span class="size-2.5 shrink-0 rounded-full" :class="status(d.uuid).dot" :title="status(d.uuid).title" role="img" :aria-label="status(d.uuid).title"></span>
+          </div>
           <div class="text-sm text-slate-500">{{ path_label(d.path) }}</div>
         </div>
         <span class="text-xs text-slate-400" :title="d.latest ?? ''">Updated {{ when(d.latest) }}</span>
@@ -178,7 +213,10 @@ onBeforeUnmount(() => {
       <div v-for="d in cards" :key="d.uuid" class="flex flex-col rounded-lg border bg-white shadow-sm">
         <RouterLink :to="explorer(d.uuid)" class="flex items-start justify-between gap-2 border-b px-4 py-3 hover:bg-slate-50">
           <div class="min-w-0">
-            <div class="truncate font-semibold">{{ d.name }}</div>
+            <div class="flex items-center gap-2">
+              <span class="truncate font-semibold">{{ d.name }}</span>
+              <span class="size-2 shrink-0 rounded-full" :class="status(d.uuid).dot" :title="status(d.uuid).title" role="img" :aria-label="status(d.uuid).title"></span>
+            </div>
             <div class="truncate text-xs text-slate-500">{{ path_label(d.path) }}</div>
           </div>
           <span class="shrink-0 text-xs text-slate-400" :title="d.latest ?? ''">{{ when(d.latest) }}</span>
@@ -207,10 +245,11 @@ onBeforeUnmount(() => {
         <Input v-model="search" type="search" placeholder="Find a device by name or place" aria-label="Find a device" />
       </div>
       <ul v-if="found.length">
-        <li v-for="(d, i) in found.slice(0, LIST_ROWS)" :key="d.uuid" :class="i && 'border-t'">
+        <li v-for="(d, i) in rows" :key="d.uuid" :class="i && 'border-t'">
           <RouterLink :to="explorer(d.uuid)" class="flex items-center gap-3 px-4 py-2.5 text-sm hover:bg-slate-50">
             <i class="fa-solid fa-microchip fa-fw text-slate-400"></i>
             <span class="min-w-0 truncate font-medium">{{ d.name }}</span>
+            <span class="size-2 shrink-0 rounded-full" :class="status(d.uuid).dot" :title="status(d.uuid).title" role="img" :aria-label="status(d.uuid).title"></span>
             <span class="ml-auto min-w-0 truncate text-xs text-slate-500">{{ path_label(d.path) }}</span>
           </RouterLink>
         </li>

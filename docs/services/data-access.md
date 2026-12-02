@@ -562,8 +562,10 @@ the first segment of the row's `path` tag, the Sparkplug device ID, and
 source` download of the same device have identical `device`, `metric`,
 `path` and `unit` columns.
 
-The historians do not tag every point with its nearest instance: a
-metric one object inside the device has no `bottomLevelInstance` tag.
+The historians have not always tagged every point with its nearest
+instance. The UNS historian, and the Sparkplug historian before it
+matched schema paths by the framework rule, leave the
+`bottomLevelInstance` tag off a metric one object inside the device.
 Data Access fills `instance_uuid` and `schema_uuid` from the
 `usesInstances` and `usesSchemas` tags in that case, so the columns are
 right for data that is already stored.

@@ -189,8 +189,7 @@ defmodule Ingest.UnsIngesterTest do
                hierarchy_messages() ++
                  [
                    {@prefix <> "Phases/1/Voltage", json(1, "230.5"), volts},
-                   {@prefix <> "Phases/10/Voltage", json(1, "231"),
-                    props("Double", instances: "i-top:i-ph1", schemas: "s-top:s-ph1")},
+                   {@prefix <> "Phases/10/Voltage", json(1, "231"), props("Double")},
                    {@prefix <> "Status", json(1, ~s("ok")), props("String")},
                    {@prefix <> "Secret", json(1, ~s("x")), props("String", transient: "true")},
                    {@prefix <> "Unit/Empty", json(1, "1"), props("Double")},

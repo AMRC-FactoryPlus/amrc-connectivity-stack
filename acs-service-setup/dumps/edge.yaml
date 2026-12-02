@@ -25,15 +25,6 @@ objects:
       subclassOf:
         - !u Files.Class.File
 
-  # Not currently used. This would be difficult to implement with the
-  # current implementation of composite perms as classes; we don't
-  # support multi-rank classes yet.
-  !u Auth.Class.PermissionGroup:
-    !u Edge.Group.EdgePermission:
-      name: "Edge-managed permissions"
-      subclassOf:
-        - !u Auth.Class.Permission
-
   !u Auth.Class.ServiceRole:
     !u ACS.Group.CentralMonitor:
       name: "Central monitor"

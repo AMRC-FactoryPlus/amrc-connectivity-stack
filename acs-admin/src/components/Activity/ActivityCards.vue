@@ -8,7 +8,7 @@
 <template>
   <div class="grid gap-3 grid-cols-[repeat(auto-fill,minmax(20rem,1fr))]">
     <article v-for="row in rows" :key="row.uuid" :ref="el => set_ref(row.uuid, el)"
-        class="flex flex-col gap-3 rounded-lg border px-4 pt-4 pb-3 transition-colors duration-700"
+        class="flex flex-col gap-3 rounded-lg border px-4 pt-4 pb-3 transition-colors duration-700 ease-out"
         :class="CARD[row.status]">
       <div class="flex items-center justify-between">
         <StatusDot :status="row.status" :still="paused"/>

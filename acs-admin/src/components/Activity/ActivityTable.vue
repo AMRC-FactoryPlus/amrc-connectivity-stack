@@ -13,13 +13,14 @@
           <th scope="col" class="w-24 px-3.5 py-2.5">Status</th>
           <th scope="col" class="px-3.5 py-2.5">Device</th>
           <th scope="col" class="hidden w-44 px-3.5 py-2.5 lg:table-cell">Updates, last 10 min</th>
+          <th scope="col" class="w-24 px-3.5 py-2.5 text-right" title="Updates since you opened this page">Updates</th>
           <th scope="col" class="w-20 px-3.5 py-2.5 text-right">Rate</th>
           <th scope="col" class="w-28 px-3.5 py-2.5 text-right">Last update</th>
         </tr>
       </thead>
       <tbody>
         <tr v-for="row in rows" :key="row.uuid" :ref="el => flasher.set(row.uuid, el)"
-            class="border-b border-slate-100 transition-[box-shadow] duration-700 last:border-0"
+            class="border-b border-slate-100 transition-[box-shadow] duration-700 ease-out last:border-0"
             :class="row.uuid === selected ? 'bg-slate-100' : 'hover:bg-slate-50'">
           <td class="px-3.5 py-2.5"><StatusDot :status="row.status" :still="paused"/></td>
           <td class="max-w-0 px-3.5 py-2">
@@ -36,6 +37,9 @@
             </div>
           </td>
           <td class="px-3.5 py-2.5 text-right tabular-nums" :title="`${row.count} updates since you opened this page`">
+            {{ row.count_text }}
+          </td>
+          <td class="px-3.5 py-2.5 text-right tabular-nums">
             <strong>{{ row.rate_text }}</strong><span class="text-slate-500">/min</span>
           </td>
           <td class="whitespace-nowrap px-3.5 py-2.5 text-right text-xs text-slate-600 tabular-nums">{{ row.ago }}</td>

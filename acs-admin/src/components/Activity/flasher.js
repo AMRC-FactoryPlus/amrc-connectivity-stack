@@ -19,18 +19,19 @@ export class Flasher {
     else this.els.delete(id)
   }
 
-  /* Add `cls` to the element for `ms`. While it is lit, further flashes
-   * are dropped, so a device that sends many times a second blinks
-   * rather than staying lit. The element should carry `duration-700`
-   * and a transition, so the colour comes at once and fades out. */
+  /* Add `cls` to the element for `ms`, at once, then let it fade out
+   * over the element's own transition (`duration-700`). The transition
+   * is off while the colour comes on, so it does not fade in. While it
+   * is lit, further flashes are dropped, so a device that sends many
+   * times a second blinks rather than staying lit. */
   flash (id, cls, ms) {
     const el = this.els.get(id)
     if (!el || this.timers.has(id)) return
     const classes = cls.split(' ')
-    el.classList.remove('duration-700')
+    el.style.transitionDuration = '0s'
     el.classList.add(...classes)
     const timer = setTimeout(() => {
-      el.classList.add('duration-700')
+      el.style.transitionDuration = ''
       el.classList.remove(...classes)
       this.timers.delete(id)
     }, ms)
@@ -38,7 +39,11 @@ export class Flasher {
   }
 
   stop () {
-    for (const t of this.timers.values()) clearTimeout(t.timer)
+    for (const [id, t] of this.timers) {
+      clearTimeout(t.timer)
+      const el = this.els.get(id)
+      if (el) el.style.transitionDuration = ''
+    }
     this.timers.clear()
   }
 }

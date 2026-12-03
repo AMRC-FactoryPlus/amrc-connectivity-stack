@@ -406,8 +406,9 @@ onBeforeUnmount(() => {
       </div>
     </div>
     <div v-else role="status"
-        class="flex min-h-[calc(100vh-8rem)] flex-1 items-center justify-center animate-pulse text-sm text-slate-500">
-      Reading devices...
+        class="flex min-h-[calc(100vh-8rem)] flex-1 flex-col items-center justify-center gap-2 animate-pulse">
+      <div class="text-2xl font-semibold leading-none tracking-tight">Loading</div>
+      <div class="text-sm text-slate-500 dark:text-slate-400">Reading devices...</div>
     </div>
   </div>
 </template>

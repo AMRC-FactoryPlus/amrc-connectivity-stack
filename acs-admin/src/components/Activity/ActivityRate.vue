@@ -3,7 +3,7 @@
   -->
 
 <!-- Live Activity's message rate graph: updates a minute over the last
-     ten minutes, one band per site stacked into the total, with a row
+     ten minutes, stretched over what it has until it has ten minutes, one band per site stacked into the total, with a row
      for each site under it. Choosing a site's row picks that site, as
      its chip above the table does, and the other bands fade. The page
      works the figures out every 5 s (lib/activity.js rate_series). -->
@@ -55,11 +55,27 @@ const tops = computed(() => {
   return out
 })
 
-const measured = computed(() => tops.value.at(-1)?.top.some(v => v != null) ?? false)
+/* The graph spans from its first measured step to now, so it fills
+ * the card from the first point. Once it has ten minutes it scrolls.
+ * A single step is drawn flat across the width. */
+const first = computed(() => tops.value.at(-1)?.top.findIndex(v => v != null) ?? -1)
+const measured = computed(() => first.value >= 0)
+const span = computed(() => measured.value ? steps.value - 1 - first.value : 0)
 const ymax = computed(() => nice_max(Math.max(0, ...(tops.value.at(-1)?.top ?? []).filter(v => v != null))))
 
-const x = i => (i / Math.max(1, steps.value - 1) * 100).toFixed(2)
+const frac = i => span.value ? (i - first.value) / span.value : 0
 const y = v => (100 - v / ymax.value * 100).toFixed(2)
+const at = (i, v) => span.value ? [`${(frac(i) * 100).toFixed(2)},${y(v)}`] : [`0,${y(v)}`, `100,${y(v)}`]
+
+/* "45 s ago", "5 min ago": how long before now a point on the axis is. */
+function ago_label (ms) {
+  const s = Math.round(ms / 1000)
+  return s < 120 ? `${s} s ago` : `${Math.round(s / 60)} min ago`
+}
+const axis = computed(() => {
+  const ms = span.value * props.step
+  return ms ? [ago_label(ms), ago_label(ms / 2), 'Now'] : ['', '', 'Now']
+})
 
 const drawn = computed(() => tops.value.map(({ top, under }, k) => {
   const b = props.bands[k]
@@ -67,8 +83,8 @@ const drawn = computed(() => tops.value.map(({ top, under }, k) => {
   const colour = b.other ? OTHER : COLOURS[k % COLOURS.length]
   const faded = props.place !== 'all' && props.place !== b.key
   if (!idx.length) return { key: b.key, colour, faded, line: '', area: '' }
-  const upper = idx.map(i => `${x(i)},${y(top[i])}`)
-  const lower = idx.slice().reverse().map(i => `${x(i)},${y(under?.[i] ?? 0)}`)
+  const upper = idx.flatMap(i => at(i, top[i]))
+  const lower = idx.slice().reverse().flatMap(i => at(i, under?.[i] ?? 0).reverse())
   return {
     key: b.key, colour, faded,
     line: `M${upper.join(' L')}`,
@@ -88,13 +104,12 @@ const hover = ref(-1)
 function move (e) {
   const r = e.currentTarget.getBoundingClientRect()
   const f = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width))
-  const i = Math.round(f * (steps.value - 1))
-  hover.value = tops.value.at(-1)?.top[i] == null ? -1 : i
+  hover.value = measured.value ? first.value + Math.round(f * span.value) : -1
 }
 const tip = computed(() => {
   const i = hover.value
   if (i < 0 || props.end == null || i >= steps.value) return null
-  const f = i / Math.max(1, steps.value - 1)
+  const f = span.value ? frac(i) : 1
   return {
     left: `${(f * 100).toFixed(2)}%`,
     shift: f > 0.7 ? '-100%' : f < 0.3 ? '0%' : '-50%',
@@ -119,7 +134,7 @@ const tip = computed(() => {
         <span>{{ short.format(ymax) }}</span><span>{{ short.format(ymax / 2) }}</span><span>0</span>
       </div>
       <div class="relative h-32" :class="measured ? 'cursor-crosshair' : ''" role="img"
-          aria-label="Updates a minute for each site, stacked, over the last 10 minutes"
+          aria-label="Updates a minute for each site, stacked, over up to the last 10 minutes"
           @mousemove="move" @mouseleave="hover = -1">
         <div class="absolute inset-x-0 top-0 border-t border-slate-100 dark:border-slate-800"></div>
         <div class="absolute inset-x-0 top-1/2 border-t border-slate-100 dark:border-slate-800"></div>
@@ -132,7 +147,7 @@ const tip = computed(() => {
           </g>
         </svg>
         <p v-else class="absolute inset-0 flex items-center justify-center text-xs text-slate-500 dark:text-slate-400">
-          The graph starts after 10 seconds.
+          Measuring data rates...
         </p>
         <template v-if="tip">
           <div class="pointer-events-none absolute inset-y-0 border-l border-dashed border-slate-400" :style="{ left: tip.left }"></div>
@@ -149,7 +164,7 @@ const tip = computed(() => {
       </div>
     </div>
     <div class="flex justify-between pl-[2.375rem] text-[11px] text-slate-500 dark:text-slate-400" aria-hidden="true">
-      <span>10 min ago</span><span>5 min ago</span><span>Now</span>
+      <span v-for="(t, i) in axis" :key="i">{{ t }}</span>
     </div>
 
     <div role="group" aria-label="Sites" class="flex flex-col border-t border-slate-100 pt-1.5 dark:border-slate-800">

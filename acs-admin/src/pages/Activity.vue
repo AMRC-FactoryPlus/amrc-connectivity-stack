@@ -79,9 +79,9 @@ const devices = shallowRef(null)
 const error = ref(null)
 const now = ref(Date.now())
 const paused = ref(false)
-/* The view, the stream, the site and the picked device are kept in the
- * address as view, stream (shown or hidden), site and device, so a
- * link opens the page the same way, on a wall display for instance.
+/* The view, the stream, the site and the flashes are kept in the
+ * address as view, stream (shown or hidden), site and flash (off), so
+ * a link opens the page the same way, on a wall display for instance.
  * The address wins. Without it, the view and the stream are as this
  * browser last left them. */
 const STREAMS = ['shown', 'hidden']
@@ -89,7 +89,9 @@ const text_param = v => typeof v === 'string' && v ? v : null
 const show_stream = ref((STREAMS.includes(route.query.stream) ? route.query.stream
   : localStorage.getItem(STREAM_KEY)) !== 'hidden')
 const place = ref(text_param(route.query.site) ?? 'all')
-const selected = ref(text_param(route.query.device))
+/* Whether updates flash green, in the table, the cards and the stream.
+ * On unless the address says flash=off. */
+const flashes = ref(route.query.flash !== 'off')
 const order = shallowRef([])
 /* Each device's rate as last worked out, every SORT ms. A device that
  * has none yet, at first or when it first sends, gets one worked out
@@ -126,7 +128,10 @@ const live = useI3xLive(items => {
   if (!sent.size) return
   values = next
   const t = Date.now()
-  started ??= t
+  if (started == null) {
+    started = t
+    start_rerate()
+  }
   const by_device = new Map()
   for (const it of items) {
     const d = owners.get(it?.elementId)
@@ -137,7 +142,7 @@ const live = useI3xLive(items => {
   for (const [d, its] of by_device) {
     record(stats_of(d), t)
     events.push({ key: ++seq, t, uuid: d, items: its })
-    if (!paused.value) {
+    if (!paused.value && flashes.value) {
       const comp = view.value === 'cards' ? cards.value : table.value
       comp?.flash(d, ...FLASH[view.value])
     }
@@ -240,31 +245,22 @@ function pick_site (key) {
   place.value = place.value === key ? 'all' : key
 }
 
-const picked = computed(() => rows.value.find(r => r.uuid === selected.value) ?? null)
-
 const point_name = id => names.get(id) ?? id.slice(0, 8)
 
-/* The picked device's values, from its component tree. */
-const picked_points = computed(() => {
-  void now.value
-  if (!picked.value) return []
-  return device_points(picked.value.uuid, children, values.get(picked.value.uuid))
-    .map(p => ({ id: p.id, name: point_name(p.id), value: format_value(p.value), quality: p.quality }))
-})
-
-/* The newest updates up to the redraw, for the picked device or all. */
+/* The newest updates up to the redraw. */
 const stream = computed(() => {
   const t = now.value
   const by = new Map((devices.value ?? []).map(d => [d.uuid, d]))
   const out = []
   for (let i = events.length - 1; i >= 0 && out.length < SHOW_EVENTS; i--) {
     const e = events[i]
-    if (e.t > t || (selected.value && e.uuid !== selected.value)) continue
+    if (e.t > t) continue
     out.push({
       key: e.key,
       time: clock(e.t),
       fresh: t - e.t < 500,
       device: by.get(e.uuid)?.name ?? e.uuid.slice(0, 8),
+      explorer: explorer(e.uuid),
       points: e.items.slice(0, SHOW_POINTS).map(it => ({
         id: it.elementId, name: point_name(it.elementId), value: format_value(it.value), quality: it.quality,
       })),
@@ -284,13 +280,13 @@ function set_view (v) {
 const here = route.path
 
 /* A change in the page goes into the address. */
-watch([view, show_stream, place, selected], () => {
+watch([view, show_stream, place, flashes], () => {
   if (route.path !== here) return
   const next = query_with(route.query, {
     view: view.value,
     stream: show_stream.value ? 'shown' : 'hidden',
     site: place.value === 'all' ? null : place.value,
-    device: selected.value,
+    flash: flashes.value ? null : 'off',
   })
   if (next) router.replace({ query: next })
 })
@@ -301,7 +297,7 @@ watch(() => route.query, q => {
   if (VIEWS.some(v => v.key === q.view)) view.value = q.view
   if (STREAMS.includes(q.stream)) show_stream.value = q.stream !== 'hidden'
   place.value = text_param(q.site) ?? 'all'
-  selected.value = text_param(q.device)
+  flashes.value = q.flash !== 'off'
 })
 
 function toggle_stream () {
@@ -400,6 +396,14 @@ async function follow () {
 
 let tick = null
 let sorter = null
+
+/* The rates are worked out every SORT ms from the first update, so the
+ * first full window is counted as soon as it ends, and the graph has
+ * its first point SORT ms after data starts. */
+function start_rerate () {
+  if (gone || sorter) return
+  sorter = setInterval(() => { if (!paused.value) rerate() }, SORT)
+}
 let repair = null
 let gone = false
 
@@ -419,7 +423,6 @@ onMounted(async () => {
     now.value = Date.now()
     for (const st of stats.values()) prune(st, now.value)
   }, 1000)
-  sorter = setInterval(() => { if (!paused.value) rerate() }, SORT)
   repair = setInterval(() => {
     if (!document.hidden)
       follow().catch(e => console.warn('Live Activity: refresh from i3X failed', e))
@@ -489,13 +492,11 @@ onBeforeUnmount(() => {
       </p>
       <ActivityCards v-else-if="view === 'cards'" ref="cards" :rows="shown" :paused="paused"/>
       <div v-else class="flex flex-wrap items-start gap-4">
-        <ActivityTable ref="table" class="flex-[999_1_36rem] min-w-0" :rows="shown" :selected="selected" :paused="paused"
-            @select="selected = $event"/>
+        <ActivityTable ref="table" class="flex-[999_1_36rem] min-w-0" :rows="shown" :paused="paused"/>
         <div v-if="show_stream" class="flex min-w-0 flex-[1_1_22rem] flex-col gap-4 lg:sticky lg:top-0 lg:max-h-[calc(100vh-7rem)]">
           <ActivityRate class="shrink-0" :bands="bands" :total="total" :place="place"
               :end="series.end" :step="SERIES_STEP_MS" @pick="pick_site"/>
-          <ActivityStream class="min-h-64 flex-1" :device="picked" :points="picked_points" :events="stream"
-              @select="selected = $event"/>
+          <ActivityStream class="min-h-64 flex-1" :events="stream" :flashes="flashes" @flashes="flashes = $event"/>
         </div>
       </div>
     </div>

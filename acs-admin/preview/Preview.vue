@@ -11,13 +11,13 @@
   -->
 
 <template>
-  <div class="flex h-screen flex-col bg-white">
+  <div class="flex h-screen flex-col bg-background">
     <Toaster visible-toasts="3" rich-colors/>
 
-    <header class="flex h-16 shrink-0 items-center gap-2 border-b border-slate-200 px-4">
+    <header class="flex h-16 shrink-0 items-center gap-2 border-b border-border px-4">
       <i class="fa-solid" :class="surface === 'i3x-isa95' ? 'fa-sitemap' : 'fa-shapes'"></i>
       <h3 class="text-lg font-bold tracking-tight">{{ title }}</h3>
-      <span class="ml-auto text-xs text-gray-400">Preview: {{ surface }}</span>
+      <span class="ml-auto text-xs text-muted-foreground">Preview: {{ surface }}</span>
     </header>
 
     <main class="flex min-h-0 flex-1 flex-col overflow-hidden">
@@ -29,9 +29,9 @@
           :open="true" :candidates="candidates" :is-replacing="false"/>
 
       <div v-else-if="surface === 'schema-picker'" class="p-8">
-        <div class="mx-auto max-w-[600px] rounded-lg border border-slate-200 p-5 shadow-sm">
+        <div class="mx-auto max-w-[600px] rounded-lg border border-border p-5 shadow-sm">
           <div class="mb-1 text-lg font-semibold tracking-tight">Select a schema</div>
-          <p class="mb-4 text-sm text-slate-500">Choose the data model for this device</p>
+          <p class="mb-4 text-sm text-muted-foreground">Choose the data model for this device</p>
           <SchemaPicker v-model="pickerValue" :schemas="schemas" :devices="devices"
               latest-only/>
         </div>
@@ -41,10 +41,10 @@
           :open="true" :body="drafts[0].draft.body"/>
 
       <div v-else-if="surface === 'i3x-device'" class="p-6">
-        <div class="flex items-center justify-between rounded-lg border border-slate-200 px-4 py-3">
+        <div class="flex items-center justify-between rounded-lg border border-border px-4 py-3">
           <div class="flex flex-col">
             <span class="font-semibold">{{ i3xTarget.name }}</span>
-            <span class="text-xs text-slate-500">{{ i3xPath }}</span>
+            <span class="text-xs text-muted-foreground">{{ i3xPath }}</span>
           </div>
           <I3xAccessButton device :target="i3xTarget.uuid" :via="i3xTarget.via"
               :name="i3xTarget.name" :path="i3xPath"/>
@@ -64,12 +64,12 @@
         <div class="shrink-0 space-y-2" style="width: 352px">
           <div class="text-sm font-semibold">Device sidebar (352px)</div>
           <ISA95PlacementPicker v-model="placementA" compact/>
-          <div class="text-xs text-slate-500 break-all">{{ placementA }}</div>
+          <div class="text-xs text-muted-foreground break-all">{{ placementA }}</div>
         </div>
         <div class="shrink-0 space-y-2" style="width: 552px">
           <div class="text-sm font-semibold">New device dialog (552px)</div>
           <ISA95PlacementPicker v-model="placementB" required @settling="v => settling = v"/>
-          <div class="text-xs text-slate-500">Create is {{ settling ? 'held: settle the placement first' : 'allowed' }}</div>
+          <div class="text-xs text-muted-foreground">Create is {{ settling ? 'held: settle the placement first' : 'allowed' }}</div>
         </div>
       </div>
 
@@ -79,18 +79,18 @@
            panel, which pops out into a large view. `open=0` closes the
            panel and `popout=1` starts it popped out. -->
       <div v-else-if="surface === 'scout'" class="relative flex min-h-0 flex-1 overflow-hidden">
-        <div class="m-3 w-64 shrink-0 rounded-lg border bg-gray-100/50 p-3 text-xs text-gray-500">
-          <div class="font-semibold text-gray-700">Spindle</div>
-          <div class="ml-3 mt-1 rounded bg-gray-200 px-1">Speed</div>
+        <div class="m-3 w-64 shrink-0 rounded-lg border bg-muted/50 p-3 text-xs text-muted-foreground">
+          <div class="font-semibold text-foreground">Spindle</div>
+          <div class="ml-3 mt-1 rounded bg-muted px-1">Speed</div>
           <div class="ml-3 mt-1 px-1">Load</div>
         </div>
         <div class="@container/pane flex min-w-0 flex-1 flex-col overflow-auto px-6 py-4">
           <header class="mb-3 flex shrink-0 items-start justify-between gap-3 px-1">
             <div class="min-w-0 flex-1">
-              <div class="text-sm text-slate-500">
-                <span class="hidden @2xl/pane:inline">Spindle &gt; </span><span class="text-slate-950">Speed</span>
+              <div class="text-sm text-muted-foreground">
+                <span class="hidden @2xl/pane:inline">Spindle &gt; </span><span class="text-foreground">Speed</span>
               </div>
-              <p class="mt-1 text-xs text-gray-400 line-clamp-2" :title="scoutDoc">{{ scoutDoc }}</p>
+              <p class="mt-1 text-xs text-muted-foreground line-clamp-2" :title="scoutDoc">{{ scoutDoc }}</p>
             </div>
             <div class="flex shrink-0 items-center gap-2">
               <Button variant="outline" size="sm" class="gap-2" title="Manage access" aria-label="Manage access">
@@ -116,7 +116,7 @@
           <aside v-if="scoutOpen"
               :class="scoutPoppedOut ? 'fixed inset-4 z-50 flex shadow-2xl md:inset-8' : 'my-3 mr-3 flex shrink-0'"
               :style="scoutPoppedOut ? null : { width: '640px', maxWidth: 'max(20rem, calc(100% - 41rem))' }">
-            <div class="flex min-w-0 flex-1 flex-col rounded-lg border p-3" :class="scoutPoppedOut ? 'bg-white' : 'bg-gray-50'">
+            <div class="flex min-w-0 flex-1 flex-col rounded-lg border p-3" :class="scoutPoppedOut ? 'bg-background' : 'bg-muted'">
               <ScoutPanel ref="scoutPanel" :scout="scout" :driver="scoutDriver" :driver-name="$route.query.driver ?? 'OPC-UA'"
                   :model="scoutModel" :devices="[{ name: 'Mill 1', model: scoutModel }]"
                   :selected-metric="{ path: ['Spindle', 'Speed'], model: scoutModel.Spindle.Speed }"
@@ -138,7 +138,7 @@
       <div v-else-if="surface === 'driver-ui'" class="flex gap-4 p-4">
         <div class="flex-1 max-w-xl rounded-lg border p-4">
           <div class="mb-3 flex items-center gap-2 text-xs">
-            <span class="font-semibold text-gray-700">Driver interface, contract version {{ uiVersion }}</span>
+            <span class="font-semibold text-foreground">Driver interface, contract version {{ uiVersion }}</span>
             <button type="button" class="ml-auto rounded border px-2 py-1" data-test="scan-start"
                 @click="uiScout.summary = { ...uiScout.summary, state: 'running' }">Pretend a scan started</button>
             <button type="button" class="rounded border px-2 py-1" data-test="scan-done"
@@ -147,7 +147,7 @@
           <DriverCustomUI :document="uiDocument" :version="uiVersion" :metric="uiMetric"
               :allowed-types="['DoubleBE', 'FloatBE']" :share-samples="$route.query.samples === '1'"
               @propose="v => uiMetric = { ...uiMetric, ...v }"/>
-          <div class="mt-3 text-xs text-gray-500">Metric now reads
+          <div class="mt-3 text-xs text-muted-foreground">Metric now reads
             <span class="font-mono" data-test="metric-address">{{ uiMetric.Address ?? 'nothing' }}</span>
           </div>
         </div>
@@ -156,7 +156,7 @@
       </div>
 
       <div v-else class="p-10">
-        <p class="text-sm text-gray-500">Unknown surface: {{ surface }}</p>
+        <p class="text-sm text-muted-foreground">Unknown surface: {{ surface }}</p>
       </div>
     </main>
   </div>

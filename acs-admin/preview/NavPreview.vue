@@ -12,7 +12,7 @@
 
 <template>
   <SidebarProvider>
-    <Sidebar class="bg-white z-20">
+    <Sidebar class="z-20">
       <SidebarHeader class="border-b h-16">
         <SidebarMenu>
           <SidebarMenuItem>
@@ -22,7 +22,7 @@
               </div>
               <div class="flex flex-col gap-0.5 leading-none">
                 <h1 class="font-bold text-base h-4">ACS preview</h1>
-                <h2 class="text-gray-500 text-sm">{{ user }}</h2>
+                <h2 class="text-sidebar-foreground/60 text-sm">{{ user }}</h2>
               </div>
             </div>
           </SidebarMenuItem>
@@ -38,14 +38,14 @@
       <header class="flex items-center gap-2 border-b px-4 h-16 lg:px-6">
         <i :class="`fa-solid fa-${$route.params.deviceuuid ? 'microchip' : page?.icon ?? 'house'}`"></i>
         <h3 class="text-lg font-bold tracking-tight">{{ $route.params.deviceuuid ? 'Device' : page?.title ?? 'Home' }}</h3>
-        <span class="ml-auto text-xs text-gray-400">Preview: nav, acl={{ acl }}</span>
+        <span class="ml-auto text-xs text-muted-foreground">Preview: nav, acl={{ acl }}</span>
       </header>
       <main class="flex flex-col lg:p-4">
         <!-- `#/edge-clusters/c/nodes/n/devices/<uuid>?surface=nav` shows
              the real device page, which gates its own parts. -->
         <Device v-if="$route.params.deviceuuid"/>
         <PageGate v-else :section="page?.key">
-          <div class="p-10 text-sm text-gray-500">The {{ page?.title ?? 'Home' }} page shows here.</div>
+          <div class="p-10 text-sm text-muted-foreground">The {{ page?.title ?? 'Home' }} page shows here.</div>
         </PageGate>
       </main>
     </SidebarInset>

@@ -8,10 +8,10 @@
 <template>
   <div class="flex flex-col gap-4">
     <Card v-if="recording" class="flex flex-wrap items-center gap-4 px-5 py-4">
-      <span class="size-2.5 rounded-full bg-green-500 animate-pulse"></span>
+      <span class="size-2.5 rounded-full bg-success animate-pulse"></span>
       <div class="min-w-0 flex-1">
-        <div class="text-sm font-semibold text-green-600 dark:text-green-400">Recording now</div>
-        <div class="text-sm text-slate-500 dark:text-slate-400">
+        <div class="text-sm font-semibold text-success">Recording now</div>
+        <div class="text-sm text-muted-foreground">
           Started {{ fmt_time(recording.startedAt) }}<template v-if="recording.startedBy"> by {{ recording.startedBy }}</template>.
           Held on the server until it is stopped, so closing this page is safe.
         </div>
@@ -22,16 +22,16 @@
     <div class="flex flex-wrap items-start gap-4">
       <!-- Main column. -->
       <div class="flex min-w-0 flex-[3_1_520px] flex-col gap-4">
-        <p v-if="record.run?.description" class="text-slate-700 dark:text-slate-200">{{ record.run.description }}</p>
-        <div v-if="record.run?.note" class="text-sm text-slate-700 dark:text-slate-200">
-          <i class="fa-solid fa-note-sticky mr-1 text-slate-500 dark:text-slate-400"></i>Note: {{ record.run.note }}
+        <p v-if="record.run?.description" class="text-foreground">{{ record.run.description }}</p>
+        <div v-if="record.run?.note" class="text-sm text-foreground">
+          <i class="fa-solid fa-note-sticky mr-1 text-muted-foreground"></i>Note: {{ record.run.note }}
         </div>
 
         <Card class="grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] overflow-hidden">
-          <div v-for="s in stats" :key="s.label" class="min-w-0 border-r border-slate-200 dark:border-slate-800 px-4 py-3 last:border-r-0">
-            <div class="text-xs text-slate-500 dark:text-slate-400">{{ s.label }}</div>
+          <div v-for="s in stats" :key="s.label" class="min-w-0 border-r border-border px-4 py-3 last:border-r-0">
+            <div class="text-xs text-muted-foreground">{{ s.label }}</div>
             <div class="truncate text-xl font-semibold tabular-nums tracking-tight" :title="s.value">{{ s.value }}</div>
-            <div class="truncate text-xs" :class="s.subCls ?? 'text-slate-500 dark:text-slate-400'" :title="s.sub">{{ s.sub }}</div>
+            <div class="truncate text-xs" :class="s.subCls ?? 'text-muted-foreground'" :title="s.sub">{{ s.sub }}</div>
           </div>
         </Card>
 
@@ -39,7 +39,7 @@
 
         <Card v-if="isGroup" class="flex flex-col gap-3 p-4">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <span class="font-semibold">Runs <span class="font-normal text-slate-500 dark:text-slate-400">{{ items.length }}</span></span>
+            <span class="font-semibold">Runs <span class="font-normal text-muted-foreground">{{ items.length }}</span></span>
             <Button v-if="items.length > 1" size="sm" as-child>
               <RouterLink :to="`/datasets/compare?ids=${items.join(',')}`">
                 <i class="fa-solid fa-code-compare mr-2"></i>Compare these runs
@@ -49,21 +49,21 @@
               <i class="fa-solid fa-code-compare mr-2"></i>Compare these runs
             </Button>
           </div>
-          <div v-if="!record.structure" class="text-sm text-slate-500 dark:text-slate-400">Structure is visible to people who can edit this dataset.</div>
-          <div v-else-if="!items.length" class="text-sm text-slate-500 dark:text-slate-400">This {{ record.kind }} has no runs.</div>
-          <div v-else class="overflow-x-auto rounded-md border border-slate-200 dark:border-slate-800">
+          <div v-if="!record.structure" class="text-sm text-muted-foreground">Structure is visible to people who can edit this dataset.</div>
+          <div v-else-if="!items.length" class="text-sm text-muted-foreground">This {{ record.kind }} has no runs.</div>
+          <div v-else class="overflow-x-auto rounded-md border border-border">
             <table class="w-full text-sm">
-              <thead class="bg-slate-50 dark:bg-slate-800 text-left text-xs text-slate-500 dark:text-slate-400">
+              <thead class="bg-muted text-left text-xs text-muted-foreground">
                 <tr><th class="px-4 py-2 font-medium">Run</th><th class="px-4 py-2 font-medium">Window</th><th class="px-4 py-2 font-medium">Duration</th></tr>
               </thead>
               <tbody>
-                <tr v-for="id in items" :key="id" class="cursor-pointer border-t border-slate-100 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800" @click="router.push(`/datasets/${id}`)">
+                <tr v-for="id in items" :key="id" class="cursor-pointer border-t border-border hover:bg-muted" @click="router.push(`/datasets/${id}`)">
                   <td class="px-4 py-2 font-medium">
-                    <RouterLink :to="`/datasets/${id}`" class="hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950 dark:focus-visible:ring-slate-300" @click.stop>
+                    <RouterLink :to="`/datasets/${id}`" class="hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" @click.stop>
                       {{ ds.byUuid[id] ? ds.name(id) : 'A dataset you cannot see' }}
                     </RouterLink>
                     <StatusPill v-if="ds.byUuid[id]" :record="ds.byUuid[id]" class="ml-2"/>
-                    <div v-if="ds.byUuid[id]?.tags?.length" class="text-xs font-normal text-slate-500 dark:text-slate-400">
+                    <div v-if="ds.byUuid[id]?.tags?.length" class="text-xs font-normal text-muted-foreground">
                       <span v-for="t in ds.byUuid[id].tags" :key="t">#{{ t }} </span>
                     </div>
                   </td>

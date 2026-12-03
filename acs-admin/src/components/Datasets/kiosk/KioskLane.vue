@@ -7,12 +7,12 @@
      equipment's runs, the live recording and a line at now. -->
 <template>
   <div>
-    <div class="relative mb-1 h-4 text-xs text-slate-500 dark:text-slate-400">
+    <div class="relative mb-1 h-4 text-xs text-muted-foreground">
       <span v-for="t in ticks" :key="t.label" class="absolute -translate-x-1/2 first:translate-x-0 last:-translate-x-full"
             :style="{ left: `${t.left}%` }">{{ t.label }}</span>
     </div>
-    <div class="relative h-14 rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900" role="img" :aria-label="summary">
-      <span v-for="t in ticks.slice(1, -1)" :key="t.label" class="absolute inset-y-0 w-px bg-slate-100 dark:bg-slate-800" :style="{ left: `${t.left}%` }"></span>
+    <div class="relative h-14 rounded-md border border-border bg-background" role="img" :aria-label="summary">
+      <span v-for="t in ticks.slice(1, -1)" :key="t.label" class="absolute inset-y-0 w-px bg-border" :style="{ left: `${t.left}%` }"></span>
       <span v-for="c in cells" :key="c.key" class="absolute bottom-0.5 h-1.5"
             :style="{ left: `${c.left}%`, width: `${c.width}%`, background: c.colour }"></span>
       <div v-for="b in blocks" :key="b.key"
@@ -20,7 +20,7 @@
            :class="STYLE[b.kind]" :style="{ left: `${b.left}%`, width: `${b.width}%` }">
         {{ b.label }}
       </div>
-      <div v-if="nowLeft != null" class="absolute -bottom-1 -top-1 w-0.5 bg-slate-900" :style="{ left: `${nowLeft}%` }"></div>
+      <div v-if="nowLeft != null" class="absolute -bottom-1 -top-1 w-0.5 bg-foreground" :style="{ left: `${nowLeft}%` }"></div>
     </div>
   </div>
 </template>
@@ -40,11 +40,11 @@ const props = defineProps({
 })
 
 const STYLE = {
-  done:   'border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-50',
-  saved:  'border-2 border-slate-900 bg-slate-200 dark:bg-slate-700 text-slate-900 dark:text-slate-50',
-  ref:    'border border-dashed border-slate-500 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200',
-  voided: 'border border-dashed border-slate-300 dark:border-slate-700 text-slate-400 dark:text-slate-500',
-  live:   'border border-green-600 dark:border-green-700 bg-green-50 dark:bg-green-950 text-green-800 dark:text-green-200',
+  done:   'border border-border bg-muted text-foreground',
+  saved:  'border-2 border-foreground bg-muted text-foreground',
+  ref:    'border border-dashed border-muted-foreground bg-background text-muted-foreground',
+  voided: 'border border-dashed border-border text-muted-foreground',
+  live:   'border border-success bg-success/10 text-success',
 }
 
 const range = computed(() => lane_range(props.now))

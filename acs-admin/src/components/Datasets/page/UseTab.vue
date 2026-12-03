@@ -6,8 +6,8 @@
 <template>
   <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
     <Card class="flex flex-col gap-3 p-5">
-      <div class="font-semibold"><i class="fa-solid fa-file-csv mr-2 text-slate-500 dark:text-slate-400"></i>CSV</div>
-      <p class="text-sm text-slate-600 dark:text-slate-300">
+      <div class="font-semibold"><i class="fa-solid fa-file-csv mr-2 text-muted-foreground"></i>CSV</div>
+      <p class="text-sm text-muted-foreground">
         Every metric in the dataset, one row per reading: device, metric, timestamp, value, unit, the metric's full path, and the UUIDs of the device, the instance that holds the metric and that instance's schema.
         Timestamps are in UTC.
       </p>
@@ -19,35 +19,35 @@
     </Card>
 
     <Card class="flex flex-col gap-3 p-5">
-      <div class="font-semibold"><i class="fa-solid fa-chart-line mr-2 text-slate-500 dark:text-slate-400"></i>Grafana</div>
+      <div class="font-semibold"><i class="fa-solid fa-chart-line mr-2 text-muted-foreground"></i>Grafana</div>
       <template v-if="grafana">
-        <p class="text-sm text-slate-600 dark:text-slate-300">Opens Grafana Explore over this dataset's window. It shows all data in that window, not only this dataset's metrics.</p>
+        <p class="text-sm text-muted-foreground">Opens Grafana Explore over this dataset's window. It shows all data in that window, not only this dataset's metrics.</p>
         <div>
           <Button variant="outline" as-child>
             <a :href="grafana" target="_blank" rel="noopener"><i class="fa-solid fa-arrow-up-right-from-square mr-2"></i>Open in Grafana</a>
           </Button>
         </div>
       </template>
-      <p v-else class="text-sm text-slate-500 dark:text-slate-400">The Grafana address is not known from this page's address, so there is no link.</p>
+      <p v-else class="text-sm text-muted-foreground">The Grafana address is not known from this page's address, so there is no link.</p>
     </Card>
 
     <Card class="flex flex-col gap-3 p-5 lg:col-span-2">
-      <div class="font-semibold"><i class="fa-solid fa-code mr-2 text-slate-500 dark:text-slate-400"></i>API</div>
+      <div class="font-semibold"><i class="fa-solid fa-code mr-2 text-muted-foreground"></i>API</div>
       <div class="flex flex-col gap-1">
-        <div class="text-xs text-slate-500 dark:text-slate-400">Dataset UUID</div>
+        <div class="text-xs text-muted-foreground">Dataset UUID</div>
         <Copyable :text="record.uuid"><code class="font-mono text-sm">{{ record.uuid }}</code></Copyable>
       </div>
       <div class="flex flex-col gap-1">
-        <div class="text-xs text-slate-500 dark:text-slate-400">Data endpoint</div>
+        <div class="text-xs text-muted-foreground">Data endpoint</div>
         <Copyable v-if="apiUrl" :text="apiUrl"><code class="break-all font-mono text-sm">POST {{ apiUrl }}</code></Copyable>
-        <div v-else-if="apiError" class="text-sm text-slate-500 dark:text-slate-400">{{ apiError }}</div>
-        <div v-else class="text-sm text-slate-500 dark:text-slate-400"><i class="fa-solid fa-circle-notch animate-spin mr-2"></i>Finding the Data Access address</div>
+        <div v-else-if="apiError" class="text-sm text-muted-foreground">{{ apiError }}</div>
+        <div v-else class="text-sm text-muted-foreground"><i class="fa-solid fa-circle-notch animate-spin mr-2"></i>Finding the Data Access address</div>
       </div>
-      <p class="text-sm text-slate-600 dark:text-slate-300">
+      <p class="text-sm text-muted-foreground">
         Send a token for an account that can read this dataset in the <code class="font-mono">Authorization</code> header.
         Ask for <code class="font-mono">text/csv</code>.
       </p>
-      <pre class="overflow-x-auto rounded-md bg-slate-900 p-3 font-mono text-xs leading-5 text-slate-50">{{ curl }}</pre>
+      <pre class="overflow-x-auto rounded-md bg-foreground p-3 font-mono text-xs leading-5 text-background">{{ curl }}</pre>
     </Card>
 
     <ShareCard :record="record" class="lg:col-span-2"/>

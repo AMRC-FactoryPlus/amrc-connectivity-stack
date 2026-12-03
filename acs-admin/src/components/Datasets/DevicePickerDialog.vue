@@ -19,26 +19,26 @@
 
       <div class="flex items-center gap-3">
         <div class="relative flex-1">
-          <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-xs text-slate-400 dark:text-slate-500"></i>
+          <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground"></i>
           <input v-model="search" type="search" aria-label="Search devices" placeholder="Search by device, ISA-95 level or Sparkplug address..."
-                 class="h-9 w-full rounded-md border border-slate-200 dark:border-slate-800 pl-8 pr-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-slate-950 dark:focus-visible:ring-slate-300"/>
+                 class="h-9 w-full rounded-md border border-border pl-8 pr-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"/>
         </div>
         <Button variant="outline" :disabled="!tree.length || !!search.trim()" @click="toggleAll">{{ allOpen ? 'Collapse all' : 'Expand all' }}</Button>
       </div>
 
-      <div class="flex min-h-0 flex-1 overflow-hidden rounded-md border border-slate-200 dark:border-slate-800">
+      <div class="flex min-h-0 flex-1 overflow-hidden rounded-md border border-border">
         <div class="min-w-0 flex-1 overflow-y-auto">
-          <div v-if="!ds.i3xReady && !ds.i3xDevices.length" class="p-6 text-center text-sm text-slate-500 dark:text-slate-400">
+          <div v-if="!ds.i3xReady && !ds.i3xDevices.length" class="p-6 text-center text-sm text-muted-foreground">
             <i class="fa-solid fa-circle-notch animate-spin mr-2"></i>Loading devices
           </div>
-          <div v-else-if="ds.i3xError && !ds.i3xDevices.length" class="flex flex-col items-center gap-3 p-6 text-center text-sm text-slate-500 dark:text-slate-400">
+          <div v-else-if="ds.i3xError && !ds.i3xDevices.length" class="flex flex-col items-center gap-3 p-6 text-center text-sm text-muted-foreground">
             {{ ds.i3xError }}
             <Button variant="outline" size="xs" @click="ds.loadI3xDevices()">Try again</Button>
           </div>
-          <div v-else-if="!ds.i3xDevices.length" class="p-6 text-center text-sm text-slate-500 dark:text-slate-400">
+          <div v-else-if="!ds.i3xDevices.length" class="p-6 text-center text-sm text-muted-foreground">
             You can't see any devices in i3X. Ask an administrator for access.
           </div>
-          <div v-else-if="!rows.length" class="p-6 text-center text-sm text-slate-500 dark:text-slate-400">No devices match "{{ search.trim() }}".</div>
+          <div v-else-if="!rows.length" class="p-6 text-center text-sm text-muted-foreground">No devices match "{{ search.trim() }}".</div>
           <PickerTree :items="nested" :ctx="ctx"/>
           <div v-if="rows.length > limit" class="p-3 text-center">
             <Button variant="outline" size="xs" @click="limit += PAGE">
@@ -48,24 +48,24 @@
         </div>
 
         <!-- The choice so far. Drag its left edge, or use the arrow keys on it, to resize. -->
-        <div class="relative flex shrink-0 flex-col border-l border-slate-200 dark:border-slate-800" :style="{ width: panelW + 'px' }">
-          <button type="button" class="absolute -left-[5px] top-0 bottom-0 z-10 w-[9px] cursor-col-resize bg-transparent hover:bg-[linear-gradient(to_right,transparent_3px,#cbd5e1_3px,#cbd5e1_6px,transparent_6px)] dark:hover:bg-[linear-gradient(to_right,transparent_3px,#475569_3px,#475569_6px,transparent_6px)] focus-visible:bg-[linear-gradient(to_right,transparent_3px,#cbd5e1_3px,#cbd5e1_6px,transparent_6px)] dark:focus-visible:bg-[linear-gradient(to_right,transparent_3px,#475569_3px,#475569_6px,transparent_6px)] focus-visible:outline-none"
+        <div class="relative flex shrink-0 flex-col border-l border-border" :style="{ width: panelW + 'px' }">
+          <button type="button" class="absolute -left-[5px] top-0 bottom-0 z-10 w-[9px] cursor-col-resize bg-transparent hover:bg-[linear-gradient(to_right,transparent_3px,hsl(var(--border))_3px,hsl(var(--border))_6px,transparent_6px)] focus-visible:bg-[linear-gradient(to_right,transparent_3px,hsl(var(--border))_3px,hsl(var(--border))_6px,transparent_6px)] focus-visible:outline-none"
                   aria-label="Resize the selected panel. Use the left and right arrow keys." title="Drag to resize"
                   @pointerdown="startResize" @keydown="resizeKey"></button>
-          <div class="flex h-9 shrink-0 items-center justify-between border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800 px-4">
-            <span class="text-xs font-semibold text-slate-900 dark:text-slate-50">Selected</span>
-            <button v-if="chosen.size" type="button" class="h-6 rounded px-2 text-xs text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800" @click="chosen = new Set()">Clear</button>
+          <div class="flex h-9 shrink-0 items-center justify-between border-b border-border bg-muted px-4">
+            <span class="text-xs font-semibold text-foreground">Selected</span>
+            <button v-if="chosen.size" type="button" class="h-6 rounded px-2 text-xs text-muted-foreground hover:bg-accent" @click="chosen = new Set()">Clear</button>
           </div>
           <div class="min-h-0 flex-1 overflow-y-auto p-2">
-            <div v-if="!chosen.size" class="px-3 py-8 text-center text-sm text-slate-500 dark:text-slate-400">
+            <div v-if="!chosen.size" class="px-3 py-8 text-center text-sm text-muted-foreground">
               No devices selected yet. Tick a device, or a level to take every device under it.
             </div>
-            <div v-for="d in picked" :key="d.uuid" class="flex items-start gap-2 rounded-md px-2 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-800">
+            <div v-for="d in picked" :key="d.uuid" class="flex items-start gap-2 rounded-md px-2 py-1.5 hover:bg-accent">
               <span class="min-w-0 flex-1">
                 <span class="block truncate text-[13px] leading-[18px]" :title="d.name">{{ d.name }}</span>
-                <span class="block truncate text-[11px] leading-4 text-slate-600 dark:text-slate-300" :title="path_label(d.path)">{{ path_label(d.path) }}</span>
+                <span class="block truncate text-[11px] leading-4 text-muted-foreground" :title="path_label(d.path)">{{ path_label(d.path) }}</span>
               </span>
-              <button type="button" class="flex h-6 w-6 shrink-0 items-center justify-center rounded text-slate-500 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700"
+              <button type="button" class="flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent"
                       :aria-label="'Remove ' + d.name" @click="toggle(d.uuid)">
                 <i class="fa-solid fa-xmark text-xs"></i>
               </button>
@@ -75,7 +75,7 @@
       </div>
 
       <DialogFooter class="items-center sm:justify-between">
-        <span class="text-sm text-slate-500 dark:text-slate-400">{{ chosen.size ? `${chosen.size} selected` : 'Nothing selected' }}</span>
+        <span class="text-sm text-muted-foreground">{{ chosen.size ? `${chosen.size} selected` : 'Nothing selected' }}</span>
         <div class="flex gap-2">
           <Button variant="outline" @click="emit('update:open', false)">Cancel</Button>
           <Button :disabled="!chosen.size" @click="confirm">

@@ -8,8 +8,8 @@
      lets them make the grants; who it is shared with shows to everyone. -->
 <template>
   <Card class="flex flex-col gap-3 p-5">
-    <div class="font-semibold"><i class="fa-solid fa-user-plus mr-2 text-slate-500 dark:text-slate-400"></i>Share</div>
-    <p class="text-sm text-slate-600 dark:text-slate-300">
+    <div class="font-semibold"><i class="fa-solid fa-user-plus mr-2 text-muted-foreground"></i>Share</div>
+    <p class="text-sm text-muted-foreground">
       Let another account read this dataset, through the CSV download or the API.
       Tick Use for sessions to let them make session datasets from it too.
     </p>
@@ -18,15 +18,15 @@
     <div class="flex flex-wrap items-start gap-2">
       <div class="relative w-full max-w-md">
         <input v-model="query" placeholder="Search accounts by name or username" aria-label="Account to share with"
-               class="flex h-10 w-full rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-2 text-sm placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950 dark:focus-visible:ring-slate-300 focus-visible:ring-offset-2"
+               class="flex h-10 w-full rounded-md border border-border bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                @focus="open = true" @input="open = true" @blur="close"/>
         <div v-if="open && suggestions.length && !picked"
-             class="absolute z-10 mt-1 max-h-64 w-full overflow-auto rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 py-1 shadow-md">
+             class="absolute z-10 mt-1 max-h-64 w-full overflow-auto rounded-md border border-border bg-background py-1 shadow-md">
           <button v-for="p in suggestions" :key="p.uuid" type="button"
-                  class="flex w-full flex-col items-start px-3 py-1.5 text-left text-sm hover:bg-slate-100 dark:hover:bg-slate-800"
+                  class="flex w-full flex-col items-start px-3 py-1.5 text-left text-sm hover:bg-accent"
                   @mousedown.prevent="pick(p)">
             <span class="font-medium">{{ label(p) }}</span>
-            <span class="text-xs text-slate-500 dark:text-slate-400">{{ p.kerberos ?? p.uuid }}</span>
+            <span class="text-xs text-muted-foreground">{{ p.kerberos ?? p.uuid }}</span>
           </button>
         </div>
       </div>
@@ -35,21 +35,21 @@
       </Button>
     </div>
     <label v-if="may.share_sessions" class="flex w-fit cursor-pointer items-center gap-2 text-sm">
-      <input v-model="session" type="checkbox" class="accent-slate-900">
+      <input v-model="session" type="checkbox" class="accent-primary">
       Use for sessions
     </label>
-    <div v-if="principals.loading && !principals.data.length" class="text-xs text-slate-500 dark:text-slate-400">
+    <div v-if="principals.loading && !principals.data.length" class="text-xs text-muted-foreground">
       <i class="fa-solid fa-circle-notch animate-spin mr-1"></i>Loading accounts
     </div>
-    <p v-if="error" class="text-sm text-red-600 dark:text-red-400">{{ error }}</p>
+    <p v-if="error" class="text-sm text-destructive">{{ error }}</p>
     </template>
 
     <div v-if="lists.some(l => l.grants.length)" class="flex flex-wrap gap-x-8 gap-y-3">
       <div v-for="l in lists.filter(l => l.grants.length)" :key="l.id" class="flex flex-col gap-1">
-        <div class="text-xs text-slate-500 dark:text-slate-400">{{ l.label }}</div>
+        <div class="text-xs text-muted-foreground">{{ l.label }}</div>
         <div class="flex flex-wrap gap-1">
-          <span v-for="g in l.grants" :key="g.uuid" class="rounded bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-xs text-slate-700 dark:text-slate-200">
-            <i class="fa-solid fa-user mr-1 text-slate-400 dark:text-slate-500"></i>{{ nameOf(g.principal) }}
+          <span v-for="g in l.grants" :key="g.uuid" class="rounded bg-muted px-2 py-0.5 text-xs text-foreground">
+            <i class="fa-solid fa-user mr-1 text-muted-foreground"></i>{{ nameOf(g.principal) }}
           </span>
         </div>
       </div>

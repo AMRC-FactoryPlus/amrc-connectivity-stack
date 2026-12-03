@@ -15,29 +15,29 @@
       </Button>
     </div>
 
-    <div v-if="!applies" class="text-sm text-slate-500 dark:text-slate-400">
+    <div v-if="!applies" class="text-sm text-muted-foreground">
       No add-ons apply to this data yet. They appear when a dataset contains the metrics they need.
     </div>
     <template v-else>
       <div class="flex items-center justify-between text-sm">
-        <span class="font-medium"><i class="fa-solid fa-bolt mr-1 text-xs text-slate-500 dark:text-slate-400"></i>Energy and carbon</span>
-        <span v-if="state === 'ready' && r" class="text-xs text-green-600 dark:text-green-400"><i class="fa-solid fa-circle-check mr-1"></i>Calculated</span>
-        <span v-else-if="state === 'loading'" class="text-xs text-slate-500 dark:text-slate-400"><i class="fa-solid fa-circle-notch animate-spin mr-1"></i>Calculating</span>
-        <span v-else-if="state === 'error'" class="text-xs text-red-500 dark:text-red-300"><i class="fa-solid fa-triangle-exclamation mr-1"></i>Failed</span>
+        <span class="font-medium"><i class="fa-solid fa-bolt mr-1 text-xs text-muted-foreground"></i>Energy and carbon</span>
+        <span v-if="state === 'ready' && r" class="text-xs text-success"><i class="fa-solid fa-circle-check mr-1"></i>Calculated</span>
+        <span v-else-if="state === 'loading'" class="text-xs text-muted-foreground"><i class="fa-solid fa-circle-notch animate-spin mr-1"></i>Calculating</span>
+        <span v-else-if="state === 'error'" class="text-xs text-destructive"><i class="fa-solid fa-triangle-exclamation mr-1"></i>Failed</span>
       </div>
       <div v-if="state === 'ready' && r" class="grid grid-cols-2 gap-2">
         <div>
           <div class="text-xl font-semibold tabular-nums">{{ one(r.kwh) }}</div>
-          <div class="text-xs text-slate-500 dark:text-slate-400">kWh</div>
+          <div class="text-xs text-muted-foreground">kWh</div>
         </div>
         <div>
           <div class="text-xl font-semibold tabular-nums">{{ one(r.kg_grid ?? r.kg_fixed) }}</div>
-          <div class="text-xs text-slate-500 dark:text-slate-400">kgCO2e, {{ r.kg_grid != null ? 'grid intensity' : 'fixed factor' }}</div>
+          <div class="text-xs text-muted-foreground">kgCO2e, {{ r.kg_grid != null ? 'grid intensity' : 'fixed factor' }}</div>
         </div>
       </div>
-      <div v-else-if="state === 'empty'" class="text-sm text-slate-500 dark:text-slate-400">No energy register found in the data.</div>
-      <div v-else-if="state === 'idle'" class="text-sm text-slate-600 dark:text-slate-300">Applies. Not calculated yet.</div>
-      <div v-if="state === 'ready' || state === 'idle'" class="text-xs text-slate-400 dark:text-slate-500">Calculated in your browser, not saved.</div>
+      <div v-else-if="state === 'empty'" class="text-sm text-muted-foreground">No energy register found in the data.</div>
+      <div v-else-if="state === 'idle'" class="text-sm text-muted-foreground">Applies. Not calculated yet.</div>
+      <div v-if="state === 'ready' || state === 'idle'" class="text-xs text-muted-foreground">Calculated in your browser, not saved.</div>
     </template>
   </Card>
 </template>

@@ -21,8 +21,8 @@
           <i class="fa-solid fa-paper-plane mr-2"></i>Release
         </Button>
       </div>
-      <p class="text-sm text-slate-600 dark:text-slate-300">{{ stateText }}</p>
-      <p v-if="!published && blocker" class="text-xs text-slate-500 dark:text-slate-400">To release it: {{ blocker }}</p>
+      <p class="text-sm text-muted-foreground">{{ stateText }}</p>
+      <p v-if="!published && blocker" class="text-xs text-muted-foreground">To release it: {{ blocker }}</p>
     </Card>
 
     <Card class="flex flex-col gap-3 p-4">
@@ -32,63 +32,63 @@
           <i class="fa-solid fa-pen mr-2"></i>{{ policy ? 'Edit' : 'Add a policy' }}
         </Button>
       </div>
-      <p v-if="!policy" class="text-sm text-slate-500 dark:text-slate-400">
+      <p v-if="!policy" class="text-sm text-muted-foreground">
         This dataset has no release policy. The exporter can't build a briefcase until it has one.
       </p>
       <dl v-else class="grid grid-cols-1 gap-x-6 gap-y-2 text-sm md:grid-cols-[max-content_minmax(0,1fr)]">
-        <dt class="text-slate-500 dark:text-slate-400">Who may have it</dt>
+        <dt class="text-muted-foreground">Who may have it</dt>
         <dd>{{ TIERS[policy.tier] ?? policy.tier }}</dd>
-        <dt class="text-slate-500 dark:text-slate-400">Data owner</dt>
+        <dt class="text-muted-foreground">Data owner</dt>
         <dd>
           {{ policy.data_owner?.organisation }}
-          <span v-if="policy.data_owner?.contact" class="text-slate-500 dark:text-slate-400">
+          <span v-if="policy.data_owner?.contact" class="text-muted-foreground">
             ({{ policy.data_owner.contact.name }}, {{ policy.data_owner.contact.email }})
           </span>
         </dd>
-        <dt class="text-slate-500 dark:text-slate-400">Terms</dt>
+        <dt class="text-muted-foreground">Terms</dt>
         <dd>{{ policy.terms?.licence ? `Licence ${policy.terms.licence}` : `Data sharing agreement ${policy.terms?.agreement}` }}</dd>
-        <dt class="text-slate-500 dark:text-slate-400">Permitted use</dt>
+        <dt class="text-muted-foreground">Permitted use</dt>
         <dd>{{ policy.permitted_use }}</dd>
         <template v-if="policy.trial">
-          <dt class="text-slate-500 dark:text-slate-400">Trial</dt>
+          <dt class="text-muted-foreground">Trial</dt>
           <dd>{{ policy.trial }}</dd>
         </template>
         <template v-if="policy.embargo_until">
-          <dt class="text-slate-500 dark:text-slate-400">Embargo until</dt>
+          <dt class="text-muted-foreground">Embargo until</dt>
           <dd>{{ policy.embargo_until }}</dd>
         </template>
         <template v-if="policy.review_by">
-          <dt class="text-slate-500 dark:text-slate-400">Review by</dt>
+          <dt class="text-muted-foreground">Review by</dt>
           <dd>{{ policy.review_by }}</dd>
         </template>
       </dl>
     </Card>
 
     <Card class="flex flex-col gap-3 p-4">
-      <span class="font-semibold">Briefcases <span class="font-normal text-slate-500 dark:text-slate-400">{{ history.length }}</span></span>
-      <div v-if="entry === undefined" class="py-4 text-center text-sm text-slate-500 dark:text-slate-400">
+      <span class="font-semibold">Briefcases <span class="font-normal text-muted-foreground">{{ history.length }}</span></span>
+      <div v-if="entry === undefined" class="py-4 text-center text-sm text-muted-foreground">
         <i class="fa-solid fa-circle-notch animate-spin mr-2"></i>Loading
       </div>
-      <div v-else-if="!history.length" class="py-4 text-center text-sm text-slate-500 dark:text-slate-400">
+      <div v-else-if="!history.length" class="py-4 text-center text-sm text-muted-foreground">
         No briefcases to show.
       </div>
       <div v-else class="flex flex-col">
         <div v-for="b in history" :key="b.uuid"
-             class="grid grid-cols-1 items-center gap-x-3 gap-y-1 border-b border-slate-100 dark:border-slate-800 px-2 py-2 text-sm md:grid-cols-[minmax(0,1.2fr)_minmax(0,1.3fr)_minmax(0,1fr)_auto]">
+             class="grid grid-cols-1 items-center gap-x-3 gap-y-1 border-b border-border px-2 py-2 text-sm md:grid-cols-[minmax(0,1.2fr)_minmax(0,1.3fr)_minmax(0,1fr)_auto]">
           <span class="truncate font-mono text-xs" :title="b.uuid">
             {{ b.uuid }}
-            <span v-if="b.replaces" class="block font-sans text-slate-500 dark:text-slate-400" :title="b.replaces">
+            <span v-if="b.replaces" class="block font-sans text-muted-foreground" :title="b.replaces">
               Replaces {{ b.replaces.slice(0, 8) }}
             </span>
           </span>
-          <span class="text-slate-700 dark:text-slate-200">
+          <span class="text-foreground">
             Built {{ fmt_time(b.built) }}
-            <span class="block text-xs text-slate-500 dark:text-slate-400">{{ fmt_size(b.size) }}, SHA-256 {{ b.sha256.slice(0, 12) }}…</span>
+            <span class="block text-xs text-muted-foreground">{{ fmt_size(b.size) }}, SHA-256 {{ b.sha256.slice(0, 12) }}…</span>
           </span>
           <span>
-            <span v-if="b.live" class="rounded bg-green-100 dark:bg-green-900 px-2 py-0.5 text-xs font-medium text-green-800 dark:text-green-200">Live</span>
-            <span v-else-if="b.withdrawn" class="text-xs text-slate-500 dark:text-slate-400">Withdrawn {{ fmt_time(b.withdrawn) }}</span>
-            <span v-if="b.note" class="block text-xs text-slate-600 dark:text-slate-300" :title="b.note.by ? `By ${b.note.by}` : ''">
+            <span v-if="b.live" class="rounded bg-success/10 px-2 py-0.5 text-xs font-medium text-success">Live</span>
+            <span v-else-if="b.withdrawn" class="text-xs text-muted-foreground">Withdrawn {{ fmt_time(b.withdrawn) }}</span>
+            <span v-if="b.note" class="block text-xs text-muted-foreground" :title="b.note.by ? `By ${b.note.by}` : ''">
               {{ b.note.reason }}
             </span>
           </span>
@@ -134,11 +134,11 @@ const may = computed(() => dataset_access(access.check, props.record.uuid))
 const sc = useServiceClientStore()
 
 const STATES = {
-  released:    { label: 'Released',     pill: 'bg-green-100 dark:bg-green-900 text-green-800 dark:text-green-200' },
-  building:    { label: 'Building',     pill: 'bg-amber-100 dark:bg-amber-900 text-amber-800 dark:text-amber-200' },
-  withdrawing: { label: 'Withdrawing',  pill: 'bg-amber-100 dark:bg-amber-900 text-amber-800 dark:text-amber-200' },
-  withdrawn:   { label: 'Withdrawn',    pill: 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200' },
-  unreleased:  { label: 'Not released', pill: 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200' },
+  released:    { label: 'Released',     pill: 'bg-success/10 text-success' },
+  building:    { label: 'Building',     pill: 'bg-warning/10 text-warning' },
+  withdrawing: { label: 'Withdrawing',  pill: 'bg-warning/10 text-warning' },
+  withdrawn:   { label: 'Withdrawn',    pill: 'bg-muted text-foreground' },
+  unreleased:  { label: 'Not released', pill: 'bg-muted text-foreground' },
 }
 
 const policyDialog = ref(null)

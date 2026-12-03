@@ -9,28 +9,28 @@
      a 3px strip of when its devices sent data). The timeline places
      it with `top`; the label cell stays pinned on the left. -->
 <template>
-  <div class="absolute left-0 flex border-b border-slate-200 dark:border-slate-800"
+  <div class="absolute left-0 flex border-b border-border"
        :style="{ top: `${row.top}px`, height: `${row.h}px`, width: `${labelWidth + trackWidth}px` }">
     <!-- Label -->
-    <div class="sticky left-0 z-10 flex shrink-0 items-center gap-1.5 border-r border-slate-200 dark:border-slate-800 pr-3"
+    <div class="sticky left-0 z-10 flex shrink-0 items-center gap-1.5 border-r border-border pr-3"
          :class="labelClass" :style="{ width: `${labelWidth}px` }"
          @click="row.kind === 'place' && emit('toggle', row)">
       <button v-if="toggles" type="button"
-              class="flex size-5 shrink-0 items-center justify-center rounded text-slate-500 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700"
+              class="flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent"
               :title="row.open ? 'Hide' : 'Show'" :aria-expanded="row.open" @click.stop="emit('toggle', row)">
         <i class="fa-solid text-[10px]" :class="row.open ? 'fa-chevron-down' : 'fa-chevron-right'"></i>
       </button>
-      <i class="fa-solid fa-fw shrink-0 text-[11px] text-slate-500 dark:text-slate-400" :class="`fa-${icon}`"></i>
+      <i class="fa-solid fa-fw shrink-0 text-[11px] text-muted-foreground" :class="`fa-${icon}`"></i>
       <RouterLink v-if="row.uuid" :to="`/datasets/${row.uuid}`" :title="row.name"
                   class="min-w-0 flex-1 truncate hover:underline">{{ row.name }}</RouterLink>
       <span v-else class="min-w-0 flex-1 truncate" :title="row.name">{{ row.name }}</span>
-      <span v-if="row.tag" class="shrink-0 whitespace-nowrap text-[11px] font-normal text-gray-500 dark:text-slate-400">{{ row.tag }}</span>
+      <span v-if="row.tag" class="shrink-0 whitespace-nowrap text-[11px] font-normal text-muted-foreground">{{ row.tag }}</span>
     </div>
 
     <!-- Track -->
     <div class="relative shrink-0" :class="trackClass" :style="{ width: `${trackWidth}px` }">
       <RouterLink v-if="row.kind === 'band'" :to="`/datasets/${row.uuid}`" :title="row.name"
-                  class="absolute inset-x-0 top-[5px] z-[3] flex h-[26px] items-center rounded border border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-300 hover:border-slate-400"
+                  class="absolute inset-x-0 top-[5px] z-[3] flex h-[26px] items-center rounded border border-border text-xs text-muted-foreground hover:border-muted-foreground"
                   :style="{ background: HATCH }">
         <span class="sticky truncate px-2" :style="{ left: `${labelWidth + 8}px` }">{{ row.label }}</span>
       </RouterLink>
@@ -77,10 +77,10 @@ const HATCH = 'repeating-linear-gradient(135deg, #f8fafc 0 6px, #f1f5f9 6px 12px
 
 // Recording block styles, from the design.
 const BLOCK_CLASS = {
-  done:      'border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-50 hover:border-slate-500',
-  recording: 'border border-green-600 dark:border-green-700 bg-green-50 dark:bg-green-950 text-green-800 dark:text-green-200',
-  reference: 'border border-dashed border-slate-500 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-50 hover:bg-slate-50 dark:hover:bg-slate-800',
-  voided:    'border border-dashed border-slate-300 dark:border-slate-700 bg-transparent text-slate-400 dark:text-slate-500 hover:border-slate-400',
+  done:      'border border-border bg-muted text-foreground hover:border-muted-foreground',
+  recording: 'border border-success bg-success/10 text-success',
+  reference: 'border border-dashed border-muted-foreground bg-background text-foreground hover:bg-accent',
+  voided:    'border border-dashed border-border bg-transparent text-muted-foreground hover:border-muted-foreground',
 }
 
 const toggles = computed(() => ['ongoing-header', 'other-header', 'equipment', 'place'].includes(props.row.kind))
@@ -94,12 +94,12 @@ const icon = computed(() => ({
 }[props.row.kind] ?? 'database'))
 
 const labelClass = computed(() => ({
-  'ongoing-header': 'bg-slate-50 dark:bg-slate-800 pl-2 text-xs font-semibold text-slate-600 dark:text-slate-300',
-  'other-header':   'bg-slate-50 dark:bg-slate-800 pl-2 text-[13px] font-semibold text-slate-600 dark:text-slate-300',
-  'equipment':      'bg-white dark:bg-slate-900 pl-2 text-sm font-semibold text-slate-950 dark:text-slate-50',
-  'band':           'bg-white dark:bg-slate-900 pl-6 text-[13px] font-medium text-slate-950 dark:text-slate-50',
-  'place':          'cursor-pointer bg-white dark:bg-slate-900 pl-6 text-xs text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800',
+  'ongoing-header': 'bg-muted pl-2 text-xs font-semibold text-muted-foreground',
+  'other-header':   'bg-muted pl-2 text-[13px] font-semibold text-muted-foreground',
+  'equipment':      'bg-background pl-2 text-sm font-semibold text-foreground',
+  'band':           'bg-background pl-6 text-[13px] font-medium text-foreground',
+  'place':          'cursor-pointer bg-background pl-6 text-xs text-muted-foreground hover:bg-accent',
 }[props.row.kind]))
 
-const trackClass = computed(() => props.row.kind.endsWith('-header') ? 'bg-slate-50 dark:bg-slate-800' : '')
+const trackClass = computed(() => props.row.kind.endsWith('-header') ? 'bg-muted' : '')
 </script>

@@ -20,14 +20,14 @@
       <div v-if="briefcase" class="flex flex-col gap-1">
         <Label for="wd-reason">Reason</Label>
         <textarea id="wd-reason" v-model="reason" rows="3" placeholder="Why is this briefcase being withdrawn?"
-                  class="rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950 dark:focus-visible:ring-slate-300 focus-visible:ring-offset-2"></textarea>
-        <p class="text-xs text-slate-500 dark:text-slate-400">Kept with briefcase {{ briefcase.slice(0, 8) }} inside Factory+. It is not sent anywhere.</p>
+                  class="rounded-md border border-border bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"></textarea>
+        <p class="text-xs text-muted-foreground">Kept with briefcase {{ briefcase.slice(0, 8) }} inside Factory+. It is not sent anywhere.</p>
       </div>
-      <p v-else class="text-sm text-slate-600 dark:text-slate-300">
+      <p v-else class="text-sm text-muted-foreground">
         The exporter has not built a briefcase of this dataset yet, so there is nothing to give a reason for.
       </p>
 
-      <p v-if="error" class="text-sm text-red-600 dark:text-red-400">{{ error }}</p>
+      <p v-if="error" class="text-sm text-destructive">{{ error }}</p>
 
       <DialogFooter>
         <Button variant="outline" @click="close">Cancel</Button>

@@ -10,18 +10,18 @@
     <!-- Toolbar -->
     <div class="flex flex-wrap items-center gap-3">
       <div class="relative w-full sm:w-80">
-        <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-xs text-slate-400 dark:text-slate-500"></i>
+        <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground"></i>
         <Input v-model="search" class="pl-8 h-9" placeholder="Search names, tags, equipment..." aria-label="Search datasets"/>
       </div>
-      <div class="inline-flex rounded-md bg-slate-100 dark:bg-slate-800 p-1 text-sm" role="group" aria-label="Created by">
+      <div class="inline-flex rounded-md bg-muted p-1 text-sm" role="group" aria-label="Created by">
         <button v-for="o in CREATORS" :key="o.id" type="button"
                 class="rounded px-3 py-1 transition-colors duration-150"
-                :class="creator === o.id ? 'bg-white dark:bg-slate-900 text-slate-950 dark:text-slate-50 shadow-sm' : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-50'"
+                :class="creator === o.id ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'"
                 :aria-pressed="creator === o.id" @click="creator = o.id">
           {{ o.label }}
         </button>
       </div>
-      <label class="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
+      <label class="flex items-center gap-2 text-sm text-muted-foreground">
         <Switch v-model="showDevices"/>
         Show device datasets
       </label>
@@ -35,20 +35,20 @@
     <Tabs v-model="tab">
       <TabsList class="flex-wrap h-auto">
         <TabsTrigger v-for="t in TABS" :key="t.id" :value="t.id">
-          <i v-if="t.id === 'attention'" class="fa-solid fa-triangle-exclamation mr-1.5 text-red-500 dark:text-red-300"></i>
+          <i v-if="t.id === 'attention'" class="fa-solid fa-triangle-exclamation mr-1.5 text-destructive"></i>
           {{ t.label }}
-          <span class="ml-1.5 text-xs text-slate-500 dark:text-slate-400">{{ counts[t.id] }}</span>
+          <span class="ml-1.5 text-xs text-muted-foreground">{{ counts[t.id] }}</span>
         </TabsTrigger>
       </TabsList>
     </Tabs>
 
-    <div v-if="tab === 'attention'" class="flex items-center gap-2 rounded-md border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950 px-4 py-3 text-sm text-red-700 dark:text-red-300">
+    <div v-if="tab === 'attention'" class="flex items-center gap-2 rounded-md border border-destructive/50 bg-destructive/10 px-4 py-3 text-sm text-destructive">
       <i class="fa-solid fa-triangle-exclamation"></i>
       The service reports these datasets as invalid.
     </div>
 
     <!-- Selection bar -->
-    <div v-if="ticked.length" class="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-2 shadow-sm">
+    <div v-if="ticked.length" class="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-background px-4 py-2 shadow-sm">
       <span class="text-sm font-medium mr-2">{{ ticked.length }} selected</span>
       <span :title="compareWhy ?? ''">
         <Button size="sm" variant="outline" :disabled="!!compareWhy" @click="compare">
@@ -73,22 +73,22 @@
     </div>
 
     <!-- Table -->
-    <div class="overflow-x-auto rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+    <div class="overflow-x-auto rounded-md border border-border bg-background">
       <table class="w-full text-sm">
-        <thead class="bg-slate-50 dark:bg-slate-800 text-left text-xs font-medium text-slate-500 dark:text-slate-400">
-          <tr class="border-b border-slate-200 dark:border-slate-800">
+        <thead class="bg-muted text-left text-xs font-medium text-muted-foreground">
+          <tr class="border-b border-border">
             <th class="w-10 px-4 py-2.5">
               <Checkbox :model-value="headerTick" :disabled="!shown.length" aria-label="Tick all shown" @update:model-value="tickAll"/>
             </th>
             <th class="px-4 py-2.5">
-              <button type="button" class="inline-flex items-center gap-1 hover:text-slate-900 dark:hover:text-slate-50" @click="sortBy('name')">
+              <button type="button" class="inline-flex items-center gap-1 hover:text-foreground" @click="sortBy('name')">
                 Name <i :class="sortIcon('name')"></i>
               </button>
             </th>
             <th class="px-4 py-2.5">Kind</th>
             <th class="px-4 py-2.5">Covers</th>
             <th class="px-4 py-2.5">
-              <button type="button" class="inline-flex items-center gap-1 hover:text-slate-900 dark:hover:text-slate-50" @click="sortBy('window')">
+              <button type="button" class="inline-flex items-center gap-1 hover:text-foreground" @click="sortBy('window')">
                 Window <i :class="sortIcon('window')"></i>
               </button>
             </th>
@@ -97,7 +97,7 @@
           </tr>
         </thead>
         <tbody v-if="!ds.ready">
-          <tr v-for="i in 6" :key="i" class="border-b border-slate-100 dark:border-slate-800 last:border-0">
+          <tr v-for="i in 6" :key="i" class="border-b border-border last:border-0">
             <td class="px-4 py-2.5"><Skeleton class="size-4"/></td>
             <td class="px-4 py-2.5"><Skeleton class="h-4 w-56"/></td>
             <td class="px-4 py-2.5"><Skeleton class="h-4 w-20"/></td>
@@ -109,42 +109,42 @@
         </tbody>
         <tbody v-else>
           <tr v-for="row in shown.slice(0, limit)" :key="row.r.uuid"
-              class="cursor-pointer border-b border-slate-100 dark:border-slate-800 last:border-0 transition-colors duration-150 hover:bg-slate-100 dark:hover:bg-slate-800"
-              :class="tickSet.has(row.r.uuid) ? 'bg-slate-100 dark:bg-slate-800' : ''"
+              class="cursor-pointer border-b border-border last:border-0 transition-colors duration-150 hover:bg-accent"
+              :class="tickSet.has(row.r.uuid) ? 'bg-muted' : ''"
               @click="router.push(`/datasets/${row.r.uuid}`)">
             <td class="px-4 py-2.5" @click.stop>
               <Checkbox :model-value="tickSet.has(row.r.uuid)" :aria-label="`Tick ${row.name}`"
                         @update:model-value="v => tick(row.r.uuid, v)"/>
             </td>
             <td class="px-4 py-2.5 max-w-xs">
-              <RouterLink :to="`/datasets/${row.r.uuid}`" class="block truncate font-medium text-slate-950 dark:text-slate-50 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950 dark:focus-visible:ring-slate-300"
+              <RouterLink :to="`/datasets/${row.r.uuid}`" class="block truncate font-medium text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                           :title="row.name" @click.stop>{{ row.name }}</RouterLink>
               <TagChips v-if="row.r.tags.length" :tags="row.r.tags" class="mt-1"/>
             </td>
             <td class="px-4 py-2.5"><KindBadge :kind="row.r.kind"/></td>
-            <td class="px-4 py-2.5 whitespace-nowrap text-slate-700 dark:text-slate-200">{{ row.covers }}</td>
-            <td class="px-4 py-2.5 whitespace-nowrap text-slate-700 dark:text-slate-200">{{ fmt_window(row.r.from, row.r.to) }}</td>
-            <td class="px-4 py-2.5 whitespace-nowrap text-slate-700 dark:text-slate-200">
-              <template v-if="row.r.created_by"><i class="fa-solid fa-user mr-1.5 text-xs text-slate-400 dark:text-slate-500"></i>{{ row.r.created_by }}</template>
+            <td class="px-4 py-2.5 whitespace-nowrap text-foreground">{{ row.covers }}</td>
+            <td class="px-4 py-2.5 whitespace-nowrap text-foreground">{{ fmt_window(row.r.from, row.r.to) }}</td>
+            <td class="px-4 py-2.5 whitespace-nowrap text-foreground">
+              <template v-if="row.r.created_by"><i class="fa-solid fa-user mr-1.5 text-xs text-muted-foreground"></i>{{ row.r.created_by }}</template>
               <template v-else>—</template>
             </td>
             <td class="px-4 py-2.5"><StatusPill :record="row.r"/></td>
           </tr>
         </tbody>
       </table>
-      <div v-if="shown.length > limit" class="border-t border-slate-200 dark:border-slate-800 px-4 py-2 text-sm text-slate-500 dark:text-slate-400">
+      <div v-if="shown.length > limit" class="border-t border-border px-4 py-2 text-sm text-muted-foreground">
         Showing {{ limit }} of {{ shown.length }}.
-        <button type="button" class="ml-1 font-medium text-slate-900 dark:text-slate-50 hover:underline" @click="limit += PAGE">Show {{ Math.min(PAGE, shown.length - limit) }} more</button>
+        <button type="button" class="ml-1 font-medium text-foreground hover:underline" @click="limit += PAGE">Show {{ Math.min(PAGE, shown.length - limit) }} more</button>
       </div>
 
       <div v-if="ds.ready && !shown.length" class="flex flex-col items-center gap-3 px-4 py-12 text-center">
-        <i class="fa-solid fa-database text-2xl text-slate-300 dark:text-slate-700"></i>
+        <i class="fa-solid fa-database text-2xl text-muted-foreground"></i>
         <template v-if="filtered">
-          <p class="text-sm text-slate-500 dark:text-slate-400">No datasets match.</p>
+          <p class="text-sm text-muted-foreground">No datasets match.</p>
           <Button size="sm" variant="outline" @click="clearFilters">Clear filters</Button>
         </template>
-        <p v-else-if="tab === 'attention'" class="text-sm text-slate-500 dark:text-slate-400">No datasets need attention.</p>
-        <p v-else class="text-sm text-slate-500 dark:text-slate-400">No datasets yet. Use New dataset to make one.</p>
+        <p v-else-if="tab === 'attention'" class="text-sm text-muted-foreground">No datasets need attention.</p>
+        <p v-else class="text-sm text-muted-foreground">No datasets yet. Use New dataset to make one.</p>
       </div>
     </div>
 
@@ -272,7 +272,7 @@ function sortBy (key) {
 }
 
 function sortIcon (key) {
-  if (sort.key !== key) return 'fa-solid fa-sort text-slate-300 dark:text-slate-700'
+  if (sort.key !== key) return 'fa-solid fa-sort text-muted-foreground'
   return sort.desc ? 'fa-solid fa-sort-down' : 'fa-solid fa-sort-up'
 }
 

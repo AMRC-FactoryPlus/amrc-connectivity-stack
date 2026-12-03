@@ -8,27 +8,27 @@
 <template>
   <div class="flex flex-col gap-4">
     <Card class="flex flex-col">
-      <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 px-4 py-3">
+      <div class="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3">
         <span class="font-semibold">Built from</span>
         <label class="flex cursor-pointer items-center gap-2 text-sm">
           <Switch v-model="showIds"/>Show types and UUIDs
         </label>
       </div>
-      <div v-if="!record.structure" class="px-4 py-6 text-center text-sm text-slate-500 dark:text-slate-400">
+      <div v-if="!record.structure" class="px-4 py-6 text-center text-sm text-muted-foreground">
         Structure is visible to people who can edit this dataset.
       </div>
       <div v-else class="flex flex-col py-2">
         <div v-for="(row, i) in rows" :key="`${row.uuid}-${i}`"
-             class="flex items-center gap-3 py-1.5 pr-4 text-sm hover:bg-slate-50 dark:hover:bg-slate-800"
+             class="flex items-center gap-3 py-1.5 pr-4 text-sm hover:bg-muted"
              :style="{ paddingLeft: `${8 + 24 * row.depth + 8}px` }">
           <i :class="['fa-solid fa-fw text-xs', icon(row)]"></i>
           <div class="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
             <RouterLink v-if="row.name && row.depth > 0" :to="`/datasets/${row.uuid}`" class="truncate font-medium hover:underline">{{ row.name }}</RouterLink>
             <span v-else class="truncate font-medium">{{ row.name ?? (row.unknown ? 'Unknown' : 'Unnamed') }}</span>
-            <span :class="row.cycle || row.invalid ? 'text-red-600 dark:text-red-400' : row.unknown ? 'text-amber-700 dark:text-amber-300' : 'text-slate-500 dark:text-slate-400'">{{ row.wording }}</span>
-            <span v-if="row.label" class="rounded border border-slate-200 dark:border-slate-800 px-1.5 text-xs font-medium">labelled {{ row.label }}</span>
+            <span :class="row.cycle || row.invalid ? 'text-destructive' : row.unknown ? 'text-warning' : 'text-muted-foreground'">{{ row.wording }}</span>
+            <span v-if="row.label" class="rounded border border-border px-1.5 text-xs font-medium">labelled {{ row.label }}</span>
           </div>
-          <div v-if="showIds" class="hidden shrink-0 text-right text-xs text-slate-500 dark:text-slate-400 md:block">
+          <div v-if="showIds" class="hidden shrink-0 text-right text-xs text-muted-foreground md:block">
             <div>{{ structure_type(row.structure) }}</div>
             <div class="font-mono">{{ row.uuid }}</div>
           </div>
@@ -39,16 +39,16 @@
     <IncludedIn :record="record"/>
 
     <Card v-if="record.is_default" class="p-5 text-sm">
-      <div class="font-semibold text-gray-900 dark:text-slate-50">This dataset cannot be deleted</div>
-      <p class="mt-1 max-w-prose text-slate-600 dark:text-slate-300">
+      <div class="font-semibold text-foreground">This dataset cannot be deleted</div>
+      <p class="mt-1 max-w-prose text-muted-foreground">
         Every placed device has one dataset of its own. The service makes it,
         names it after the device and keeps it.
       </p>
     </Card>
     <Card v-else-if="may.delete" class="flex flex-wrap items-center justify-between gap-4 p-5">
       <div class="max-w-prose text-sm">
-        <div class="font-semibold text-gray-900 dark:text-slate-50">Delete this dataset</div>
-        <p class="mt-1 text-slate-600 dark:text-slate-300">
+        <div class="font-semibold text-foreground">Delete this dataset</div>
+        <p class="mt-1 text-muted-foreground">
           Deleting removes the definition only. The data stays in the historian.
           The service refuses while other datasets include this one, and then lists them,
           including any you cannot see here.
@@ -87,13 +87,13 @@ const rows = computed(() => tree_rows(structure_tree(props.record.uuid, ds.byUui
 }))
 
 function icon (row) {
-  if (row.cycle) return 'fa-rotate text-red-500 dark:text-red-300'
-  if (row.invalid) return 'fa-triangle-exclamation text-red-500 dark:text-red-300'
-  if (row.unknown) return 'fa-eye-slash text-amber-600 dark:text-amber-400'
-  if (is_device_structure(row.structure)) return 'fa-microchip text-slate-500 dark:text-slate-400'
-  if (is_metrics_structure(row.structure)) return 'fa-filter text-slate-500 dark:text-slate-400'
-  if (row.structure === STRUCTURE.UNION) return 'fa-layer-group text-slate-500 dark:text-slate-400'
-  if (row.structure === STRUCTURE.SESSION) return 'fa-clock text-slate-500 dark:text-slate-400'
-  return 'fa-database text-slate-500 dark:text-slate-400'
+  if (row.cycle) return 'fa-rotate text-destructive'
+  if (row.invalid) return 'fa-triangle-exclamation text-destructive'
+  if (row.unknown) return 'fa-eye-slash text-warning'
+  if (is_device_structure(row.structure)) return 'fa-microchip text-muted-foreground'
+  if (is_metrics_structure(row.structure)) return 'fa-filter text-muted-foreground'
+  if (row.structure === STRUCTURE.UNION) return 'fa-layer-group text-muted-foreground'
+  if (row.structure === STRUCTURE.SESSION) return 'fa-clock text-muted-foreground'
+  return 'fa-database text-muted-foreground'
 }
 </script>

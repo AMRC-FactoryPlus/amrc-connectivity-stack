@@ -8,19 +8,19 @@
 <template>
   <div class="flex flex-wrap items-center gap-1">
     <span v-for="t in tags" :key="t"
-          class="inline-flex items-center gap-1 rounded bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-xs text-slate-700 dark:text-slate-200">
+          class="inline-flex items-center gap-1 rounded bg-muted px-1.5 py-0.5 text-xs text-foreground">
       <span>#{{ t }}</span>
-      <button v-if="editable" type="button" class="text-slate-400 dark:text-slate-500 hover:text-slate-900 dark:hover:text-slate-50"
+      <button v-if="editable" type="button" class="text-muted-foreground hover:text-foreground"
               :aria-label="`Remove tag ${t}`" @click="remove(t)">
         <i class="fa-solid fa-xmark"></i>
       </button>
     </span>
     <template v-if="editable">
       <input v-if="adding" ref="input" v-model="draft" :list="listId"
-             class="h-6 w-28 rounded border border-slate-200 dark:border-slate-800 px-1.5 text-xs outline-none focus:ring-2 focus:ring-slate-950 dark:focus:ring-slate-300"
+             class="h-6 w-28 rounded border border-border px-1.5 text-xs outline-none focus:ring-2 focus:ring-ring"
              placeholder="Tag" @keydown.enter.prevent="commit" @keydown.esc="cancel"
              @keydown="e => e.key === ',' && (e.preventDefault(), commit())" @blur="commit"/>
-      <button v-else type="button" class="text-xs text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-50" @click="open">
+      <button v-else type="button" class="text-xs text-muted-foreground hover:text-foreground" @click="open">
         <i class="fa-solid fa-plus"></i> Add tag
       </button>
       <datalist :id="listId">

@@ -16,15 +16,15 @@
       </DialogHeader>
 
       <dl v-if="policy" class="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
-        <dt class="text-slate-500 dark:text-slate-400">Who may have it</dt>
+        <dt class="text-muted-foreground">Who may have it</dt>
         <dd>{{ TIERS[policy.tier] ?? policy.tier }}</dd>
-        <dt class="text-slate-500 dark:text-slate-400">Terms</dt>
+        <dt class="text-muted-foreground">Terms</dt>
         <dd>{{ policy.terms?.licence ? `Licence ${policy.terms.licence}` : `Data sharing agreement ${policy.terms?.agreement}` }}</dd>
-        <dt class="text-slate-500 dark:text-slate-400">Data owner</dt>
+        <dt class="text-muted-foreground">Data owner</dt>
         <dd>{{ policy.data_owner?.organisation }}</dd>
       </dl>
 
-      <p v-if="error" class="text-sm text-red-600 dark:text-red-400">{{ error }}</p>
+      <p v-if="error" class="text-sm text-destructive">{{ error }}</p>
 
       <DialogFooter>
         <Button variant="outline" @click="close">Cancel</Button>

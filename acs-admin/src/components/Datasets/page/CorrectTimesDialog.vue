@@ -13,7 +13,7 @@
         <DialogDescription>Times are in UK time. Seconds are kept from the current times unless you change the minute.</DialogDescription>
       </DialogHeader>
 
-      <div class="flex items-start gap-2 rounded-md border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950 px-3 py-2 text-sm text-amber-800 dark:text-amber-200">
+      <div class="flex items-start gap-2 rounded-md border border-warning/50 bg-warning/10 px-3 py-2 text-sm text-warning">
         <i class="fa-solid fa-triangle-exclamation mt-0.5"></i>
         <span>This edits the dataset definition. Anyone using this dataset gets the new window, and the change is logged on the run.</span>
       </div>
@@ -33,7 +33,7 @@
         <input id="ct-reason" v-model="reason" placeholder="For example, the recording started late" :class="field"/>
       </div>
 
-      <p v-if="problem" class="text-sm text-red-600 dark:text-red-400">{{ problem }}</p>
+      <p v-if="problem" class="text-sm text-destructive">{{ problem }}</p>
 
       <DialogFooter>
         <Button variant="outline" @click="close">Cancel</Button>
@@ -55,7 +55,7 @@ import { useServiceClientStore } from '@store/serviceClientStore.js'
 import { correct_times } from '@/lib/datasets/api.js'
 import { ms_to_london_local, london_local_to_ms, validate_window } from '@/lib/datasets/model.js'
 
-const field = 'h-10 rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950 dark:focus-visible:ring-slate-300 focus-visible:ring-offset-2'
+const field = 'h-10 rounded-md border border-border bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2'
 
 const target = ref(null)
 const from = ref('')

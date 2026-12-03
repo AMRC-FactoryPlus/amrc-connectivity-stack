@@ -20,19 +20,19 @@
       <Popover v-model:open="dateOpen">
         <PopoverTrigger as-child>
           <Button variant="ghost" class="min-w-[180px] gap-2 font-medium" title="Pick a date">
-            <i class="fa-solid fa-calendar text-xs text-slate-500 dark:text-slate-400"></i>
+            <i class="fa-solid fa-calendar text-xs text-muted-foreground"></i>
             <span>{{ label }}</span>
-            <i class="fa-solid fa-chevron-down text-[9px] text-slate-500 dark:text-slate-400"></i>
+            <i class="fa-solid fa-chevron-down text-[9px] text-muted-foreground"></i>
           </Button>
         </PopoverTrigger>
         <PopoverContent align="start" class="flex w-[260px] flex-col gap-2.5 p-3">
-          <label class="text-xs text-slate-500 dark:text-slate-400" for="timeline-go-to-date">Go to date</label>
+          <label class="text-xs text-muted-foreground" for="timeline-go-to-date">Go to date</label>
           <input id="timeline-go-to-date" type="date" :value="dateValue"
-                 class="flex h-9 w-full rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950 dark:focus-visible:ring-slate-300 focus-visible:ring-offset-2"
+                 class="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                  @change="onDate">
-          <div class="flex flex-col gap-0.5 border-t border-slate-100 dark:border-slate-800 pt-1.5">
+          <div class="flex flex-col gap-0.5 border-t border-border pt-1.5">
             <button v-for="q in quickItems" :key="q.label" type="button"
-                    class="rounded-sm px-2 py-1.5 text-left text-sm hover:bg-slate-100 dark:hover:bg-slate-800 focus-visible:bg-slate-100 dark:focus-visible:bg-slate-800 focus-visible:outline-none"
+                    class="rounded-sm px-2 py-1.5 text-left text-sm hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
                     @click="pick(q.t)">
               {{ q.label }}
             </button>
@@ -52,9 +52,9 @@
     </div>
     <div v-if="searchable || $slots.actions" class="flex flex-wrap items-center gap-2">
       <div v-if="searchable" class="relative w-[220px]">
-        <i class="fa-solid fa-search pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400 dark:text-slate-500"></i>
+        <i class="fa-solid fa-search pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground"></i>
         <input :value="search" type="search" placeholder="Equipment or devices..." aria-label="Search equipment or devices"
-               class="flex h-10 w-full rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 pl-9 pr-3 text-sm placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950 dark:focus-visible:ring-slate-300 focus-visible:ring-offset-2"
+               class="flex h-10 w-full rounded-md border border-input bg-background pl-9 pr-3 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                @input="e => emit('update:search', e.target.value)">
       </div>
       <slot name="actions"/>

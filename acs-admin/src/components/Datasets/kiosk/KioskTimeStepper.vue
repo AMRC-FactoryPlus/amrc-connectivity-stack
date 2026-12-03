@@ -6,11 +6,11 @@
      The time never moves past `now`. -->
 <template>
   <div class="flex flex-col gap-2">
-    <span class="text-sm font-medium text-slate-700 dark:text-slate-200">{{ label }}<template v-if="showDay"> · {{ fmt_day(modelValue) }}</template></span>
+    <span class="text-sm font-medium text-muted-foreground">{{ label }}<template v-if="showDay"> · {{ fmt_day(modelValue) }}</template></span>
     <div class="text-4xl font-semibold tabular-nums leading-10">{{ fmt_clock(modelValue) }}</div>
     <div class="grid gap-1.5" :class="compact ? 'grid-cols-3' : 'grid-cols-6'">
       <button v-for="s in STEPS" :key="s.delta" type="button"
-              class="h-12 rounded-md bg-white dark:bg-slate-900 text-sm font-medium ring-1 ring-slate-200 dark:ring-slate-700 transition-colors hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950 dark:focus-visible:ring-slate-300"
+              class="h-12 rounded-md bg-background text-sm font-medium ring-1 ring-border transition-colors hover:bg-accent disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               :disabled="s.delta > 0 && modelValue >= now"
               :aria-label="`${label} ${s.label}`"
               @click="emit('update:modelValue', step_time(modelValue, s.delta, now))">

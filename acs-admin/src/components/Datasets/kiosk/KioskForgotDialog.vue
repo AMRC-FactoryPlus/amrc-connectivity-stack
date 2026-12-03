@@ -19,20 +19,20 @@
         <KioskTimeStepper v-model="from" label="Started" :now="now" compact/>
         <KioskTimeStepper v-model="to" label="Ended" :now="now" compact/>
       </div>
-      <div class="text-sm text-gray-700 dark:text-slate-200">
-        Duration: <span :class="bad ? 'text-red-600 dark:text-red-400' : ''">{{ bad ? 'The end must be after the start.' : fmt_duration(to - from) }}</span>
+      <div class="text-sm text-muted-foreground">
+        Duration: <span :class="bad ? 'text-destructive' : ''">{{ bad ? 'The end must be after the start.' : fmt_duration(to - from) }}</span>
       </div>
-      <div v-if="overlaps.length" class="text-sm text-amber-700 dark:text-amber-300">
+      <div v-if="overlaps.length" class="text-sm text-warning">
         <i class="fa-solid fa-circle-exclamation mr-1"></i>
         Overlaps {{ overlaps.map(r => `${fmt_clock(Date.parse(r.from))} to ${fmt_clock(Date.parse(r.to))}`).join(', ') }}. You can still save it.
       </div>
 
       <div class="flex flex-col gap-2">
-        <span class="text-sm font-medium text-slate-700 dark:text-slate-200">Reason</span>
+        <span class="text-sm font-medium text-muted-foreground">Reason</span>
         <KioskChips v-model="reason" :options="reasons"/>
       </div>
 
-      <p v-if="error" class="text-sm text-red-600 dark:text-red-400">{{ error }}</p>
+      <p v-if="error" class="text-sm text-destructive">{{ error }}</p>
 
       <DialogFooter class="gap-2">
         <Button variant="outline" class="h-12 px-6 text-base" :disabled="busy" @click="emit('close')">Cancel</Button>

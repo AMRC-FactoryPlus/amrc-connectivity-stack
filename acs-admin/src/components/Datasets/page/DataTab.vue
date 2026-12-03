@@ -10,62 +10,62 @@
      includes now it keeps updating, and at fine zoom i3X values extend
      it as they arrive (useChartSeries). -->
 <template>
-  <div v-if="!record.structure" class="py-8 text-center text-sm text-slate-500 dark:text-slate-400">
+  <div v-if="!record.structure" class="py-8 text-center text-sm text-muted-foreground">
     Structure is visible to people who can edit this dataset, so the metric list is not available.
   </div>
 
   <div v-else class="flex flex-wrap items-start gap-4">
     <!-- Metric picker. -->
     <Card class="flex w-full flex-col overflow-hidden md:sticky md:top-4 md:max-h-[calc(100vh-14rem)] md:w-[300px] md:shrink-0">
-      <div class="border-b border-slate-200 dark:border-slate-800 p-3">
+      <div class="border-b border-border p-3">
         <div class="relative">
-          <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-xs text-slate-400 dark:text-slate-500" aria-hidden="true"></i>
+          <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground" aria-hidden="true"></i>
           <input v-model="query" type="search" aria-label="Search metrics" :placeholder="`Search ${total} metrics...`"
-                 class="h-9 w-full rounded-md border border-slate-200 dark:border-slate-800 pl-8 pr-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-slate-950 dark:focus-visible:ring-slate-300"/>
+                 class="h-9 w-full rounded-md border border-border pl-8 pr-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"/>
         </div>
         <div v-if="devices.length && !searching" class="mt-2 flex justify-end gap-3 text-xs">
-          <button type="button" class="text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-50" @click="expandAll">Expand all</button>
-          <button type="button" class="text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-50" @click="collapseAll">Collapse all</button>
+          <button type="button" class="text-muted-foreground hover:text-foreground" @click="expandAll">Expand all</button>
+          <button type="button" class="text-muted-foreground hover:text-foreground" @click="collapseAll">Collapse all</button>
         </div>
       </div>
       <div class="min-h-0 flex-1 overflow-y-auto">
-        <div v-if="!devices.length" class="p-4 text-center text-sm text-slate-500 dark:text-slate-400">
+        <div v-if="!devices.length" class="p-4 text-center text-sm text-muted-foreground">
           {{ resolved.devices.length ? 'The device details are still loading.' : 'This dataset covers no devices.' }}
         </div>
-        <div v-else-if="!rows.length" class="p-4 text-center text-sm text-slate-500 dark:text-slate-400">No metric matches "{{ search }}".</div>
+        <div v-else-if="!rows.length" class="p-4 text-center text-sm text-muted-foreground">No metric matches "{{ search }}".</div>
         <div v-else class="py-1" role="tree" aria-label="Metrics">
           <template v-for="r in shownRows" :key="r.key">
             <button v-if="r.kind !== 'metric'" type="button" role="treeitem" :aria-expanded="r.open"
-                    class="flex w-full items-center gap-1.5 py-1 pr-3 text-left text-[13px] hover:bg-slate-50 dark:hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-950 dark:focus-visible:ring-slate-300"
+                    class="flex w-full items-center gap-1.5 py-1 pr-3 text-left text-[13px] hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                     :class="r.kind === 'device' ? 'font-semibold' : ''"
                     :style="{ paddingLeft: `${8 + r.depth * 14}px` }"
                     :title="r.kind === 'device' ? r.device.name : r.path"
                     :disabled="searching" @click="toggle(r)">
-              <i class="fa-solid fa-chevron-right w-3 shrink-0 text-[10px] text-slate-400 dark:text-slate-500 transition-transform" :class="r.open && 'rotate-90'" aria-hidden="true"></i>
-              <i v-if="r.kind === 'folder'" :class="['fa-solid w-3.5 shrink-0 text-xs text-slate-400 dark:text-slate-500', r.open ? 'fa-folder-open' : 'fa-folder']" aria-hidden="true"></i>
+              <i class="fa-solid fa-chevron-right w-3 shrink-0 text-[10px] text-muted-foreground transition-transform" :class="r.open && 'rotate-90'" aria-hidden="true"></i>
+              <i v-if="r.kind === 'folder'" :class="['fa-solid w-3.5 shrink-0 text-xs text-muted-foreground', r.open ? 'fa-folder-open' : 'fa-folder']" aria-hidden="true"></i>
               <span class="min-w-0 flex-1 truncate">{{ r.kind === 'device' ? r.device.name : r.label }}</span>
-              <span class="shrink-0 text-xs font-normal text-slate-500 dark:text-slate-400">{{ r.kind === 'device' ? metric_count(r.count) : r.count }}</span>
+              <span class="shrink-0 text-xs font-normal text-muted-foreground">{{ r.kind === 'device' ? metric_count(r.count) : r.count }}</span>
             </button>
             <label v-else role="treeitem"
                    class="flex items-center gap-2 py-1 pr-3 text-[13px]"
-                   :class="chartable(r.metric.type) ? 'cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800' : 'cursor-default text-slate-400 dark:text-slate-500'"
+                   :class="chartable(r.metric.type) ? 'cursor-pointer hover:bg-muted' : 'cursor-default text-muted-foreground'"
                    :style="{ paddingLeft: `${8 + r.depth * 14 + 18}px` }"
                    :title="r.metric.path">
-              <input type="checkbox" class="size-3.5 shrink-0 accent-slate-900"
+              <input type="checkbox" class="size-3.5 shrink-0 accent-primary"
                      :checked="r.pinned" :disabled="!chartable(r.metric.type)"
                      @change="pins.toggle(r.device, r.metric.path)"/>
               <span class="min-w-0 flex-1 truncate">{{ r.label }}</span>
-              <span v-if="!chartable(r.metric.type)" class="shrink-0 text-xs text-slate-500 dark:text-slate-400">Text, not charted</span>
-              <span v-else-if="r.metric.unit" class="shrink-0 text-xs text-slate-400 dark:text-slate-500">{{ r.metric.unit }}</span>
+              <span v-if="!chartable(r.metric.type)" class="shrink-0 text-xs text-muted-foreground">Text, not charted</span>
+              <span v-else-if="r.metric.unit" class="shrink-0 text-xs text-muted-foreground">{{ r.metric.unit }}</span>
             </label>
           </template>
-          <div v-for="r in emptyDevices" :key="r" class="px-3 text-xs text-slate-500 dark:text-slate-400">{{ r }} records no metrics to the historian.</div>
-          <div v-if="hiddenRows" class="px-3 pt-1 text-xs text-slate-500 dark:text-slate-400">
+          <div v-for="r in emptyDevices" :key="r" class="px-3 text-xs text-muted-foreground">{{ r }} records no metrics to the historian.</div>
+          <div v-if="hiddenRows" class="px-3 pt-1 text-xs text-muted-foreground">
             {{ hiddenRows }} more rows. Close a folder or search to see them.
           </div>
         </div>
       </div>
-      <div v-if="missing" class="border-t border-slate-200 dark:border-slate-800 px-3 py-2 text-xs text-slate-500 dark:text-slate-400">
+      <div v-if="missing" class="border-t border-border px-3 py-2 text-xs text-muted-foreground">
         {{ missing }} {{ missing === 1 ? 'device is' : 'devices are' }} not in the device list, so {{ missing === 1 ? 'its' : 'their' }} metrics are not shown.
       </div>
     </Card>
@@ -76,14 +76,14 @@
         <div class="min-w-0">
           <div class="flex items-center gap-2 font-semibold">
             {{ heading }}
-            <span v-if="badge === 'live' && entries.length" class="inline-flex items-center gap-1 text-xs font-normal text-green-700 dark:text-green-300"
+            <span v-if="badge === 'live' && entries.length" class="inline-flex items-center gap-1 text-xs font-normal text-success"
                   :title="notLive ? `${notLive} of the pinned metrics have no live values` : undefined">
-              <span class="size-1.5 rounded-full bg-green-500"></span>Live
+              <span class="size-1.5 rounded-full bg-success"></span>Live
             </span>
-            <span v-else-if="badge === 'denied' && entries.length" class="text-xs font-normal text-slate-500 dark:text-slate-400">{{ LIVE_DENIED }}</span>
-            <span v-if="data.live.value && entries.length && data.hint.value" class="text-xs font-normal text-slate-400 dark:text-slate-500">{{ data.hint.value }}</span>
+            <span v-else-if="badge === 'denied' && entries.length" class="text-xs font-normal text-muted-foreground">{{ LIVE_DENIED }}</span>
+            <span v-if="data.live.value && entries.length && data.hint.value" class="text-xs font-normal text-muted-foreground">{{ data.hint.value }}</span>
           </div>
-          <div class="text-[13px] text-slate-500 dark:text-slate-400">Pinned metrics change this view and the CSV download. They do not change the dataset.</div>
+          <div class="text-[13px] text-muted-foreground">Pinned metrics change this view and the CSV download. They do not change the dataset.</div>
         </div>
         <div class="flex shrink-0 gap-2">
           <Button size="sm" variant="ghost" :disabled="!pins.keys.value.length" @click="pins.clear()">Clear pins</Button>
@@ -93,16 +93,16 @@
         </div>
       </div>
 
-      <div v-if="data.error.value" class="rounded-md border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950 px-4 py-2 text-sm text-red-700 dark:text-red-300">
+      <div v-if="data.error.value" class="rounded-md border border-destructive/50 bg-destructive/10 px-4 py-2 text-sm text-destructive">
         <i class="fa-solid fa-triangle-exclamation mr-2"></i>{{ data.error.value }}
       </div>
 
-      <p v-if="data.meanNote.value" class="text-xs text-slate-500 dark:text-slate-400">
+      <p v-if="data.meanNote.value" class="text-xs text-muted-foreground">
         <i class="fa-solid fa-circle-info mr-1"></i>{{ data.meanNote.value }}
       </p>
 
-      <Card v-if="!entries.length" class="px-4 py-10 text-center text-sm text-slate-500 dark:text-slate-400">
-        <i class="fa-solid fa-thumbtack mb-2 block text-slate-400 dark:text-slate-500"></i>
+      <Card v-if="!entries.length" class="px-4 py-10 text-center text-sm text-muted-foreground">
+        <i class="fa-solid fa-thumbtack mb-2 block text-muted-foreground"></i>
         Pin metrics on the left to chart them here.
       </Card>
 
@@ -124,14 +124,14 @@
             :class="dragging ? 'cursor-grabbing' : 'cursor-grab'"
             @pointerdown="startDrag" @wheel="onWheel">
         <!-- While dragging: the range that will be in view. -->
-        <div v-if="dragTip" class="pointer-events-none absolute z-30 whitespace-nowrap rounded bg-slate-900 px-2 py-1 text-xs text-white shadow"
+        <div v-if="dragTip" class="pointer-events-none absolute z-30 whitespace-nowrap rounded bg-foreground px-2 py-1 text-xs text-background shadow"
              :style="{ left: `${dragTip.left}px`, top: `${dragTip.top}px`, transform: `translateX(-${dragTip.shift}%)` }">
           {{ dragText }}
         </div>
         <!-- Shared time axis. Drag or scroll sideways to move along it. -->
-        <div class="grid grid-cols-[200px_minmax(0,1fr)_32px] border-b border-slate-200 dark:border-slate-800">
+        <div class="grid grid-cols-[200px_minmax(0,1fr)_32px] border-b border-border">
           <div></div>
-          <div class="relative h-7 text-[11px] text-slate-500 dark:text-slate-400">
+          <div class="relative h-7 text-[11px] text-muted-foreground">
             <span v-if="future" class="pointer-events-none absolute inset-y-0 right-0" :style="{ left: `${future.frac * 100}%`, background: FUTURE_HATCH }"></span>
             <span v-for="t in ticks" :key="t.t" class="absolute top-1.5 -translate-x-1/2 whitespace-nowrap"
                   :class="t.major && 'font-semibold'" :style="{ left: `${t.frac * 100}%` }">{{ t.label }}</span>
@@ -140,33 +140,33 @@
         </div>
 
         <div v-for="e in entries" :key="e.key"
-             class="grid h-[72px] grid-cols-[200px_minmax(0,1fr)_32px] items-center border-b border-slate-100 dark:border-slate-800 last:border-b-0">
+             class="grid h-[72px] grid-cols-[200px_minmax(0,1fr)_32px] items-center border-b border-border last:border-b-0">
           <div class="min-w-0 px-3">
             <div class="truncate text-[13px] font-semibold" :title="e.path">{{ e.label }}</div>
-            <div class="truncate text-xs text-slate-500 dark:text-slate-400">{{ e.deviceName }}{{ unitOf(e) ? ` · ${unitOf(e)}` : '' }}</div>
+            <div class="truncate text-xs text-muted-foreground">{{ e.deviceName }}{{ unitOf(e) ? ` · ${unitOf(e)}` : '' }}</div>
           </div>
           <div class="relative h-full min-w-0" role="img" :aria-label="describe(e)">
-            <span v-for="t in ticks" :key="t.t" class="pointer-events-none absolute inset-y-0 w-px bg-slate-100 dark:bg-slate-800"
+            <span v-for="t in ticks" :key="t.t" class="pointer-events-none absolute inset-y-0 w-px bg-border"
                   :style="{ left: `${t.frac * 100}%` }"></span>
             <!-- The part of the window still to come, and now. -->
             <template v-if="future">
               <span class="pointer-events-none absolute inset-y-0 right-0" :style="{ left: `${future.frac * 100}%`, background: FUTURE_HATCH }"></span>
-              <span class="pointer-events-none absolute inset-y-0 z-10 w-px bg-slate-900" :style="{ left: `${future.frac * 100}%` }" title="Now"></span>
+              <span class="pointer-events-none absolute inset-y-0 z-10 w-px bg-foreground" :style="{ left: `${future.frac * 100}%` }" title="Now"></span>
             </template>
             <Skeleton v-if="!series && data.loading.value" class="absolute inset-x-0 top-1/2 h-4 -translate-y-1/2"/>
-            <div v-else-if="series && !shown[e.key]?.rows.length" class="absolute inset-0 flex items-center text-xs text-slate-400 dark:text-slate-500">
+            <div v-else-if="series && !shown[e.key]?.rows.length" class="absolute inset-0 flex items-center text-xs text-muted-foreground">
               {{ data.loading.value ? 'Loading' : 'No data in this view' }}
             </div>
             <SeriesChart v-else-if="series" :rows="shown[e.key].rows" :step="shown[e.key].step" :from="current.from" :to="current.to" :unit="unitOf(e)"/>
           </div>
-          <button type="button" class="flex size-8 items-center justify-center rounded text-slate-400 dark:text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950 dark:focus-visible:ring-slate-300"
+          <button type="button" class="flex size-8 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   :title="`Unpin ${e.label}`" @click="pins.unpin(e.key)">
             <i class="fa-solid fa-xmark text-xs"></i><span class="sr-only">Unpin {{ e.label }}</span>
           </button>
         </div>
       </Card>
 
-      <p v-if="data.capped.value" class="text-xs text-slate-500 dark:text-slate-400">
+      <p v-if="data.capped.value" class="text-xs text-muted-foreground">
         Charts show the first 50 pinned metrics. Unpin some to see the rest.
       </p>
     </div>

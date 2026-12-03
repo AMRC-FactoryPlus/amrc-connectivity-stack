@@ -14,17 +14,17 @@
 
       <Input v-model="search" placeholder="Search names and tags..." aria-label="Search runs"/>
 
-      <ul class="max-h-80 overflow-y-auto rounded-md border border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800">
+      <ul class="max-h-80 overflow-y-auto rounded-md border border-border divide-y divide-border">
         <li v-for="r in candidates" :key="r.uuid">
-          <label class="flex cursor-pointer items-center gap-3 px-3 py-2 hover:bg-slate-100 dark:hover:bg-slate-800">
+          <label class="flex cursor-pointer items-center gap-3 px-3 py-2 hover:bg-accent">
             <Checkbox :model-value="chosen.has(r.uuid)" @update:model-value="v => toggle(r.uuid, v)"/>
             <span class="min-w-0 flex-1">
               <span class="block truncate text-sm font-medium" :title="display_name(r)">{{ display_name(r) }}</span>
-              <span class="block text-xs text-slate-500 dark:text-slate-400">{{ fmt_window(r.from, r.to) }}</span>
+              <span class="block text-xs text-muted-foreground">{{ fmt_window(r.from, r.to) }}</span>
             </span>
           </label>
         </li>
-        <li v-if="!candidates.length" class="px-3 py-6 text-center text-sm text-slate-500 dark:text-slate-400">
+        <li v-if="!candidates.length" class="px-3 py-6 text-center text-sm text-muted-foreground">
           No other runs match.
         </li>
       </ul>

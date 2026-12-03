@@ -22,12 +22,12 @@
           <Input id="group-name" v-model="name" :placeholder="kind === 'part' ? 'Bracket, serial 0042' : 'Bracket trial, batch 3'"/>
         </div>
 
-        <div v-if="repeats" class="flex gap-2 rounded-md border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950 px-3 py-2 text-sm text-amber-800 dark:text-amber-200">
+        <div v-if="repeats" class="flex gap-2 rounded-md border border-warning/50 bg-warning/10 px-3 py-2 text-sm text-warning">
           <i class="fa-solid fa-triangle-exclamation mt-0.5"></i>
           <span>Some runs share devices and overlap in time, so the download repeats those rows.</span>
         </div>
 
-        <div v-if="error" class="text-sm text-red-600 dark:text-red-400">
+        <div v-if="error" class="text-sm text-destructive">
           <div>{{ error.message }}</div>
           <div v-if="error.detail" class="text-xs">{{ error.detail }}</div>
         </div>

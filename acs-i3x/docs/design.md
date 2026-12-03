@@ -337,7 +337,7 @@ sequenceDiagram
     HI->>OT: getMetricMeta(elementId), unsDeviceSegment(device)
     OT-->>HI: { topLevelInstanceUuid, metricPath, metricName, typeSuffix }, segment
 
-    Note over HI: from(bucket: "uns")<br/>|> range(start, stop)<br/>|> filter(_measurement == "True_RMS_Current:d")<br/>|> filter(topLevelInstance == "7192c247-...")<br/>|> filter(path == "Meter 1/Phases/1")<br/>|> sort(columns: ["_time"])
+    Note over HI: from(bucket: "uns")<br/>|> range(start, stop)<br/>|> filter(_measurement == "True_RMS_Current:d")<br/>|> filter(topLevelInstance == "7192c247-...")<br/>|> filter(path == "Meter 1/Phases/1")<br/>|> limit(n: 10000)
 
     HI->>IDB: Flux query
     IDB-->>HI: rows (streamed)
@@ -350,6 +350,12 @@ sequenceDiagram
 | `topLevelInstanceUuid` | `topLevelInstance` tag | `7192c247-573c-4e9d-89fe-618acdc99c2b` |
 | Device segment and `metricPath` | `path` tag | `Meter 1/Phases/1` |
 | `metricName` and `typeSuffix` | `_measurement` | `True_RMS_Current:d` |
+
+A history read must never make InfluxDB hold a whole range in memory, so the query has no `sort()`, which is a blocking step. InfluxDB already returns each series in time order. Before the response starts, i3X counts each leaf's values in the range per series with `count()`, which InfluxDB answers from its storage engine. Each leaf then returns at most its earliest `I3X_HISTORY_MAX_VALUES` values (default 10,000) through `limit()`. i3X closes the InfluxDB request once it has them, because `limit()` stops InfluxDB sending but not reading.
+
+A leaf has several series when a tag of its values changed over time, such as its unit, its schema or its device's place in the hierarchy. InfluxDB returns those series one after another, so i3X reads such a leaf one series at a time, each to the limit, and merges them in time order. The merge holds at most twice the limit.
+
+`I3X_HISTORY_MAX_RANGE_MS` (default 0, no cap) caps the range one request reads, from its start. A request that either limit cuts short gets HTTP 206 and a top-level `responseDetail`, as i3X 1.0 requires for a server-imposed limit. `/info` gives the limits in `capabilities.query`: `historyMaxValues`, and `historyMaxRangeMs` when it is set, beside `maxDepthCap`. A client that gets a 206 can then tell that an element with exactly `historyMaxValues` values was cut, and read on from its last timestamp.
 
 The UNS historian's `path` tag is every topic segment between `Edge` and the metric name, so a leaf's series has the path `<device segment>/<metricPath>`, or the device segment alone for a metric at the top level of the device, matched exactly. The device segment is the one on the device's latest UNS message (`ObjectTree.unsDeviceSegment`), with DeviceInformation's `sparkplugName` standing in until one arrives. A leaf that only a UNS message names gets its `MetricMeta` from that message, with the measurement suffix taken from its `Type` user property.
 
@@ -522,6 +528,8 @@ The chart sets these from the `i3x` Helm values in `deploy/values.yaml` (`i3x.ma
 | `I3X_READY_GRACE_MS` | 120000 | How long failing fetches hold the API at 503 |
 | `I3X_ACL_TIMEOUT_MS` | 10000 | How long to wait for a caller's ACL |
 | `I3X_INFLUX_CONCURRENCY` | 4 | Flux queries at once, across the process |
+| `I3X_HISTORY_MAX_VALUES` | 10000 | History values each element returns per request (`i3x.history.maxValues`) |
+| `I3X_HISTORY_MAX_RANGE_MS` | 0 | The longest range one history request reads. 0 means no cap (`i3x.history.maxRangeMs`) |
 | `I3X_CATCHUP_MARGIN_MS` | 60000 | The catch-up margin (`i3x.catchUp.marginMs`) |
 | `I3X_CATCHUP_MAX_GAP_MS` | 86400000 | The longest gap to catch up rather than clear (`i3x.catchUp.maxGapMs`) |
 | `I3X_INFLUX_REFRESH_MS` | 300000 | How often values kept from InfluxDB are refreshed (`i3x.catchUp.refreshMs`) |

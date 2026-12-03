@@ -222,6 +222,8 @@ To use the backups, follow [Back up and restore](../guides/operate/back-up-and-r
 | `i3x.persistence.enabled` | `true` | Keep i3X's SQLite cache on a volume, so a restart serves the stored tree at once. With `false`, every start syncs from ConfigDB again. |
 | `i3x.maxHeapMB` | `384` | The cap on i3X's JavaScript heap in MiB. `0` means no cap. |
 | `i3x.namespaceUri` | `https://<baseUrl>/i3x` | The i3X namespace URI. |
+| `i3x.history.maxValues` | `10000` | The most history values one request returns for each element, the earliest in the range. A longer read answers `206`, and the client asks again from the last timestamp. |
+| `i3x.history.maxRangeMs` | `0` | The longest time range, in milliseconds, that one history request reads, from its start. `0` means no cap. |
 | `i3x.catchUp.marginMs`, `.maxGapMs`, `.refreshMs` | `60000`, `86400000`, `300000` | How i3X catches up its stored values from InfluxDB after a restart or reconnect. |
 
 ### Data Access

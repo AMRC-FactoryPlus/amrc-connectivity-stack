@@ -68,6 +68,8 @@ No data is not an error. An object that exists and has no value answers `/object
 
 i3X serves history only for leaf metrics. A composition has no history of its own, and `maxDepth` does not apply to history.
 
+A history request returns at most 10,000 values for each element, the earliest in its range, in time order. When a request has more values than that, the answer is `206` with a `responseDetail`, and the client reads the rest by asking again from just after the last timestamp it was sent. `/v1/info` gives the limit as `capabilities.query.historyMaxValues`. `i3x.history.maxValues` changes the limit, and `i3x.history.maxRangeMs` caps the time range one request reads, which is off by default.
+
 Until the first sync from ConfigDB finishes after a start, every route except `/v1/info` answers `503`.
 
 ### Subscriptions

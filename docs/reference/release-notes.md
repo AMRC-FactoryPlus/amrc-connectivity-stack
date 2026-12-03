@@ -52,6 +52,10 @@ Some entries for v6.12.0 to v6.18.0 were updated after their release, to use lat
 
 These changes are on the `dev` branch and are not in a release yet.
 
+### i3X history reads are bounded
+
+An i3X history request no longer makes InfluxDB hold the whole range in memory. Each `POST /v1/objects/history` request returns at most 10,000 values per element, the earliest in its range, in time order across all of a metric's series. A request that a limit cuts short gets HTTP 206 and a `responseDetail` that says how to read the rest. `i3x.history.maxValues` changes the limit, and `i3x.history.maxRangeMs` caps the time range one request reads, which is off by default.
+
 ### The Admin menu groups its pages into Data and Configuration
 
 The **Data** group in the Admin menu now holds every page for looking at data: **Explorer**, **Datasets**, **Visualiser**, **Live Activity** and **Alerts**. A new **Configuration** group holds **Schemas**, **ISA-95** and **Units**. Before, Explorer, Visualiser, Live Activity and Alerts were in a **Monitor** group, and Datasets sat beside Schemas, ISA-95 and Units in the Data group. The regrouping does not change who can open each page (the next entry covers the one page whose access changes), and a group appears only when you can open a page in it.

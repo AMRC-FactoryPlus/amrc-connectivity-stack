@@ -30,6 +30,16 @@ describe('rate', () => {
     expect(rate(steady(S / 2, 5 * 60 * S), T)).toBe(120)
   })
 
+  it('scales a shorter window, for a stream that started less than 5 s ago', () => {
+    const st = new_stats()
+    record(st, T - 1500)
+    record(st, T - 1000)
+    record(st, T - 500)
+    expect(rate(st, T, T - 2 * S)).toBe(90)
+    expect(rate(st, T, T - 100)).toBe(0)
+    expect(rate(st, T, T - 30 * S)).toBe(36)
+  })
+
   it('drops to 0 once a device has been silent for 5 s', () => {
     expect(rate(steady(S, 60 * S, T - 6 * S), T)).toBe(0)
   })

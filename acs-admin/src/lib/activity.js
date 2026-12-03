@@ -95,9 +95,16 @@ export function compact (n) {
   return COMPACT.format(n)
 }
 
-/** Updates a minute, from the last RATE_WINDOW_MS. */
-export function rate (stats, now) {
-  return Math.round(count_between(stats.times, now - RATE_WINDOW_MS, now) * 60_000 / RATE_WINDOW_MS)
+/**
+ * Updates a minute, from the last RATE_WINDOW_MS. `from` starts the
+ * window later, for a stream that started less than a window ago, and
+ * the count is scaled from however long the window is, but never less
+ * than a second, so one early update does not read as a flood.
+ */
+export function rate (stats, now, from = now - RATE_WINDOW_MS) {
+  const start = Math.max(from, now - RATE_WINDOW_MS)
+  const span = Math.max(1000, now - start)
+  return Math.round(count_between(stats.times, start, now) * 60_000 / span)
 }
 
 /**

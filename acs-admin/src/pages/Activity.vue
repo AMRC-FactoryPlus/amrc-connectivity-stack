@@ -77,7 +77,9 @@ const show_stream = ref(localStorage.getItem(STREAM_KEY) !== 'hidden')
 const place = ref('all')
 const selected = ref(null)
 const order = shallowRef([])
-/* Each device's rate as last worked out, every SORT ms. */
+/* Each device's rate as last worked out, every SORT ms. A device that
+ * has none yet, at first or when it first sends, gets one worked out
+ * at each redraw from the updates since the stream started. */
 const rates = shallowRef(new Map())
 const cards = ref(null)
 const table = ref(null)
@@ -91,6 +93,8 @@ let names = new Map()
 const stats = new Map()
 const events = []
 let seq = 0
+/* When the first update came, so the first rates count from then. */
+let started = null
 
 const stats_of = uuid => {
   if (!stats.has(uuid)) stats.set(uuid, new_stats())
@@ -105,6 +109,7 @@ const live = useI3xLive(items => {
   if (!sent.size) return
   values = next
   const t = Date.now()
+  started ??= t
   const by_device = new Map()
   for (const it of items) {
     const d = owners.get(it?.elementId)
@@ -150,6 +155,7 @@ const rows = computed(() => {
   return (devices.value ?? []).map(d => {
     const st = stats_of(d.uuid)
     const { state } = device_status(values.get(d.uuid))
+    const r = rates.value.get(d.uuid) ?? (started == null ? 0 : rate(st, t, started))
     return {
       uuid: d.uuid,
       name: d.name,
@@ -157,9 +163,9 @@ const rows = computed(() => {
       location: location_of(d.path),
       explorer: explorer(d.uuid),
       status: status_of(st, t, state === 'offline'),
-      rate: rates.value.get(d.uuid) ?? 0,
+      rate: r,
       count: st.count,
-      rate_text: compact(rates.value.get(d.uuid) ?? 0),
+      rate_text: compact(r),
       count_text: compact(st.count),
       ago: ago(st.last == null ? null : t - st.last),
     }
@@ -237,8 +243,9 @@ function toggle_stream () {
 
 /* Work out every rate afresh, then sort by them. */
 function rerate () {
+  if (started == null) return
   const t = Date.now()
-  rates.value = new Map([...stats].map(([u, st]) => [u, rate(st, t)]))
+  rates.value = new Map([...stats].filter(([, st]) => st.count).map(([u, st]) => [u, rate(st, t, started)]))
   sort_rows()
 }
 

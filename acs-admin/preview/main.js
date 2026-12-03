@@ -265,4 +265,13 @@ const seed = () => {
 router.isReady().then(() => {
   seed()
   app.mount('#app')
+  if (query.get('sheet') === '1') open_sheet()
 })
+
+/* `sheet=1` opens the Tree view's pins in their sheet once the page is
+ * up, as Open in Data view does, for screenshots of the sheet. */
+function open_sheet (tries = 50) {
+  const button = [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Open in Data view')
+  if (button) button.click()
+  else if (tries > 0) setTimeout(() => open_sheet(tries - 1), 200)
+}

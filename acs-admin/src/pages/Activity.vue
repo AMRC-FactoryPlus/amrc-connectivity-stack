@@ -347,15 +347,25 @@ onBeforeUnmount(() => {
   <div class="flex flex-col flex-1">
     <div v-if="devices" class="flex flex-col gap-4 p-4 lg:p-0">
       <div class="flex flex-wrap items-center justify-between gap-3">
-        <div role="group" aria-label="View" class="inline-flex gap-0.5 rounded-lg border bg-slate-50 p-0.5">
-          <button v-for="v in VIEWS" :key="v.key" type="button" :aria-pressed="view === v.key"
-              class="inline-flex h-8 items-center gap-2 rounded-md px-3 text-sm font-medium transition-colors"
-              :class="view === v.key ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'"
-              @click="set_view(v.key)">
-            <i :class="`fa-solid fa-${v.icon} text-xs`" aria-hidden="true"></i>{{ v.label }}
+        <div v-if="places.length > 1 || place !== 'all'" role="group" aria-label="Filter by site" class="flex flex-wrap items-center gap-2">
+          <button v-for="c in [{ key: 'all', label: 'All sites', n: heard.length }, ...places]" :key="c.key"
+              type="button" :aria-pressed="place === c.key"
+              class="inline-flex h-8 items-center gap-2 rounded-full border px-3 text-sm transition-colors"
+              :class="place === c.key ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'"
+              @click="place = c.key">
+            {{ c.label }}
+            <span class="text-xs tabular-nums" :class="place === c.key ? 'text-slate-300' : 'text-slate-500'">{{ c.n }}</span>
           </button>
         </div>
-        <div class="flex items-center gap-2">
+        <div class="ml-auto flex flex-wrap items-center gap-2">
+          <div role="group" aria-label="View" class="inline-flex gap-0.5 rounded-lg border bg-slate-50 p-0.5">
+            <button v-for="v in VIEWS" :key="v.key" type="button" :aria-pressed="view === v.key"
+                class="inline-flex h-8 items-center gap-2 rounded-md px-3 text-sm font-medium transition-colors"
+                :class="view === v.key ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'"
+                @click="set_view(v.key)">
+              <i :class="`fa-solid fa-${v.icon} text-xs`" aria-hidden="true"></i>{{ v.label }}
+            </button>
+          </div>
           <Button v-if="view === 'table'" variant="outline" size="sm" class="h-9 gap-2" :aria-pressed="show_stream"
               @click="toggle_stream">
             <i :class="show_stream ? 'fa-solid fa-eye-slash' : 'fa-solid fa-eye'" class="text-xs" aria-hidden="true"></i>
@@ -377,17 +387,6 @@ onBeforeUnmount(() => {
           class="rounded-lg border bg-slate-50 px-4 py-3 text-sm text-slate-700">
         You can see these devices but not their live values. Ask an administrator for i3X access to them.
       </p>
-
-      <div v-if="places.length > 1 || place !== 'all'" role="group" aria-label="Filter by site" class="flex flex-wrap gap-2">
-        <button v-for="c in [{ key: 'all', label: 'All sites', n: heard.length }, ...places]" :key="c.key"
-            type="button" :aria-pressed="place === c.key"
-            class="inline-flex h-8 items-center gap-2 rounded-full border px-3 text-sm transition-colors"
-            :class="place === c.key ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'"
-            @click="place = c.key">
-          {{ c.label }}
-          <span class="text-xs tabular-nums" :class="place === c.key ? 'text-slate-300' : 'text-slate-500'">{{ c.n }}</span>
-        </button>
-      </div>
 
       <p v-if="!rows.length && !error" class="rounded-lg border px-4 py-10 text-center text-sm text-slate-500">
         i3X shows you no devices.

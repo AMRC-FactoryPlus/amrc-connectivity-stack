@@ -1,6 +1,8 @@
 # Gateway Depot
 
-The Gateway Depot turns a blank PC into a Factory+ cell gateway without anyone typing on the PC. A cell gateway is a small PC with one network port on the site network and one on a machine's own network, set up as an ACS edge cluster. This README is for contributors who change the service, the gateway scripts or the depot stick. Operators should start at [Provision a cell gateway](../docs/guides/edge/provision-a-cell-gateway.md), and the [Gateway Depot reference](../docs/services/gateway-depot.md) covers the trust model, the HTTP API, the ConfigDB and Auth objects and the Helm values.
+The Gateway Depot turns a blank PC into a Factory+ cell gateway without anyone typing on the PC. A cell gateway is a small PC set up as an ACS edge cluster, with one network port on the site network and one on a machine's own network.
+
+To provision a gateway, follow [Provision a cell gateway](../docs/guides/edge/provision-a-cell-gateway.md). The [Gateway Depot reference](../docs/services/gateway-depot.md) covers the trust model, the HTTP API, the ConfigDB and Auth objects and the Helm values.
 
 | | |
 |---|---|
@@ -13,11 +15,13 @@ The Gateway Depot turns a blank PC into a Factory+ cell gateway without anyone t
 
 ## What Gateway Depot does
 
-A person writes the depot stick to a USB drive and boots a blank PC from it. A *scout* on the stick reports the PC's serial number, network ports and disks to this service and waits. Someone approves the PC on the Admin's **Gateway Depot** page, the Ubuntu install runs unattended, and on first boot an *agent* on the gateway starts calling the service for jobs. When someone onboards the gateway, the service creates an edge cluster, asks the [Cluster Manager](../acs-cluster-manager/README.md) for an enrolment token and gives the gateway a job that installs K3s and runs the edge cluster bootstrap. The [reference](../docs/services/gateway-depot.md#how-provisioning-works) describes each stage, and the joining and replacing of gateways.
+A person writes the depot stick to a USB drive and boots a blank PC from it. A *scout* on the stick reports the PC's serial number, network ports and disks to this service and waits. Once someone approves the PC on the Admin's **Gateway Depot** page, the Ubuntu install runs unattended. On first boot an *agent* on the gateway starts calling the service for jobs.
 
-The gateway only ever calls out to the service. Gateways send no Factory+ credentials, so the routes they use (`/v1/box/...` and `/v1/payload/...`, set as `PUBLIC` in `lib/routes.js`) skip HTTP authentication, and each gateway proves who it is with a secret it made up on its first call. Every response carries `Cache-Control: no-store`, because the Admin polls the API to show gateways as they arrive.
+When someone onboards the gateway, the service creates an edge cluster and asks the [Cluster Manager](../acs-cluster-manager/README.md) for an enrolment token. The service then gives the gateway a job that installs K3s and runs the edge cluster bootstrap. The [reference](../docs/services/gateway-depot.md#how-provisioning-works) describes each stage, and the joining and replacing of gateways.
 
-The component has three parts in this directory:
+The gateway only ever calls out to the service. Gateways send no Factory+ credentials, so the routes they use (`/v1/box/...` and `/v1/payload/...`, set as `PUBLIC` in `lib/routes.js`) skip HTTP authentication. Instead, each gateway proves who it is with a secret it made up on its first call. Every response carries `Cache-Control: no-store`, because the Admin polls the API to show gateways as they arrive.
+
+The directory holds the service and the files it serves or builds:
 
 | Folder | Holds |
 |---|---|
@@ -25,7 +29,7 @@ The component has three parts in this directory:
 | `gateway/` | What the service serves to a gateway: the scout and agent (`agent/agent.py`), the setup scripts (`start.sh` and `sh/`), the systemd units, and `versions.env`, which pins K3s and Ubuntu Server |
 | `stick/` | The scripts that build the depot stick: `fetch.sh` downloads and checks the Ubuntu image and K3s, `build-stick.sh` builds the stick, and `bake.sh` builds it in the cluster |
 
-The service code is split by job:
+The service code is in these files:
 
 | File | Does |
 |---|---|
@@ -42,13 +46,15 @@ The service code is split by job:
 
 ## Configuration
 
-The chart template is `deploy/templates/gateway-depot/gateway-depot.yaml`. It runs one replica with the `Recreate` strategy on the `gateway-depot-storage` claim, which carries `helm.sh/resource-policy: keep`. When `gatewayDepot.stick.enabled` is on, it also runs a Job, `gateway-depot-stick-r<release revision>`, which runs `stick/bake.sh` on every install and upgrade and writes the stick to the same volume. The Job runs on the service's node, because the volume attaches to one node. The [reference](../docs/services/gateway-depot.md#helm-values) lists the Helm values.
+The chart template is `deploy/templates/gateway-depot/gateway-depot.yaml`. The template runs one replica with the `Recreate` strategy on the `gateway-depot-storage` claim, and the claim carries `helm.sh/resource-policy: keep`.
+
+When `gatewayDepot.stick.enabled` is on, the template also runs a Job, `gateway-depot-stick-r<release revision>`, on every install and upgrade. The Job runs `stick/bake.sh` to write the stick to the same volume. Because the volume attaches to one node, the Job runs on the service's node. The [reference](../docs/services/gateway-depot.md#helm-values) lists the Helm values.
 
 The service reads these environment variables (`bin/api.js`):
 
 | Variable | Set by the chart from | Meaning |
 |---|---|---|
-| `PUBLIC_URL` | `https://gateway-depot.<acs.baseUrl>` (`http` when `acs.secure` is false) | The address gateways call the service on. It is written into the stick and the installer settings |
+| `PUBLIC_URL` | `https://gateway-depot.<acs.baseUrl>` (`http` when `acs.secure` is false) | The address gateways call the service on, which goes into the stick and the installer settings |
 | `REGISTRY_MIRROR`, `APT_MIRROR`, `APT_MIRROR_KEY`, `APT_MIRROR_KEY_SHA256`, `APT_MIRROR_ORIGIN` | `gatewayDepot.gateway.*` | Mirror settings every gateway gets. Empty means none |
 | `ADMIN_USER` | `gatewayDepot.gateway.adminUser` | The gateway's admin user. The default is `fplusadmin` |
 | `GATEWAY_LOCALE`, `GATEWAY_KEYBOARD`, `GATEWAY_TIMEZONE` | `gatewayDepot.gateway.locale`, `keyboard`, `timezone` | Defaults are `en_GB.UTF-8`, `gb` and `Europe/London` |
@@ -57,17 +63,17 @@ The service reads these environment variables (`bin/api.js`):
 | `GATEWAY_DIR`, `K3S_DIR` | Not set | Where the gateway files and the K3s binaries are. The defaults are `gateway/` and `k3s/` in this directory |
 | `PORT`, `HOSTNAME`, `REALM`, `CLIENT_KEYTAB`, `SERVER_KEYTAB`, `ROOT_PRINCIPAL`, `DIRECTORY_URL`, `VERBOSE`, `KRB5_CONFIG`, `CACHE_MAX_AGE` | Set by the chart | The standard ACS service settings |
 
-The service signs in as `sv1gatewaydepot`, from a `KerberosKey` in the same template. It checks each caller's permission itself and then acts with its own rights, so it does not pass a caller's token on to other services (`forward_jwt: false`).
+The service signs in as `sv1gatewaydepot`, from a `KerberosKey` in the same template. The service checks each caller's permission itself and then acts with its own rights, so it does not pass a caller's token on to other services (`forward_jwt: false`).
 
-The image build downloads the pinned amd64 K3s binary into `k3s/` and checks its checksum, because the gateways are amd64. The run image adds `openssl`, which hashes the gateway's admin password, and `bash`, `curl` and `xorriso`, which `stick/bake.sh` needs.
+The gateways are amd64, so the image build downloads the pinned amd64 K3s binary into `k3s/` and checks its checksum. The run image adds `openssl` to hash the gateway's admin password, and `bash`, `curl` and `xorriso` for `stick/bake.sh`.
 
 ## Interfaces
 
-- **HTTP API.** Routes for people, which the Admin calls and which need the `Provision gateways` permission, and routes for gateways, which need no credentials. The [reference](../docs/services/gateway-depot.md#http-api) lists every route.
-- **ConfigDB.** Each approved gateway is a `Cell gateway` object with a record in the `Cell gateway provisioning` application and hashes in `Cell gateway provisioning private state`. The service also creates an `Edge cluster` object for each cluster it onboards, with its name and its `Edge cluster configuration` entry. The classes, applications, permission and service role come from `acs-service-setup/dumps/gateway-depot.yaml`.
-- **Auth.** Checks that each person who calls a route for people holds `Provision gateways`.
-- **Cluster Manager.** Asks for an enrolment token for each gateway it onboards.
-- **The Admin.** The **Gateway Depot** page under **Edge** is the only user interface.
+- HTTP API: routes for people and routes for gateways. The Admin calls the routes for people, which need the `Provision gateways` permission. The routes for gateways need no credentials. The [reference](../docs/services/gateway-depot.md#http-api) lists every route.
+- ConfigDB: each approved gateway is a `Cell gateway` object with a record in the `Cell gateway provisioning` application and hashes in `Cell gateway provisioning private state`. The service also creates an `Edge cluster` object for each cluster it onboards, with the cluster's name and its `Edge cluster configuration` entry. The classes, applications, permission and service role come from `acs-service-setup/dumps/gateway-depot.yaml`.
+- Auth: the service checks that each person who calls a route for people holds `Provision gateways`.
+- Cluster Manager: the service asks the Cluster Manager for an enrolment token for each gateway it onboards.
+- The Admin: the **Gateway Depot** page under **Edge** is the only user interface.
 
 ## Develop
 
@@ -79,11 +85,17 @@ cd acs-gateway-depot
 npm install --install-links
 ```
 
-To run the service outside the cluster, set `PUBLIC_URL`, give it a reachable Directory, ConfigDB, Auth and Cluster Manager, credentials for an account in the Gateway Depot service role, and the variables above, then run `node bin/api.js`. `package.json` has no `start` script. Without a `k3s/` folder the service starts but cannot serve K3s to gateways. `stick/fetch.sh` downloads and checks the Ubuntu image and the K3s binary into `cache/`, so you can set `K3S_DIR` to that folder.
+To run the service outside the cluster:
+
+1. Set `PUBLIC_URL` and the other variables above.
+2. Give the service a reachable Directory, ConfigDB, Auth and Cluster Manager, and credentials for an account in the Gateway Depot service role.
+3. Run `node bin/api.js`. `package.json` has no `start` script.
+
+Without a `k3s/` folder the service starts but cannot serve K3s to gateways. `stick/fetch.sh` downloads and checks the Ubuntu image and the K3s binary into `cache/`, so you can set `K3S_DIR` to that folder.
 
 To build and push an image of your change, follow [Build and push a service image](../docs/development/README.md#step-6-build-and-push-a-service-image) with `make -C acs-gateway-depot`. `make` runs ESLint over `bin` and `lib` first. The Makefile sets `k8s.deployment` to `gateway-depot` for `make deploy`.
 
-A change to the setup scripts in `gateway/` reaches gateways with the next image, because the service serves them while a gateway installs, so you do not need a new stick. The Job builds a new stick only when the scout, the build script, the service address, the Ubuntu version or the private CA certificate has changed.
+The service serves the setup scripts in `gateway/` while a gateway installs, so a change to those scripts reaches gateways with the next image and needs no new stick. The Job builds a new stick only when the scout, the build script, the service address, the Ubuntu version or the private CA certificate has changed.
 
 ## Test
 
@@ -97,7 +109,7 @@ npm test
 Two scripts test the gateway side in QEMU virtual machines that have a northbound (site) and a southbound (machine) network port, as a real gateway does. The comment at the top of each script explains its options.
 
 - `test/vm.sh` boots a depot stick in a virtual machine, installs it, and starts, logs in to and stops the installed gateway.
-- `test/e2e.sh` does what a person does in the Admin. It boots a blank virtual machine from the stick, approves it, waits for the install, boots it and onboards it. It needs `DEPOT_URL`, `DEPOT_USER` and `DEPOT_PASSWORD` for a test install and an account with the `Provision gateways` permission:
+- `test/e2e.sh` does what a person does in the Admin: the script boots a blank virtual machine from the stick, approves it, waits for the install, boots it and onboards it. `test/e2e.sh` needs `DEPOT_URL`, `DEPOT_USER` and `DEPOT_PASSWORD` for a test install and an account with the `Provision gateways` permission:
 
   ```sh
   DEPOT_URL=https://gateway-depot.acs.example.com DEPOT_USER=<user> DEPOT_PASSWORD=<password> \
@@ -108,8 +120,5 @@ Two scripts test the gateway side in QEMU virtual machines that have a northboun
 
 ## Related
 
-- [Gateway Depot reference](../docs/services/gateway-depot.md)
-- [Provision a cell gateway](../docs/guides/edge/provision-a-cell-gateway.md)
 - [Add an edge cluster](../docs/guides/edge/add-an-edge-cluster.md), the bootstrap the depot runs for you
 - [Edge clusters](../docs/concepts/edge-clusters.md)
-- [Cluster Manager](../acs-cluster-manager/README.md)

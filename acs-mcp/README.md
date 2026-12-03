@@ -1,6 +1,6 @@
 # ACS MCP server
 
-`acs-mcp` is a [Model Context Protocol](https://modelcontextprotocol.io/) server that lets an AI assistant read from an ACS install's ConfigDB, Auth service, Directory and InfluxDB. This README is for anyone who wants to run it or take over its upkeep. It is not maintained, and the maintainers call the [Factory+ HTTP APIs](../docs/guides/access/call-the-apis.md) directly instead.
+`acs-mcp` is a [Model Context Protocol](https://modelcontextprotocol.io/) server that lets an AI assistant read from an ACS install's ConfigDB, Auth service, Directory and InfluxDB. The MCP server is unmaintained. The ACS maintainers call the [Factory+ HTTP APIs](../docs/guides/access/call-the-apis.md) directly instead, and you can read the same data that way with `curl` and a Kerberos ticket.
 
 | | |
 |---|---|
@@ -12,9 +12,9 @@
 
 ## What the MCP server does
 
-The server runs on your own computer, started by an MCP client such as Claude Desktop or Cursor, and talks to the client over standard input and output. It signs in to ACS with a username and password, finds the services through the Directory, and offers the client the read-only tools listed under [Interfaces](#interfaces).
+An MCP client such as Claude Desktop or Cursor starts the server on your own computer and talks to the server over standard input and output. The server signs in to ACS with a username and password, finds the services through the Directory, and offers the client the read-only tools listed under [Interfaces](#interfaces).
 
-It is not part of the ACS chart or the ACS release. The root `Makefile` and the CI workflows do not build it, and it uses the npm release of `@amrc-factoryplus/service-client` (`^1.6.0`), not the copy in `lib/js-service-client`, so it does not pick up library changes made in this repository.
+The MCP server is not part of the ACS chart or the ACS release, and neither the root `Makefile` nor the CI workflows build it. The server uses the npm release of `@amrc-factoryplus/service-client` (`^1.6.0`), not the copy in `lib/js-service-client`, so library changes made in this repository do not reach the server.
 
 ## Configuration
 
@@ -58,7 +58,7 @@ To run a local build instead, set `command` to your `node` and `args` to the ful
 
 ## Interfaces
 
-The ConfigDB, Auth and Directory tools only read. `influx_query` runs whatever Flux query it is given, so the InfluxDB token decides what it can do.
+The ConfigDB, Auth and Directory tools only read. `influx_query` runs whatever Flux query it is given, so the InfluxDB token decides what the query can do.
 
 | Group | Tools |
 |---|---|
@@ -85,9 +85,8 @@ The MCP client runs the compiled `dist/index.js`, so build again after every cha
 
 ## Test
 
-There are no automated tests. To check a change, point an MCP client at your local build and call each tool you changed against a test install.
+The MCP server has no automated tests. To check a change, point an MCP client at your local build and call each tool you changed against a test install.
 
 ## Related
 
-- [Call the APIs](../docs/guides/access/call-the-apis.md): read the same data with `curl` and a Kerberos ticket
 - [Components](../docs/reference/components.md): the status of every component

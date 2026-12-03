@@ -1,23 +1,25 @@
 # ConfigDB notify benchmark and tests
 
-This folder runs the real ConfigDB against PostgreSQL without Kerberos
-or an Auth service, so you can measure and test the notify interface on
-your own computer. It is for contributors who change ConfigDB's notify
-code or its database access. It is not part of the image.
+The ConfigDB bench runs the real ConfigDB against PostgreSQL without
+Kerberos or an Auth service, so you can measure and test the notify
+interface on your own computer. Use the bench when you change
+ConfigDB's notify code or its database access. The bench is not part of
+the image.
 
 - `server.js` starts ConfigDB as `bin/api.js` does (same `Model`, routes,
   `WebAPI` and `CDBNotify`). Clients log in with fixed Bearer tokens
   (`admin` is root, and `i3x`, `auth` and `nobody` have ACLs). ACLs go
-  through the real rx-client Auth code. MQTT is off. A second port
+  through the real rx-client Auth code, and MQTT is off. A second port
   (`BENCH_PORT`, default 8081) serves CPU and event-loop counters and a
   CPU profiler.
 - `load.js` opens a realistic watcher load and then onboards devices:
   - `i3x`: one WebSocket watching `DeviceInformation` and `Info` for
     every Device, `Schema` and `Info` for every Schema, and the members
-    of Device. New Devices get their own watches. This is a heavier
-    load than acs-i3x itself makes, because acs-i3x uses one ETag
-    SEARCH per app instead (see the
-    [i3X design](../../acs-i3x/docs/design.md#configsync-syncts)).
+    of Device. New Devices get their own watches. The `i3x` load is
+    heavier than acs-i3x itself makes, because acs-i3x uses one ETag
+    SEARCH per app instead, as the
+    [i3X design](../../acs-i3x/docs/design.md#configsync-syncts)
+    describes.
   - `auth`: one WebSocket watching the members of Principal, Permission
     and each of their subclasses, and searching `Registration`.
   - `admin`: one WebSocket per `--admin-tabs`, watching the members of
@@ -97,10 +99,10 @@ docker run --rm --network cdb-bench -v "$PWD/sql:/sql" -w /sql \
     postgres:16 psql -q -d postgres -f migrate.sql
 ```
 
-Each run writes new Devices, so restore the database between runs if
-you want identical starting states (for example, keep a copy with
-`create database configdb_base template configdb` and recreate
-`configdb` from it).
+If you want identical starting states, restore the database between
+runs, because each run writes new Devices. For example, keep a copy
+with `create database configdb_base template configdb` and recreate
+`configdb` from it.
 
 Start the server, then the load:
 
@@ -118,12 +120,13 @@ docker run --rm --network cdb-bench -v "$PWD/..:/src" -w /src/acs-configdb \
 docker rm -f cdb-bench-srv
 ```
 
-Add `-e VERBOSE=1` to the server to measure with full logging. Add
-`--profile /src/acs-configdb/prof.cpuprofile` to `load.js` to write a
-CPU profile of the write phase (the server writes the file, so the path
-is inside the server container). Open it in Chrome DevTools.
+To measure with full logging, add `-e VERBOSE=1` to the server. To
+write a CPU profile of the write phase, add
+`--profile /src/acs-configdb/prof.cpuprofile` to `load.js`. The server
+writes the profile, so the path is inside the server container. Open
+the profile in Chrome DevTools.
 
-`load.js` prints one line of JSON. The main fields:
+`load.js` prints one line of JSON, with these main fields:
 
 | Field | Meaning |
 |---|---|

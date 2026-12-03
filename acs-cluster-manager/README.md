@@ -1,6 +1,6 @@
 # Cluster Manager
 
-The Cluster Manager is the central side of ACS edge management: it sets up each edge cluster's Git repository and accounts, serves the bootstrap script, issues enrolment tokens, seals secrets and deletes nodes and clusters. This README is for contributors who change it. Operators should start at [Add an edge cluster](../docs/guides/edge/add-an-edge-cluster.md), and the HTTP API is documented in the [Edge management reference](../docs/reference/edge-management.md#cluster-manager-http-api).
+The Cluster Manager is the central side of ACS edge management. The service sets up each edge cluster's Git repository and accounts, serves the bootstrap script, issues enrolment tokens, seals secrets, and deletes nodes and clusters. To add an edge cluster, follow [Add an edge cluster](../docs/guides/edge/add-an-edge-cluster.md). The [Edge management reference](../docs/reference/edge-management.md#cluster-manager-http-api) documents the HTTP API.
 
 | | |
 |---|---|
@@ -13,17 +13,24 @@ The Cluster Manager is the central side of ACS edge management: it sets up each 
 
 ## What the Cluster Manager does
 
-An edge cluster starts as an `Edge cluster configuration` entry in ConfigDB, which the Admin or the [Gateway Depot](../acs-gateway-depot/README.md) writes. The Cluster Manager watches those entries. For each new or changed cluster it writes the cluster's Sparkplug group, creates the `op1flux/<cluster>` and `op1krbkeys/<cluster>` accounts, creates the cluster's repository on the [Git server](../docs/services/git-server.md) and commits the generated Flux manifests into it, and then marks the cluster `ready`. From then on it serves a bootstrap script for the cluster, which a person (or the Gateway Depot) runs on the edge cluster to install Flux and join it to ACS. [Edge clusters](../docs/concepts/edge-clusters.md) explains the whole process.
+An edge cluster starts as an `Edge cluster configuration` entry in ConfigDB, which the Admin or the [Gateway Depot](../acs-gateway-depot/README.md) writes. The Cluster Manager watches those entries. For each new or changed cluster, the Cluster Manager:
 
-After setup, the Cluster Manager keeps working for the cluster in three ways:
+1. Writes the cluster's Sparkplug group.
+2. Creates the `op1flux/<cluster>` and `op1krbkeys/<cluster>` accounts.
+3. Creates the cluster's repository on the [Git server](../docs/services/git-server.md) and commits the generated Flux manifests into it.
+4. Marks the cluster `ready`.
 
-- It issues enrolment tokens, which let the bootstrap script join a cluster without an administrator's password. A token is the password of a short-lived Kerberos principal, `op1enrol/<cluster>`, which the Cluster Manager creates with `kadmin` (`lib/enrol.js`). The KDC's ACL (`deploy/templates/identity/kdc.yaml`) lets that principal create keys for the cluster's own accounts and nothing else.
-- It seals secrets. The Admin sends each password a person types into a connection to the Cluster Manager, which encrypts it with `kubeseal` and the cluster's public certificate and commits the SealedSecret to the cluster's repository (`lib/secrets.js`, `lib/kubeseal.js`).
-- It deletes nodes and clusters on request, in an order that tolerates being stopped part way and run again (`lib/node-delete.js`, `lib/cluster-delete.js`).
+Once the cluster is `ready`, the Cluster Manager serves a bootstrap script for the cluster. A person (or the Gateway Depot) runs the script on the edge cluster to install Flux and join the cluster to ACS. [Edge clusters](../docs/concepts/edge-clusters.md) explains the whole process.
 
-It also pins the Flux version for edge clusters (`FLUX_VERSION` in `lib/actions.js`) and sets a cluster up again when its recorded Flux version differs.
+After setup, the Cluster Manager goes on serving the cluster:
 
-The code is split by job:
+- Enrolment tokens let the bootstrap script join a cluster without an administrator's password. A token is the password of a short-lived Kerberos principal, `op1enrol/<cluster>`, which the Cluster Manager creates with `kadmin` (`lib/enrol.js`). The KDC's ACL (`deploy/templates/identity/kdc.yaml`) lets that principal create keys for the cluster's own accounts and nothing else.
+- When a person types a password into a connection, the Admin sends the password to the Cluster Manager to be sealed. The Cluster Manager encrypts the password with `kubeseal` and the cluster's public certificate, and commits the SealedSecret to the cluster's repository (`lib/secrets.js`, `lib/kubeseal.js`).
+- The Cluster Manager deletes nodes and clusters on request, in an order that tolerates being stopped part way and run again (`lib/node-delete.js`, `lib/cluster-delete.js`).
+
+The Cluster Manager also pins the Flux version for edge clusters (`FLUX_VERSION` in `lib/actions.js`), and sets a cluster up again when the cluster's recorded Flux version differs.
+
+The code is in these files:
 
 | File | Does |
 |---|---|
@@ -65,11 +72,11 @@ The image adds `kubeseal` 0.21.0 and the `kadmin` client (from the `krb5` packag
 
 ## Interfaces
 
-- **HTTP API.** Every route starts with `/v1/cluster/<uuid>`. Only `GET /v1/cluster/<uuid>/bootstrap` needs no authentication. The [Edge management reference](../docs/reference/edge-management.md#cluster-manager-http-api) lists every route and the permission it checks.
-- **ConfigDB.** Reads `Edge cluster configuration` entries and the Flux and bootstrap templates. Writes each cluster's setup status, Sparkplug address and Git repository configuration. The classes, applications, permissions and the `Cluster manager` service role come from `acs-service-setup/dumps/clusters.yaml`. The JSON files in this directory's `dumps/` folder are not loaded by anything.
-- **Auth.** Creates the cluster's Flux and Kerberos Keys accounts and adds them to their roles, and checks callers' permissions on the HTTP routes.
-- **Git server.** Creates a repository per cluster and pushes the generated manifests and sealed secrets to it.
-- **KDC.** Runs `kadmin` as `sv1clustermanager` to create and delete `op1enrol/*` principals and to delete a deleted cluster's principals.
+- HTTP API: every route starts with `/v1/cluster/<uuid>`. Only `GET /v1/cluster/<uuid>/bootstrap` needs no authentication. The [Edge management reference](../docs/reference/edge-management.md#cluster-manager-http-api) lists every route and the permission it checks.
+- ConfigDB: reads `Edge cluster configuration` entries and the Flux and bootstrap templates. Writes each cluster's setup status, Sparkplug address and Git repository configuration. The classes, applications, permissions and the `Cluster manager` service role come from `acs-service-setup/dumps/clusters.yaml`. The JSON files in this directory's `dumps/` folder are not loaded by anything.
+- Auth: creates the cluster's Flux and Kerberos Keys accounts and adds them to their roles, and checks callers' permissions on the HTTP routes.
+- Git server: creates a repository per cluster and pushes the generated manifests and sealed secrets to it.
+- KDC: runs `kadmin` as `sv1clustermanager` to create and delete `op1enrol/*` principals and to delete a deleted cluster's principals.
 
 ## Develop
 
@@ -81,13 +88,20 @@ cd acs-cluster-manager
 npm install --install-links
 ```
 
-The image build writes `lib/git-version.js`. To run the service from a checkout, create it first:
+The image build writes `lib/git-version.js`. To run the service from a checkout, create the file first:
 
 ```sh
 echo 'export const GIT_VERSION="dev";' > lib/git-version.js
 ```
 
-`npm start` runs `node bin/edge-deployment.js`. Running it outside a cluster needs the variables above, a reachable Directory, ConfigDB, Auth and Git server, keytabs for `sv1clustermanager` and its `HTTP/` principal, and `kubeseal` and `kadmin` on the `PATH` for the routes that use them. In practice most changes are tested with the unit tests and then on a test install.
+`npm start` runs `node bin/edge-deployment.js`. To run the service outside a cluster, you need:
+
+- the variables above
+- a reachable Directory, ConfigDB, Auth and Git server
+- keytabs for `sv1clustermanager` and its `HTTP/` principal
+- `kubeseal` and `kadmin` on the `PATH`, for the routes that use them
+
+In practice, most changes are tested with the unit tests and then on a test install.
 
 To build and push an image of your change, follow [Build and push a service image](../docs/development/README.md#step-6-build-and-push-a-service-image) with `make -C acs-cluster-manager`. The Makefile sets `k8s.deployment` to `cluster-manager` for `make deploy`.
 
@@ -102,14 +116,21 @@ npm test
 
 ## Troubleshooting
 
-- **The service exits and restarts on its own.** This is expected after an install or upgrade. It reads its service-setup config and the Flux and bootstrap templates once at start, so it exits when service-setup changes any of them and Kubernetes restarts it with the new ones. If it finds no service-setup config at all, it waits 2 minutes and exits, and keeps doing so until the [service-setup Job](../acs-service-setup/README.md) has run.
-- **A new or deleted cluster takes a while to be noticed.** The service follows ConfigDB change notifications and also reads every cluster config again every 5 minutes, in case the notifications stop.
-- **The bootstrap URL answers 404.** The cluster is not `ready` yet. `GET /v1/cluster/<uuid>/status` shows the setup status, and the service's log shows the action that failed.
+### The service restarts on its own
+
+A restart after an install or upgrade is expected. The Cluster Manager reads its service-setup config and the Flux and bootstrap templates once at start. When service-setup changes any of them, the service exits and Kubernetes restarts it with the new ones.
+
+If the service finds no service-setup config at all, it waits 2 minutes and exits. The service keeps doing so until the [service-setup Job](../acs-service-setup/README.md) has run.
+
+### A cluster change is noticed late
+
+A new or deleted cluster can take a while to be noticed. The service follows ConfigDB change notifications, and also reads every cluster config again every 5 minutes in case the notifications stop.
+
+### The bootstrap URL answers 404
+
+The cluster is not `ready` yet. `GET /v1/cluster/<uuid>/status` shows the setup status, and the service's log shows the action that failed.
 
 ## Related
 
-- [Edge clusters](../docs/concepts/edge-clusters.md)
-- [Add an edge cluster](../docs/guides/edge/add-an-edge-cluster.md)
 - [Manage edge deployments](../docs/guides/edge/manage-edge-deployments.md)
-- [Edge management reference](../docs/reference/edge-management.md)
 - [Edge Sync](../acs-edge-sync/README.md), which applies the deployments on each edge cluster

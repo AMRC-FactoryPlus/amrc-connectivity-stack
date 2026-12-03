@@ -1,10 +1,10 @@
 # acs-i3x technical design
 
-This page explains how the `acs-i3x` service works inside: where its data comes from, how it stores and serves it, and the measured figures that shaped it. It is for contributors who change the service. To run or use i3X, see the [i3X service guide](../../docs/services/i3x.md).
+`acs-i3x` is a read-only TypeScript ACS service that implements the [i3X](https://www.i3x.dev/) 1.0 REST and server-sent events (SSE) API on top of the Factory+ services. The service serves every endpoint i3X 1.0 requires, plus history and SSE streaming. To run or use i3X, follow the [i3X service guide](../../docs/services/i3x.md).
 
-`acs-i3x` is a TypeScript ACS service that implements the [i3X](https://www.i3x.dev/) 1.0 REST and server-sent events (SSE) API on top of the Factory+ services. It only reads. It serves every endpoint i3X 1.0 requires, plus history and SSE streaming. The [pitch](../../docs/design/2026-04-01-acs-i3x-pitch.md) explains why ACS offers i3X and how the Factory+ data model maps to it. [Known deviations and limits](to-improve.md) lists where the service differs from the specification.
+The [pitch](../../docs/design/2026-04-01-acs-i3x-pitch.md) explains why ACS offers i3X and how the Factory+ data model maps to it. [Known deviations and limits](to-improve.md) lists where the service differs from the specification.
 
-## Overview
+## Components and data sources
 
 ```mermaid
 graph TB
@@ -89,7 +89,7 @@ acs-i3x/
 9. `WebAPI` from `@amrc-factoryplus/service-api`, which runs the HTTP server, sign-in and CORS, with `/v1/info` public.
 10. `ConfigSync`, which fills the tree from ConfigDB, with up to `I3X_SYNC_CONCURRENCY` (16) fetches at once.
 
-Every route except `/v1/info` answers 503 until the tree is ready. That happens after the first sync, or at once when the database already holds a tree from an earlier run. If some fetches keep failing, the tree is served without them after `I3X_READY_GRACE_MS` (2 minutes), with a log message, and the sync keeps retrying them.
+Every route except `/v1/info` answers 503 until the tree is ready. The tree is ready after the first sync, or at once when the database already holds a tree from an earlier run. If some fetches keep failing, the service serves the tree without them after `I3X_READY_GRACE_MS` (2 minutes) and logs a message. The sync keeps retrying the failed fetches.
 
 ## Storage (`store.ts`)
 
@@ -98,8 +98,8 @@ The object tree and the last values live in an embedded SQLite database, opened 
 - The path is `I3X_DB_PATH` (default `/data/i3x.db`), on a volume in the chart. `:memory:` also works.
 - The journal is WAL with `synchronous=NORMAL`, and the page cache is limited to `I3X_DB_CACHE_MB` MiB (default 64).
 - The database is a cache of ConfigDB and the UNS. Its schema version (currently 8) is in `PRAGMA user_version`, with a fingerprint of the namespace name and URI. On any mismatch the tables are dropped and rebuilt, and the next sync fills them again. A file that cannot be opened, or is shorter than its header says, is deleted with its WAL and created again, with a log message.
-- Writes join one open transaction, which commits 250 ms after the first write, or as soon as it holds 2,000 changed rows. A commit costs more than one device's or one UNS message's writes, so grouping them keeps the commit rate low, and the size limit keeps each commit short. Nested `transaction()` calls are savepoints. The process sees its own writes at once, and a crash loses at most the open batch.
-- WAL checkpoints run in a worker thread on its own connection (passive, every 100 ms), not inside a commit on the main thread. SQLite only goes back to the start of the WAL once a checkpoint has caught up with every frame, so once the WAL passes 64 MiB the writers that can wait (the sync engine and background value writes) hold back until it has. Writers that cannot wait (UNS messages that add objects) can still grow it during a burst. At 16 times the limit (1 GiB) the main thread runs a checkpoint itself, which pauses the service but keeps the WAL bounded.
+- Writes join one open transaction, which commits 250 ms after the first write, or as soon as it holds 2,000 changed rows. A commit costs more than one device's or one UNS message's writes, so grouping writes keeps the commit rate low. The size limit keeps each commit short. Nested `transaction()` calls are savepoints. The process sees its own writes at once, and a crash loses at most the open batch.
+- WAL checkpoints run in a worker thread on its own connection (passive, every 100 ms), not inside a commit on the main thread. SQLite only goes back to the start of the WAL once a checkpoint has caught up with every frame. Once the WAL passes 64 MiB, the writers that can wait (the sync engine and background value writes) hold back until a checkpoint catches up. Writers that cannot wait (UNS messages that add objects) can still grow the WAL during a burst. At 16 times the limit (1 GiB) the main thread runs a checkpoint itself, which pauses the service but keeps the WAL bounded.
 - Queued UNS values are written 1,000 at a time per turn of the event loop, and a read of a leaf answers from the queue.
 
 | Table | Holds |
@@ -117,14 +117,14 @@ The object tree and the last values live in an embedded SQLite database, opened 
 
 `node:sqlite` is synchronous, so any long loop over the tree holds the event loop, and with it every other request, MQTT and the UNS. Work that grows with the fleet runs in small steps, and pauses with `setImmediate` once 20 ms have passed (`lib/slicer.ts`):
 
-- `GET /objects`, the related-object routes and composition values stream with pauses even when the client keeps up. They read their rows a page at a time from a snapshot.
+- `GET /objects`, the related-object routes and composition values stream with pauses even when the client keeps up. These routes read their rows a page at a time from a snapshot.
 - A composition's components are read by a depth-first walk over indexed pages of children, not by one sorted query.
 - History expands compositions to leaves, matches series and writes values back in slices.
 - ConfigSync reads the stored devices a page at a time when it compares them with ConfigDB, and removes orphaned UNS nodes a page of parents at a time.
 
 ## Measured scale
 
-These figures come from a scale harness, kept outside this repository, run on 5 October 2026. It drives the compiled classes: the real `ObjectTree`, `I3xStore`, `ConfigSync`, `ValueCache`, `History` and routes, and the real rx-client NotifyV2 over a real WebSocket. ConfigDB is a fake in a separate process that answers the Device class WATCH, the ETag SEARCHes and the config GETs, which i3X makes through the service client's HTTP stack (`got-fetch`, `no-cache`). The devices are synthetic streetlights, each with 5.3 KB of DeviceInformation, 34 config objects and 35 UNS metrics. They ran on Node 22.23 in `node:22-alpine`, in Docker on an Apple silicon laptop, with a 64 MiB page cache and 16 fetches in flight.
+These figures come from a scale harness, kept outside this repository, run on 5 October 2026. The harness drives the compiled classes: the real `ObjectTree`, `I3xStore`, `ConfigSync`, `ValueCache`, `History` and routes, and the real rx-client NotifyV2 over a real WebSocket. ConfigDB is a fake in a separate process that answers the Device class WATCH, the ETag SEARCHes and the config GETs, which i3X makes through the service client's HTTP stack (`got-fetch`, `no-cache`). The devices are synthetic streetlights, each with 5.3 KB of DeviceInformation, 34 config objects and 35 UNS metrics. The harness ran on Node 22.23 in `node:22-alpine`, in Docker on an Apple silicon laptop, with a 64 MiB page cache and 16 fetches in flight.
 
 With no heap limit:
 
@@ -137,7 +137,7 @@ With no heap limit:
 
 "Steady" is after every UNS metric of every device has arrived once. A warm restart serves the stored tree at once, and its time is the time to finish comparing the ETag snapshots. The database size includes the last values. At 74,000 devices `GET /objects` streams 586 MiB in about 4 seconds and raises RSS by about 14 MiB. A current-value read of 1,000 leaves that the value cache knows takes about 12 ms and no Flux query. UNS messages are taken in at 11,000 to 34,000 a second when they create nodes and 32,000 to 59,000 a second when they do not, slower as the database outgrows the page cache.
 
-Most of the RSS above the heap is the SQLite page cache, and memory the allocator keeps after the churn of a cold sync. The live heap stays under 75 MiB. The cold-sync peak is V8 letting the heap grow between collections while 148,000 config bodies are parsed, which is why the chart limits the heap with `--max-old-space-size` from `i3x.maxHeapMB`. Memory limits for the pod are set separately. A smaller page cache (`I3X_DB_CACHE_MB=16`) made the sync slower and saved no memory.
+Most of the RSS above the heap is the SQLite page cache, and memory the allocator keeps after the churn of a cold sync. The live heap stays under 75 MiB. The cold-sync peak is V8 letting the heap grow between collections while 148,000 config bodies are parsed. Because of this peak, the chart limits the heap with `--max-old-space-size` from `i3x.maxHeapMB`. Memory limits for the pod are set separately. A smaller page cache (`I3X_DB_CACHE_MB=16`) made the sync slower and saved no memory.
 
 At 74,000 devices with `--max-old-space-size=384`, the chart's default, a cold sync peaked at 306 MiB RSS, and the service settled at 277 MiB (331 MiB after a warm restart) with 74 MiB of heap. The WAL peaked at 1.5 GB during the cold burst and 77 MB on a warm start. The longest event-loop delays (from `monitorEventLoopDelay`) were:
 
@@ -195,13 +195,13 @@ sequenceDiagram
     end
 ```
 
-When the searches send a full snapshot, at start and after every reconnect, ConfigSync compares the stored ETags with it and fetches only the configs that differ, so a warm restart with no changes fetches nothing. After that, each child update fetches the one config it names: a DeviceInformation change rebuilds the device, an Info change renames it (or renames an object type), and a Schema change updates an object type. A device that leaves the Device class is removed with its values, and an object type that no device uses any more is dropped.
+The searches send a full snapshot at start and after every reconnect. ConfigSync compares the stored ETags with the snapshot and fetches only the configs that differ, so a warm restart with no changes fetches nothing. After the snapshot, each child update fetches the one config it names: a DeviceInformation change rebuilds the device, an Info change renames it (or renames an object type), and a Schema change updates an object type. A device that leaves the Device class is removed with its values, and an object type that no device uses any more is dropped.
 
 Fetches use an uncached service client (`fplus.uncached()`), because the default HTTP cache keeps every response for ever. At most `I3X_SYNC_CONCURRENCY` (16) run at once, one for each device or schema. A config that changes again while its fetch is in flight is fetched again. Applying a result is synchronous, so writes never interleave. A failed fetch is retried after 10 seconds, and the sync is not recorded as complete while any fetch is failing or waiting to be retried. A group commit that fails, for example on a full disk, rolls back the applied changes, and the engine then compares everything with ConfigDB again after the retry delay. Errors while handling an update are logged and counted, and followed by a full comparison. A cold sync logs its progress every 1,000 devices.
 
 ### Which devices are in the tree
 
-i3X serves the UNS, so the tree holds the devices that the UNS ingester publishes, which are the devices with an ISA-95 placement. `Isa95Placements` reads each device's entry in the ISA-95 Placement app, which names one node of the ISA-95 vocabulary, and gives the device's position as the names from that node's Enterprise down to the node. The placement watcher renders the same placement into the device's Edge Agent configuration, so the device's birth certificate carries it and the ingester publishes the device there. The tree never takes the position from the ISA-95 fields of the device's origin map.
+i3X serves the UNS, so the tree holds the devices that the UNS ingester publishes, the devices with an ISA-95 placement. `Isa95Placements` reads each device's entry in the ISA-95 Placement app. The entry names one node of the ISA-95 vocabulary, and `Isa95Placements` gives the device's position as the names from that node's Enterprise down to the node. The placement watcher renders the same placement into the device's Edge Agent configuration. The device's birth certificate then carries the placement, and the ingester publishes the device at that position. The tree never takes the position from the ISA-95 fields of the device's origin map.
 
 A device with no placement, or one whose placement does not resolve, is left out of the tree, and ConfigSync drops it and its values when its placement is removed. A rename or a move in the vocabulary changes the position of every device placed at or under that node, and those devices are rebuilt.
 
@@ -235,11 +235,11 @@ The tree builder walks the map:
 
 ### `ObjectTree` (`object-tree.ts`)
 
-The i3X object graph, read and written with synchronous SQL. Objects are listed in the order they were added.
+`ObjectTree` holds the i3X object graph, read and written with synchronous SQL. Objects are listed in the order they were added.
 
 - `addDevice`, `replaceDeviceSubtree`, `removeDevice`, `updateDeviceName`, `addObjectType`, `updateObjectType` and `removeObjectType` each make one change in one transaction.
 - ISA-95 levels (Enterprise down to Work Unit) have fixed UUIDv5 ids, are shared by every device under them, and are removed with the last device under them.
-- `addCompositionFromUns` adds the nodes a UNS message names but the config does not, with source `uns`. It adds nothing for a device that is not in the tree. `replaceDeviceSubtree` keeps these nodes while their parent survives, and a node the new config defines becomes `config`.
+- `addCompositionFromUns` adds the nodes a UNS message names but the config does not, with source `uns`. The method adds nothing for a device that is not in the tree. `replaceDeviceSubtree` keeps these nodes while their parent survives, and a node the new config defines becomes `config`.
 - `refreshFromSnapshot` makes the tree hold exactly a given set of devices and schemas, through the same changes for each device.
 - `iterateObjects` reads the tree a page at a time, and `GET /objects` streams from it rather than building one array. With a database file, the pages come from one read transaction on a separate read-only connection, so a stream sees one consistent view however long the client takes.
 - `dropOrphans` removes UNS nodes whose parent has gone, and ISA-95 levels with nothing under them. ConfigSync runs it on every full comparison.
@@ -249,7 +249,7 @@ The i3X object graph, read and written with synchronous SQL. Objects are listed 
 
 ### `ValueCache` (`value-cache.ts`)
 
-The value cache subscribes to `UNS/v1/#`. For each message it:
+The value cache subscribes to `UNS/v1/#`. For each message, the value cache:
 
 1. Parses the UNS topic into the ISA-95 position and the metric path.
 2. Reads the MQTT 5 user properties `InstanceUUIDPath` and `SchemaUUIDPath`. A trailing `:` (the UNS ingester sends `device:` for a metric directly under the device) does not add an empty segment.
@@ -288,36 +288,41 @@ from(bucket: "uns")
   |> last()
 ```
 
-The `_measurement` filter lists the measurements the chunk's leaves need, and is left out when a chunk needs more than 50, so the query then reads every series of its devices. The InfluxDB client times out after 10 seconds. Each leaf takes the first row whose measurement, device and path match, so when a leaf has more than one series, for example after a device rename changed the `device` tag, the answer is the same as a query for that leaf alone.
+The `_measurement` filter lists the measurements the chunk's leaves need. When a chunk needs more than 50, the filter is left out and the query reads every series of the chunk's devices. The InfluxDB client times out after 10 seconds. Each leaf takes the first row whose measurement, device and path match, so when a leaf has more than one series, for example after a device rename changed the `device` tag, the answer is the same as a query for that leaf alone.
 
-Values read from InfluxDB are written back to the cache (`recordInfluxValues`), never over a newer UNS value, and answer later reads of that leaf. Values are only kept for devices in the tree (`ObjectTree.publishesToUns`), and History checks this immediately before each write, so a device that leaves the tree during a read keeps nothing. A composition read whole from InfluxDB also leaves a "no data" marker for each leaf that InfluxDB had nothing for. Once every leaf of a composition has a value or a marker, the composition is complete and is built from its stored values. Until then it is built from UNS values only, and a composition with no UNS data at all is read from InfluxDB whole.
+Values read from InfluxDB are written back to the cache (`recordInfluxValues`), never over a newer UNS value, and answer later reads of that leaf. Values are only kept for devices in the tree (`ObjectTree.publishesToUns`). History checks that the device is still in the tree immediately before each write, so a device that leaves the tree during a read keeps nothing. A composition read whole from InfluxDB also leaves a "no data" marker for each leaf that InfluxDB had nothing for. Once every leaf of a composition has a value or a marker, the composition is complete and is built from its stored values. Until then it is built from UNS values only, and a composition with no UNS data at all is read from InfluxDB whole.
 
-A composition's cached value holds the stored values in its subtree, in tree order, limited by `maxDepth`: 1 gives its direct leaves, and 0 gives the whole subtree. Near the top of the ISA-95 hierarchy that can be millions of components, so `getValueLazy` reads them in steps over a read snapshot, and the value routes stream them to the client rather than building the whole value. At `maxDepth` 1 a value read includes a composition's direct leaves, which is one level more than i3X 1.0 defines (see [D9](to-improve.md)).
+A composition's cached value holds the stored values in its subtree, in tree order, limited by `maxDepth`: 1 gives its direct leaves, and 0 gives the whole subtree. Near the top of the ISA-95 hierarchy a subtree can hold millions of components, so `getValueLazy` reads the components in steps over a read snapshot. The value routes stream them to the client rather than building the whole value. At `maxDepth` 1 a value read includes a composition's direct leaves. Deviation [D9](to-improve.md) records that this read goes one level further than i3X 1.0 defines.
 
 ### Catching up after a gap
 
-UNS messages sent while i3X was not listening, because it was down or disconnected from MQTT, are lost, because they are QoS 0 and not retained. So after a restart or an MQTT reconnect, the stored values are caught up from InfluxDB rather than cleared. Clearing them would make every restart read every value again from InfluxDB, which takes tens of minutes for a large fleet.
+UNS messages are QoS 0 and not retained, so any message sent while i3X was down or disconnected from MQTT is lost. After a restart or an MQTT reconnect, i3X catches up the stored values from InfluxDB rather than clearing them. Clearing the values would make every restart read every value again from InfluxDB, which takes tens of minutes for a large fleet.
 
-1. While MQTT is connected and the values are trusted, every 5 seconds and when the connection closes, `values_current_until` in the `meta` table records the earliest of three times: when the oldest UNS message not yet written arrived, when the last MQTT packet came (a dead link is only noticed by the keepalive, up to 90 seconds later), and when the oldest value dropped after failed writes came. It joins the group commit, so it is saved with the values before it.
+1. While MQTT is connected and the values are trusted, `values_current_until` in the `meta` table records the earliest of these times, every 5 seconds and when the connection closes:
+   - when the oldest UNS message not yet written arrived
+   - when the last MQTT packet came (a dead link is only noticed by the keepalive, up to 90 seconds later)
+   - when the oldest value dropped after failed writes came
+
+   The record joins the group commit, so it is saved with the values before it.
 2. At start and on a reconnect, every stored row up to the current highest `seq` is marked untrusted. Reads skip untrusted rows, so they behave as they would after a clear: InfluxDB answers and its values are kept. A UNS message, or a value read from InfluxDB, replaces an untrusted row and takes a new `seq`, so it is trusted.
-3. Once MQTT is connected (the subscription is renewed on each connect), i3X waits `I3X_CATCHUP_MARGIN_MS` (default 60 seconds) for the historian to write what was published shortly before. It then reads, for the leaves the untrusted rows hold, the last point of every series since `values_current_until` less the same margin. The margin also covers devices whose clocks are behind i3X's, because InfluxDB filters on the metric's timestamp and has no time of arrival. The query is the bulk `last()` read over a bounded time range, using half the bulk concurrency under the shared Flux limit, a page of devices at a time with pauses for the event loop.
+3. Once MQTT is connected (the subscription is renewed on each connect), i3X waits `I3X_CATCHUP_MARGIN_MS` (default 60 seconds) for the historian to write what was published shortly before. i3X then reads, for the leaves the untrusted rows hold, the last point of every series since `values_current_until` less the same margin. The margin also covers devices whose clocks are behind i3X's, because InfluxDB filters on the metric's timestamp and has no time of arrival. The catch-up query is the bulk `last()` read over a bounded time range, using half the bulk concurrency under the shared Flux limit, a page of devices at a time with pauses for the event loop.
 4. A point newer than the stored value replaces it, and any point replaces a "no data" marker, but a newer UNS value written in the meantime is kept. Rows are only updated, so the values of a device that the sync removes in the meantime stay gone. A row keeps its source, so a UNS leaf stays in the compositions built from UNS values. A leaf with no point since then has not changed. Rows that InfluxDB cannot vouch for (a leaf without `MetricMeta`, or with no device) are dropped, but a "no data" marker for a leaf without `MetricMeta` stays, because InfluxDB can never have data for it. Then every row is trusted again, and the counts and the time taken are logged.
 
 The values are cleared instead when:
 
 - there is no History to catch up from
 - there is no record of when they were last current, or that record is in the future
-- the gap is longer than `I3X_CATCHUP_MAX_GAP_MS` (default 24 hours, at most 30 days). Keep it below the retention of the InfluxDB bucket, or points from the gap may have gone
+- the gap is longer than `I3X_CATCHUP_MAX_GAP_MS` (default 24 hours, at most 30 days). Keep the setting below the retention of the InfluxDB bucket, or points from the gap may have gone
 - the catch-up query still fails after three retries, 5, 15 and 45 seconds apart
 - more than 1,000,000 stored values changed, which is a fixed limit
 
-A failed group commit also clears. A clear that fails hides the rows it should have removed, and is tried again every 5 seconds. A reconnect during a catch-up starts it again from the same time, and `values_current_until` does not move until a catch-up finishes, so a crash part way through is caught up again on the next start.
+A failed group commit also clears the values. A clear that fails hides the rows it should have removed, and is tried again every 5 seconds. A reconnect during a catch-up starts the catch-up again from the same time. `values_current_until` does not move until a catch-up finishes, so a crash part way through is caught up again on the next start.
 
-Values kept from InfluxDB, and "no data" markers, are refreshed in the same way while MQTT is connected, every `I3X_INFLUX_REFRESH_MS` (default 5 minutes). Each refresh runs the catch-up query over the time since the last refresh (less the margin), for the leaves those rows hold, which it finds through the partial index `last_value_kept_ix`. The first refresh after a catch-up covers the whole gap again, for values read from InfluxDB while the historian may still have been writing. i3X decides from ConfigDB which devices publish to the UNS, while the ingester decides from the birth certificate, so a device can change only in InfluxDB while its values are kept here. A refresh keeps such values behind by at most one interval, plus the query time and the historian's write delay. A refresh that takes longer than the interval is logged. A failed refresh is logged, and the next one covers the same time again. After a gap longer than `I3X_CATCHUP_MAX_GAP_MS`, or more than 1,000,000 changes, those rows are dropped 500 at a time and read again when someone asks for them.
+Values kept from InfluxDB, and "no data" markers, are refreshed in the same way while MQTT is connected, every `I3X_INFLUX_REFRESH_MS` (default 5 minutes). Each refresh runs the catch-up query over the time since the last refresh (less the margin), for the leaves those rows hold, which it finds through the partial index `last_value_kept_ix`. The first refresh after a catch-up covers the whole gap again, for values read from InfluxDB while the historian may still have been writing. i3X decides from ConfigDB which devices publish to the UNS, while the ingester decides from the birth certificate. Because the two can differ, a device can change only in InfluxDB while its values are kept here. A refresh keeps such values behind by at most one interval, plus the query time and the historian's write delay. A refresh that takes longer than the interval is logged. A failed refresh is logged, and the next one covers the same time again. After a gap longer than `I3X_CATCHUP_MAX_GAP_MS`, or more than 1,000,000 changes, those rows are dropped 500 at a time and read again when someone asks for them.
 
 ## History (`history.ts`)
 
-History turns i3X value and history requests into Flux queries against the UNS historian's bucket (`uns`), using each leaf's `MetricMeta`. History is only served for leaf metrics, and every Flux query, for current values and history alike, waits for a place under the process-wide limit (`I3X_INFLUX_CONCURRENCY`, default 4).
+History turns i3X value and history requests into Flux queries against the UNS historian's bucket (`uns`), using each leaf's `MetricMeta`. History is only served for leaf metrics. Every Flux query, for current values and history alike, waits for a place under the process-wide limit (`I3X_INFLUX_CONCURRENCY`, default 4).
 
 ```mermaid
 sequenceDiagram
@@ -389,11 +394,18 @@ sequenceDiagram
     end
 ```
 
-Subscriptions are kept in memory. Each belongs to the principal that created it and the `clientId` it was created with. While a stream is open, changes go to the stream only. While none is open, they are queued for `/sync`, which answers 409 while a stream is open. Opening a stream sends the queue and empties it, and a second stream replaces the first. The queue holds at most `I3X_SUBSCRIPTION_QUEUE_MAX` updates (default 10,000) and drops the oldest, and the next `/sync` reports the drops with a 206. A subscription with neither an open stream nor a call within `I3X_SUBSCRIPTION_TTL` is deleted.
+Subscriptions are kept in memory. Each subscription belongs to the principal that created it and the `clientId` it was created with. While a stream is open, changes go to the stream only. While none is open, they are queued for `/sync`, which answers 409 while a stream is open. Opening a stream sends the queue and empties it, and a second stream replaces the first. The queue holds at most `I3X_SUBSCRIPTION_QUEUE_MAX` updates (default 10,000) and drops the oldest, and the next `/sync` reports the drops with a 206. A subscription with neither an open stream nor a call within `I3X_SUBSCRIPTION_TTL` is deleted.
 
-Registering a composition (a device, or a branch inside one) delivers changes to the leaves inside it, each under the leaf's own elementId, following the i3X 1.0 `maxDepth` exactly: 1 is the element itself only, which for a composition is nothing because it has no value of its own, 2 adds its direct components, N reaches N-1 levels below it, and 0 reaches every level. An ISA-95 level is not a composition, so registering one delivers nothing from the devices under it. The manager keeps an index from each registered elementId to its subscriptions, and on each change walks up from the leaf to its device, one indexed lookup per level, checking the index at each composition. So the cost of a change does not grow with the number of subscriptions, and a leaf reached by more than one registration is delivered once.
+Registering a composition (a device, or a branch inside one) delivers changes to the leaves inside the composition, each under the leaf's own elementId. Registration follows the i3X 1.0 `maxDepth` exactly:
 
-Only devices that publish to the UNS send updates. A device whose values come only from InfluxDB never sends an SSE event (see [L3](to-improve.md)).
+- 1 is the element itself only, which for a composition is nothing because a composition has no value of its own.
+- 2 adds the element's direct components.
+- N reaches N-1 levels below the element.
+- 0 reaches every level.
+
+An ISA-95 level is not a composition, so registering one delivers nothing from the devices under it. The manager keeps an index from each registered elementId to its subscriptions. On each change, the manager walks up from the leaf to its device, one indexed lookup per level, and checks the index at each composition. Because of the index, the cost of a change does not grow with the number of subscriptions. A leaf reached by more than one registration is delivered once.
+
+Only devices that publish to the UNS send updates. A device whose values come only from InfluxDB never sends an SSE event, as limit [L3](to-improve.md) records.
 
 ## Endpoints
 
@@ -452,20 +464,20 @@ Bulk responses keep the order and length of the request array. Subscription bulk
 
 ### Address space rules
 
-- **Relationship types** are `HasParent`, `HasChildren`, `HasComponent` and `ComponentOf`. A level of the ISA-95 hierarchy `HasChildren`, and what sits under it `HasParent`. A device, and each branch inside it, `HasComponent`, and what sits under it is a `ComponentOf` it. The tree stores only parents, so `/objects/related` makes the edges from them, and every edge has its reverse.
-- **`/objects/related`** returns edges, `{ sourceRelationship, object }`, where `sourceRelationship` is the type that leads from the queried object to `object`. `relationshipType` filters on it.
-- **A level of the ISA-95 hierarchy is not a composition.** It organises the devices and levels under it, which are its children and not parts of its value. `isComposition` is true only for a device and the branches inside it. Reading a level's value gives `null` with `GoodNoData`, and `maxDepth` never follows `HasChildren`, so read the devices by their own ids.
-- **A root object** has `parentId: null`.
-- **`includeMetadata`** adds `metadata.typeNamespaceUri`, `metadata.sourceTypeId` and `metadata.relationships` (the ids at the other end of the object's edges, by relationship type). A leaf metric with an `Eng_Unit` also has `metadata.system.Eng_Unit`, the string as configured, and `metadata.engUnit`, the UNECE code of the unit that string means in the [engineering unit vocabulary](../../docs/services/engineering-units.md). A string the vocabulary does not know gives no `engUnit`, because the specification requires a UNECE code there. The vocabulary is part of the metadata, so a listing with metadata takes its ETag from both the tree revision and the vocabulary's.
-- **Every `typeElementId` names a listed type.** The ConfigDB schemas are the types of devices and of branches that have a schema. The service adds `isa95-level`, `unknown`, and the leaf types `metric-number`, `metric-boolean`, `metric-string` and `metric`, whose schemas are scalar. Every leaf metric takes its type from its Sparkplug type, not from its `Schema_UUID`, because that names the Factory+ Metric schema, which describes the metric's configuration, and i3X requires a value to conform to its type's schema.
-- **An object with no data** answers `/objects/value` with `value: null` and `quality: "GoodNoData"`. Only an id that is not in the tree, or that the caller may not see, is a 404. A composition's own value is `null` with `GoodNoData`, and its data is in `components`.
-- **History** results are `{ isComposition, values }`. A composition has no history of its own, and `maxDepth` does not apply to history.
-- **Subscriptions** belong to the `clientId` they were created with, as well as to the signed-in principal. A request without a `clientId` is a 400, and one with another `clientId` is a 404.
-- **`/subscriptions/sync`** returns batches, `[{ sequenceNumber, updates: [...] }]`. The changes since the last sync become one batch, and a batch is sent again on every sync until the client acknowledges its number with `lastSequenceNumber`.
+- Relationship types are `HasParent`, `HasChildren`, `HasComponent` and `ComponentOf`. A level of the ISA-95 hierarchy `HasChildren`, and what sits under it `HasParent`. A device, and each branch inside it, `HasComponent`, and what sits under it is a `ComponentOf` it. The tree stores only parents, so `/objects/related` makes the edges from them, and every edge has its reverse.
+- `/objects/related` returns edges, `{ sourceRelationship, object }`, where `sourceRelationship` is the type that leads from the queried object to `object`. `relationshipType` filters on it.
+- A level of the ISA-95 hierarchy is not a composition. The level organises the devices and levels under it, which are its children and not parts of its value. `isComposition` is true only for a device and the branches inside it. Reading a level's value gives `null` with `GoodNoData`, and `maxDepth` never follows `HasChildren`, so read the devices by their own ids.
+- A root object has `parentId: null`.
+- `includeMetadata` adds `metadata.typeNamespaceUri`, `metadata.sourceTypeId` and `metadata.relationships` (the ids at the other end of the object's edges, by relationship type). A leaf metric with an `Eng_Unit` also has `metadata.system.Eng_Unit`, the string as configured, and `metadata.engUnit`, the UNECE code of the unit that string means in the [engineering unit vocabulary](../../docs/services/engineering-units.md). A string the vocabulary does not know gives no `engUnit`, because the specification requires a UNECE code there. The vocabulary is part of the metadata, so a listing with metadata takes its ETag from both the tree revision and the vocabulary's.
+- Every `typeElementId` names a listed type. The ConfigDB schemas are the types of devices and of branches that have a schema. The service adds `isa95-level`, `unknown`, and the leaf types `metric-number`, `metric-boolean`, `metric-string` and `metric`, whose schemas are scalar. Every leaf metric takes its type from its Sparkplug type, not from its `Schema_UUID`, because i3X requires a value to conform to its type's schema. A leaf's `Schema_UUID` names the Factory+ Metric schema, which describes the metric's configuration.
+- An object with no data answers `/objects/value` with `value: null` and `quality: "GoodNoData"`. Only an id that is not in the tree, or that the caller may not see, is a 404. A composition's own value is `null` with `GoodNoData`, and its data is in `components`.
+- History results are `{ isComposition, values }`. A composition has no history of its own, and `maxDepth` does not apply to history.
+- Subscriptions belong to the `clientId` they were created with, as well as to the signed-in principal. A request without a `clientId` is a 400, and one with another `clientId` is a 404.
+- `/subscriptions/sync` returns batches, `[{ sequenceNumber, updates: [...] }]`. The changes since the last sync become one batch, and a batch is sent again on every sync until the client acknowledges its number with `lastSequenceNumber`.
 
 ## Sign-in
 
-The `FplusHttpAuth` middleware in `WebAPI` accepts Kerberos (`Negotiate`, or `Basic` with a principal name and password), an opaque bearer token from `POST /token`, or a Keycloak access token that carries `fp_principal_uuid` (when `OIDC_DISCOVERY_URL` is set). It sets `req.auth` to the signed-in principal. `GET /v1/info` is outside the sign-in middleware, because the specification requires it to be public. i3X 1.0 asks for API keys as a minimum, which ACS does not offer (see [D1](to-improve.md)).
+The `FplusHttpAuth` middleware in `WebAPI` accepts Kerberos (`Negotiate`, or `Basic` with a principal name and password), an opaque bearer token from `POST /token`, or a Keycloak access token that carries `fp_principal_uuid` (when `OIDC_DISCOVERY_URL` is set). The middleware sets `req.auth` to the signed-in principal. `GET /v1/info` is outside the sign-in middleware, because the specification requires it to be public. i3X 1.0 asks for API keys as a minimum. ACS does not offer API keys, as deviation [D1](to-improve.md) records.
 
 ## Access control (`access.ts`, `isa95.ts`)
 
@@ -521,7 +533,7 @@ The chart also sets `LOG_LEVEL` from `i3x.logLevel`, which this service does not
 
 ## Test
 
-The Jest suites in `test/` need `node:sqlite`, so run them on Node 22 or later with `npm test`. No CI workflow runs them, so run them before you open a pull request.
+The Jest suites in `test/` need `node:sqlite`, so run them on Node 22 or later with `npm test`. No CI workflow runs the suites, so run them yourself before you open a pull request.
 
 | Suite | Covers |
 |---|---|
@@ -542,7 +554,5 @@ The [benchmarks](../bench/README.md) measure bulk value reads, long history read
 
 ## Related
 
-- [i3X service guide](../../docs/services/i3x.md)
-- [Known deviations and limits](to-improve.md)
-- [ACS and i3X pitch](../../docs/design/2026-04-01-acs-i3x-pitch.md) and [design record](../../docs/design/2026-04-01-acs-i3x.md)
+- [ACS and i3X design record](../../docs/design/2026-04-01-acs-i3x.md)
 - [Incremental object tree refresh](../../docs/design/2026-05-14-i3x-incremental-object-tree-refresh.md)

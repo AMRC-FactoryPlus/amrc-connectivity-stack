@@ -1,14 +1,14 @@
 # i3X benchmarks
 
-These scripts measure the i3X service's bulk value reads, long history reads and live subscriptions against a real InfluxDB, and compare two builds of the service. This README is for contributors who change how `acs-i3x` reads values or history and need to show the effect on speed and memory.
+The i3X benchmarks measure the i3X service's bulk value reads, long history reads and live subscriptions against a real InfluxDB, and compare two builds of the service. Use them when you change how `acs-i3x` reads values or history and need to show the effect on speed and memory.
 
-The benchmarks run the real i3X routes (`routes.js` and `APIv1`) with a real `ObjectTree`, `ValueCache` and `History`. They replace only three things:
+The benchmarks run the real i3X routes (`routes.js` and `APIv1`) with a real `ObjectTree`, `ValueCache` and `History`. Only these parts are replaced:
 
 - Factory+ sign-in, with a fixed principal
 - the ConfigDB, with a synthetic fleet loaded through `ObjectTree.refreshFromSnapshot`
 - MQTT, with UNS messages passed straight into `ValueCache.onUnsMessage` for the runs with a warm cache
 
-The fleet in `dataset.mjs` follows the shape of a real device class and the tags that the Sparkplug historian in [`acs-ingest`](../../acs-ingest/README.md) writes (`acs-ingest/lib/ingest/sparkplug_historian.ex`). The header of `dataset.mjs` lists the edge cases it includes, such as renamed devices and devices with no data.
+The fleet in `dataset.mjs` follows the shape of a real device class and the tags that the Sparkplug historian in [`acs-ingest`](../../acs-ingest/README.md) writes (`acs-ingest/lib/ingest/sparkplug_historian.ex`). The header of `dataset.mjs` lists the edge cases the fleet includes, such as renamed devices and devices with no data.
 
 ## Files
 
@@ -24,9 +24,9 @@ The fleet in `dataset.mjs` follows the shape of a real device class and the tags
 
 ## Bulk current-value benchmark
 
-This measures `POST /v1/objects/value`.
+The bulk current-value benchmark measures `POST /v1/objects/value`.
 
-1. Start an InfluxDB 2.x container. This example uses 2.3.0:
+1. Start an InfluxDB 2.x container. The example uses 2.3.0:
 
    ```bash
    docker run -d --name i3xbulk-influx -p 58086:8086 \
@@ -60,7 +60,7 @@ This measures `POST /v1/objects/value`.
      --sizes 1,100,500,1000,2000 --runs 5 --warm 0,1 --out bench-results.json
    ```
 
-On macOS, run the servers in a Linux container on the same Docker network as InfluxDB. A build that opens one connection per Flux query fails sooner on the host than it would in a pod (`ECONNRESET`, `EADDRNOTAVAIL`), because those connections go through Docker Desktop's port proxy and the macOS port range. In a container the path is plain Linux TCP and standard output is a pipe, as in Kubernetes:
+On the macOS host, a build that opens one connection per Flux query fails sooner than it would in a pod (`ECONNRESET`, `EADDRNOTAVAIL`), because those connections go through Docker Desktop's port proxy and the macOS port range. In a container the path is plain Linux TCP and standard output is a pipe, as in Kubernetes. So on macOS, run the servers in a Linux container on the same Docker network as InfluxDB:
 
 ```bash
 docker network create i3xbulk-net
@@ -99,7 +99,7 @@ I3X_TEST_INFLUX_URL=http://127.0.0.1:58086 npm test -- history-influx
 
 - `run.mjs` asks for the first N devices with `maxDepth: 0`, so every leaf of each device is read.
 - Without `--docker-network`, the server's standard output goes to a file. Node writes files synchronously, as it writes pipes on Linux, so the cost of logging shows up as it does in a pod. On macOS, pipe writes are asynchronous, which would hide that cost.
-- A build that opens one HTTP connection per Flux query can run out of local ports at a few thousand queries a second (`connect ETIMEDOUT`), and can hit the InfluxDB client's 10-second query timeout (`Request timed out`). InfluxDB 2.x also refuses queries beyond its default limits of 1,024 running and 1,024 queued (`queue length exceeded`), and the ACS chart does not change those limits. `run.mjs` waits `--cooldown` seconds (default 35, longer than the 30-second macOS TIME_WAIT) after any run that sent more than 1,000 queries.
+- A build that opens one HTTP connection per Flux query can run out of local ports at a few thousand queries a second (`connect ETIMEDOUT`). Such a build can hit the InfluxDB client's 10-second query timeout (`Request timed out`). InfluxDB 2.x also refuses queries beyond its default limits of 1,024 running and 1,024 queued (`queue length exceeded`), and the ACS chart does not change those limits. `run.mjs` waits `--cooldown` seconds (default 35, longer than the 30-second macOS TIME_WAIT) after any run that sent more than 1,000 queries.
 
 ### Clean up
 
@@ -110,7 +110,7 @@ docker network rm i3xbulk-net
 
 ## History benchmark
 
-`history.mjs` measures one long history read: a single metric at 25 Hz for 24 hours (2,160,000 points), asked for whole through `POST /v1/objects/history`. It runs the real routes and `History` from each build against a real InfluxDB, with a one-leaf object tree in place of the ConfigDB. For each request it records the time to the first byte of the body, the total time, the bytes sent and the server's peak resident memory.
+`history.mjs` measures one long history read: a single metric at 25 Hz for 24 hours (2,160,000 points), asked for whole through `POST /v1/objects/history`. The script runs the real routes and `History` from each build against a real InfluxDB, with a one-leaf object tree in place of the ConfigDB. For each request it records the time to the first byte of the body, the total time, the bytes sent and the server's peak resident memory.
 
 1. Start InfluxDB as above, but on port 58087, which is the script's default (`--influx` changes it).
 2. Seed the `history` bucket:
@@ -130,7 +130,7 @@ Add `--gzip 0` to ask for a response without compression. `--get` uses `GET /v1/
 
 ## Subscription load benchmark
 
-`subscription-load.mjs` checks that live values keep flowing on a server-sent events (SSE) stream while a large subscription is registered, the way the i3X Explorer registers one. It needs no InfluxDB, because a fake History streams synthetic points, which leaves out the cost of Flux and of parsing its CSV. The server runs in a child process with the real routes, `ObjectTree`, `ValueCache` and `SubscriptionManager` on a SQLite file, and UNS messages go straight into `ValueCache.onUnsMessage`.
+`subscription-load.mjs` checks that live values keep flowing on a server-sent events (SSE) stream while a large subscription is registered, the way the i3X Explorer registers one. The script needs no InfluxDB, because a fake History streams synthetic points. The results therefore leave out the cost of Flux and of parsing its CSV. The server runs in a child process with the real routes, `ObjectTree`, `ValueCache` and `SubscriptionManager` on a SQLite file, and UNS messages go straight into `ValueCache.onUnsMessage`.
 
 The tree is 700 ordinary devices plus two busy devices with 240 extra metrics each, about 24,000 objects in all. The stream watches one ordinary device from the start. At 10 seconds the script registers both busy devices at `maxDepth: 0` and each of their leaves at `maxDepth: 1`, reads the leaves' values, reads an hour of history for every leaf (16 requests at a time) and lists every object, all with `Accept-Encoding: br, gzip, deflate`.
 
@@ -138,7 +138,7 @@ The tree is 700 ordinary devices plus two busy devices with 240 extra metrics ea
 npm run bench:subscriptions -- --hist-points 30000
 ```
 
-The script compiles the service first. It prints the server's event-loop delay, the longest gap between SSE events, how old the newest value is when each read of the stream arrives (for each second from the burst), the stream's events per second and any process warnings. `--json out.json` writes the full timeline, and the header of the script lists the other options.
+The script compiles the service first. The output shows the server's event-loop delay, the longest gap between SSE events, how old the newest value is when each read of the stream arrives (for each second from the burst), the stream's events per second and any process warnings. `--json out.json` writes the full timeline, and the header of the script lists the other options.
 
 ## Related
 

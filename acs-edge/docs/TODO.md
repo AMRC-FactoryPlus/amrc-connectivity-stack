@@ -1,6 +1,6 @@
 # Open design notes on the Edge Agent's connection code
 
-These are open items for contributors who work on how the Edge Agent talks to its drivers (`lib/device.ts` and `lib/devices/driver.ts`).
+The Edge Agent talks to its drivers through the code in `lib/device.ts` and `lib/devices/driver.ts`, which has these open items.
 
 - [ ] `DeviceConnection.readMetrics` accepts payload format and
   delimiter arguments. `DriverConnection`, the only connection type
@@ -12,5 +12,5 @@ These are open items for contributors who work on how the Edge Agent talks to it
   would accept a plain Buffer, as a read might provide.
 
 - [ ] More generally, the connections shouldn't see the metrics at
-  all. They should operate entirely on addresses. Today `readMetrics`
-  and `writeMetrics` still take a `Metrics` object.
+  all, and should operate entirely on addresses. `readMetrics` and
+  `writeMetrics` still take a `Metrics` object.

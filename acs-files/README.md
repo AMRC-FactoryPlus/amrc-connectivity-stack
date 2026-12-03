@@ -1,6 +1,8 @@
 # Files
 
-The Files service stores whole files, such as PDFs, CSV exports, CAD models and zip archives, on a Kubernetes volume and records each one against an object in ConfigDB. This README is for contributors who change the service. Operators and API users should start at the [Files reference](../docs/services/file-service.md), which covers how files are stored, the HTTP API, the permissions and the Helm values.
+The Files service stores whole files, such as PDFs, CSV exports, CAD models and zip archives, on a Kubernetes volume and records each one against an object in ConfigDB.
+
+If you operate ACS or call the Files API, start at the [Files reference](../docs/services/file-service.md). The reference covers how files are stored, the HTTP API, the permissions and the Helm values.
 
 | | |
 |---|---|
@@ -15,11 +17,11 @@ The Files service stores whole files, such as PDFs, CSV exports, CAD models and 
 
 Every file is a ConfigDB object of the `File` class or a subclass of it. A client creates the object first, then uploads the content once against the object's UUID. The service writes the content to the volume as a file named after the UUID, and writes an upload record under the `Files Configuration` application on the File object. Downloads and deletes check the caller's permission on that object through the Auth service.
 
-An upload is written to `<uuid>.temp` first and renamed when the upload record has been saved. When the service starts, `lib/startup.js` looks for `.temp` files left by an interrupted upload. It renames those whose upload record exists and deletes the others.
+An upload is written to `<uuid>.temp` first and renamed when the upload record has been saved. When the service starts, `lib/startup.js` looks for `.temp` files left by an interrupted upload. The start-up clean-up renames those whose upload record exists and deletes the others.
 
-The Briefcase exporter and the Edge Agent's Edge Scout snapshots are the main users in a standard install.
+In a standard install, the main users are the [Briefcase exporter](../docs/services/briefcase.md), which stores dataset zips in Files, and the Edge Agent's [Edge Scout](../docs/reference/edge-scout.md) scan snapshots.
 
-The code is small:
+The service's source files are:
 
 | File | Does |
 |---|---|
@@ -30,11 +32,11 @@ The code is small:
 | `lib/parseSize.js` | Parses `BODY_LIMIT` values such as `3gb` |
 | `lib/constants.js` | The UUIDs the service uses |
 
-This service does not follow the [house code style](../docs/development/code-style.md) (it uses 2-space indents and `camelCase` names). Match the file you are editing.
+The Files service does not follow the [house code style](../docs/development/code-style.md) (it uses 2-space indents and `camelCase` names). Match the file you are editing.
 
 ## Configuration
 
-The chart template is `deploy/templates/files/files.yaml`. It runs one replica with the `Recreate` strategy, because the `files-storage` claim is `ReadWriteOnce`. The claim carries `helm.sh/resource-policy: keep`, so uninstalling ACS leaves the files in place. The Helm values are in the [reference](../docs/services/file-service.md#configuration).
+The chart template is `deploy/templates/files/files.yaml`. The template runs one replica with the `Recreate` strategy, because the `files-storage` claim is `ReadWriteOnce`. The claim carries `helm.sh/resource-policy: keep`, so uninstalling ACS leaves the files in place. The Helm values are in the [reference](../docs/services/file-service.md#configuration).
 
 The service reads these environment variables:
 
@@ -52,14 +54,14 @@ The service reads these environment variables:
 
 ## Interfaces
 
-- **HTTP API.** `PUT`, `GET` and `DELETE` on `/v1/file/<uuid>`, and `GET /v1/file` to list the volume. The [reference](../docs/services/file-service.md#http-api-v1) gives the permission each route checks and its answers.
-- **ConfigDB.** Reads and writes the `Files Configuration` application (`731cb924-71bb-49fa-8cb8-1584bd1ebad3`) on File objects. The `File` class, the file types, the permissions and the service role come from `acs-service-setup/dumps/files.yaml`.
-- **Auth.** Checks the `Upload`, `Download`, `Delete` and `List Storage` permissions.
-- **Clients.** `lib/js-service-client` has a Files interface (`fplus.Files`), which the Briefcase exporter uses to upload and download.
+- HTTP API: `PUT`, `GET` and `DELETE` on `/v1/file/<uuid>`, and `GET /v1/file` to list the volume. The [reference](../docs/services/file-service.md#http-api-v1) gives the permission each route checks and its answers.
+- ConfigDB: the service reads and writes the `Files Configuration` application (`731cb924-71bb-49fa-8cb8-1584bd1ebad3`) on File objects. The `File` class, the file types, the permissions and the service role come from `acs-service-setup/dumps/files.yaml`.
+- Auth: the service checks the `Upload`, `Download`, `Delete` and `List Storage` permissions.
+- Clients: `lib/js-service-client` has a Files interface (`fplus.Files`), which the Briefcase exporter uses to upload and download.
 
 ## Develop
 
-Read the [contributor tutorial](../docs/development/README.md) for the shared setup first, then install the dependencies with npm 11.6.0 and `--install-links`, as [Testing ACS](../docs/development/testing.md#install-the-dependencies-first) explains:
+Work through the [contributor tutorial](../docs/development/README.md) for the shared setup first. Then install the dependencies with npm 11.6.0 and `--install-links`, as [Testing ACS](../docs/development/testing.md#install-the-dependencies-first) explains:
 
 ```sh
 npm install -g npm@11.6.0
@@ -67,7 +69,7 @@ cd acs-files
 npm install --install-links
 ```
 
-To run the service outside the cluster, set `FILES_STORAGE` to a local folder and give it a reachable Directory, ConfigDB and Auth service, keytabs or service credentials, and the other variables above. Then run `node bin/api.js`. `package.json` has no `start` script.
+To run the service outside the cluster, set `FILES_STORAGE` to a local folder. Give the service a reachable Directory, ConfigDB and Auth service, keytabs or service credentials, and the other variables above. Then run `node bin/api.js`, because `package.json` has no `start` script.
 
 To build and push an image of your change, follow [Build and push a service image](../docs/development/README.md#step-6-build-and-push-a-service-image) with `make -C acs-files`. `make` runs ESLint over `bin` and `lib` first. The Makefile sets `k8s.deployment` to `files` for `make deploy`.
 
@@ -82,7 +84,4 @@ npm test
 
 ## Related
 
-- [Files reference](../docs/services/file-service.md)
-- [Briefcase exporter](../docs/services/briefcase.md), which stores dataset zips in Files
-- [Edge Scout reference](../docs/reference/edge-scout.md), for the scan snapshots the Edge Agent stores
 - [Call the ACS APIs](../docs/guides/access/call-the-apis.md)

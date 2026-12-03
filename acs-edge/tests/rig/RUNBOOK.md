@@ -1,25 +1,27 @@
 # Split-driver cluster test
 
 > [!NOTE]
-> This runbook was written to test the version 7 split-driver upgrade on a development cluster before ACS v7.0.0 was released, and the steps that build from a branch refer to that time. Version 7 is now released, so read this page as the manual for the rig in this folder and as a record of how that test was run. To upgrade a site to version 7, follow [Upgrade to version 7](../../../docs/guides/operate/upgrade-to-v7.md) instead.
+> The steps below record how the version 7 split-driver upgrade was tested on a development cluster before ACS v7.0.0 was released, and the steps that build from a branch date from that time. Version 7 is now released, and the same steps are the manual for the rig in this folder. To upgrade a site to version 7, follow [Upgrade to version 7](../../../docs/guides/operate/upgrade-to-v7.md) instead.
 
-This is the runbook for proving ACS version 7's split drivers on a dev
-cluster before any production cluster is upgraded. Version 7 moves the
-Edge Agent's built-in REST, MQTT, OPC UA and UDP connections into split
-drivers (sidecar containers in the Edge Agent's pod). The test puts
-mock devices shaped like a real site's connections on a dev cluster,
-loads Edge Agent connections that read them in their built-in form
-(the state a site is in today), records what the Edge Agents publish,
-upgrades to a test build of version 7, records again and compares.
+The split-driver cluster test proves ACS version 7's split drivers on a
+dev cluster before any production cluster is upgraded. Version 7 moves
+the Edge Agent's built-in REST, MQTT, OPC UA and UDP connections into
+split drivers (sidecar containers in the Edge Agent's pod).
+
+The test puts mock devices shaped like a real site's connections on a
+dev cluster, and loads Edge Agent connections that read the mocks in
+their built-in form (the state a site is in today). The test then
+records what the Edge Agents publish, upgrades to a test build of
+version 7, records again and compares.
 
 The tools are in this folder, `acs-edge/tests/rig/`, and its
 [README](README.md) lists them. Everything that names a real site (the
 connection configs, the rig made from them and the recordings) stays
 in a private folder outside this repository.
 
-Every command that changes the cluster is one you run. Nothing in the
-rig changes a cluster by itself: the loader and the remover print what
-they would do until you add `--yes`.
+You run every command that changes the cluster. The rig never changes a
+cluster by itself, because the loader and the remover print what they
+would do until you add `--yes`.
 
 ## What the test must show
 
@@ -31,20 +33,19 @@ The test was planned to show:
 2. After the upgrade each connection has moved to its split driver, its
    sidecar is running, and its devices publish the same metrics as
    before, with no gap longer than one restart.
-3. There is no move back: a version 6
-   `splitDrivers.<PROTO>: false` is refused with an `ERROR` line in the
-   service-setup log, and the connections still move. `hold` holds a
-   protocol's not-yet-moved connections on the built-in drivers, with
-   an `ERROR` line counting them, for a site whose edge still runs
-   version 6. It moves nothing back.
-   An Edge Agent with no Edge Agent Deployment config keeps its
-   built-in connections, with an `ERROR: Connection` line each in the
-   service-setup log, and they keep publishing while that agent runs a
-   version 6 image.
-4. Connections with dotted names work. A UDP sender outside the
-   cluster reaches the driver on the host port. OPC UA writes work. A
-   device goes offline when its server or broker is stopped and comes
-   back when it returns.
+3. There is no move back. A version 6 `splitDrivers.<PROTO>: false` is
+   refused with an `ERROR` line in the service-setup log, and the
+   connections still move. For a site whose edge still runs version 6,
+   `hold` holds a protocol's not-yet-moved connections on the built-in
+   drivers, with an `ERROR` line counting them, and moves nothing back.
+   An Edge Agent with no Edge Agent Deployment config keeps its built-in
+   connections, with an `ERROR: Connection` line for each in the
+   service-setup log. Those connections keep publishing while that agent
+   runs a version 6 image.
+4. Connections with dotted names work, and so do OPC UA writes. A UDP
+   sender outside the cluster reaches the driver on the host port. A
+   device goes offline when its server or broker is stopped, and comes
+   back when the server or broker returns.
 5. The CPU and memory of each Edge Agent and sidecar, before and after.
 6. Each protocol's own checks, collected in [Protocol
    checks](#protocol-checks) below.
@@ -61,8 +62,8 @@ The test was planned to show:
 | Remover | `rig remove` | Deletes everything the loader made. |
 | Local runner | `rig local` | Runs mocks, real Edge Agents and the split drivers on one machine, for proving the rig before it goes on a cluster. |
 
-All of them are in one image, `acs-rig-mocks`, built from this
-repository. It is test support and is not published with ACS.
+All the tools are in one image, `acs-rig-mocks`, built from this
+repository. The image is test support and is not published with ACS.
 
 ### What the rig changes from the source configs
 
@@ -70,22 +71,24 @@ A connection keeps its devices, metrics, addresses, paths, payload
 formats, poll interval, OPC UA security mode and policy, and whether
 it logs in. The rig changes only:
 
-- the address it connects to (the mock), and its name, which gets the
-  rig's prefix (`Rig-`) in front so you can find the rig's objects by that prefix.
+- the address the connection connects to, which becomes the mock's address.
+- the connection's name. The rig puts its prefix (`Rig-`) in front, so
+  you can find the rig's objects by that prefix.
 - passwords, which are made up when the rig is made.
-- MQTT over TLS and HTTPS, which become plain MQTT and HTTP, because
-  the Edge Agent would not trust a mock's certificate. The rig cannot
-  test TLS. `coverage.md` lists every connection this applies to.
+- MQTT over TLS and HTTPS. The rig turns these into plain MQTT and HTTP,
+  because the Edge Agent would not trust a mock's certificate. So the
+  rig cannot test TLS, and `coverage.md` lists every connection
+  affected.
 
 ### What the rig cannot show
 
 - Real device timing, real payloads and server quirks. The fixtures
-  README in `acs-edge/tests/fixtures/drivers/` explains this.
+  README in `acs-edge/tests/fixtures/drivers/` explains these limits.
 - TLS, as above.
 - Whether a real OPC UA server trusts the split driver's new client
-  certificate. The mocks trust every certificate. The built-in already
-  presented a new certificate from every new pod, so this is expected
-  to work (see PR #911).
+  certificate. The mocks trust every certificate. The built-in
+  connection already presented a new certificate from every new pod, so
+  a real server is expected to trust the driver too (see PR #911).
 - MQTT brokers shared between connections. Each rig connection has a
   broker of its own.
 
@@ -101,8 +104,8 @@ You need:
 - for the upgrade, permission to publish a pre-release of this
   repository (see [Making a release](../../../docs/development/releasing.md)).
 
-Set these in every terminal you use. Replace the parts in angle
-brackets.
+Set these variables in every terminal you use, and replace the parts in
+angle brackets.
 
 ```sh
 export KUBECONFIG=<path to the dev cluster's kubeconfig>
@@ -116,8 +119,8 @@ alias rig='docker run --rm -e DIRECTORY_URL -e SERVICE_USERNAME -e SERVICE_PASSW
 ```
 
 The `rig` alias runs the image on your machine with the rig folder at
-`/rig`. If the cluster is only reachable on a VPN, connect first. Use
-`https://` in `DIRECTORY_URL` if the cluster serves HTTPS.
+`/rig`. If the cluster is only reachable on a VPN, connect first. If the
+cluster serves HTTPS, use `https://` in `DIRECTORY_URL`.
 
 ### Full rig or subset
 
@@ -126,14 +129,16 @@ connection for every source connection. The subset (a list of source
 configs in a file) is the fallback for a cluster with too little room,
 and still covers every feature `coverage.md` lists.
 
-Each rig Edge Agent's own Deployment values ask for 50m of CPU, half
-the Edge Agent chart's default, because rig agents read mocks and sit
-mostly idle, and the chart's defaults for real sites don't change. A
-request is not a limit, so an agent that needs more CPU still gets it
-when the node has it to spare. Memory stays at the chart's 200 MiB,
-except 512 MiB for the two agents with over 1,000 metrics, which used
-about 300 MiB in a local run. The first lines of `coverage.md` give
-the rig's total requests.
+Each rig Edge Agent's own Deployment values ask for 50m of CPU, half the
+Edge Agent chart's default, because rig agents read mocks and sit mostly
+idle. The chart's defaults for real sites don't change. A request is not
+a limit, so an agent that needs more CPU still gets it when the node has
+CPU to spare.
+
+Memory stays at the chart's 200 MiB, except for the two agents with over
+1,000 metrics. Those two ask for 512 MiB, and used about 300 MiB in a
+local run. The first lines of `coverage.md` give the rig's total
+requests.
 
 Check the cluster has room before step 3:
 
@@ -143,22 +148,30 @@ kubectl get nodes -o custom-columns=NAME:.metadata.name,CPU:.status.allocatable.
 kubectl top nodes
 ```
 
-Subtract each node's `cpu` and `memory` Requests from what it has
-allocatable. The full rig needs 1,510m CPU and 7,320 MiB (Edge Agents
-1,450m and 6,424 MiB, mock pods 60m and 896 MiB). On the dev cluster
-this was written for (4 CPU, 15,993 MiB allocatable, 915m CPU and
-1,748 MiB already requested), that leaves 1,575m CPU and 6,925 MiB
-free to request, where the chart's defaults would have left 125m. The
-upgrade itself asks for almost nothing more: the central services
-request no CPU apart from InfluxDB, which is already counted, and Edge
-Agents restart one pod at a time (`Recreate`), so no extra pod waits
-beside an old one. Actual use: the dev cluster used 371m CPU and
-6,556 MiB before the rig, and the whole rig run as one local process
-used 0.6 to 1.1 CPU and 850 MiB, so expect roughly 1.5 to 2 CPU and
-11 GiB in use with the rig running.
+Subtract each node's `cpu` and `memory` Requests from what the node has
+allocatable. The full rig needs 1,510m CPU and 7,320 MiB. Of that, the
+Edge Agents need 1,450m and 6,424 MiB, and the mock pods 60m and 896
+MiB.
 
-**How to tell it doesn't fit.** A pod that doesn't fit stays
-`Pending`. After steps 3 and 4, and after the upgrade:
+The dev cluster the test was written for had 4 CPU and 15,993 MiB
+allocatable, with 915m CPU and 1,748 MiB already requested. After the
+full rig's requests, that cluster had 1,575m CPU and 6,925 MiB left free
+to request, where the chart's defaults would have left 125m.
+
+The upgrade itself asks for almost nothing more. The central services
+request no CPU apart from InfluxDB, which is already counted. Edge
+Agents restart one pod at a time (`Recreate`), so no extra pod waits
+beside an old one.
+
+In actual use, the dev cluster used 371m CPU and 6,556 MiB before the
+rig. The whole rig, run as one local process, used 0.6 to 1.1 CPU and
+850 MiB. Expect roughly 1.5 to 2 CPU and 11 GiB in use with the rig
+running.
+
+#### How to tell the rig doesn't fit
+
+A pod that doesn't fit stays `Pending`. After steps 3 and 4, and after
+the upgrade, run:
 
 ```sh
 kubectl get pods -A --field-selector=status.phase=Pending
@@ -166,10 +179,10 @@ kubectl describe pod -n <namespace> <pod> | sed -n '/^Events:/,$p'
 ```
 
 `0/1 nodes are available: 1 Insufficient cpu` (or `memory`) means the
-node is full. Then remove the full rig (step 11), set
-`RIG=<private folder>/rig/subset`, and start again at step 3. A pod
-that is `Pending` for another reason (an image it can't pull, a
-volume) shows that reason instead, and the subset won't help.
+node is full. If the node is full, remove the full rig (step 11), set
+`RIG=<private folder>/rig/subset`, and start again at step 3. A pod that
+is `Pending` for another reason, such as an image it can't pull or a
+volume, shows that reason instead, and the subset won't help.
 
 ## The steps
 
@@ -192,9 +205,11 @@ build.
 
 ### 1. Check the cluster
 
-1. Check nothing has committed to the edge Helm charts' `main`. Version
-   7 needs the edge clusters to get the new charts, see "Edge charts"
-   in [Upgrade to version 7](../../../docs/guides/operate/upgrade-to-v7.md#edge-charts).
+1. Version 7 needs the edge clusters to get the new charts, as
+   "Edge charts" in
+   [Upgrade to version 7](../../../docs/guides/operate/upgrade-to-v7.md#edge-charts)
+   explains. Check nothing has committed to the edge Helm charts'
+   `main`:
 
    ```sh
    git ls-remote http://git.$ACS_DOMAIN/git/shared/helm refs/heads/main refs/heads/acs
@@ -204,9 +219,8 @@ build.
    merge `acs` into `main` straight after the upgrade in step 7, or the
    moved connections get no data.
 
-2. Check no Edge Agent Deployment pins its own image (`values.image`),
-   because a pinned agent's sidecars would use an image that doesn't
-   exist:
+2. A pinned agent's sidecars would use an image that doesn't exist, so
+   check no Edge Agent Deployment pins its own image (`values.image`):
 
    ```sh
    kubectl get helmrelease -n $EDGE_NS -o json | jq -r '.items[] | [.metadata.name, (.spec.values.image // "none" | tostring)] | @tsv'
@@ -232,14 +246,15 @@ From the root of this repository, on the commit you are testing:
    docker build -f acs-edge/tests/rig/Dockerfile -t acs-rig-mocks:dev .
    ```
 
-2. Build it for the cluster's nodes (`amd64` here, and the build runs under
-   emulation on an Apple silicon Mac and takes about 10 minutes):
+2. Build the image for the cluster's nodes, which are `amd64` here. On
+   an Apple silicon Mac the build runs under emulation and takes about
+   10 minutes.
 
    ```sh
    docker buildx build --platform linux/amd64 -f acs-edge/tests/rig/Dockerfile -t acs-rig-mocks:amd64 --load .
    ```
 
-3. Load it into k3s on each node that will run the mocks:
+3. Load the image into k3s on each node that will run the mocks:
 
    ```sh
    docker save acs-rig-mocks:amd64 | ssh <user>@<node> sudo k3s ctr images import -
@@ -264,11 +279,13 @@ for example after the configs change:
 docker run --rm -v <private folder>:/p acs-rig-mocks:dev make-rig /p/rig/full /p/configs /p/rig/udp-example.json --image acs-rig-mocks:amd64 --batched <busiest MQTT config name> --pin-tag <the cluster's ACS version, e.g. v6.24.0>
 ```
 
-For the subset, use `/p/rig/subset` and add `--subset /p/rig/subset.txt`.
-`--batched` names the config shaped like the site's busiest agent
-(see "The batched-payload change" in step 7): its `$.value` topics publish
-arrays, and its Edge Agent pins its image to `--pin-tag`, as the real
-one does.
+For the subset, use `/p/rig/subset` and add
+`--subset /p/rig/subset.txt`.
+
+`--batched` names the config shaped like the site's busiest agent, which
+[The batched-payload change](#the-batched-payload-change) in step 7
+describes. In that config, the `$.value` topics publish arrays, and its
+Edge Agent pins its image to `--pin-tag`, as the real one does.
 
 Making a rig again gives new passwords, so load the connections again
 after it (step 4).
@@ -279,10 +296,10 @@ after it (step 4).
    kubectl apply -f "$RIG/mocks.yaml"
    ```
 
-   This creates the namespace `acs-rig`, a Secret holding the rig, and
-   one Deployment and Service per protocol.
+   The manifest creates the namespace `acs-rig`, a Secret holding the
+   rig, and one Deployment and Service per protocol.
 
-2. Wait for them:
+2. Wait for the mocks:
 
    ```sh
    kubectl -n acs-rig rollout status deploy --timeout=5m
@@ -293,8 +310,8 @@ after it (step 4).
    `<n> <protocol> mocks running`. A pod with the heavy MQTT
    connections takes up to a minute to make its data.
 
-3. Keep a port open to each pod's control API in a spare terminal.
-   You need it for the offline, reconnect and write checks:
+3. The offline, reconnect and write checks need each pod's control API,
+   so keep a port open to each one in a spare terminal:
 
    ```sh
    kubectl -n acs-rig port-forward svc/rig-opcua 9001:9000 &
@@ -303,13 +320,16 @@ after it (step 4).
    curl -s localhost:9001/status | jq -c '.[] | {id, clients, delivered}'
    ```
 
-**If it fails.** A pod stuck in `Pending` doesn't fit: see "How to tell it
-doesn't fit" above. `ErrImageNeverPulled` or `ImagePullBackOff` means the
-image is not on the node: repeat step 2.3 on that node. A pod that
-restarts with `OOMKilled` needs more memory: the manifests ask for no
-limit, so check the node is not out of memory. A mock that logs
-`EADDRINUSE` has two connections on one port, which means the rig file
-was edited by hand: make it again.
+#### If the mocks don't start
+
+- A pod stuck in `Pending` doesn't fit. Follow
+  [How to tell the rig doesn't fit](#how-to-tell-the-rig-doesnt-fit).
+- `ErrImageNeverPulled` or `ImagePullBackOff` means the image is not on
+  the node. Repeat step 2.3 on that node.
+- A pod that restarts with `OOMKilled` needs more memory. The manifests
+  ask for no limit, so check the node is not out of memory.
+- A mock that logs `EADDRINUSE` has two connections on one port, because
+  someone edited the rig file by hand. Make the rig again.
 
 ### 4. Load the built-in connections
 
@@ -319,30 +339,34 @@ was edited by hand: make it again.
    rig load --rig /rig/rig.json
    ```
 
-   It prints the edge cluster and Edge Agent chart it found, then for
-   each rig Edge Agent the objects and configs it would create, and
-   ends `<n> writes would be made (dry run: rerun with --yes)`. If the
-   cluster has more than one edge cluster it stops and lists them: add
-   `--cluster <uuid>`.
+   The loader prints the edge cluster and Edge Agent chart it found. For
+   each rig Edge Agent, the loader then prints the objects and configs
+   it would create. The output ends
+   `<n> writes would be made (dry run: rerun with --yes)`. If the
+   cluster has more than one edge cluster, the loader stops and lists
+   them, and you add `--cluster <uuid>`.
 
-2. Load them:
+2. Load the connections:
 
    ```sh
    rig load --rig /rig/rig.json --yes
    ```
 
-   About a minute. Running it again is safe: it finds the same
-   objects, rewrites the same values, and leaves alone anything the
-   upgrade has moved.
+   Loading takes about a minute. Running the loader again is safe,
+   because the loader finds the same objects, rewrites the same values,
+   and leaves alone anything the upgrade has moved.
 
    Each device gets the origin map the Admin would have saved for it,
    rebuilt from its tags. The upgrade's ISA-95 placement step places
-   each device from the hierarchy in that map, so its
-   `Device_Information/ISA95_Hierarchy` metrics are the same after.
+   each device from the hierarchy in that map, so the device's
+   `Device_Information/ISA95_Hierarchy` metrics are the same after the
+   upgrade.
+
    A rig loaded by an older loader had no origin maps, and the upgrade
-   placed all its devices at the organisation. Placements are never
-   replaced, so remove that rig with `rig remove --rig /rig/rig.json --yes` (which now
-   deletes the placements too) and load it again before the next run.
+   placed all of that rig's devices at the organisation. Placements are
+   never replaced, so remove such a rig with
+   `rig remove --rig /rig/rig.json --yes` (which now deletes the
+   placements too) and load the rig again before the next run.
 
 3. Wait for the Edge Agents. The edge cluster deploys each one within a
    few minutes:
@@ -352,7 +376,7 @@ was edited by hand: make it again.
    ```
 
    You should see one `edge-agent-rig-...` pod per rig Edge Agent,
-   `1/1 Running`. Before the upgrade they have no sidecars, because
+   `1/1 Running`. Before the upgrade the pods have no sidecars, because
    every connection is built in. The one Edge Agent made with
    `--batched` runs the pinned image:
 
@@ -360,15 +384,15 @@ was edited by hand: make it again.
    kubectl get helmrelease -n $EDGE_NS -o json | jq -r '.items[] | select(.spec.values.image) | [.spec.values.name, (.spec.values.image | tostring)] | @tsv'
    ```
 
-   That should print exactly one line, that agent with
+   The command should print exactly one line: the `--batched` agent with
    `{"default":{"tag":"<pin tag>"}}`.
 
    Then restart any rig Edge Agent that started before its sealed
-   passwords reached the cluster. Such an agent logs
-   `Error reading secret ... ENOENT` once at startup, never tries
-   again, and never connects, so its mocks show `clients` of 0. The
-   loader seals the passwords and creates the agents in the same run,
-   and an agent can start first. To find and restart them:
+   passwords reached the cluster. The loader seals the passwords and
+   creates the agents in the same run, and an agent can start first.
+   Such an agent logs `Error reading secret ... ENOENT` once at startup
+   and never tries again. The agent never connects, so its mocks show
+   `clients` of 0. To find and restart these agents:
 
    ```sh
    for p in $(kubectl get pods -n $EDGE_NS -l factory-plus.app=edge-agent -o name | grep edge-agent-rig-); do
@@ -378,7 +402,7 @@ was edited by hand: make it again.
    ```
 
    The new pods read the passwords. The first run on the dev cluster
-   needed this for 3 of the 29 agents.
+   needed a restart for 3 of the 29 agents.
 
 4. Check the mocks have clients:
 
@@ -389,31 +413,36 @@ was edited by hand: make it again.
    Every OPC UA and MQTT mock should have `clients` of 1 or more and
    `refused` of 0. REST mocks count requests in `delivered`.
 
-5. Start the UDP sender on your machine, outside the cluster, sending
-   to the edge node's address. Leave it running for the rest of the
+5. Start the UDP sender on your machine, outside the cluster, sending to
+   the edge node's address. Leave the sender running for the rest of the
    test:
 
    ```sh
    docker run --rm --name rig-udp -v "$RIG":/rig acs-rig-mocks:dev run-mocks --rig /rig/rig.json --protocol UDP --udp-target <edge node address> --control-port 9004
    ```
 
-   Before the upgrade the built-in UDP connection listens inside the
-   Edge Agent's pod, which nothing outside the cluster can reach, so
-   its device publishes no data until the move opens the host port.
-   That is expected. No site has a UDP connection today.
+   Before the upgrade, the built-in UDP connection listens inside the
+   Edge Agent's pod, which nothing outside the cluster can reach. The
+   UDP device publishes no data until the move opens the host port, and
+   that gap is expected. No site has a UDP connection today.
 
-**If it fails.** `401` from the loader means the credentials are wrong
-or the variables are not exported. An Edge Agent pod in
-`CrashLoopBackOff` needs its log
-(`kubectl logs -n $EDGE_NS <pod> --previous`). Two source OPC UA
-connections have a device with no addresses, and the built-in connection
-crashes the whole Edge Agent on it (`BadNothingToDo`): those two agents
-crash-loop before the upgrade, which is the finding, so note it and
-carry on. An Edge Agent pod stuck in `Pending` doesn't fit: see "How to
-tell it doesn't fit". A mock with `refused` above 0 is being sent the wrong
-password: run `rig load --yes` again, which reseals it. A mock with
-`clients` and `refused` both 0 has an agent that never connected: look
-for `Error reading secret` in that agent's log and restart it (step 4.3).
+#### If loading fails
+
+- `401` from the loader means the credentials are wrong or the variables
+  are not exported.
+- An Edge Agent pod in `CrashLoopBackOff` needs its log
+  (`kubectl logs -n $EDGE_NS <pod> --previous`).
+- Two source OPC UA connections have a device with no addresses, and the
+  built-in connection crashes the whole Edge Agent on such a device
+  (`BadNothingToDo`). Those two agents crash-loop before the upgrade.
+  The crash is the finding, so note it and carry on.
+- An Edge Agent pod stuck in `Pending` doesn't fit. Follow
+  [How to tell the rig doesn't fit](#how-to-tell-the-rig-doesnt-fit).
+- A mock with `refused` above 0 is being sent the wrong password. Run
+  `rig load --yes` again, which reseals the password.
+- A mock with `clients` and `refused` both 0 has an agent that never
+  connected. Look for `Error reading secret` in that agent's log and
+  restart the agent (step 4.3).
 
 ### 5. Record the before state
 
@@ -425,21 +454,21 @@ for `Error reading secret` in that agent's log and restart it (step 4.3).
 
    `--rebirth` asks each rig Edge Agent to send its births again at the
    start, as the Admin's Rebirth button does, so the checker learns
-   every metric's name. It is the only thing the checker sends. If the
-   checker can't reach the broker, set `MQTT_URL` to the broker's
-   address from your machine (for example `mqtt://mqtt.$ACS_DOMAIN`)
-   and run it again.
+   every metric's name. The rebirth request is the only thing the
+   checker sends. If the checker can't reach the broker, set `MQTT_URL`
+   to the broker's address from your machine (for example
+   `mqtt://mqtt.$ACS_DOMAIN`) and run the recording again.
 
-   At the end it prints one line per device:
+   At the end the checker prints one line per device:
 
    ```
    Rig_Example/Device_1 [MQTT Rig-example]: 16 metrics born, 12/12 read metrics got values, 12 changed, 0.98 DDATA/s, longest gap 1.1 s, 1 DBIRTH, 0 DDEATH
    ```
 
-   Every device should be born, and most read metrics should get
-   values. Read metrics that get none are the fixture's findings (see
-   `coverage.md`) or the built-in connection's own bugs: on a
-   multi-device OPC UA connection the built-in connection gives values
+   Every device should be born, and most read metrics should get values.
+   Read metrics that get none are the fixture's findings (listed in
+   `coverage.md`) or the built-in connection's own bugs. For example, on
+   a multi-device OPC UA connection the built-in connection gives values
    only to the last device.
 
 2. Take the resource baseline:
@@ -452,15 +481,17 @@ for `Error reading secret` in that agent's log and restart it (step 4.3).
 ### 6. Make a test build
 
 A test build is a pre-release of the branch, as
+"Test builds of a branch" in
 [Making a release](../../../docs/development/releasing.md#test-builds-of-a-branch)
-describes under "Test builds of a branch". It builds every image and publishes the Helm chart at that
-version.
+describes. The pre-release builds every image and publishes the Helm
+chart at that version.
 
-1. Check every protocol's PRs are merged into the branch you build
-   from (see [Protocol checks](#protocol-checks)). A protocol whose move is
-   not merged stays built in after the upgrade.
+1. A protocol whose move is not merged stays built in after the upgrade.
+   Check every protocol's PRs, listed in
+   [Protocol checks](#protocol-checks), are merged into the branch you
+   build from.
 
-2. Publish it, with the next free number in place of `N`:
+2. Publish the pre-release, with the next free number in place of `N`:
 
    ```sh
    git fetch origin --tags
@@ -476,13 +507,14 @@ version.
    gh run watch <run id>
    ```
 
-   About an hour. When it is green, the images
+   The run takes about an hour. When the run is green, the images
    `ghcr.io/amrc-factoryplus/<image>:v7.0.0-dev.N` exist, including
    `edge-rest`, `edge-mqtt`, `edge-udp` and `edge-opcua`.
 
-**If it fails.** A failed image job leaves the release without that
-image. Fix it on the branch and publish the next number. Don't reuse a
-tag.
+#### If the build fails
+
+A failed image job leaves the release without that image. Fix the
+failure on the branch and publish the next number. Don't reuse a tag.
 
 ### 7. Upgrade
 
@@ -494,26 +526,33 @@ tag.
    ```
 
 2. Make the batched-payload change on the connection shaped like the
-   site's busiest one. See "The batched-payload change" below for what this proves
-   and what to expect.
+   site's busiest one.
+   [The batched-payload change](#the-batched-payload-change) below says
+   what the change proves and what to expect.
 
    ```sh
    rig batched --rig /rig/rig.json --connection <its id, from coverage.md: the one with mqtt:array-topics>
    rig batched --rig /rig/rig.json --connection <the same id> --yes
    ```
 
-   The first prints the three writes: the connection's payload format
-   to `JSON (Batched)` in its connection config, the same in its Edge
-   Agent config for the connection and every device, and the image pin
-   removed from its Edge Agent's Deployment. The second makes them. The
-   Edge Agent reloads its config at once, and its pod restarts on the
-   chart's image within a few minutes:
+   The first command prints the writes it would make:
+
+   - the connection's payload format to `JSON (Batched)` in its
+     connection config
+   - the same in its Edge Agent config, for the connection and every
+     device
+   - the image pin removed from its Edge Agent's Deployment
+
+   The second command makes the writes. The Edge Agent reloads its
+   config at once, and its pod restarts on the chart's image within a
+   few minutes. The following command prints nothing once the pin is
+   gone:
 
    ```sh
    kubectl get helmrelease -n $EDGE_NS -o json | jq -r '.items[] | select(.spec.values.image) | .spec.values.name'
    ```
 
-   prints nothing once the pin is gone. Wait 5 minutes, then go on.
+   Wait 5 minutes, then go on.
 
 3. Upgrade:
 
@@ -544,9 +583,9 @@ tag.
    kubectl get pods -n $EDGE_NS -l factory-plus.app=edge-agent -w
    ```
 
-   Each rig Edge Agent restarts once or twice. Afterwards each has one
-   container per connection more than before
-   (`2/2`, `3/3` and so on). List them:
+   Each rig Edge Agent restarts once or twice. Afterwards each pod has
+   one more container per connection than before (`2/2`, `3/3` and so
+   on). List the containers:
 
    ```sh
    kubectl get pods -n $EDGE_NS -l factory-plus.app=edge-agent -o jsonpath='{range .items[*]}{.metadata.labels.factory-plus\.name}{": "}{range .status.containerStatuses[*]}{.name}={.ready} {end}{"\n"}{end}'
@@ -560,56 +599,64 @@ tag.
 
 #### The batched-payload change
 
-The busiest Edge Agent at the site this test was written for (one MQTT
-connection, 7 devices, 2,721 metrics) ran a hand-built image pinned in
-its Deployment, and had to move to the standard image before version 7. Its devices
-read two kinds of topic: some publish one JSON object per message,
-and others publish a JSON array of `{value, timestamp}` items. The
-hand-built image handles both under `JSON`. The standard image needs
-`JSON (Batched)` for the arrays, and from version 7 (PR #894) it also
-reads a single object under `JSON (Batched)`. So the change is the
-payload format and the pin together, and the image pin also has to go
-before the version 7 upgrade, because a split driver sidecar takes its
-image tag from the same setting and no driver image exists at the old
-tag.
+The busiest Edge Agent at the site the test was written for had one MQTT
+connection, 7 devices and 2,721 metrics. That agent ran a hand-built
+image pinned in its Deployment, and had to move to the standard image
+before version 7.
+
+The agent's devices read two kinds of topic. Some topics publish one
+JSON object per message, and others publish a JSON array of
+`{value, timestamp}` items. The hand-built image handles both under
+`JSON`. The standard image needs `JSON (Batched)` for the arrays, and
+from version 7 (PR #894) the standard image also reads a single object
+under `JSON (Batched)`. The change is therefore the payload format and
+the pin together.
+
+The image pin also has to go before the version 7 upgrade, because a
+split driver sidecar takes its image tag from the same setting. No
+driver image exists at the old tag.
 
 The rig's copy of that connection publishes arrays on its `$.value`
-topics and objects on the rest, and its Edge Agent pins the image tag
+topics and objects on the rest. The copy's Edge Agent pins the image tag
 the cluster runs. The dev cluster can't run the hand-built image, so
-before the change the rig's copy runs the standard image under
-`JSON`, which reads the objects and drops the arrays.
+before the change the rig's copy runs the standard image under `JSON`.
+Under `JSON`, the standard image reads the objects and drops the arrays.
 
-What to look for, in the upgrade recording and in the comparison of
-step 8:
+What to look for, in the upgrade recording and in the comparison of step
+8:
 
-- **Between the change and the upgrade**, on the version 6 image: the
-  array metrics start getting values, and the object metrics stop.
-  Every version 6 release rejects a payload that isn't an array under
+- Between the change and the upgrade, on the version 6 image, the array
+  metrics start getting values and the object metrics stop. Every
+  version 6 release rejects a payload that isn't an array under
   `JSON (Batched)` ("payload must be an array" in the Edge Agent log).
-  On the rig this lasts until the upgrade. On a live site it would
-  last until the site is upgraded, so the change must not be made
-  on a live site while it runs version 6. Two orders avoid that: upgrade
-  the site to version 7 with `serviceSetup.config.splitDrivers.MQTT`
-  set to `hold`, so its MQTT connections stay built in and the pinned
-  agent keeps its image, then make the change, then upgrade again with
-  `MQTT: true`. The other order is to release the version 7 reading of
-  single objects as a version 6 patch first.
-- **After the upgrade**, on the standard version 7 image and moved to
-  the MQTT split driver: every object metric has values again, and the
-  array metrics keep theirs. In step 8 the comparison with
-  `before.json` lists the array metrics as getting values only after
-  (a warning) and nothing as stopped. That is the proof that the
-  change gives the same data as before, plus the array data the
-  hand-built image gave and the standard image under `JSON` didn't.
-- No `ImagePullBackOff` on its `driver-` container, because the pin is
-  gone.
+  On the rig the gap lasts until the upgrade. On a live site the gap
+  would last until the site is upgraded, so the change must not be made
+  on a live site while the site runs version 6. Either of these orders
+  avoids the gap:
+  - Upgrade the site to version 7 with
+    `serviceSetup.config.splitDrivers.MQTT` set to `hold`, so its MQTT
+    connections stay built in and the pinned agent keeps its image. Then
+    make the change, and upgrade again with `MQTT: true`.
+  - Release the version 7 reading of single objects as a version 6 patch
+    first.
+- After the upgrade, on the standard version 7 image and moved to the
+  MQTT split driver, every object metric has values again, and the array
+  metrics keep theirs. In step 8 the comparison with `before.json` lists
+  the array metrics as getting values only after (a warning) and nothing
+  as stopped. That comparison proves the change gives the same data as
+  before, plus the array data that the hand-built image gave and the
+  standard image under `JSON` didn't.
+- No `ImagePullBackOff` on the agent's `driver-` container, because the
+  pin is gone.
 
-**If it fails.** `ImagePullBackOff` on a `driver-` container means the
-edge cluster has the old charts (step 1.1) or the image is missing
-from the test build (step 6). Merge the charts or publish the image:
-there is no move back, so the connection's data returns when its
-sidecar starts. A `failed` count above 0 in
-the summary line names the connection on the line above it.
+#### If the upgrade fails
+
+- `ImagePullBackOff` on a `driver-` container means the edge cluster has
+  the old charts (step 1.1) or the image is missing from the test build
+  (step 6). Merge the charts or publish the image. There is no move
+  back, so the connection's data returns when its sidecar starts.
+- If the summary line has a `failed` count above 0, the line above the
+  summary names the connection.
 
 ### 8. Record the after state and compare
 
@@ -625,27 +672,27 @@ the summary line names the connection on the line above it.
    rig check compare /rig/before.json /rig/after.json
    ```
 
-   It prints a table with each device's DDATA per second and metrics
-   per DDATA before and after, its longest gap after, and its result:
-   `ok`, `EXPECTED`, `WARN` or `FAIL`. Then it lists the failures, the
-   warnings and the expected differences, one line each. It exits
-   non-zero only if something failed.
+   The comparison prints a table with each device's DDATA per second and
+   metrics per DDATA before and after, its longest gap after, and its
+   result: `ok`, `EXPECTED`, `WARN` or `FAIL`. The comparison then lists
+   the failures, the warnings and the expected differences, one line
+   each, and exits non-zero only if something failed.
 
-   It fails a device when:
+   The comparison fails a device when:
 
    - a metric it was born with before is missing after, or a new one
      appears, or a type changed.
    - a read metric that got values before gets none after.
    - its DDATA rate rose above 3 times (a split driver must not
      multiply the broker's load, see PR #908).
-   - its metric values per second fell below half. This counts values,
-     not DDATA messages, because the Edge Agent groups values that
-     arrive together: a REST device whose 8 addresses each sent a DDATA
-     every poll before may send its values in fewer, fuller DDATA
-     after, which is not a slowdown.
+   - its metric values per second fell below half. The check counts
+     values, not DDATA messages, because the Edge Agent groups values
+     that arrive together. A REST device whose 8 addresses each sent a
+     DDATA every poll before may send its values in fewer, fuller DDATA
+     after, and that is not a slowdown.
 
-   These are the differences the move is meant to make, and it reports
-   them as `EXPECTED`, not as failures:
+   The comparison reports the differences the move is meant to make as
+   `EXPECTED`, not as failures:
 
    - a device the built-in connection starved now publishing. On a
      multi-device OPC UA connection the built-in connection gave values
@@ -659,39 +706,44 @@ the summary line names the connection on the line above it.
      before, when the built-in starved the connection's other devices
      and the connection's total values per second held up. The
      built-in OPC UA connection put every device's values into that one
-     device, so before the move it sent the whole connection's values.
+     device, so before the move that device sent the whole connection's
+     values.
 
-   It warns when the DDATA rate rose above 1.5 times (or above 3 times
-   while metrics are newly getting values, which add messages of their
-   own), when no birth was seen, when other metrics get values only
-   after, and when there are more DDEATHs after.
+   The comparison warns when:
 
-   Metrics are compared by name. A recording that starts while the
-   agents are running gets DDATA, which names metrics only by alias,
-   before the rebirth's DBIRTH. The recorder names those from the
-   device's first DBIRTH in the same recording. Any it can't name are
-   left out and counted in a warning, so record with `--rebirth`.
-   Summaries recorded before this change still hold `(alias N)`
-   metrics, and the comparison skips and counts those too. Their
-   values per second count the alias values, so the rate checks are
-   fair, but a named metric's own count misses its values from before
+   - the DDATA rate rose above 1.5 times, or above 3 times while metrics
+     are newly getting values, which add messages of their own.
+   - no birth was seen.
+   - other metrics get values only after.
+   - there are more DDEATHs after.
+
+   The comparison matches metrics by name. A recording that starts while
+   the agents are running gets DDATA before the rebirth's DBIRTH, and
+   DDATA names metrics only by alias. The recorder names those metrics
+   from the device's first DBIRTH in the same recording. The recorder
+   leaves out any metric it can't name and counts them in a warning, so
+   record with `--rebirth`.
+
+   Summaries made by an older recorder still hold `(alias N)` metrics,
+   and the comparison skips and counts those too. The values per second
+   in such a summary count the alias values, so the rate checks are
+   fair. A named metric's own count still misses its values from before
    the device's DBIRTH.
 
-   Watch, but don't fail on, how long a device's DBIRTH takes after
-   `--rebirth`. On the first dev cluster run one device's DBIRTH came
-   about 200 s after the rebirth request in the 15-minute "after"
-   recording, where a later 5-minute run saw it after 1.6 s. Its
-   values still count from the start of the recording, because the
-   recorder names them from that DBIRTH, but a delay that long is
-   worth noting in the test results.
+   Watch how long a device's DBIRTH takes after `--rebirth`, but don't
+   fail the test on it. On the first dev cluster run, one device's
+   DBIRTH came about 200 s after the rebirth request in the 15-minute
+   "after" recording. A later 5-minute run saw that device's DBIRTH
+   after 1.6 s. The device's values still count from the start of the
+   recording, because the recorder names them from that DBIRTH. Note a
+   delay that long in the test results.
 
-   What the local runs showed, so you know what to expect: REST, MQTT
-   and UDP devices matched exactly, with the same metrics and the same
-   DDATA rates. OPC UA devices send the same values in more DDATA
-   messages after the move: from 1.2 to 2.4 times as many with the
-   grouping from PR #908 in, which is expected and reported as a
-   warning. On a
-   multi-device OPC UA connection the devices the built-in connection
+   In the local runs, REST, MQTT and UDP devices matched exactly, with
+   the same metrics and the same DDATA rates. OPC UA devices sent the
+   same values in more DDATA messages after the move, from 1.2 to 2.4
+   times as many with the grouping from PR #908 in. The comparison
+   reports that rise as a warning, and the rise is expected. On a
+   multi-device OPC UA connection, the devices the built-in connection
    starved get values after the move, which shows as expected.
 
 3. Read the upgrade recording's gaps:
@@ -701,11 +753,11 @@ the summary line names the connection on the line above it.
    ```
 
    The `longest gap` column is each device's longest time without data
-   across the upgrade. It should be no longer than the Edge Agent's
-   restarts, a few minutes at most. Ignore the rate column here,
-   because the recording includes the outage.
+   across the upgrade. The longest gap should be no longer than the
+   Edge Agent's restarts, a few minutes at most. Ignore the rate column
+   here, because the recording includes the outage.
 
-4. Resources after:
+4. Take the resource figures after the upgrade:
 
    ```sh
    kubectl top pods -n $EDGE_NS --containers | tee "$RIG/top-after.txt"
@@ -717,13 +769,16 @@ the summary line names the connection on the line above it.
 
 ### 9. The specific checks
 
-**Dotted names.** The rig has REST connections with dots and spaces in
-their names. In the service-setup log each has a driver id such as
-`rig-api-example-org-1a2b3c4d`, its sidecar is running, and its device
-passes the comparison.
+#### Dotted names
 
-**UDP from outside the cluster.** With the sender from step 4.5
-running:
+The rig has REST connections with dots and spaces in their names. Check
+that each one has a driver id in the service-setup log, such as
+`rig-api-example-org-1a2b3c4d`, that its sidecar is running, and that
+its device passes the comparison.
+
+#### UDP from outside the cluster
+
+With the sender from step 4.5 running:
 
 1. The UDP Edge Agent's Deployment has a host port:
 
@@ -737,33 +792,37 @@ running:
    ```sh
    ssh <user>@<node> sudo iptables -t nat -S | grep <port>
    ```
-3. The UDP device now publishes: its line in the after recording has
-   values and a DDATA rate close to the sender's (one datagram a
-   second for the example). The sender's own count is on its control
-   port: `curl -s localhost:9004/status` from inside the sender's
-   container, or read its log.
-4. Restart the Edge Agent pod mid-stream and check data resumes within
-   a minute (stale UDP connection tracking would stop it):
+3. The UDP device now publishes. The device's line in the after
+   recording has values and a DDATA rate close to the sender's (one
+   datagram a second for the example). The sender's own count is on its
+   control port. Run `curl -s localhost:9004/status` from inside the
+   sender's container, or read the sender's log.
+4. Stale UDP connection tracking would stop the data, so restart the
+   Edge Agent pod mid-stream and check data resumes within a minute:
 
    ```sh
    kubectl delete pod -n $EDGE_NS -l factory-plus.name=<UDP rig agent>
    ```
 
-**OPC UA writes.** Pick an OPC UA device and one of its metrics with an
-address from `coverage.md` or `rig.json`, then:
+#### OPC UA writes
+
+Pick an OPC UA device and one of its metrics with an address from
+`coverage.md` or `rig.json`, then run:
 
 ```sh
 rig write --rig /rig/rig.json --connection <opcua id> --device <device id> --metric <metric name> --value <value>
 curl -s localhost:9001/status | jq '.[] | select(.id=="<opcua id>") | .writes'
 ```
 
-The mock lists the write with the node id and value. The device's next
-DDATA has the written value until the mock's data replaces it. The
-writer sends the metric's Sparkplug type (a config type such as
-`FloatLE` is sent as `Float`). No source connection marks a metric as
-writable, so this only shows the path works.
+The mock lists the write with the node id and value, and the device's
+next DDATA has the written value until the mock's data replaces it. The
+writer sends the metric's Sparkplug type, so a config type such as
+`FloatLE` is sent as `Float`. No source connection marks a metric as
+writable, so the check only shows that the write path works.
 
-**Offline and back.** Stop one mock of each protocol, wait, start it:
+#### Offline and back
+
+Stop one mock of each protocol, wait, and start the mock again:
 
 ```sh
 curl -s -X POST localhost:9001/mocks/<opcua id>/stop
@@ -771,27 +830,30 @@ sleep 120
 curl -s -X POST localhost:9001/mocks/<opcua id>/start
 ```
 
-Run a short recording around it
+Run a short recording around the outage
 (`rig check record ... --seconds 300 --label outage --out /rig/outage.json`).
-Each device on the stopped connection should get a DDEATH within about
-a minute and a DBIRTH after the mock starts again. For REST the split
+Each device on the stopped connection should get a DDEATH within about a
+minute and a DBIRTH after the mock starts again. For REST, the split
 driver marks devices offline only when every endpoint has failed for a
-whole poll round, so wait at least that long. Do it for one MQTT
-(`localhost:9002`) and one REST (`localhost:9003`) mock too.
+whole poll round, so wait at least that long. Repeat the check for one
+MQTT (`localhost:9002`) and one REST (`localhost:9003`) mock.
 
-The built-in MQTT connection sends no DDEATH when its broker stops: its
-devices go quiet and are born again when the broker returns. The
-split MQTT driver sends a DDEATH and a DBIRTH. So run this check after
-the upgrade, and expect the before state to differ.
+The built-in MQTT connection sends no DDEATH when its broker stops, and
+its devices go quiet and are born again when the broker returns. The
+split MQTT driver sends a DDEATH and a DBIRTH, so run this check after
+the upgrade. Expect the before state to differ.
 
-**A value that changes while the connection is down.** This is the
-check for the OPC UA driver's reconnect fix: after a short network drop
-in which the server stays up, the driver must report a value that
-changed during the drop, even though it does not change again. A server
-restart doesn't test this, because the driver then makes a new session
-and subscription and reads every value afresh. Run it after the
-upgrade on one OPC UA connection, then on one MQTT and one REST
-connection if you want the same for those drivers.
+#### A value that changes while the connection is down
+
+The reconnect check tests the OPC UA driver's reconnect fix. After a
+short network drop in which the server stays up, the driver must report
+a value that changed during the drop, even though the value does not
+change again. A server restart doesn't test the fix, because the driver
+then makes a new session and subscription and reads every value afresh.
+
+Run the check after the upgrade on one OPC UA connection. If you want
+the same check for the MQTT and REST drivers, run it on one MQTT and one
+REST connection too.
 
 The mocks' control API holds values still and cuts connections with
 the server left running:
@@ -829,11 +891,12 @@ with its node id, from `rig.json`. Then, in two terminals:
    curl -s -X POST $M/thaw
    ```
 
-The `--watch` lines list every value the metric was published with,
-with the seconds since the recording started. **Pass:** after the drop
-ends (about 40 s plus the driver's reconnect time), a DDATA or DBIRTH
-has `4321`. **Fail:** the metric stays at the frozen value to the end
-of the recording. A DDEATH during the drop, then a DBIRTH, is expected.
+The `--watch` lines list every value the metric was published with, and
+the seconds since the recording started. The check passes if a DDATA or
+DBIRTH has `4321` after the drop ends, which is about 40 s plus the
+driver's reconnect time. The check fails if the metric stays at the
+frozen value to the end of the recording. A DDEATH during the drop, then
+a DBIRTH, is expected.
 
 `curl -s localhost:9001/status` shows `frozen` and, during a drop,
 `dropped_until`. The same requests work on MQTT (`localhost:9002`) and
@@ -841,10 +904,10 @@ REST (`localhost:9003`) mocks. UDP mocks have no clients to drop.
 
 ### Protocol checks
 
-These are the checks each protocol's PR asked for at the cluster
-test, collected on 2026-11-17.
+Each protocol's PR asked for its own checks at the cluster test. The
+lists below collect those checks, as of 2026-11-17.
 
-**REST (PR #903):**
+#### REST (PR #903)
 
 - every REST connection's data continues with no gap longer than one
   restart (steps 7 and 8).
@@ -855,7 +918,7 @@ test, collected on 2026-11-17.
 - the Admin offers one REST driver, called "REST", for new
   connections, and shows moved connections with it.
 
-**MQTT (PR #909):**
+#### MQTT (PR #909)
 
 - the upgrade itself, data continuity, and `kubectl top` of a moved
   agent (steps 7 and 8).
@@ -869,7 +932,7 @@ test, collected on 2026-11-17.
 - an Edge Agent whose Deployment sets `values.image.default` must
   have that removed before the upgrade, or its sidecar can't pull.
 
-**OPC UA (PR #905 and PR #911):**
+#### OPC UA (PR #905 and PR #911)
 
 - each security policy: the rig has None, Basic256, Basic256Sha256 and
   Aes128_Sha256, with and without a login.
@@ -884,20 +947,20 @@ test, collected on 2026-11-17.
 - an OPC UA mock stopped mid-run marks its devices offline, and they
   rebirth when it starts again.
 - a value changed during a short network drop, and still after it, is
-  reported after the driver reconnects (step 9, "A value that changes
-  while the connection is down").
+  reported after the driver reconnects (step 9,
+  [A value that changes while the connection is down](#a-value-that-changes-while-the-connection-is-down)).
 - DDATA rate after the move (PR #908): the comparison warns above 1.5
   times the built-in rate and fails above 3 times or below half. The
   golden harness measured about 2 times (2.1 DDATA/s against 1.0 for
   113 metrics at 1 s), so expect the warning, not a failure.
 - `OPCUA: false` is refused (step 10) and data carries on.
-- whether each real server trusts the driver's certificate. The mocks
-  can't show this. The built-in connection already presented a new
-  self-signed certificate from every new pod (it is kept in an
-  `emptyDir`), so a server that kept working across Edge Agent
+- whether each real server trusts the driver's certificate, which the
+  mocks can't show. The built-in connection already presented a new
+  self-signed certificate from every new pod (the certificate is kept in
+  an `emptyDir`), so a server that kept working across Edge Agent
   restarts should accept the driver's.
 
-**UDP (PR #907 and PR #904):**
+#### UDP (PR #907 and PR #904)
 
 1. The `split-drivers` summary line counts the UDP connection as moved,
    the Admin shows its driver as "UDP", and the Edge Agent pod has a
@@ -909,25 +972,28 @@ test, collected on 2026-11-17.
    logs no drops at that rate. Restart the agent pod mid-stream and
    check data resumes.
 4. With two Edge Agents pinned to one host, each with a built-in UDP
-   connection on the same port, both move: the first keeps the port and
-   its data, the second has no `driver-` container and an `ERROR` line
-   naming both connections and the port, and both Edge Agent pods start
-   with their other connections working. Change the second's port in
-   the Admin and save it: its sidecar starts and it gets data. The rig
-   has one UDP connection, so this needs a second one made by hand.
+   connection on the same port, both connections move. The first keeps
+   the port and its data, and the second has no `driver-` container and
+   an `ERROR` line naming both connections and the port. Both Edge Agent
+   pods start with their other connections working. Change the second
+   connection's port in the Admin and save it, and its sidecar starts
+   and gets data. The rig has one UDP connection, so this check needs a
+   second one made by hand.
 5. `UDP: false` is refused (step 10) and data carries on.
 6. The sidecar's CPU and memory at the device's rate.
-7. Change the port and check it moves, and check any firewall or
+7. Change the port and check it moves. Check any firewall or
    NetworkPolicy, and the receive buffer after raising
    `net.core.rmem_max` on the node.
 
-**Grouped DDATA (PR #908):** the DDATA rate check in
-step 8. PR 908 lists no cluster checks of its own. Its
-`DRIVER_DATA_WAIT_MS` setting was off by default then. It is 10 ms
-now, which gathers each OPC UA notification into one DDATA (see
+#### Grouped DDATA (PR #908)
+
+PR 908 lists no cluster checks of its own, so its check is the DDATA
+rate check in step 8. The PR's `DRIVER_DATA_WAIT_MS` setting was off by
+default then. The default is now 10 ms, which gathers each OPC UA
+notification into one DDATA, as
 [Gathering data](../../../docs/reference/edge-driver-protocol.md#gathering-data)
-in the Edge Agent driver protocol), so the OPC UA
-DDATA rate should match the built-in's.
+in the Edge Agent driver protocol explains. With that default, the OPC
+UA DDATA rate should match the built-in's.
 
 ### 10. Check a version 6 `false` is refused
 
@@ -949,9 +1015,9 @@ back to.
    match.
 5. Upgrade again with `--set serviceSetup.config.splitDrivers.OPCUA=hold`.
    The log has `ERROR: serviceSetup.config.splitDrivers.OPCUA is 'hold',
-   so 0 OPCUA connection(s) stay on the built-in`: every one has
+   so 0 OPCUA connection(s) stay on the built-in`: every connection has
    already moved, and `hold` moves none back. The comparison with
-   `moved.json` matches. Upgrade once more without it.
+   `moved.json` matches. Upgrade once more without the `hold` setting.
 
 ### 11. Clean up
 
@@ -961,9 +1027,9 @@ back to.
    rig remove --rig /rig/rig.json
    ```
 
-   It lists the rig's Edge Agents (by UUID and by any Edge Agent named
-   `Rig_...`), their connections and devices.
-2. Delete them:
+   The remover lists the rig's Edge Agents (by UUID and by any Edge
+   Agent named `Rig_...`), their connections and devices.
+2. Delete the rig's objects:
 
    ```sh
    rig remove --rig /rig/rig.json --yes
@@ -988,13 +1054,15 @@ back to.
 ## Trying the rig on one machine
 
 `rig local` runs a few rig connections, real Edge Agents and the split
-drivers, all in one process with a local MQTT broker, and records the
-output as `rig check record` would. Every chosen connection needs its
-driver in `--split`, because the Edge Agent has no built-in connections
-since version 7. For a built-in run to compare with, build the rig
-image from a tree that still has them (a version 6 tag) under another
-name, say `acs-rig-mocks:v6`. Build the
-drivers as the golden harness README describes, then:
+drivers, all in one process with a local MQTT broker. The local runner
+records the output as `rig check record` would. Every chosen connection
+needs its driver in `--split`, because the Edge Agent has had no
+built-in connections since version 7.
+
+For a built-in run to compare with, build the rig image under another
+name, such as `acs-rig-mocks:v6`, from a tree that still has built-in
+connections (a version 6 tag). Build the drivers as the golden harness
+README describes, then run:
 
 ```sh
 docker run --rm -v <private folder>:/p acs-rig-mocks:v6 local --rig /p/rig/full/rig.json --only <id,...> --seconds 120 --label built-in --out /p/rig/local/before.json
@@ -1004,4 +1072,4 @@ docker run --rm -v <private folder>:/p acs-rig-mocks:dev check compare /p/rig/lo
 
 `--outage <id>:<from s>:<length s>` stops a mock during the run, and
 `--write <id>:<device>:<metric>:<value>:<at s>` sends one write. The
-image is Debian-based so drivers built in `rust:1.99` run in it.
+image is Debian-based, so drivers built in `rust:1.99` run in it.

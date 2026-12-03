@@ -1,15 +1,15 @@
 # ACS Admin developer guide
 
-This guide is for contributors who change the ACS Admin web console (`acs-admin`). It shows you how to run the Admin on your own machine, how the code is laid out, how a page is gated by the user's grants, and how to test and build your change. What the Admin does for its users is in the [Admin README](../README.md), and the setup shared by every part of ACS is in [Develop ACS](../../docs/development/README.md).
+Run the ACS Admin web console (`acs-admin`) on your own machine, then change, test and build the Admin. The [Admin README](../README.md) describes what the Admin does for its users. [Develop ACS](../../docs/development/README.md) covers the setup shared by every part of ACS.
 
 ## What you need
 
-- **Node.js 24**, which is what CI runs the Admin's tests on (`.github/workflows/acs-admin-tests.yaml`). The image build uses Bun 1.2.23 instead (`Dockerfile`), and `bun run dev` and `bun run build` work the same as the npm scripts below.
-- A clone of the repository. The Admin depends on the shared libraries in `lib/` through `file:` paths, so it must sit in its place in the monorepo.
+- Node.js 24, which is what CI runs the Admin's tests on (`.github/workflows/acs-admin-tests.yaml`). The image build uses Bun 1.2.23 instead (`Dockerfile`). `bun run dev` and `bun run build` work the same as the npm scripts below.
+- A clone of the repository. The Admin depends on the shared libraries in `lib/` through `file:` paths, so `acs-admin` must sit in its place in the monorepo.
 
 ## Set up
 
-The linked libraries (`lib/js-service-client`, `lib/js-rx-client`, `lib/js-rx-util` and `lib/js-sparkplug-app`) are `file:` dependencies, which npm links rather than copies, so each library finds its own dependencies in its own folder. Install those first, then the Admin, from the repository root:
+The linked libraries (`lib/js-service-client`, `lib/js-rx-client`, `lib/js-rx-util` and `lib/js-sparkplug-app`) are `file:` dependencies. npm links them rather than copying them, so each library finds its own dependencies in its own folder. From the repository root, install the libraries' dependencies first, then the Admin's:
 
 ```sh
 for lib in js-service-client js-rx-client js-rx-util js-sparkplug-app
@@ -20,9 +20,9 @@ cd acs-admin
 npm ci
 ```
 
-`--omit=optional` leaves out the native GSSAPI module, which needs the Kerberos development headers and which the browser build does not use. This is the same sequence CI runs.
+`--omit=optional` leaves out the native GSSAPI module. The module needs the Kerberos development headers, and the browser build does not use it. CI runs the same sequence.
 
-**Check:** `npm ci` finishes without errors and `node_modules/@amrc-factoryplus/service-client` is a symbolic link to the repository's `lib/js-service-client` folder.
+Check: `npm ci` finishes without errors and `node_modules/@amrc-factoryplus/service-client` is a symbolic link to the repository's `lib/js-service-client` folder.
 
 ## Run the Admin against a cluster
 
@@ -34,7 +34,7 @@ You need an ACS install you can reach from your machine, and a user on it.
    cp .env.example .env
    ```
 
-   Set `SCHEME` to `http` or `https` and `BASEURL` to the install's `acs.baseUrl`, for example `acs.example.com`. The Admin finds the Directory at `<SCHEME>://directory.<BASEURL>` and every other service through it. Leave `OPENID_URL`, `OPENID_REALM` and `OPENID_CLIENT` empty. The [Admin README](../README.md#configuration) lists every variable.
+   Set `SCHEME` to `http` or `https` and `BASEURL` to the install's `acs.baseUrl`, for example `acs.example.com`. The Admin finds the Directory at `<SCHEME>://directory.<BASEURL>`, and finds every other service through the Directory. Leave `OPENID_URL`, `OPENID_REALM` and `OPENID_CLIENT` empty. The [Admin README](../README.md#configuration) lists every variable.
 
 2. Start the development server:
 
@@ -44,15 +44,15 @@ You need an ACS install you can reach from your machine, and a user on it.
 
 3. Open `http://localhost:5173/` and sign in with your Kerberos user name and password.
 
-**Check:** the Home page shows, with the menu entries your grants allow.
+Check: the Home page shows, with the menu entries your grants allow.
 
 With no `OPENID_URL` the Admin shows its own sign-in form, which checks the user name and password against the install's KDC through the services. Keycloak sign-in is not used here because the install's `admin` Keycloak client accepts sign-ins only from `admin.<baseUrl>` and the bare `<baseUrl>` (`acs-service-setup/lib/openid.js`), not from `localhost`.
 
-The Explorer page frames the i3X Explorer, which has its own development server. To work on it, run `npm run dev:i3x-explorer` (port 5174) in a second terminal. The Admin's development server sends `/i3x-explorer/` on to it. If port 5174 is taken, run `npm run dev:i3x-explorer -- --port <port>` and set `I3X_EXPLORER_PORT=<port>` for `npm run dev`.
+The Explorer page frames the i3X Explorer, which has its own development server. To work on the i3X Explorer, run `npm run dev:i3x-explorer` (port 5174) in a second terminal. The Admin's development server sends `/i3x-explorer/` on to the i3X Explorer's server. If port 5174 is taken, run `npm run dev:i3x-explorer -- --port <port>` and set `I3X_EXPLORER_PORT=<port>` for `npm run dev`.
 
 ## Run the Admin without a cluster
 
-The [design preview](../preview/README.md) renders single screens, such as the schema editor, the ISA-95 page, the Edge Scout panel and the navigation for different users, against fixture data with no sign-in and no services. With a `.env` in place (copied from `.env.example` as above), run `npm run dev` and open `http://localhost:5173/preview/index.html`. Use it to check a layout change, and add a surface to it when you build a new screen.
+The [design preview](../preview/README.md) renders single screens, such as the schema editor, the ISA-95 page, the Edge Scout panel and the navigation for different users, against fixture data with no sign-in and no services. With a `.env` in place (copied from `.env.example` as above), run `npm run dev` and open `http://localhost:5173/preview/index.html`. Use the preview to check a layout change. When you build a new screen, add a surface for the screen to the preview.
 
 ## How the code is laid out
 
@@ -73,13 +73,15 @@ The [design preview](../preview/README.md) renders single screens, such as the s
 | `public/env.js` | The placeholder the container fills with the deployment's settings at start |
 | `.docker/nginx.conf` | The nginx configuration of the image, including the Content-Security-Policy |
 
-The Admin is built with Vue 3, Vite 5, Pinia, Vue Router (hash history), Tailwind CSS 3, RxJS, ECharts and the Monaco editor. The i3X Explorer adds React 18. Most of the Vue code in `acs-admin` uses 2-space indentation, single quotes and no semicolons, which differs from the core services ([code style](../../docs/development/code-style.md)), while some modules in `src/lib/`, such as `oidc.js`, follow the core services' style. Match the file you are editing.
+The Admin is built with Vue 3, Vite 5, Pinia, Vue Router (hash history), Tailwind CSS 3, RxJS, ECharts and the Monaco editor. The i3X Explorer adds React 18. Read the [i3X Explorer fork record](../i3x-explorer/FORK.md) before you change anything under `i3x-explorer/`.
+
+Most of the Vue code in `acs-admin` uses 2-space indentation, single quotes and no semicolons, unlike the core services ([code style](../../docs/development/code-style.md)). Some modules in `src/lib/`, such as `oidc.js`, follow the core services' style. Match the file you are editing.
 
 ## How the Admin talks to the services
 
-Sign-in leaves a service client in the `service-client` Pinia store (`src/store/serviceClientStore.js`). It is an `RxClient` from `@amrc-factoryplus/rx-client`, which finds each service through the Directory and adds the user's credentials to every request.
+Sign-in leaves a service client in the `service-client` Pinia store (`src/store/serviceClientStore.js`). The client is an `RxClient` from `@amrc-factoryplus/rx-client`, which finds each service through the Directory and adds the user's credentials to every request.
 
-- With Keycloak, `src/lib/oidc.js` runs the Authorization Code flow with PKCE and keeps the tokens in memory only, renewing the access token a minute before it expires. A reload or a new tab goes back to Keycloak, which signs the user in again from its own session cookie without showing a form.
+- With Keycloak, `src/lib/oidc.js` runs the Authorization Code flow with PKCE and keeps the tokens in memory only. `oidc.js` renews the access token a minute before the token expires. A reload or a new tab goes back to Keycloak, which signs the user in again from its own session cookie without showing a form.
 - With the Admin's own form, the client sends the user name and password, and the sign-in details are kept for the browser tab so a reload stays signed in (`src/lib/saved-login.js`).
 
 To call a service from a component or store:
@@ -93,11 +95,11 @@ const config = await client.ConfigDB.get_config(appUuid, objectUuid)
 
 Well-known UUIDs, such as `UUIDs.Class.Device` and `UUIDs.App.DeviceInformation`, come from `@amrc-factoryplus/service-client`. Permission UUIDs that the Admin checks are in `src/lib/access/perms.js`, and each one must match the permission the service itself checks.
 
-Most lists of ConfigDB objects come from stores made with `useStore`, which watches the members of a class and joins in the config entries of the applications you name, updating as the ConfigDB changes. [useStore](useStore.md) explains it.
+Most lists of ConfigDB objects come from stores made with `useStore`. A `useStore` store watches the members of a class and joins in the config entries of the applications you name, and updates as the ConfigDB changes. [useStore](useStore.md) explains how to make one.
 
 ## How pages are gated
 
-A page whose data the user cannot read would never finish loading, because a refused ConfigDB watch sends nothing. So the Admin decides before it loads a page whether the user can read it.
+A page whose data the user cannot read would never finish loading, because a refused ConfigDB watch sends nothing. The Admin therefore decides before it loads a page whether the user can read the page.
 
 - Each route in `src/main.js` names its section in `meta.section`.
 - `Sections` in `src/lib/access/sections.js` has one entry per section, with the menu group, title, path, icon, the noun the "no access" message uses, the blurb the Home page shows, and a `can` rule that checks the user's grants.
@@ -114,7 +116,7 @@ A route with no `meta.section`, or a section key that is not in `Sections`, is n
 4. If the page lists ConfigDB objects, make its store with `useStore` and start it when the page mounts.
 5. Add a test under `test/`, and a surface to the design preview if the page has states worth seeing.
 
-**Check:** the page shows in the menu for a user who has the grants, and a user without them sees the "no access" message instead.
+Check: the page shows in the menu for a user who has the grants, and a user without them sees the "no access" message instead.
 
 ## Test
 
@@ -122,9 +124,9 @@ A route with no `meta.section`, or a section key that is not in `Sections`, is n
 npm test
 ```
 
-This runs `vitest run ./test` for the Admin, then the i3X Explorer's suites with `i3x-explorer/vitest.config.js`. The Admin's tests use `vitest.config.js`, which runs them in Node and leaves out the plugin that needs a filled-in `.env`, so they need no `.env` and no cluster. Component tests mount Vue components in jsdom.
+`npm test` runs `vitest run ./test` for the Admin, then the i3X Explorer's suites with `i3x-explorer/vitest.config.js`. The Admin's tests run in Node with `vitest.config.js`. That config leaves out the plugin that needs a filled-in `.env`, so the tests need no `.env` and no cluster. Component tests mount Vue components in jsdom.
 
-CI runs the same command on every pull request to `dev`, `main` or a `feature/**` branch that touches `acs-admin/`, `lib/js-*/` or `lib/edge-scout-schemas/` (`.github/workflows/acs-admin-tests.yaml`).
+CI runs the same command on every pull request to `dev`, `main` or a `feature/**` branch that touches `acs-admin/`, `lib/js-*/`, `lib/edge-scout-schemas/` or the workflow file itself (`.github/workflows/acs-admin-tests.yaml`).
 
 ## Build
 
@@ -132,13 +134,13 @@ CI runs the same command on every pull request to `dev`, `main` or a `feature/**
 npm run build
 ```
 
-This builds the Admin into `dist/` and then the i3X Explorer into `dist/i3x-explorer/`.
+`npm run build` builds the Admin into `dist/` and then the i3X Explorer into `dist/i3x-explorer/`.
 
-The image (`Dockerfile`) builds with Bun from `bun.lock`, then copies `dist/` into an `nginx:alpine` image that listens on port 8080. The release's version tag goes into `src/lib/version.js` at build time, and the page header shows it. At container start, `import-meta-env` writes the deployment's settings from the mounted `/.env` into `env.js`, which is a separate file so that the Content-Security-Policy needs no `unsafe-inline`.
+The image (`Dockerfile`) builds with Bun from `bun.lock`, then copies `dist/` into an `nginx:alpine` image that listens on port 8080. The release's version tag goes into `src/lib/version.js` at build time, and the page header shows the version. At container start, `import-meta-env` writes the deployment's settings from the mounted `/.env` into `env.js`, which is a separate file so that the Content-Security-Policy needs no `unsafe-inline`.
 
 ## Change a dependency
 
-The Admin has two lockfiles. CI installs from `package-lock.json` with `npm ci`, and the image build installs from `bun.lock` with `bun install --frozen-lockfile`, which fails if `bun.lock` does not match `package.json`. When you add, remove or upgrade a dependency, update both:
+The Admin has two lockfiles. CI installs from `package-lock.json` with `npm ci`. The image build installs from `bun.lock` with `bun install --frozen-lockfile`, which fails if `bun.lock` does not match `package.json`. When you add, remove or upgrade a dependency, update both lockfiles:
 
 ```sh
 npm install <package>
@@ -147,10 +149,7 @@ bun install
 
 Commit `package.json`, `package-lock.json` and `bun.lock` together.
 
-## Where to go next
+## Related
 
-- [useStore](useStore.md), for the store factory most pages use
-- [Design preview](../preview/README.md), for the screens and states you can open without a cluster
-- [i3X Explorer fork record](../i3x-explorer/FORK.md), before you change anything under `i3x-explorer/`
 - [Custom driver UIs](../../docs/development/driver-custom-ui.md), for the sandboxed frames the device page hosts
 - [Testing ACS](../../docs/development/testing.md), for the tests in the rest of the repository

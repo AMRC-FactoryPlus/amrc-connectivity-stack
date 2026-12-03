@@ -1,6 +1,6 @@
 # useStore
 
-This page is a reference for contributors to the ACS Admin. `useStore` (`src/store/useStore.ts`) makes a Pinia store that holds every object of one ConfigDB class, joined with the config entries of the applications you name, and keeps it up to date as the ConfigDB changes. Most of the Admin's lists, such as devices, nodes, connections and schemas, come from stores made with it. The [developer guide](developer-guide.md) shows where it fits.
+`useStore` (`src/store/useStore.ts`) makes a Pinia store that holds every object of one ConfigDB class, joined with the config entries of the applications you name. The store keeps itself up to date as the ConfigDB changes. Most of the ACS Admin's lists, such as devices, nodes, connections and schemas, come from stores made with `useStore`. The [developer guide](developer-guide.md) shows where `useStore` fits in the Admin.
 
 ## Make a store
 
@@ -10,9 +10,9 @@ useStore(name, classUUID, appBindings = {})
 
 - `name` is the Pinia store id. It must be unique, because `useStore` returns the existing store definition when the name is already in use.
 - `classUUID` is the ConfigDB class whose members the store holds.
-- `appBindings` (optional) names the application config to join to each object. See [Eager bindings](#eager-bindings).
+- `appBindings` (optional) names the application config to join to each object, as [Eager bindings](#eager-bindings) describes.
 
-`useStore` returns a Pinia store definition, so each store module calls it and then calls the result:
+`useStore` returns a Pinia store definition, so each store module calls `useStore` and then calls the result:
 
 ```javascript
 import { UUIDs } from '@amrc-factoryplus/service-client'
@@ -33,9 +33,9 @@ Each entry in the store's `data` is the object as the object store names it (`uu
 
 ## Eager bindings
 
-Eager bindings are watched from the moment the store starts. There are two forms.
+Eager bindings are watched from the moment the store starts. An eager binding is either direct or nested.
 
-**A direct binding** maps a field name to an application UUID. The field holds the object's config entry in that application, or `null` if it has none. When the entry has a `uuid` property, the store also sets `<field>_uuid` to it.
+**A direct binding** maps a field name to an application UUID. The field holds the object's config entry in that application, or `null` if it has none. When the entry has a `uuid` property, the store also sets `<field>_uuid` to that UUID.
 
 ```javascript
 {
@@ -80,7 +80,7 @@ await deviceStore.loadAdditionalBindings(deviceUuid, {
 })
 ```
 
-Each key is a dot path to a UUID in the object, and each value is the application to look it up in. The UUID at that path is replaced by the config entry. Only string values (application UUIDs) are accepted, and a path that does not hold a UUID is skipped.
+Each key is a dot path to a UUID in the object, and each value is the application to look the UUID up in. The UUID at that path is replaced by the config entry. Only string values (application UUIDs) are accepted, and a path that does not hold a UUID is skipped.
 
 `clearAdditionalBindings(uuid)` stops watching the lazy bindings for that object.
 
@@ -113,7 +113,7 @@ interface StoreState {
 
 ## Wait for a store
 
-There are two ways to wait, and they differ:
+The store's `storeReady()` method and the `storeReady(store)` helper wait for different things:
 
 - The store's own `storeReady()` method waits for the service client, then for `ready` to be true and `loading` to be false.
 - The `storeReady(store)` helper in `src/store/useStoreReady.js` waits only for `ready` to be true.

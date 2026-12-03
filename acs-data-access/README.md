@@ -1,6 +1,6 @@
 # Data Access
 
-The Data Access service defines, finds and downloads datasets of device history for the Admin's Datasets pages and other API callers. This README is for contributors. Operators and API users should start at the [Data Access reference](../docs/services/data-access.md) and the [Use datasets](../docs/guides/data/use-datasets.md) guide.
+The Data Access service defines, finds and downloads datasets of device history for the Admin's Datasets pages and other API callers. To use datasets or call the API, start at the [Data Access reference](../docs/services/data-access.md) and the [Use datasets](../docs/guides/data/use-datasets.md) guide.
 
 | | |
 |---|---|
@@ -13,15 +13,15 @@ The Data Access service defines, finds and downloads datasets of device history 
 
 ## What Data Access does
 
-Data Access is a stateless WebAPI service. A dataset's definition and metadata live in ConfigDB, under the structural and metadata applications listed below, and its data lives in the InfluxDB buckets the historians write (`default` for the Sparkplug historian, `uns` for the UNS historian). Data Access keeps an in-memory index of every dataset, fed by ConfigDB change notifications, and answers its read routes from that index.
+Data Access is a stateless WebAPI service. A dataset's definition and metadata live in ConfigDB, under the structural and metadata applications listed below. The dataset's data lives in the InfluxDB buckets the historians write: `default` for the Sparkplug historian and `uns` for the UNS historian. Data Access keeps an in-memory index of every dataset, fed by ConfigDB change notifications, and answers its read routes from that index.
 
-On start it also:
+On start, Data Access also:
 
 - makes a default `UNS device` dataset for every device with an ISA-95 placement (`lib/default-datasets.js`), when the site has a `uns` bucket
 - creates and maintains the coverage summary buckets and InfluxDB tasks (`lib/coverage.js`, `lib/coverage-service.js`)
 - serves the change-notify API on `/notify/v2` (`lib/notify.js`)
 
-The routes, permissions, limits and Helm settings are documented in the [reference](../docs/services/data-access.md). The rest of this README covers what a contributor needs on top of that.
+The [reference](../docs/services/data-access.md) documents the routes, permissions, limits and Helm settings.
 
 ## Configuration
 
@@ -39,8 +39,8 @@ The chart template is `deploy/templates/data-access/data-access.yaml`. The servi
 
 ## Interfaces
 
-- HTTP routes under `/v1`, and `POST /token`. See the [reference](../docs/services/data-access.md#http-api-v1).
-- Change-notify resources on `/notify/v2`. See the [reference](../docs/services/data-access.md#notify-interface).
+- HTTP routes under `/v1`, and `POST /token`, which the [reference](../docs/services/data-access.md#http-api-v1) lists.
+- Change-notify resources on `/notify/v2`, which the [reference](../docs/services/data-access.md#notify-interface) describes.
 - ConfigDB objects and grants come from `acs-service-setup/dumps/data-access.yaml` (the service role, the Dataset manager role, the permissions and the `Device data` composite) and `acs-service-setup/dumps/everyone.yaml` (grants to every principal). Service setup loads both on every install and upgrade, and removes the retired `Dataset maker` role (`b7aa3036-fc1f-4869-b0f5-50f28b028905`) wherever it still exists (`acs-service-setup/lib/remove-dataset-maker.js`).
 
 ### ConfigDB objects
@@ -83,9 +83,9 @@ Every UUID below except the UUIDv5 namespace is defined in `acs-service-setup/li
 | Special | Structurally invalid dataset | `696396a0-2831-11f1-9b12-33d63b8c5115` |
 | UUIDv5 namespace | Default device datasets | `21892bf2-0d9d-4496-a84e-37ff1829b94c` |
 
-The five metadata applications marked * are left out of `App` in `lib/constants.js` on purpose, because an edit to an invalid dataset deletes the dataset's entries in every application listed in `App`, and these must survive that. The three the service writes are under `Metadata` instead. They are members of `Dataset metadata`, so `v1/metadata` passes them through. The Admin writes `Recording in progress` straight to ConfigDB, and `Release policy` holds the terms a `Published` dataset is released under (its ConfigSchema is in the dump).
+`lib/constants.js` leaves the five metadata applications marked * out of `App` on purpose, because an edit to an invalid dataset deletes the dataset's entries in every application listed in `App`. The entries in these five applications must survive that edit. The three of the five that the service writes are under `Metadata` instead. All five are members of `Dataset metadata`, so `v1/metadata` passes them through. The Admin writes `Recording in progress` straight to ConfigDB. `Release policy` holds the terms a `Published` dataset is released under, and its ConfigSchema is in the dump.
 
-Every grant to the `Principal` class must live in `acs-service-setup/dumps/everyone.yaml`. Each dump file loads on its own and a dump load replaces every grant of each principal it names, so a second file that granted to `Principal` would remove the first file's grants on every run. For the same reason the Dataset manager holds `Read i3X objects` directly rather than through the `Device data` composite, so it never loses it part way through a dump load. The role is a subclass of `Principal`, because Auth treats only subclasses of `Principal` as groups.
+Every grant to the `Principal` class must live in `acs-service-setup/dumps/everyone.yaml`. Each dump file loads on its own, and a dump load replaces every grant of each principal it names. A second file that granted to `Principal` would therefore remove the first file's grants on every run. For the same reason, the Dataset manager holds `Read i3X objects` directly rather than through the `Device data` composite, so the role never loses the permission part way through a dump load. The role is a subclass of `Principal`, because Auth treats only subclasses of `Principal` as groups.
 
 ### Reads after writes
 
@@ -95,21 +95,26 @@ The read routes answer from the in-memory index (the dataset map, names, metadat
 
 `POST v1/series` (`lib/series.js`, `lib/series-reader.js`, `lib/series-query.js`) is written so that InfluxDB does as much work as possible in its storage engine, where it is fast.
 
-InfluxDB limits time in its storage engine only through the `range` of a query. A `_time` test in a filter runs in Flux, and one query over several windows needs that test, so InfluxDB would then read every raw point between the first window and the last. So the route reads each window of a dataset device with its own query, for counts, means and last times alike, and the part-hours that a count reads from raw data at the two edges of a window are read the same way.
+InfluxDB limits time in its storage engine only through the `range` of a query. A `_time` test in a filter runs in Flux. One query over several windows needs that test, so InfluxDB would then read every raw point between the first window and the last. To avoid that, the route reads each window of a dataset device with its own query, for counts, means and last times alike. The part-hours that a count reads from raw data at the two edges of a window are read the same way.
 
-One query per window means more queries, so each request has a budget. Of each kind (counts, means, last times), a request makes at most 100 queries, or one per window set if it has more window sets than that, and a request that reads two stores gives each store half. When the windows do not all fit, the window sets with the fewest windows are split first, and the windows left over are read together in one query with a `_time` filter. That query is correct but slower, because it reads raw points. Devices of a dataset that share the same windows run as one set of queries, so the 100 window-set limit bounds the queries one request makes.
+One query per window means more queries, so each request has a budget. Of each kind (counts, means, last times), a request makes at most 100 queries, or one per window set if the request has more window sets than that. A request that reads two stores gives each store half. When the windows do not all fit, the window sets with the fewest windows are split first. The windows left over are read together in one query with a `_time` filter, which is correct but slower because it reads raw points. Devices of a dataset that share the same windows run as one set of queries, so the 100 window-set limit bounds the queries one request makes.
 
-InfluxDB works out each bucket of a `mean` in its storage engine, for any number of metrics in one request. This needs every part of the metric filter to be a test that storage can run. A test of a tag against the empty string is not one, so a metric at the device root is matched with `not exists r.path`. The storage engine has no sum of booleans, so the mean of a boolean metric is its number of true points over its number of points, which storage can work out as two counts.
+InfluxDB works out each bucket of a `mean` in its storage engine, for any number of metrics in one request, when every part of the metric filter is a test that storage can run. A test of a tag against the empty string is not such a test, so a metric at the device root is matched with `not exists r.path`. The storage engine has no sum of booleans, so the mean of a boolean metric is worked out from two counts that storage can run: its number of true points over its number of points.
 
-Two cases still read raw points and are slower: windows that do not fit the budget, and a `mean` (or a `count` that reads raw data) at `1d` or `1w`, because those steps follow the calendar in `Europe/London` and InfluxDB makes windows in storage only in UTC.
+These cases still read raw points and are slower:
 
-InfluxDB reports a query that fails after it has begun to answer inside the result, as a table with the columns `error` and `reference`. The route reads that table as a failure, so a query that does not finish never answers `200`. The series route's InfluxDB client waits 5 seconds longer than `SERIES_QUERY_TIMEOUT_MS`, because InfluxDB sends an aggregate's rows only when it has them all and the client's own default timeout would otherwise end slow queries first.
+- windows that do not fit the budget
+- a `mean` (or a `count` that reads raw data) at `1d` or `1w`, because those steps follow the calendar in `Europe/London` and InfluxDB makes windows in storage only in UTC
+
+When a query fails after InfluxDB has begun to answer, InfluxDB reports the failure inside the result, as a table with the columns `error` and `reference`. The route reads that table as a failure, so a query that does not finish never answers `200`.
+
+The series route's InfluxDB client waits 5 seconds longer than `SERIES_QUERY_TIMEOUT_MS`. InfluxDB sends an aggregate's rows only when it has them all, so without the extra time the client's own default timeout would end slow queries first.
 
 ### Coverage summary internals
 
-The operator view is in the [reference](../docs/services/data-access.md#coverage-summary). This is how it works.
+The [reference](../docs/services/data-access.md#coverage-summary) gives the operator's view of the coverage summary.
 
-The summary bucket (`acs_coverage`, or `acs_coverage_uns` for the `uns` bucket) never expires and has 30-day shard groups. It holds:
+The summary bucket (`acs_coverage`, or `acs_coverage_uns` for the `uns` bucket) never expires and has 30-day shard groups. The bucket holds these measurements:
 
 | Measurement | Field | Tags | One point per |
 |---|---|---|---|
@@ -117,30 +122,38 @@ The summary bucket (`acs_coverage`, or `acs_coverage_uns` for the `uns` bucket) 
 | `coverage_daily` | `count` (integer) | `topLevelInstance` | Device per `Europe/London` day with data |
 | `coverage_state` | Backfill marker | None | One point at time 0 |
 
-The count rule is the same one `POST v1/series` uses on raw data, so every point of the `value` field counts, except birth metadata (`Schema_UUID:s` and `Instance_UUID:s`). Each series is counted on its own and the counts are summed per device. Device names are not stored, because a renamed device would split its series.
+The count rule is the same one `POST v1/series` uses on raw data: every point of the `value` field counts, except birth metadata (`Schema_UUID:s` and `Instance_UUID:s`). Each series is counted on its own and the counts are summed per device. Device names are not stored, because a renamed device would split its series.
 
-On every start Data Access creates the bucket if it is missing, creates the InfluxDB task if it is missing or replaces its Flux if it differs from the version this image ships, then starts the backfill and schedules the daily repair. The task runs as the owner of `INFLUXDB_TOKEN`, and an inactive task is left inactive. If InfluxDB is unreachable, Data Access retries with backoff and the series route counts raw data meanwhile. The `uns` summary waits, retrying, until the UNS historian has created the `uns` bucket.
+On every start, Data Access:
 
-The task runs every hour at 5 minutes past. Each run recounts the last `COVERAGE_RECOUNT_HOURS` (6) closed hours and overwrites them, then rewrites the daily sums for the days those hours touch. A recount writes 0 for an hour or day the summary holds that no longer has any raw data, and reads skip zeros.
+1. Creates the bucket if the bucket is missing.
+2. Creates the InfluxDB task if the task is missing, or replaces the task's Flux if the Flux differs from the version this image ships.
+3. Starts the backfill and schedules the daily repair.
 
-The **backfill** summarises one `Europe/London` day at a time, from today backwards. After each day it writes the marker, so a restart resumes where it stopped and a day that failed runs again. A day too large to count in one query is counted an hour at a time and then summed. The backfill never looks up the oldest raw point, because that query reads every series over the whole history. Instead, when a day has no data, it looks for the newest data in the 30 days below that day with one `last()` query that InfluxDB runs in its storage engine. If it finds data it jumps to that day, and if not it skips the 30 days and looks in the next 30. It stops after `COVERAGE_BACKFILL_EMPTY_DAYS` (365) empty days in a row below the oldest data it has found, or when it reaches `COVERAGE_BACKFILL_FROM` or `COVERAGE_MIN_TIME`. So every backfill query covers one day or 30 days, and its cost does not grow with the length of the history.
+The task runs as the owner of `INFLUXDB_TOKEN`, and an inactive task is left inactive. If InfluxDB is unreachable, Data Access retries with backoff and the series route counts raw data meanwhile. The `uns` summary waits, retrying, until the UNS historian has created the `uns` bucket.
 
-The backfill runs one query at a time, outside the series route's limiter, and waits after each day at least as long as that day took (and at least `COVERAGE_PAUSE_MS`), so it uses no more than half of one query slot. Each backfill or repair query has a time limit (`COVERAGE_TIMEOUT_MS`), after which Data Access closes the connection so InfluxDB can cancel the query. A day counted hour by hour must finish within three times `COVERAGE_TIMEOUT_MS` in total, or the backfill gives it up and tries again later.
+The task runs every hour at 5 minutes past. Each run recounts the last `COVERAGE_RECOUNT_HOURS` (6) closed hours and overwrites them. The run then rewrites the daily sums for the days those hours touch. A recount writes 0 for an hour or day the summary holds that no longer has any raw data, and reads skip zeros.
+
+The **backfill** summarises one `Europe/London` day at a time, from today backwards. After each day the backfill writes the marker, so a restart resumes where it stopped and a day that failed runs again. A day too large to count in one query is counted an hour at a time and then summed.
+
+The backfill never looks up the oldest raw point, because that query reads every series over the whole history. Instead, when a day has no data, the backfill looks for the newest data in the 30 days below that day, with one `last()` query that InfluxDB runs in its storage engine. If the query finds data, the backfill jumps to that day. If not, the backfill skips the 30 days and looks in the next 30. The backfill stops after `COVERAGE_BACKFILL_EMPTY_DAYS` (365) empty days in a row below the oldest data it has found, or when it reaches `COVERAGE_BACKFILL_FROM` or `COVERAGE_MIN_TIME`. Each backfill query covers one day or 30 days, so its cost does not grow with the length of the history.
+
+The backfill runs one query at a time, outside the series route's limiter. After each day, the backfill waits at least as long as that day took (and at least `COVERAGE_PAUSE_MS`), so the backfill uses no more than half of one query slot. Each backfill or repair query has a time limit (`COVERAGE_TIMEOUT_MS`), after which Data Access closes the connection so InfluxDB can cancel the query. A day counted hour by hour must finish within three times `COVERAGE_TIMEOUT_MS` in total, or the backfill gives the day up and tries again later.
 
 The **daily repair** runs at 03:00 `Europe/London` and re-summarises the last `COVERAGE_REPAIR_DAYS` (7) full days, to catch store-and-forward data that arrived after the task's recount.
 
-When `count` is requested at `1h`, `6h`, `1d` or `1w` and the summary is ready, the series route reads it like this:
+When `count` is requested at `1h`, `6h`, `1d` or `1w` and the summary is ready, the series route reads the summary like this:
 
 - `1h` and `6h` read `coverage`. `1d` and `1w` read `coverage_daily` for whole days, and `coverage` for part-days at the edges of the window.
 - The hours after the newest summarised hour come from raw data.
-- Hours older than the backfill marker come from raw data if all the raw parts fit within 14 days, and are otherwise listed in `pending`. This also applies after a backfill that stopped on a run of empty days, so everything below `backfill.backfilledTo` is read from raw data or listed in `pending`, never as zero from the summary. Only a backfill that reached `COVERAGE_BACKFILL_FROM` or `COVERAGE_MIN_TIME` covers all older time.
+- Hours older than the backfill marker come from raw data if all the raw parts fit within 14 days, and are otherwise listed in `pending`. The same rule applies after a backfill that stopped on a run of empty days, so everything below `backfill.backfilledTo` is read from raw data or listed in `pending`, never as zero from the summary. Only a backfill that reached `COVERAGE_BACKFILL_FROM` or `COVERAGE_MIN_TIME` covers all older time.
 - The summary has nothing finer than an hour, so the part-hour at a window edge comes from raw data. Counts never include time outside the window, and they match raw counts.
 
-If two replicas run, both backfill. The writes are idempotent, so this costs only duplicate work, and if both create the task at once, each start keeps the oldest task and deletes the others.
+If two replicas run, both backfill. The writes are idempotent, so the second backfill costs only duplicate work. If both replicas create the task at once, each start keeps the oldest task and deletes the others.
 
 ## Develop
 
-Read [the development guide](../docs/development/README.md) for the shared setup. The service depends on the shared libraries through `file:../lib/js-*` paths. CI installs with Node 22 and npm 11.6.0, because the npm that ships with Node 22 fails on `file:` dependencies, and the GSSAPI module needs the Kerberos headers (`libkrb5-dev` on Debian and Ubuntu).
+Read [the development guide](../docs/development/README.md) for the shared setup. The service depends on the shared libraries through `file:../lib/js-*` paths. CI installs with Node 22 and npm 11.6.0, because the npm that ships with Node 22 fails on `file:` dependencies. The GSSAPI module needs the Kerberos headers (`libkrb5-dev` on Debian and Ubuntu).
 
 ```bash
 npm install -g npm@11.6.0
@@ -148,7 +161,7 @@ cd acs-data-access
 npm install --save=false --install-links
 ```
 
-The entry point is `bin/api.js`, which builds the collaborators and starts them. To run it outside the cluster you need a reachable ConfigDB, Auth, Directory and InfluxDB, a keytab and the variables in [Configuration](#configuration).
+The entry point is `bin/api.js`, which builds the collaborators and starts them. To run the service outside the cluster, you need a reachable ConfigDB, Auth, Directory and InfluxDB, a keytab and the variables in [Configuration](#configuration).
 
 `make` targets come from `mk/acs.js.mk`, and the image builds from `Dockerfile` on the `acs-base` JS build and run images.
 
@@ -159,11 +172,9 @@ cd acs-data-access
 npm test
 ```
 
-`npm test` runs `vitest run ./tests/current`. The tests replay recorded ConfigDB and Auth histories through the real handlers and compare what clients see against golden files in `tests/current/__snapshots__`, so a change that alters an answer fails. CI runs them on every pull request that touches `acs-data-access/` or `lib/js-*/` (`.github/workflows/data-access-tests.yaml`).
+`npm test` runs `vitest run ./tests/current`. The tests replay recorded ConfigDB and Auth histories through the real handlers. The tests then compare what clients see against golden files in `tests/current/__snapshots__`, so a change that alters an answer fails. CI runs the tests on pull requests into `dev` and `main` that change `acs-data-access/`, `lib/js-*/` or the workflow file (`.github/workflows/data-access-tests.yaml`).
 
 ## Related
 
-- [Data Access reference](../docs/services/data-access.md)
-- [Use datasets](../docs/guides/data/use-datasets.md)
 - [Briefcase exporter](../docs/services/briefcase.md)
 - [Change-notify API](../docs/reference/notify-v2.md)

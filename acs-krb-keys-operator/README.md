@@ -1,6 +1,6 @@
 # Kerberos keys operator
 
-The Kerberos keys operator is a Kubernetes operator that turns `KerberosKey` resources into Kerberos principals, and keeps their keytabs or passwords in Kubernetes Secrets. This README is for contributors who change the operator or add a service that needs a Kerberos account, and for operators who need to know which Secret holds a key.
+The Kerberos keys operator is a Kubernetes operator that turns `KerberosKey` resources into Kerberos principals, and keeps their keytabs or passwords in Kubernetes Secrets.
 
 | | |
 |---|---|
@@ -12,16 +12,16 @@ The Kerberos keys operator is a Kubernetes operator that turns `KerberosKey` res
 
 ## What the Kerberos keys operator does
 
-Every ACS service signs in with its own Kerberos principal. Rather than create those principals by hand, the chart declares each one as a `KerberosKey` resource, and this operator creates the principal in the KDC, generates its key and writes the key into a Secret that the service's pod mounts. The ACS chart declares more than 30 of them in `deploy/templates`, nearly all with random keys.
+Every ACS service signs in with its own Kerberos principal. Instead of creating those principals by hand, the chart declares each one as a `KerberosKey` resource. The operator creates the principal in the KDC, generates its key and writes the key into a Secret that the service's pod mounts. The ACS chart declares more than 30 `KerberosKey` resources in `deploy/templates`, nearly all with random keys.
 
-The operator can also create the matching Factory+ account: a ConfigDB object of a given class, its Kerberos identity in the Auth service, its group memberships (as ConfigDB class memberships) and a Sparkplug address. So one resource gives a service both its Kerberos key and its place in Factory+.
+The operator can also create the matching Factory+ account: a ConfigDB object of a given class, its Kerberos identity in the Auth service, its group memberships (as ConfigDB class memberships) and a Sparkplug address. One resource then gives a service both its Kerberos key and its place in Factory+.
 
-It runs in two places:
+The operator runs in two places:
 
-- On the central cluster, as the `krb-keys-operator` Deployment (`deploy/templates/identity/krb-keys-operator.yaml`), when `identity.enabled` is on. It signs in to the KDC as `op1krbkeys`.
-- On every edge cluster, as the `krb-keys` Deployment in the `edge-cluster` chart (`edge-helm-charts/charts/edge-cluster/templates/krb-keys.yaml`). There it creates principals for the edge cluster's own accounts, and also handles `LocalSecret` resources.
+- On the central cluster, as the `krb-keys-operator` Deployment (`deploy/templates/identity/krb-keys-operator.yaml`), when `identity.enabled` is on. The central operator signs in to the KDC as `op1krbkeys`.
+- On every edge cluster, as the `krb-keys` Deployment in the `edge-cluster` chart (`edge-helm-charts/charts/edge-cluster/templates/krb-keys.yaml`). The edge operator creates principals for the edge cluster's own accounts, and also handles `LocalSecret` resources.
 
-The KDC pod also runs this image once, as the `krbkeys` init container, with the `amrc.factoryplus.krbkeys.bootstrap` module. That step creates `op1krbkeys` and stores its keytab, so the operator has an account to start with.
+The KDC pod also runs this image once, as the `krbkeys` init container, with the `amrc.factoryplus.krbkeys.bootstrap` module. The bootstrap step creates `op1krbkeys` and stores its keytab, so the operator has an account to start with.
 
 ### The `KerberosKey` resource
 
@@ -47,13 +47,23 @@ The CRD is `kerberos-keys.factoryplus.app.amrc.co.uk` (kind `KerberosKey`, short
 | `PresetTrust` | A trust key you have already put in the Secret | Used as it is |
 | `Disabled` | None | Nothing. The principal exists but has no usable key |
 
-If you leave out `secret`, a resource in the operator's own namespace uses `krb5-keytabs` for `Random`, `krb5-passwords` for `Password` and `krb5-presets` for `PresetPassword`, with the resource name as the key. Other key types, and resources in other namespaces, must give `secret`. The default Secrets are kept for older resources, so new resources should always name their own. The built-in `admin` account's password, for example, is in `admin-password/password`.
+If you leave out `secret`, a resource in the operator's own namespace uses `krb5-keytabs` for `Random`, `krb5-passwords` for `Password` and `krb5-presets` for `PresetPassword`, with the resource name as the key. Other key types, and resources in other namespaces, must give `secret`. The default Secrets exist for older resources, so new resources should always name their own Secret. For example, the built-in `admin` account's password is in `admin-password/password`.
 
 ### When the operator replaces a key
 
-The operator replaces a key when the resource's spec changes, or when the `krbkeys.factoryplus.app.amrc.co.uk/force-rekey` annotation is set. When the operator starts, it checks every existing key that it can read back from a local Secret by signing in with it (a sealed or edge-cluster Secret cannot be read, so it is not checked), and replaces the key only if the KDC rejects it (unknown principal, expired password, failed pre-authentication or a key that does not match, or a keytab with no usable entry). Any other error, such as a KDC that cannot be reached, leaves the key alone and retries the check after 60 seconds. This matters when a copy of a password is held outside the cluster, because a new key would stop that copy working.
+The operator replaces a key when the resource's spec changes, or when the `krbkeys.factoryplus.app.amrc.co.uk/force-rekey` annotation is set.
 
-A `PresetPassword` or `PresetTrust` key that the KDC rejects is pushed back into the KDC from the Secret.
+When the operator starts, it checks every existing key that it can read back from a local Secret, by signing in with the key. The operator cannot read a sealed or edge-cluster Secret, so it does not check those keys. At start, the operator replaces a key only if the KDC rejects the key for one of these reasons:
+
+- unknown principal
+- expired password
+- failed pre-authentication
+- a key that does not match
+- a keytab with no usable entry
+
+Any other error, such as a KDC that cannot be reached, leaves the key alone, and the operator retries the check after 60 seconds. Leaving a valid key alone matters when a copy of a password is held outside the cluster, because a new key would stop that copy working.
+
+If the KDC rejects a `PresetPassword` or `PresetTrust` key, the operator pushes the key back into the KDC from the Secret.
 
 The operator writes only to Secrets it created, which carry the label `app.kubernetes.io/managed-by=krbkeys.factoryplus.app.amrc.co.uk`, and refuses to change any other Secret. With `keepOldKeys`, old keys stay in the keytab until the operator trims them, after `EXPIRE_OLD_KEYS` seconds (default 86400).
 
@@ -61,11 +71,11 @@ The annotation `krbkeys.factoryplus.app.amrc.co.uk/suspend` makes the operator s
 
 ### The `LocalSecret` resource
 
-`LocalSecret` (`crd/local-secret.yaml`) asks the operator to put a random password into one key of a Secret, if that key has no value yet. The operator never changes a value that is already there, so to change the password you delete the key from the Secret. The edge charts use it for passwords that only live on the edge cluster, for example in the `edge-agent` and `opcua-server` charts.
+`LocalSecret` (`crd/local-secret.yaml`) asks the operator to put a random password into one key of a Secret, if that key has no value yet. The operator never changes a value that is already there, so to change the password, delete the key from the Secret. The edge charts use `LocalSecret` for passwords that only live on the edge cluster, for example in the `edge-agent` and `opcua-server` charts.
 
 ## Configuration
 
-These environment variables are set by the central chart template. The edge chart sets its own from the `cluster-config` ConfigMap.
+The central chart template sets these environment variables. The edge chart sets its own from the `cluster-config` ConfigMap.
 
 | Variable | Central value | Meaning |
 |---|---|---|
@@ -84,13 +94,25 @@ These environment variables are set by the central chart template. The edge char
 
 ## Develop
 
-The code is in `lib/amrc/factoryplus/krbkeys/`. `__init__.py` registers the kopf handlers, `event.py` turns kopf events into actions, `spec.py` reads a resource, `keyops.py` holds the per-type key operations, and `kadmin.py`, `kubernetes.py`, `kubeseal.py` and `account.py` talk to the KDC, Kubernetes, sealed-secrets and Factory+. `bin/krb-keys.sh` starts `kopf run --standalone` for the watched namespaces.
+The code is in `lib/amrc/factoryplus/krbkeys/`:
 
-The image is built in two stages. The first compiles the dependencies in `requirements.txt`, including the patched kadmin bindings from [`lib/py-python-kadmv`](../lib/py-python-kadmv/README.md) and the Python Factory+ client from [`lib/py-service-client`](../lib/py-service-client/README.md), and downloads `kubeseal`. To build and push it, run `make` in this folder (see [`mk/README.md`](../mk/README.md)).
+- `__init__.py` registers the kopf handlers.
+- `event.py` turns kopf events into actions.
+- `spec.py` reads a resource.
+- `keyops.py` holds the per-type key operations.
+- `kadmin.py`, `kubernetes.py`, `kubeseal.py` and `account.py` talk to the KDC, Kubernetes, sealed-secrets and Factory+.
+
+`bin/krb-keys.sh` starts `kopf run --standalone` for the watched namespaces.
+
+The image is built in two stages. The first compiles the dependencies in `requirements.txt`, including the patched kadmin bindings from [`lib/py-python-kadmv`](../lib/py-python-kadmv/README.md) and the Python Factory+ client from [`lib/py-service-client`](../lib/py-service-client/README.md), and downloads `kubeseal`. To build and push the image, run `make` in this folder, as [`mk/README.md`](../mk/README.md) describes.
 
 ## Test
 
-There are no automated tests. To check a change, run it on a test cluster: create a `KerberosKey` with its own Secret, check that the Secret appears and that `kinit` works with the key, then restart the operator and check that its log says the key is still valid and the Secret is unchanged.
+The operator has no automated tests. To check a change, run the operator on a test cluster:
+
+1. Create a `KerberosKey` with its own Secret.
+2. Check that the Secret appears and that `kinit` works with the key.
+3. Restart the operator, and check that its log says the key is still valid and the Secret is unchanged.
 
 ## Related
 

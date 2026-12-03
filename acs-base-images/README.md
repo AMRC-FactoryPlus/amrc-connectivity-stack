@@ -1,6 +1,6 @@
 # ACS base images
 
-This folder builds the container images that the ACS JavaScript, PostgreSQL-backed and Elixir services build from and run on. This README is for contributors who build ACS images or need to change what every service image contains.
+The ACS base images are the container images that the ACS JavaScript, PostgreSQL-backed and Elixir services build from and run on. A change to a base image changes what every service image built on it contains.
 
 | | |
 |---|---|
@@ -13,7 +13,7 @@ This folder builds the container images that the ACS JavaScript, PostgreSQL-back
 
 ## What the base images provide
 
-Each service image is built in two stages: a build stage with compilers and development headers, and a smaller run stage with only what the service needs at run time. These base images supply both stages, so the services share one set of system packages and one place to update them.
+Each service image is built in two stages. The build stage has compilers and development headers, and the smaller run stage has only what the service needs at run time. The base images supply both stages, so the services share one set of system packages and one place to update them.
 
 | Image | Built from | What it adds |
 |---|---|---|
@@ -37,18 +37,18 @@ The base images have their own version numbers, separate from ACS releases. The 
 | `BASE_JS_VERSION` | `v4.1.0` | `js-build`, `js-run`, `pg-build` and `pg-run` |
 | `BASE_EX_VERSION` | `v1.0.0` | `ex-build` and `ex-run` |
 
-On every release build, CI checks whether the base images for those versions already exist in the registry and builds only the missing ones. The `js` and `ex` images are built for `linux/amd64` and `linux/arm64`, and the `pg` images for `linux/amd64` only. So a change to a base image Dockerfile is not built until you raise the matching version in `publish.yml`.
+On every release build, CI checks whether the base images for those versions already exist in the registry and builds only the missing ones. CI therefore does not build a change to a base image Dockerfile until you raise the matching version in `publish.yml`. The `js` and `ex` images are built for `linux/amd64` and `linux/arm64`, and the `pg` images for `linux/amd64` only.
 
 Each service's `Dockerfile` takes the base image version as the `base_version` build argument, and CI passes the version from `publish.yml`.
 
 ## Interfaces
 
-- **Images.** The six images above, at `ghcr.io/amrc-factoryplus/acs-base-<kind>:<version>`.
-- **Build argument.** Service `Dockerfile`s start with `ARG base_version` and `FROM ${base_prefix}-js-build:${base_version}` (or `pg` or `ex`).
+- Images: the six images above, at `ghcr.io/amrc-factoryplus/acs-base-<kind>:<version>`.
+- Build argument: service `Dockerfile`s start with `ARG base_version` and `FROM ${base_prefix}-js-build:${base_version}` (or `pg` or `ex`).
 
 ## Develop
 
-To build a service image on your machine, tell `make` which base image version to use, because the default does not work. `mk/acs.js.mk` and `mk/acs.ex.mk` default `base_version` to the latest Git tag of the repository, such as `v7.12.0`, and no base image has that tag. Put the line below in a `config.mk` in the repository root:
+To build a service image on your machine, tell `make` which base image version to use. `mk/acs.js.mk` and `mk/acs.ex.mk` default `base_version` to the latest Git tag of the repository, such as `v7.12.0`, and the default does not work because no base image has that tag. Put the line below in a `config.mk` in the repository root:
 
 ```make
 base_version=v4.1.0
@@ -56,21 +56,19 @@ base_version=v4.1.0
 
 For an Elixir service, put `base_version=v1.0.0` in a `config.mk` in that service's own folder, which overrides the root one. [Makefile fragments](../mk/README.md) explains `config.mk` and the other `make` settings.
 
-To build the base images themselves, run `make` in this folder. It builds all six and pushes them to `ghcr.io/amrc-factoryplus`, tagged with the latest Git tag unless you set `version`. You cannot push there unless you are a maintainer, so set `registry` to your own registry and `version` to the version you want:
+To build the base images themselves, run `make` in this folder. `make` builds all six and pushes them to `ghcr.io/amrc-factoryplus`, tagged with the latest Git tag unless you set `version`. Only maintainers can push to that registry, so set `registry` to your own registry and `version` to the version you want:
 
 ```sh
 cd acs-base-images
 make registry=registry.example.com/my-org version=v4.2.0-test
 ```
 
-To change a base image for a release, edit its Dockerfile, raise `BASE_JS_VERSION` or `BASE_EX_VERSION` in `publish.yml` in the same pull request, and let CI build it.
+To change a base image for a release, edit its Dockerfile and raise `BASE_JS_VERSION` or `BASE_EX_VERSION` in `publish.yml` in the same pull request. CI then builds the new image.
 
 ## Test
 
-There are no tests for the base images. Build a service on the new base image and run its tests, for example the ConfigDB tests in [Develop ACS](../docs/development/README.md), before you raise the version.
+The base images have no tests of their own. Before you raise the version, build a service on the new base image and run its tests, for example the ConfigDB tests in [Develop ACS](../docs/development/README.md).
 
 ## Related
 
-- [Develop ACS](../docs/development/README.md)
-- [Makefile fragments](../mk/README.md)
 - [Release ACS](../docs/development/releasing.md)

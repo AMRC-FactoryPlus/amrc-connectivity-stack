@@ -1,6 +1,6 @@
 # ACS Admin
 
-ACS Admin (the Admin) is the web console that operators and administrators use to look after an ACS install: devices, edge clusters, schemas, the ISA-95 hierarchy, datasets, live data and who may do what. This README is for contributors. If you want to use the Admin, start with [Install ACS](../docs/getting-started/install-acs.md), which ends with you signed in to it.
+ACS Admin (the Admin) is the web console that operators and administrators use to look after an ACS install. In the Admin they manage devices, edge clusters, schemas, the ISA-95 hierarchy, datasets, live data and who may do what. To use the Admin, start with [Install ACS](../docs/getting-started/install-acs.md), which ends with you signed in to the Admin.
 
 | | |
 |---|---|
@@ -15,13 +15,15 @@ ACS Admin (the Admin) is the web console that operators and administrators use t
 
 The Admin is a single-page application that nginx serves at `admin.<baseUrl>`. A request for the bare `<baseUrl>` is redirected there, so each install has one Admin address with one sign-in (`deploy/templates/admin/ingress.yaml`).
 
-The Admin has no back end of its own. The browser calls the Factory+ services directly, finding each one through the Directory at `<scheme>://directory.<baseUrl>`, and connects to the MQTT broker over WebSocket for live data. Every request carries the signed-in user's own credentials, so each service applies that user's grants, and a user sees only what they are allowed to see. The Admin also checks the user's grants before it shows a page, so a page the user cannot read shows a "no access" message instead of loading for ever.
+The Admin has no back end of its own. The browser calls the Factory+ services directly, and finds each service through the Directory at `<scheme>://directory.<baseUrl>`. For live data, the browser connects to the MQTT broker over WebSocket.
 
-People sign in through Keycloak when the chart's `openid` service is on and its `admin` client is enabled, which is the default. The Admin is a public OpenID Connect client that uses the Authorization Code flow with PKCE, and it keeps the tokens in memory only. When Keycloak is off, the Admin shows its own form instead, which checks a Kerberos user name and password.
+Every request carries the signed-in user's own credentials, so each service applies that user's grants and a user sees only what they are allowed to see. The Admin also checks the user's grants before it shows a page, so a page the user cannot read shows a "no access" message instead of loading for ever.
 
-These are the pages in the menu. The menu shows each person only the pages their grants let them read.
+People sign in through Keycloak when the chart's `openid` service is on and its `admin` client is enabled, which is the default. The Admin is a public OpenID Connect client that uses the Authorization Code flow with PKCE, and keeps the tokens in memory only. When Keycloak is off, the Admin shows its own sign-in form instead, which checks a Kerberos user name and password.
 
-| Page | Path | What it is for |
+The menu has the pages below, and shows each person only the pages their grants let them read.
+
+| Page | Path | Purpose |
 |---|---|---|
 | Home | `/` | A start page that adapts to what the user can read |
 | Explorer | `/explorer` | Browse the hierarchy, current values and history, through the embedded [i3X Explorer](i3x-explorer/FORK.md) |
@@ -50,7 +52,7 @@ The edge cluster, node and device pages (`/edge-clusters/...`) are reached from 
 | `serviceSetup.config.openidClients.admin.enabled` | `true` | Create the Keycloak `admin` client and sign people in through Keycloak. With this or `openid.enabled` off, the Admin uses its own sign-in form |
 | `briefcase.enabled` | `false` | Also controls whether the Admin shows the Release tab on a dataset page |
 
-The Admin reads its settings when the container starts, not when the image is built. The chart writes them as a `.env` file in the ConfigMap `admin-env-config`, and the container substitutes them into `env.js` before it starts nginx (`deploy/templates/admin/admin.yaml`, `Dockerfile`).
+The Admin reads its settings when the container starts, not when the image is built. The chart writes the settings as a `.env` file in the ConfigMap `admin-env-config`, and the container substitutes them into `env.js` before it starts nginx (`deploy/templates/admin/admin.yaml`, `Dockerfile`).
 
 | Variable | Set by the chart | Meaning |
 |---|---|---|
@@ -62,9 +64,9 @@ The Admin reads its settings when the container starts, not when the image is bu
 
 ## Interfaces
 
-- **Served paths.** nginx listens on port 8080 and serves the Admin at `/` and the i3X Explorer at `/i3x-explorer/`, each with its own Content-Security-Policy (`.docker/nginx.conf`). The Admin uses hash routing, so a page address looks like `admin.<baseUrl>/#/explorer`.
-- **Services it calls.** The Directory, ConfigDB, Auth, Command Escalation, Cluster Manager, Data Access, i3X, Files, Gateway Depot and User Admin, over HTTP with the user's token or password, and the MQTT broker over WebSocket.
-- **ConfigDB and grants.** The Admin writes the ConfigDB applications behind the pages it edits, such as edge cluster, node, connection and device configuration, schemas and ISA-95 placements. It needs no grants of its own, because it acts as the signed-in user. [Manage users and permissions](../docs/guides/access/manage-users-and-permissions.md) explains which grants a user needs to see each part.
+- Served paths: nginx listens on port 8080 and serves the Admin at `/` and the i3X Explorer at `/i3x-explorer/`, each with its own Content-Security-Policy (`.docker/nginx.conf`). The Admin uses hash routing, so a page address looks like `admin.<baseUrl>/#/explorer`.
+- Services the Admin calls: the Directory, ConfigDB, Auth, Command Escalation, Cluster Manager, Data Access, i3X, Files, Gateway Depot and User Admin over HTTP, with the user's token or password. The Admin also connects to the MQTT broker over WebSocket.
+- ConfigDB and grants: the Admin writes the ConfigDB applications behind the pages it edits, such as edge cluster, node, connection and device configuration, schemas and ISA-95 placements. The Admin needs no grants of its own, because it acts as the signed-in user. [Manage users and permissions](../docs/guides/access/manage-users-and-permissions.md) explains which grants a user needs to see each part of the Admin.
 
 ## Develop
 
@@ -94,14 +96,13 @@ cd acs-admin
 npm test
 ```
 
-`npm test` runs the Admin's Vitest suites in `test/`, then the i3X Explorer's suites with `i3x-explorer/vitest.config.js`. CI runs them on Node.js 24 for every pull request that touches `acs-admin/`, `lib/js-*/` or `lib/edge-scout-schemas/` (`.github/workflows/acs-admin-tests.yaml`).
+`npm test` runs the Admin's Vitest suites in `test/`, then the i3X Explorer's suites with `i3x-explorer/vitest.config.js`.
+
+In CI, `.github/workflows/acs-admin-tests.yaml` runs both on Node.js 24. The workflow runs on pull requests to `dev`, `main` or a `feature/**` branch that change anything under `acs-admin/`, `lib/js-*/` or `lib/edge-scout-schemas/`, or change the workflow file itself.
 
 ## Related
 
-- [Developer guide](docs/developer-guide.md)
 - [`useStore` reference](docs/useStore.md)
-- [Design preview](preview/README.md)
-- [i3X Explorer fork record](i3x-explorer/FORK.md)
 - [How ACS works](../docs/concepts/how-acs-works.md)
 - [Hostnames and ports](../docs/reference/hostnames-and-ports.md)
 - [Custom driver UIs](../docs/development/driver-custom-ui.md)

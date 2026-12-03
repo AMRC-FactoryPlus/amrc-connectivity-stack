@@ -1,6 +1,8 @@
 # i3X service
 
-The i3X service serves ACS devices, their current values and their history through the [i3X 1.0](https://github.com/cesmii/i3X) REST and Server-Sent Events API, so tools outside Factory+ can read ACS data without learning Sparkplug, MQTT or the Factory+ service APIs. This README is for contributors who change the service. Operators and i3X client developers should start at the [i3X reference](../docs/services/i3x.md), and the [technical design](docs/design.md) explains how the service works inside.
+The i3X service serves ACS devices, their current values and their history through the [i3X 1.0](https://github.com/cesmii/i3X) REST and Server-Sent Events API. Tools outside Factory+ can then read ACS data without learning Sparkplug, MQTT or the Factory+ service APIs.
+
+Operators and i3X client developers start at the [i3X reference](../docs/services/i3x.md). The [technical design](docs/design.md) explains how the service works inside.
 
 | | |
 |---|---|
@@ -13,9 +15,13 @@ The i3X service serves ACS devices, their current values and their history throu
 
 ## What the i3X service does
 
-The service is read-only. It builds an object tree from ConfigDB: each device's origin map gives its type and metrics, its ISA-95 placement gives its place in the hierarchy, and its General Information gives its name. It keeps the tree in an embedded SQLite database, so with `i3x.persistence.enabled` on (the default) a restart serves the stored tree at once and then catches up with ConfigDB. It follows the UNS over MQTT for current values, and reads the `uns` InfluxDB bucket, which the UNS historian writes, for history and for values it has not heard since it started. So a device appears in i3X only when it is on the UNS, which needs an ISA-95 placement.
+The service is read-only and builds an object tree from ConfigDB. Each device's origin map gives the device's type and metrics, its ISA-95 placement gives its place in the hierarchy, and its General Information gives its name.
 
-Each caller sees only the objects their grants of `Read i3X objects` (a permission in the `i3X permission` group) allow, and a grant on an ISA-95 node covers every device under it. The reference explains [who sees what](../docs/services/i3x.md#who-sees-what) and lists [where ACS differs from i3X 1.0](../docs/services/i3x.md#differences-from-i3x-10).
+The service keeps the tree in an embedded SQLite database, so with `i3x.persistence.enabled` on (the default) a restart serves the stored tree at once and then catches up with ConfigDB.
+
+Current values come from the UNS over MQTT. History, and any value the service has not heard since it started, comes from the `uns` InfluxDB bucket that the UNS historian writes. A device therefore appears in i3X only when the device is on the UNS, which needs an ISA-95 placement.
+
+Each caller sees only the objects their grants of `Read i3X objects` allow. `Read i3X objects` is a permission in the `i3X permission` group, and a grant on an ISA-95 node covers every device under the node. The reference explains [who sees what](../docs/services/i3x.md#who-sees-what) and lists [where ACS differs from i3X 1.0](../docs/services/i3x.md#differences-from-i3x-10).
 
 The source is in `bin/` and `lib/` and compiles to `dist/`:
 
@@ -33,7 +39,9 @@ The source is in `bin/` and `lib/` and compiles to `dist/`:
 
 ## Configuration
 
-The chart template is `deploy/templates/i3x/i3x.yaml`. It fails the install when `historians.uns.enabled` is false, because i3X reads history from the UNS historian's bucket. With `i3x.persistence.enabled` on (the default), the SQLite database is on the `i3x-data` claim, and with it off the database is on an `emptyDir`, so every new pod syncs from scratch. The [reference](../docs/services/i3x.md#configuration) lists the Helm values operators change, and `deploy/values.yaml` has the rest with a comment on each.
+The chart template is `deploy/templates/i3x/i3x.yaml`. The template fails the install when `historians.uns.enabled` is false, because i3X reads history from the UNS historian's bucket.
+
+With `i3x.persistence.enabled` on (the default), the SQLite database is on the `i3x-data` claim. With persistence off, the database is on an `emptyDir`, so every new pod syncs from scratch. The [reference](../docs/services/i3x.md#configuration) lists the Helm values operators change, and `deploy/values.yaml` has the rest with a comment on each.
 
 The service reads these environment variables (`bin/api.ts`):
 
@@ -56,16 +64,16 @@ The service reads these environment variables (`bin/api.ts`):
 
 The chart also sets `I3X_STALE_THRESHOLD`, `LOG_LEVEL`, `SPARKPLUG_ADDRESS` and `DEVICE_UUID`, which the current code does not use.
 
-The service signs in as `sv1i3x`. Its service role reads ConfigDB and the Directory and is a UNS reader, and comes from `acs-service-setup/dumps/i3x.yaml` with the `i3X permission`.
+The service signs in as `sv1i3x`. The service role reads ConfigDB and the Directory and is a UNS reader. The role comes from `acs-service-setup/dumps/i3x.yaml`, which also defines the `i3X permission` group.
 
 ## Interfaces
 
-- **HTTP API.** The i3X 1.0 routes under `/v1`, at `i3x.<acs.baseUrl>`. The [reference](../docs/services/i3x.md#endpoints) lists them, and [Signing in](../docs/services/i3x.md#signing-in) covers authentication.
-- **ConfigDB.** Reads origin maps, schemas, ISA-95 placements and the ISA-95 and engineering unit vocabularies, and follows their changes.
-- **MQTT.** Subscribes to the UNS for current values.
-- **InfluxDB.** Reads the `uns` bucket.
-- **Auth.** Reads each caller's ACL for the `i3X permission` group, which holds `Read i3X objects`.
-- **The Admin.** **Data > Explorer** and **Data > Live Activity** are i3X clients, and the dataset builder lists devices from i3X.
+- HTTP API: the i3X 1.0 routes under `/v1`, at `i3x.<acs.baseUrl>`. The [reference](../docs/services/i3x.md#endpoints) lists them, and [Signing in](../docs/services/i3x.md#signing-in) covers authentication.
+- ConfigDB: the service reads origin maps, schemas, ISA-95 placements and the ISA-95 and engineering unit vocabularies, and follows their changes.
+- MQTT: the service subscribes to the UNS for current values.
+- InfluxDB: the service reads the `uns` bucket.
+- Auth: the service reads each caller's ACL for the `i3X permission` group, which holds `Read i3X objects`.
+- The Admin: **Data > Explorer** and **Data > Live Activity** are i3X clients, and the dataset builder lists devices from i3X.
 
 ## Develop
 
@@ -96,14 +104,13 @@ cd acs-i3x
 npm test
 ```
 
-`npm test` runs Jest over `test/`. The tests build the service's parts in memory with test data in place of ConfigDB, MQTT and InfluxDB, so they need no running services. `test/spec-1.0.test.ts` and `test/e2e.test.ts` check the HTTP responses against the specification. `test/history-influx.test.ts` runs only when `I3X_TEST_INFLUX_URL` points at an InfluxDB 2.x, and the comment at the top of the file shows how to start one in Docker. No CI workflow runs these tests, so run them before you open a pull request.
+`npm test` runs Jest over `test/`. The tests build the service's parts in memory with test data in place of ConfigDB, MQTT and InfluxDB, so they need no running services. `test/spec-1.0.test.ts` and `test/e2e.test.ts` check the HTTP responses against the specification. No CI workflow runs the i3X tests, so run them before you open a pull request.
+
+`test/history-influx.test.ts` runs only when `I3X_TEST_INFLUX_URL` points at an InfluxDB 2.x. The comment at the top of the file shows how to start one in Docker.
 
 `bench/` holds benchmarks for bulk current values, history and subscriptions against a real InfluxDB. [`bench/README.md`](bench/README.md) explains how to run them.
 
 ## Related
 
-- [i3X reference](../docs/services/i3x.md)
-- [Technical design](docs/design.md)
-- [Known deviations and limitations](docs/to-improve.md)
 - [ISA-95 placement](../docs/services/isa95-placement.md), which decides where each device sits in the tree
 - [Engineering units](../docs/services/engineering-units.md)

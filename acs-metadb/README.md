@@ -1,6 +1,6 @@
 # MetaDB
 
-The MetaDB is an experimental reimplementation of the ConfigDB that keeps its objects, classes and config entries as an RDF graph, so they can also be queried with SPARQL. This README is for contributors who work on it. It is not ready for production use, and the chart leaves it off.
+The MetaDB is an experimental reimplementation of the ConfigDB that keeps its objects, classes and config entries as an RDF graph, so clients can also query them with SPARQL. The MetaDB is not ready for production use, and the chart leaves it off.
 
 | | |
 |---|---|
@@ -13,9 +13,9 @@ The MetaDB is an experimental reimplementation of the ConfigDB that keeps its ob
 
 ## What MetaDB does
 
-The MetaDB stores everything in an [Apache Jena](https://jena.apache.org/) TDB2 database on a volume. It serves version 2 object and config routes and notify v2 change notifications in the ConfigDB's shape, so that it can stand in as the ConfigDB service. On top of that it accepts SPARQL queries and updates and serves the raw RDF.
+The MetaDB stores everything in an [Apache Jena](https://jena.apache.org/) TDB2 database on a volume. Its version 2 object and config routes and its notify v2 change notifications have the ConfigDB's shape, so the MetaDB can stand in as the ConfigDB service. On top of those, the MetaDB accepts SPARQL queries and updates and serves the raw RDF.
 
-It is incomplete. Do not turn it on for an installation that holds real data, because there is no migration of existing ConfigDB content into it. The [v6.0.0 release notes](../docs/reference/release-notes.md#v600) say the same.
+The MetaDB is incomplete. Do not turn the MetaDB on for an installation that holds real data, because nothing migrates existing ConfigDB content into the MetaDB. The [v6.0.0 release notes](../docs/reference/release-notes.md#v600) give the same warning.
 
 The code is in `src/main/java/uk/co/amrc/factoryplus/`:
 
@@ -27,11 +27,11 @@ The code is in `src/main/java/uk/co/amrc/factoryplus/`:
 | `notify` | Notify v2 over WebSocket |
 | `providers`, `webapi`, `service` | Authentication, JSON handling, error mapping and the ping response |
 
-`src/main/resources/uk/co/amrc/factoryplus/metadb/db/core.ttl` is the core ontology the store loads on start. The `ttl/` folder at the top of this directory is not read by the code or the build.
+The store loads the core ontology from `src/main/resources/uk/co/amrc/factoryplus/metadb/db/core.ttl` when it starts. Neither the code nor the build reads the `ttl/` folder at the top of this directory.
 
 ## Configuration and interfaces
 
-The chart template is `deploy/templates/metadb/metadb.yaml`. It runs the MetaDB on the `metadb-storage` claim (10Gi, `ReadWriteOnce`, kept on uninstall) at `metadb.<acs.baseUrl>`. The Helm values are:
+The chart template, `deploy/templates/metadb/metadb.yaml`, runs the MetaDB at `metadb.<acs.baseUrl>` on the `metadb-storage` claim (10Gi, `ReadWriteOnce`, kept on uninstall). The Helm values are:
 
 | Value | Default | Meaning |
 |---|---|---|
@@ -76,7 +76,7 @@ cd acs-metadb
 mvn package
 ```
 
-`mvn package` builds a single jar in `target/`. To run the MetaDB from a checkout, set the variables above for a test install and run `make exec`, which starts it on port 8080 with its database in `tmp/tdb`. `make jshell` opens a JShell with the MetaDB's classes loaded.
+`mvn package` builds a single jar in `target/`. To run the MetaDB from a checkout, set the variables above for a test install and run `make exec`. The MetaDB then starts on port 8080, with its database in `tmp/tdb`. `make jshell` opens a JShell with the MetaDB's classes loaded.
 
 To build and push an image, follow [Build and push a service image](../docs/development/README.md#step-6-build-and-push-a-service-image) with `make -C acs-metadb`. The image build runs `mvn package` first and copies the jar into an `eclipse-temurin:25-jre` image. The Makefile sets `k8s.deployment` to `metadb` for `make deploy`.
 

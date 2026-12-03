@@ -2,12 +2,12 @@
 
 The design preview renders single screens of the ACS Admin against
 fixture data, with no sign-in, no ConfigDB and no other services, so you
-can see and screenshot a change without an ACS install. It is for
-contributors to the Admin. Setting up the Admin is covered in the
-[developer guide](../docs/developer-guide.md).
+can see and screenshot a change without an ACS install. Set up the Admin
+first, as the [developer guide](../docs/developer-guide.md) describes.
 
-It is not part of the shipped application. `index.html` lives here
-rather than at the project root, so `vite build` does not pick it up.
+The preview is not part of the shipped application. `index.html` lives
+in `preview/` rather than at the project root, so `vite build` does not
+pick it up.
 
 From `acs-admin`, start the development server (`bun run dev` works the
 same):
@@ -54,7 +54,7 @@ vocabulary, devices placed in it, and grants that reach one device by
 every route the dialog shows. Giving and removing access change those
 fixture grants, so both can be walked through.
 
-Screenshots taken from this are in
+Screenshots taken from the preview are in
 [`docs/assets/schema-editor/`](../../docs/assets/schema-editor/) and
 [`docs/assets/i3x-access-dialog/`](../../docs/assets/i3x-access-dialog/)
 at the repository root.

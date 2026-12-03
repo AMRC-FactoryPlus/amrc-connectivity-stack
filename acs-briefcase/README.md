@@ -1,6 +1,6 @@
 # Briefcase exporter
 
-The briefcase exporter packages each released dataset as a zip file (a briefcase) that can be shared with people outside Factory+. This README is for contributors who change the exporter. Operators and data stewards should start at the [Briefcase exporter reference](../docs/services/briefcase.md), which covers turning it on, releasing and withdrawing datasets, delivery, the briefcase format and the permissions.
+The briefcase exporter packages each released dataset as a zip file (a briefcase) that can be shared with people outside Factory+. To turn the exporter on, release and withdraw datasets or set up delivery, follow the [Briefcase exporter reference](../docs/services/briefcase.md), which also covers the briefcase format and the permissions.
 
 | | |
 |---|---|
@@ -13,11 +13,19 @@ The briefcase exporter packages each released dataset as a zip file (a briefcase
 
 ## What the Briefcase exporter does
 
-The exporter is a worker with no HTTP interface. It watches ConfigDB for datasets in the `Published dataset` class and compares them with the `Briefcase release` entries it has written. A published dataset with no live briefcase gets one built, and a live briefcase whose dataset is no longer published is withdrawn. Because it compares the two sets each time either changes, a restart or a missed notification does not lose work.
+The exporter is a worker with no HTTP interface that watches ConfigDB for datasets in the `Published dataset` class and compares them with the `Briefcase release` entries it has written. A published dataset with no live briefcase gets one built, and a live briefcase whose dataset is no longer published is withdrawn. The exporter compares the two sets each time either changes, so a restart or a missed notification does not lose work.
 
-To build a briefcase, the exporter downloads the dataset's telemetry from the [Data Access service](../docs/services/data-access.md) as CSV, splits it into one file per device, writes a Parquet copy of each, describes the dataset and its devices as an RO-Crate, and packs all of it into a zipped BagIt bag. It uploads the zip to the [Files service](../docs/services/file-service.md) as a `Briefcase` file and records it in the dataset's `Briefcase release` entry. With delivery turned on, it also writes the zip and a release notice to a sharing platform's Azure Blob Storage container.
+To build a briefcase, the exporter:
 
-The code is split by job:
+1. Downloads the dataset's telemetry from the [Data Access service](../docs/services/data-access.md) as CSV.
+2. Splits the telemetry into one file per device, and writes a Parquet copy of each file.
+3. Describes the dataset and its devices as an RO-Crate.
+4. Packs all of the files into a zipped BagIt bag.
+5. Uploads the zip to the [Files service](../docs/services/file-service.md) as a `Briefcase` file, and records the file in the dataset's `Briefcase release` entry.
+
+With delivery turned on, the exporter also writes the zip and a release notice to a sharing platform's Azure Blob Storage container.
+
+The code is in these files:
 
 | File | Does |
 |---|---|
@@ -35,7 +43,7 @@ The code is split by job:
 
 ## Configuration
 
-The chart template is `deploy/templates/briefcase/briefcase.yaml`. It runs one replica with the `Recreate` strategy, so two exporters never build the same briefcase at once. The Helm values are listed in the [reference](../docs/services/briefcase.md#helm-values).
+The chart template is `deploy/templates/briefcase/briefcase.yaml`. The template runs one replica with the `Recreate` strategy, so two exporters never build the same briefcase at once. The [reference](../docs/services/briefcase.md#helm-values) lists the Helm values.
 
 The exporter reads these environment variables (`bin/exporter.js`):
 
@@ -53,17 +61,17 @@ The exporter signs in as `sv1briefcase`, from the `briefcase-keytabs` Secret, wh
 
 ## Interfaces
 
-- **ConfigDB.** Reads the members of `Published dataset`, each dataset's `Briefcase release` entry, and each device's `General information` and `Device information`. Writes `Briefcase release`. The objects, schemas and the `Briefcase exporter` and `Briefcase releaser` roles come from `acs-service-setup/dumps/briefcase.yaml`, except `Published dataset` and `Release policy`, which are in `acs-service-setup/dumps/data-access.yaml`.
-- **Data Access.** Reads each dataset's metadata, which includes its `Release policy`, and downloads the dataset's telemetry as CSV.
-- **Files.** Creates `File` objects of the `Briefcase` file type and uploads to them, and downloads them again for delivery.
-- **Azure Blob Storage.** With delivery on, writes `briefcases/<uuid>.zip`, `notices/<uuid>.release.json` and `notices/<uuid>.withdraw.json`. It never reads, lists or deletes.
-- **The Admin.** The chart sets `BRIEFCASE_EXPORTER=true` on the Admin when the exporter is on, which shows the **Release** tab on each dataset page.
+- ConfigDB: reads the members of `Published dataset`, each dataset's `Briefcase release` entry, and each device's `General information` and `Device information`. Writes `Briefcase release`. The objects, schemas and the `Briefcase exporter` and `Briefcase releaser` roles come from `acs-service-setup/dumps/briefcase.yaml`, except `Published dataset` and `Release policy`, which are in `acs-service-setup/dumps/data-access.yaml`.
+- Data Access: reads each dataset's metadata, which includes its `Release policy`, and downloads the dataset's telemetry as CSV.
+- Files: creates `File` objects of the `Briefcase` file type and uploads to them, and downloads them again for delivery.
+- Azure Blob Storage: with delivery on, the exporter writes `briefcases/<uuid>.zip`, `notices/<uuid>.release.json` and `notices/<uuid>.withdraw.json`. The exporter never reads, lists or deletes in the container.
+- The Admin: when the exporter is on, the chart sets `BRIEFCASE_EXPORTER=true` on the Admin, which shows the **Release** tab on each dataset page.
 
 The [reference](../docs/services/briefcase.md) lists every UUID, the full grant list of each role and the notice format.
 
 ## Develop
 
-Read the [contributor tutorial](../docs/development/README.md) for the shared setup first. The exporter depends on `lib/js-rx-client` through a `file:` path, so install its dependencies with npm 11.6.0 and `--install-links`, as [Testing ACS](../docs/development/testing.md#install-the-dependencies-first) explains:
+Read the [contributor tutorial](../docs/development/README.md) for the shared setup first. The exporter depends on `lib/js-rx-client` through a `file:` path, so install the exporter's dependencies with npm 11.6.0 and `--install-links`, as [Testing ACS](../docs/development/testing.md#install-the-dependencies-first) explains:
 
 ```sh
 npm install -g npm@11.6.0
@@ -71,13 +79,19 @@ cd acs-briefcase
 npm install --install-links
 ```
 
-The image build writes `lib/git-version.js`, which Git ignores. To run the exporter from a checkout, create it first:
+The image build writes `lib/git-version.js`, which Git ignores. To run the exporter from a checkout, create the file first:
 
 ```sh
 echo 'export const GIT_VERSION="dev";' > lib/git-version.js
 ```
 
-To run it outside the cluster you need a reachable Directory, ConfigDB, Data Access and Files service, credentials for a principal with the `Briefcase exporter` role (for example `SERVICE_USERNAME` and `SERVICE_PASSWORD`), and the variables above. Then run `npm start`, which runs `node bin/exporter.js`.
+To run the exporter outside the cluster, you need:
+
+- a reachable Directory, ConfigDB, Data Access and Files service
+- credentials for a principal with the `Briefcase exporter` role (for example `SERVICE_USERNAME` and `SERVICE_PASSWORD`)
+- the variables above
+
+Then run `npm start`, which runs `node bin/exporter.js`.
 
 To build and push an image of your change, follow [Build and push a service image](../docs/development/README.md#step-6-build-and-push-a-service-image) with `make -C acs-briefcase`. `make` runs ESLint over `bin` and `lib` before the build, and the Makefile sets `k8s.deployment` to `briefcase` for `make deploy`.
 
@@ -97,11 +111,8 @@ node test/validate/make-sample.js "$out"
 python test/validate/check.py "$out"/*.zip
 ```
 
-The `Briefcase exporter` workflow (`.github/workflows/briefcase.yaml`) runs both on pull requests into `dev` and `main` that change `acs-briefcase`.
+The `Briefcase exporter` workflow (`.github/workflows/briefcase.yaml`) runs both checks on pull requests into `dev` and `main` that change `acs-briefcase` or the workflow file.
 
 ## Related
 
-- [Briefcase exporter reference](../docs/services/briefcase.md)
-- [Data Access reference](../docs/services/data-access.md)
-- [Files](../docs/services/file-service.md)
 - [Use datasets](../docs/guides/data/use-datasets.md)

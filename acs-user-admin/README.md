@@ -1,6 +1,6 @@
 # ACS User Admin
 
-`acs-user-admin` is the service behind the Admin's Create User button, which makes a person's Kerberos principal and their Factory+ user in one request. This README is for contributors who change the service, and for operators who need to know what it is allowed to do. To add users, see [Manage users and permissions](../docs/guides/access/manage-users-and-permissions.md).
+`acs-user-admin` is the service behind the Admin's **Create User** button, which makes a person's Kerberos principal and their Factory+ user in one request. To add users, follow [Manage users and permissions](../docs/guides/access/manage-users-and-permissions.md).
 
 | | |
 |---|---|
@@ -13,9 +13,9 @@
 
 ## What User Admin does
 
-A person in ACS needs three things: a principal in the KDC with a password, a `HumanUser` object in the ConfigDB with a name, and a Kerberos identity in the Auth service that links the two. This service does all three in one call, so the Admin can offer a single form.
+A person in ACS needs a principal in the KDC with a password, a `HumanUser` object in the ConfigDB with a name, and a Kerberos identity in the Auth service that links the two. User Admin makes all of them in one call, so the Admin can offer a single form.
 
-For each request it:
+For each request, User Admin:
 
 1. checks that the caller holds `ManageUsers` (`d4a080f8-eca7-4063-b22a-a6f14a4721eb`) on Wildcard, which service setup grants to the Administrator group
 2. turns the principal into a full name in the install's realm, and refuses names in another realm, names with a `/` and names with spaces
@@ -23,16 +23,16 @@ For each request it:
 4. asks the KDC to create the principal with the given password
 5. creates a `HumanUser` object in the ConfigDB, writes its name to the Info app, and adds the Kerberos identity in the Auth service
 
-The service never changes a principal that already exists. If the KDC already holds the name, for example a service principal or a user made by hand, the request fails with 409 and the password is left alone.
+User Admin never changes a principal that already exists. If the KDC already holds the name, for example a service principal or a user made by hand, the request fails with 409 and the password is left alone.
 
-There is no rollback. If step 5 fails after the KDC has made the principal, the principal stays, the response is a 500 that says to finish the account with Link User in the Admin, and a retry gets a 409.
+There is no rollback. If step 5 fails after the KDC has made the principal, the principal stays. The response is a 500 that says to finish the account with **Link User** in the Admin, and a retry gets a 409.
 
 ### What User Admin is allowed to do
 
-The service signs in as `op1useradmin`, which the [Kerberos keys operator](../acs-krb-keys-operator/README.md) creates from `deploy/templates/user-admin/krbkeys.yaml`. Its rights are kept narrow:
+The service signs in as `op1useradmin`, which the [Kerberos keys operator](../acs-krb-keys-operator/README.md) creates from `deploy/templates/user-admin/krbkeys.yaml`. The rights of `op1useradmin` are kept narrow:
 
-- In the KDC, the chart's kadmin ACL gives `op1useradmin` the `a` and `i` rights on `*@<realm>`, so it can add principals and look them up, and cannot change or delete any principal.
-- In Factory+, `acs-service-setup/dumps/user-admin.yaml` lets it read and add Kerberos identities, create principal objects and write the Info app. It has no right to change group membership, so whoever calls it cannot put a new user into a role through it.
+- In the KDC, the chart's kadmin ACL gives `op1useradmin` the `a` and `i` rights on `*@<realm>`. The account can add principals and look them up, and cannot change or delete any principal.
+- In Factory+, `acs-service-setup/dumps/user-admin.yaml` lets the account read and add Kerberos identities, create principal objects and write the Info app. The account has no right to change group membership, so a caller cannot use User Admin to put a new user into a role.
 
 ## Configuration
 
@@ -41,14 +41,14 @@ The service signs in as `op1useradmin`, which the [Kerberos keys operator](../ac
 | `userAdmin.enabled` | `true` | Deploy the service, its principals and its kadmin ACL line |
 | `userAdmin.image.repository` | `acs-user-admin` | The image |
 | `userAdmin.resources` | `{}` | Resource requests and limits for the `user-admin` container |
-| `userAdmin.tlsSecretName` | Not set | A TLS secret for its ingress, in place of `acs.tlsSecretName` |
+| `userAdmin.tlsSecretName` | Not set | A TLS secret for the User Admin ingress, in place of `acs.tlsSecretName` |
 
 The chart sets these environment variables:
 
 | Variable | Value | Meaning |
 |---|---|---|
 | `REALM` | `identity.realm` | The realm new principals are created in |
-| `DIRECTORY_URL` | The in-cluster Directory | How it finds the ConfigDB and Auth service |
+| `DIRECTORY_URL` | The in-cluster Directory | How User Admin finds the ConfigDB and Auth service |
 | `KRB5_CONFIG` | `/config/krb5-conf/krb5.conf` | The chart's Kerberos configuration |
 | `KRB5CCNAME` | `/ccache/krbkeys` | Ticket cache for calls to Factory+ services, kept fresh by the `tgt-creds` sidecar |
 | `KADMIN_CCNAME` | `/ccache/kadmin` | Ticket cache for kadmin, kept fresh by the `kadmin-creds` sidecar |
@@ -57,7 +57,7 @@ The chart sets these environment variables:
 
 ## Interfaces
 
-The service listens on port 8080, behind the `user-admin` Service on port 80, and Traefik serves it at `user-admin.<acs.baseUrl>`.
+The service listens on port 8080, behind the `user-admin` Service on port 80. Traefik serves User Admin at `user-admin.<acs.baseUrl>`.
 
 ### `POST /v1/user`
 
@@ -84,19 +84,33 @@ Request body:
 
 ### `POST /token`
 
-Returns `{"token": ..., "expiry": ...}`, a bearer token that lasts 3 hours, for a caller that signed in with another scheme. Tokens are held in the process's memory, which is why gunicorn runs one worker with four threads.
+Returns `{"token": ..., "expiry": ...}`, a bearer token that lasts 3 hours, for a caller that signed in with another scheme. Tokens are held in the process's memory, so gunicorn runs one worker with four threads.
 
 ### Signing in
 
-Every route needs an `Authorization` header with one of: Basic (a password checked against the KDC), Negotiate (Kerberos), a Keycloak access token, or a token from `/token`. The Admin finds the service through the Directory and calls it with the same sign-in it uses for the other services, and the Create User button only appears for people who hold `ManageUsers`. CORS allows credentials, so the Admin can call it from its own host name.
+Every route needs an `Authorization` header with one of these:
+
+- Basic, with a password checked against the KDC
+- Negotiate (Kerberos)
+- a Keycloak access token
+- a token from `/token`
+
+The Admin finds User Admin through the Directory and calls the service with the same sign-in the Admin uses for the other services. The **Create User** button only appears for people who hold `ManageUsers`. CORS allows credentials, so the Admin can call User Admin from the Admin's own host name.
 
 ## Develop
 
-The code is in `src/amrc/factoryplus/user_admin/`. `app.py` builds the Flask app, `lib/routes.py` holds `POST /v1/user`, `lib/auth.py` handles sign-in and tokens, `lib/oidc.py` checks Keycloak tokens, `lib/kadmin.py` wraps the kadmin bindings and `lib/uuids.py` holds the service's own UUIDs.
+The code is in `src/amrc/factoryplus/user_admin/`:
 
-It depends on two local libraries through Poetry path dependencies: the Python Factory+ client in [`lib/py-service-client`](../lib/py-service-client/README.md) and the kadmin bindings in [`lib/py-python-kadmv`](../lib/py-python-kadmv/README.md).
+- `app.py` builds the Flask app.
+- `lib/routes.py` holds `POST /v1/user`.
+- `lib/auth.py` handles sign-in and tokens.
+- `lib/oidc.py` checks Keycloak tokens.
+- `lib/kadmin.py` wraps the kadmin bindings.
+- `lib/uuids.py` holds the service's own UUIDs.
 
-To build and push the image, run `make` in this folder (see [`mk/README.md`](../mk/README.md)). CI builds it in `.github/workflows/publish.yml`.
+User Admin depends on two local libraries through Poetry path dependencies: the Python Factory+ client in [`lib/py-service-client`](../lib/py-service-client/README.md) and the kadmin bindings in [`lib/py-python-kadmv`](../lib/py-python-kadmv/README.md).
+
+To build and push the image, run `make` in this folder, which uses the [shared Makefile fragments](../mk/README.md). CI builds the image in `.github/workflows/publish.yml`.
 
 ## Test
 
@@ -111,7 +125,6 @@ No CI workflow runs these tests, so run them before you open a pull request.
 
 ## Related
 
-- [Manage users and permissions](../docs/guides/access/manage-users-and-permissions.md)
 - [`acs-identity`](../acs-identity/README.md): the KDC
 - [Access control](../docs/concepts/access-control.md): principals, identities and grants
 - [Create a user directly in the KDC](../docs/design/2026-11-10-create-user-direct-kdc.md): the design record for this service

@@ -4,10 +4,13 @@
 
 <!-- The panel beside the rail: the pages of the area the user is in,
      and for Edge the tree of clusters, nodes and devices. Only pages
-     the user can open are listed (lib/access/sections.js). -->
+     the user can open are listed (lib/access/sections.js). Platform
+     Manager carries a red count of blocked edge clusters. -->
 <script setup>
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, onUnmounted, ref, watch } from 'vue'
+import { Badge } from '@components/ui/badge'
 import { useAccessStore } from '@/store/useAccessStore.js'
+import { usePlatformStore } from '@/store/usePlatformStore.js'
 import { PANEL_WIDTH, clamp_panel, useLayoutStore } from '@/store/layoutStore.js'
 import { rail_areas } from '@/lib/access/sections.js'
 import EdgeNav from '@/components/Nav/EdgeNav.vue'
@@ -17,6 +20,16 @@ const l = useLayoutStore()
 
 const area = computed(() =>
   rail_areas(access.check).find(a => a.key === l.area && a.key !== 'home') ?? null)
+
+/* The blocked count needs the estate, so the panel asks for it every
+ * minute while it lists Platform Manager. */
+const platform = usePlatformStore()
+const WATCHER = 'nav'
+const shows_platform = computed(() => area.value?.items.some(i => i.key === 'platform_manager') ?? false)
+watch(shows_platform, shows => shows ? platform.watch(WATCHER, 60000) : platform.unwatch(WATCHER), { immediate: true })
+onUnmounted(() => platform.unwatch(WATCHER))
+
+const count = item => item.key === 'platform_manager' ? platform.blocked : 0
 
 /* Drag the right edge to resize; double-click it to put it back.
  * The arrow keys move it too, for the keyboard. */
@@ -75,6 +88,8 @@ onBeforeUnmount(stop)
               :class="($route.meta.section === item.key || $route.meta.name === item.title) && 'bg-slate-100 font-medium'">
             <i :class="`fa-solid fa-${item.icon} fa-fw text-xs text-slate-900`"></i>
             <span>{{ item.title }}</span>
+            <Badge v-if="count(item)" variant="destructive" class="ml-auto px-1.5 tabular-nums"
+                :aria-label="`${count(item)} edge cluster${count(item) === 1 ? '' : 's'} blocked`">{{ count(item) }}</Badge>
           </RouterLink>
         </li>
       </ul>

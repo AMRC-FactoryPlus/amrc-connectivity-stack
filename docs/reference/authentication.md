@@ -1,20 +1,22 @@
 # Authentication reference
 
-This page lists the facts about sign-in in ACS that operators and integrators look up: the parts involved, the credentials each service accepts, the Keycloak clients and token claims, the related Helm values and the network ports. For how the pieces fit together, read [Access control](../concepts/access-control.md). For step-by-step tasks, see the guides under [Access](../guides/access/).
+ACS signs people and programs in with Kerberos and Keycloak, and the Auth service decides what each caller may do. The parts, credentials, Keycloak clients, token claims, Helm values and network ports below are those of ACS v7.12.0.
 
-It describes ACS v7.12.0.
+[Access control](../concepts/access-control.md) explains how the parts fit together. The guides under [Access](../guides/access/) give the steps for each task.
 
 ## The parts
 
-| Part | Component | What it does |
+| Part | Component | Role |
 |---|---|---|
 | Kerberos KDC | `acs-identity`, enabled by `identity.enabled` | Holds every password and key for the realm set by `identity.realm`. |
 | Auth service | `acs-auth`, served at `auth.<baseUrl>` | Maps each identity (a Kerberos principal name) to a Factory+ principal UUID, and holds the groups and grants that decide what a principal may do. |
-| Keycloak | Deployment `openid`, image `acs-keycloak`, served at `openid.<baseUrl>`, enabled by `openid.enabled` | Signs people in to the Admin, Grafana, the Visualiser and scripts, and issues JWTs. A plug-in (the Factory+ User Storage SPI) looks users up in the Auth service and checks their password against the KDC, so a Keycloak password is a Kerberos password. |
+| Keycloak | Deployment `openid`, image `acs-keycloak`, served at `openid.<baseUrl>`, enabled by `openid.enabled` | Signs people in to the Admin, Grafana, the Visualiser and scripts, and issues JWTs. |
 | Kerberos keys operator | `acs-krb-keys-operator` | Turns `KerberosKey` resources into KDC principals and Kubernetes Secrets. The chart uses it for the `admin` user, service accounts and edge agents. |
 | User Admin service | `acs-user-admin`, served at `user-admin.<baseUrl>`, enabled by `userAdmin.enabled` | Creates a Kerberos principal and a Factory+ user in one call. The Admin's **Create User** button uses it. |
 
-Permissions are always read live from the Auth service, whichever way a caller signs in.
+In Keycloak, a plug-in (the Factory+ User Storage SPI) looks users up in the Auth service and checks their password against the KDC, so a Keycloak password is a Kerberos password.
+
+Services always read permissions live from the Auth service, whichever way a caller signs in.
 
 ## Principals and names
 
@@ -35,7 +37,7 @@ Permissions are always read live from the Auth service, whichever way a caller s
 
 The chart creates the principal `admin@<identity.realm>` with a random password, and adds it to the `Administrator` group. The group holds full rights on Auth, the Cluster Manager, Command Escalation, ConfigDB, Directory, Git, Files, Data Access, i3X, Grafana (Admin role), User Admin and Gateway Depot. The `admin` principal also has full rights in the KDC's kadmin access list.
 
-Most central services also treat `admin@<identity.realm>` as a root principal that bypasses every permission check (the `ROOT_PRINCIPAL` environment variable). The bypass applies only when the caller is identified by that Kerberos name, which is the case for Basic and Negotiate sign-in. When `admin` signs in through Keycloak (the Admin, Grafana, Postman), the services identify the caller by principal UUID, so the bypass does not apply and the `Administrator` group's grants decide what `admin` can do.
+Most central services also treat `admin@<identity.realm>` as a root principal that bypasses every permission check (the `ROOT_PRINCIPAL` environment variable). The bypass applies only when a service identifies the caller by that Kerberos name, as it does for Basic and Negotiate sign-in. When `admin` signs in through Keycloak (the Admin, Grafana, Postman), the services identify the caller by principal UUID, so the bypass does not apply. The `Administrator` group's grants then decide what `admin` can do.
 
 | Secret | Key | Holds | Notes |
 |---|---|---|---|
@@ -54,7 +56,7 @@ kubectl get secret admin-password -n <namespace> -o jsonpath="{.data.password}" 
 
 ## HTTP authentication schemes
 
-Every central HTTP service built on `@amrc-factoryplus/service-api` reads the `Authorization` header and accepts four kinds of credential. The User Admin service, which is written in Python, accepts the same four.
+Every central HTTP service built on `@amrc-factoryplus/service-api` reads the `Authorization` header and accepts the credentials in the table below. The User Admin service is written in Python and accepts the same credentials.
 
 | Header | Credential | How the service checks it |
 |---|---|---|
@@ -93,11 +95,11 @@ The chart sets `OIDC_DISCOVERY_URL` on these 13 deployments when `openid.enabled
 
 "Yes" in the last column means the chart creates an `HTTP/<host>.<baseUrl>` key for the service, which a Kerberos ticket from a workstation needs.
 
-The first release in which central services accept Keycloak JWTs is v6.0.0.
+Central services have accepted Keycloak JWTs since v6.0.0.
 
 ### Identity forwarding
 
-When a service handles a request that came with a JWT and then calls another ACS service, it sends the same JWT on that call. The downstream service checks the token itself and applies the original caller's permissions, so a request keeps the caller's identity end to end. Data Access and Gateway Depot do not forward the token, because they check the caller's permissions themselves and then make onward calls with their own identity. Requests that came in with Basic, Negotiate or an opaque token use the service's own Kerberos identity for onward calls.
+When a service handles a request that came with a JWT and then calls another ACS service, it sends the same JWT on that call. The downstream service checks the token itself and applies the original caller's permissions. A request therefore keeps the caller's identity end to end. Data Access and Gateway Depot do not forward the token, because they check the caller's permissions themselves and then make onward calls with their own identity. Requests that came in with Basic, Negotiate or an opaque token use the service's own Kerberos identity for onward calls.
 
 ### Who am I
 
@@ -113,7 +115,7 @@ The Auth service answers these for any signed-in caller with no extra permission
 
 ### Endpoints
 
-`<realm-url>` is `https://openid.<baseUrl>/realms/<openid.realm>` (`http://` when `acs.secure` is `false`). With the defaults that is `https://openid.acs.example.com/realms/factory_plus`.
+`<realm-url>` is `https://openid.<baseUrl>/realms/<openid.realm>` (`http://` when `acs.secure` is `false`). With the defaults, `<realm-url>` is `https://openid.acs.example.com/realms/factory_plus`.
 
 | Endpoint | URL |
 |---|---|
@@ -128,7 +130,7 @@ The Auth service answers these for any signed-in caller with no extra permission
 ### Realm settings made by service setup
 
 - Users sign in with a user name, not an email address. Self-registration is off.
-- A user name without `@` gets `@<identity.realm>` added. Keycloak lower-cases the user name, and the plug-in retries with the realm part in capitals, so keep the user part of every Kerberos name in lower case.
+- A user name without `@` gets `@<identity.realm>` added. Keycloak lower-cases the user name. The plug-in then retries with the realm part in capitals, so keep the user part of every Kerberos name in lower case.
 - SSL is required for external requests when `acs.secure` is `true`.
 - The login theme is `openid.loginTheme` (default `factory-plus`).
 - Keycloak's profile actions (update profile, verify profile, verify email) are turned off, because the plug-in cannot write to Factory+.
@@ -140,7 +142,7 @@ Keycloak's own administration console is on the same host. Its master-realm admi
 
 ### Default clients
 
-The chart's `serviceSetup.config.openidClients` declares these four. Service setup creates or updates every enabled client on each install and upgrade. Setting `enabled: false` stops service setup managing a client but does not delete one that already exists in Keycloak.
+The chart's `serviceSetup.config.openidClients` declares the clients below. Service setup creates or updates every enabled client on each install and upgrade. Setting `enabled: false` stops service setup managing a client but does not delete one that already exists in Keycloak.
 
 | Client | Type | Used by | Flows |
 |---|---|---|---|
@@ -172,7 +174,7 @@ Each entry under `serviceSetup.config.openidClients` is keyed by the client ID. 
 | `alsoAtBaseUrl` | `false` | Also accept `<proto>://<baseUrl>` as a root, as the Admin does. |
 | `builtin` | `false` | `true` means the client already exists in the realm: service setup only adds the claim mappers to it and makes no secret. |
 
-A list you set (such as `redirectUris`) replaces the default for that field, so removing an entry from your list removes it from Keycloak on the next run. Every client that service setup creates also gets `backchannel.logout.session.required` set to `true`, and every enabled client, `builtin` ones included, gets the two Factory+ claim mappers below.
+A list you set (such as `redirectUris`) replaces the default for that field, so removing an entry from your list removes it from Keycloak on the next run. Every client that service setup creates also gets `backchannel.logout.session.required` set to `true`. Every enabled client, `builtin` ones included, gets the two Factory+ claim mappers below.
 
 ### Token claims
 
@@ -182,7 +184,7 @@ A list you set (such as `redirectUris`) replaces the default for that field, so 
 | `fp_permissions` | The UUIDs of the permissions the user holds on the Wildcard target (`00000000-0000-0000-0000-000000000000`), with groups expanded. Grants on any other target are not listed. When the user holds none, the claim is left out of the token rather than sent as an empty list. |
 | `preferred_username` | The user's Kerberos name, for example `jane.smith@ACS.EXAMPLE.COM`. Factory+ has no email field, so applications that want an email use this. |
 
-The two `fp_` claims are in the ID token, the access token, the user info response and the introspection response. ACS services never use `fp_permissions` for access decisions. They read grants live from the Auth service, so a revoked grant takes effect on the next request. The claim is for applications such as Grafana that map permissions to their own roles.
+The two `fp_` claims are in the ID token, the access token, the user info response and the introspection response. ACS services never use `fp_permissions` for access decisions. The services read grants live from the Auth service, so a revoked grant takes effect on the next request. `fp_permissions` is for applications such as Grafana that map permissions to their own roles.
 
 ### Service accounts
 
@@ -210,11 +212,11 @@ Any Factory+ user who signs in becomes at least a Viewer. Grafana's InfluxDB dat
 
 ## MQTT
 
-The MQTT broker at `mqtt.<baseUrl>` accepts three credentials:
+The MQTT broker at `mqtt.<baseUrl>` accepts these credentials:
 
 - A user name and Kerberos password. Use the full Kerberos name (`jane.smith@ACS.EXAMPLE.COM`) as the user name.
 - MQTT 5 enhanced authentication with method `GSSAPI` (a Kerberos ticket).
-- A Keycloak JWT as the password. The user name is ignored. The identity is `fp_principal_uuid`, or `preferred_username` if that is missing.
+- A Keycloak JWT as the password, with any user name. The broker takes the caller's identity from `fp_principal_uuid`, or from `preferred_username` if the token has no `fp_principal_uuid`.
 
 Edge Agents use the Kerberos password of their own `nd1/` principal.
 
@@ -230,7 +232,7 @@ The chart exposes these TCP ports on the Traefik load balancer. There is no UDP 
 | 8883 | MQTT over TLS | Yes | `traefik.ports.mqttsecure` |
 | 1883 | MQTT without TLS | No | `traefik.ports.mqtt` |
 
-The Kerberos routes match any host name, so any DNS name that points at the ACS load balancer works. With the usual wildcard record for `*.<baseUrl>`, `kdc.<baseUrl>` and `kadmin.<baseUrl>` both work. HTTP services use ports 80 and 443 as usual. See [Hostnames and ports](hostnames-and-ports.md) for the full list.
+The Kerberos routes match any host name, so any DNS name that points at the ACS load balancer works. With the usual wildcard record for `*.<baseUrl>`, `kdc.<baseUrl>` and `kadmin.<baseUrl>` both work. HTTP services use ports 80 and 443 as usual, and [Hostnames and ports](hostnames-and-ports.md) has the full list.
 
 ## Helm values
 
@@ -270,4 +272,4 @@ Request body, all fields non-empty strings:
 | `409` | The Auth service or the KDC already has that principal. The service never changes an existing principal. |
 | `500` | The KDC principal could not be made, or it was made but the Factory+ user was not. In the second case, finish it with **Link User** in the Admin. |
 
-The new user belongs to no group and holds no grants. ACS has no API that changes or resets a password. See [Manage users and permissions](../guides/access/manage-users-and-permissions.md).
+The new user belongs to no group and holds no grants. ACS has no API that changes or resets a password. [Manage users and permissions](../guides/access/manage-users-and-permissions.md) covers giving the new user access.

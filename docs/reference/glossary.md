@@ -1,18 +1,18 @@
 # Glossary
 
-This page defines the terms used across the ACS documentation and the Admin, in alphabetical order. It is for anyone who meets a word in ACS and wants to know what it means here. Each entry links to the page that explains the idea in full.
+The ACS documentation and the Admin use the terms below, listed in alphabetical order. Each entry links to the page that explains the idea in full.
 
-ACS implements the [Factory+ framework](https://factoryplus.app.amrc.co.uk), which has its own glossary. Where the framework and ACS use different names for the same thing, this page uses the name ACS uses in its code and the Admin.
+ACS implements the [Factory+ framework](https://factoryplus.app.amrc.co.uk), which has its own [glossary](https://factoryplus.app.amrc.co.uk/docs/glossary). Where the framework and ACS use different names for the same thing, this glossary uses the name from the ACS code and the Admin.
 
 | Term | Meaning in ACS | Read more |
 |---|---|---|
-| ACS | The AMRC Connectivity Stack, the open-source implementation of Factory+. It is one Helm chart for the central cluster, plus the edge charts and images. | [How ACS works](../concepts/how-acs-works.md) |
+| ACS | The AMRC Connectivity Stack, the open-source implementation of Factory+. ACS is one Helm chart for the central cluster, plus the edge charts and images. | [How ACS works](../concepts/how-acs-works.md) |
 | Address (driver) | A string, in a format each driver defines, that names one data source on a device, such as a register or an OPC UA node. | [Edge Agent and drivers](../concepts/edge-agent-and-drivers.md) |
 | Admin (ACS Admin) | The ACS web console at `admin.<baseUrl>`. | [Components](components.md) |
 | Alert | An object that follows the Alert schema, published in a device's birth. The Directory keeps a list of them. | [How ACS works](../concepts/how-acs-works.md) |
 | Allow historian writes | A switch for each device on its page in the Admin, on unless you turn it off. When it is off, the Edge Agent marks every metric of the device as transient, so the device still publishes live data but neither historian stores any of it. Each metric keeps its own **Record** setting, which applies again when you turn the switch back on. | [Data and the UNS](../concepts/data-and-the-uns.md#two-influxdb-buckets-hold-the-history) |
 | Application (ConfigDB) | A ConfigDB object that stands for one kind of configuration, such as Edge Agent config. ConfigDB holds at most one JSON entry for each pair of application and object. | [ConfigDB object model](../concepts/configdb-object-model.md) |
-| Auth | The authorisation service. It holds principals, identities, groups and grants, and tells other services what a principal may do. | [Access control](../concepts/access-control.md) |
+| Auth | The authorisation service. Auth holds principals, identities, groups and grants, and tells other services what a principal may do. | [Access control](../concepts/access-control.md) |
 | Birth (NBIRTH, DBIRTH) | The Sparkplug message a node (NBIRTH) or device (DBIRTH) publishes when it comes online, listing all its metrics. | [Data and the UNS](../concepts/data-and-the-uns.md) |
 | Bootstrap | The one-off script that joins a new edge cluster to the central cluster. The Cluster Manager serves it. | [Edge clusters](../concepts/edge-clusters.md) |
 | Bridge (UNS bridge) | An edge chart that copies UNS topics from ACS to another MQTT broker. | [Edge clusters](../concepts/edge-clusters.md) |
@@ -23,21 +23,21 @@ ACS implements the [Factory+ framework](https://factoryplus.app.amrc.co.uk), whi
 | Class | A ConfigDB object that groups other objects. Every object has a primary class, and can be a member of others. | [ConfigDB object model](../concepts/configdb-object-model.md) |
 | Cluster Manager | The central service that sets up edge clusters: their Git repositories, bootstrap scripts, enrolment tokens and sealed secrets. | [Edge clusters](../concepts/edge-clusters.md) |
 | Command Escalation (cmdesc) | The service that checks a client may send a command to a device, then sends the Sparkplug command for it. | [How ACS works](../concepts/how-acs-works.md) |
-| Composite permission | A group of permissions. Granting it grants every permission in it. | [Access control](../concepts/access-control.md) |
+| Composite permission | A group of permissions. Granting the composite permission grants every permission in the group. | [Access control](../concepts/access-control.md) |
 | ConfigDB (Configuration Store) | The central store of objects, classes and JSON configuration entries. Almost all ACS configuration lives here. | [ConfigDB object model](../concepts/configdb-object-model.md) |
 | Connection | One instance of a driver talking to one endpoint, such as a PLC or an OPC UA server. One connection can serve several devices. | [Edge Agent and drivers](../concepts/edge-agent-and-drivers.md) |
 | Data Access | The service for defining datasets and downloading their data. | [Data Access](../services/data-access.md) |
 | Dataset | A named selection of device or UNS history that Data Access serves. | [Use datasets](../guides/data/use-datasets.md) |
-| Deadband | The smallest change from the last reported value that the Edge Agent publishes for a numeric metric, set for each metric in the origin map. It is a number in the metric's own units, or a percentage of the range from the metric's **Eng_Low** to **Eng_High**. A metric with no deadband is published on every change. | [Edge Agent and drivers](../concepts/edge-agent-and-drivers.md) |
+| Deadband | The smallest change from the last reported value that the Edge Agent publishes for a numeric metric, set for each metric in the origin map. The deadband is a number in the metric's own units, or a percentage of the range from the metric's **Eng_Low** to **Eng_High**. A metric with no deadband is published on every change. | [Edge Agent and drivers](../concepts/edge-agent-and-drivers.md) |
 | Death (NDEATH, DDEATH) | The Sparkplug message that marks a node (NDEATH) or device (DDEATH) offline. | [Data and the UNS](../concepts/data-and-the-uns.md) |
+| Default dataset | The dataset that Data Access makes for every placed device, named after the device, which serves the device's history from the UNS bucket. Data Access keeps the default dataset, so nobody edits it. The default dataset is the only whole-device dataset Data Access allows for that device. | [Data and the UNS](../concepts/data-and-the-uns.md#datasets) |
 | Device | A ConfigDB object of class Device, which is also a Sparkplug device under an Edge Agent's node. | [Edge Agent and drivers](../concepts/edge-agent-and-drivers.md) |
-| Default dataset | The dataset that Data Access makes for every placed device, named after the device, which serves the device's history from the UNS bucket. Data Access keeps it, so nobody edits it, and it is the only whole-device dataset Data Access allows for that device. | [Data and the UNS](../concepts/data-and-the-uns.md#datasets) |
 | Device data | A composite permission that lets a principal read a device through i3X and build datasets from it. | [Access control](../concepts/access-control.md) |
 | Directory | The service that tells clients where each service is, and records which Sparkplug devices are online. | [How ACS works](../concepts/how-acs-works.md) |
-| Driver | A container that talks one device protocol and passes the data to the Edge Agent. It runs beside the Edge Agent in its pod and talks to it over a small MQTT broker inside the Edge Agent, on topics under `fpEdge1/`. Also called a split driver. | [Edge Agent and drivers](../concepts/edge-agent-and-drivers.md) |
+| Driver | A container that talks one device protocol and passes the data to the Edge Agent. The driver runs beside the Edge Agent in its pod and talks to the Edge Agent over a small MQTT broker inside the Edge Agent, on topics under `fpEdge1/`. Also called a split driver. | [Edge Agent and drivers](../concepts/edge-agent-and-drivers.md) |
 | Driver definition | A ConfigDB entry that describes a driver: its image, its connection form and how the Admin shows it. | [Drivers](drivers.md) |
 | Dump | A YAML file of ConfigDB objects, grants or service records that service-setup loads on every install and upgrade. | [Components](components.md) |
-| Edge Agent | The Sparkplug node on an edge cluster. It reads its configuration from ConfigDB, collects data from its drivers and publishes it to the central MQTT broker. | [Edge Agent and drivers](../concepts/edge-agent-and-drivers.md) |
+| Edge Agent | The Sparkplug node on an edge cluster. The Edge Agent reads its configuration from ConfigDB, collects data from its drivers and publishes it to the central MQTT broker. | [Edge Agent and drivers](../concepts/edge-agent-and-drivers.md) |
 | Edge cluster | A Kubernetes cluster on the shop floor that the central cluster manages through Flux. Each edge cluster is one Sparkplug group. | [Edge clusters](../concepts/edge-clusters.md) |
 | Edge deployment | A ConfigDB entry that says which chart to run on which edge cluster, and with what values. | [Manage edge deployments](../guides/edge/manage-edge-deployments.md) |
 | Edge Monitor | The service on each edge cluster that reports the cluster's health as a Sparkplug node and asks Edge Agents to reload when their configuration changes. | [Edge clusters](../concepts/edge-clusters.md) |
@@ -47,9 +47,9 @@ ACS implements the [Factory+ framework](https://factoryplus.app.amrc.co.uk), whi
 | ETag | The revision UUID of a ConfigDB entry. A client sends it in `If-Match` so its update fails if someone else changed the entry first. | [ConfigDB object model](../concepts/configdb-object-model.md) |
 | Factory+ | The open framework for industrial data that ACS implements. | [factoryplus.app.amrc.co.uk](https://factoryplus.app.amrc.co.uk) |
 | Floating deployment | An edge deployment that is not pinned to one host, so Kubernetes can run it on any host in the edge cluster and move it if that host goes offline. | [Edge clusters](../concepts/edge-clusters.md) |
-| Flux | The GitOps tool on each edge cluster. It pulls manifests and charts from the central Git server and applies them. | [Edge clusters](../concepts/edge-clusters.md) |
+| Flux | The GitOps tool on each edge cluster. Flux pulls manifests and charts from the central Git server and applies them. | [Edge clusters](../concepts/edge-clusters.md) |
 | Gateway Depot | The service that provisions cell gateways: a person boots a blank PC from the depot stick, approves it in the Admin, and Gateway Depot installs it and enrols it as an edge cluster. | [Gateway Depot](../services/gateway-depot.md) |
-| Grant | A rule that a principal may use a permission on a target. Grants only allow, there is no deny. | [Access control](../concepts/access-control.md) |
+| Grant | A rule that a principal may use a permission on a target. Grants only allow, and there is no deny. | [Access control](../concepts/access-control.md) |
 | Group (Auth) | A class of principals. A grant to the group applies to every principal in it. | [Access control](../concepts/access-control.md) |
 | Group (Sparkplug) | The first level of a Sparkplug address. In ACS each edge cluster is one group, named `<organisation>-<cluster name>`. | [Data and the UNS](../concepts/data-and-the-uns.md) |
 | Helm chart template | A ConfigDB entry for a chart that can be deployed to edge clusters, such as the Edge Agent chart. | [Manage edge deployments](../guides/edge/manage-edge-deployments.md) |
@@ -58,7 +58,7 @@ ACS implements the [Factory+ framework](https://factoryplus.app.amrc.co.uk), whi
 | i3X | An open REST and server-sent events API specification for industrial data. `acs-i3x` implements it over the ACS object tree, read-only. | [i3X](../services/i3x.md) |
 | Identity (Auth) | A login name mapped to a principal: a Kerberos name such as `alice@ACS.EXAMPLE.COM`, or a Sparkplug address. | [Access control](../concepts/access-control.md) |
 | Instance_UUID | A metric that names one object instance, so its history can be found even if it moves to a different Sparkplug address. | [Data and the UNS](../concepts/data-and-the-uns.md) |
-| ISA-95 placement | Where a device sits in the site's ISA-95 hierarchy. It decides the device's UNS topic. | [ISA-95 placement](../services/isa95-placement.md) |
+| ISA-95 placement | Where a device sits in the site's ISA-95 hierarchy. The placement decides the device's UNS topic. | [ISA-95 placement](../services/isa95-placement.md) |
 | ISA-95 vocabulary | A site's tree of Enterprise, Site, Area, Work Center and Work Unit nodes, which devices are placed in. | [ISA-95 placement](../services/isa95-placement.md) |
 | KDC | The Kerberos Key Distribution Centre, which `acs-identity` runs (MIT Kerberos). | [Authentication reference](authentication.md) |
 | KerberosKey | A Kubernetes custom resource. The KerberosKey operator turns each one into a Kerberos principal, with its keytab or password in a Secret. | [Access control](../concepts/access-control.md) |
@@ -84,11 +84,11 @@ ACS implements the [Factory+ framework](https://factoryplus.app.amrc.co.uk), whi
 | Schema library | The shared set of schemas, published as the `acs-schemas` image, that service-setup loads into ConfigDB. `acs.schemas.image.tag` pins the version. | [Helm values](helm-values.md#acs) |
 | Schema_UUID | A metric that names the schema a device, or part of a device, follows. | [Data and the UNS](../concepts/data-and-the-uns.md) |
 | Self | A special grant target meaning the principal that makes the request. | [Access control](../concepts/access-control.md) |
-| Service-setup | The Job that runs on every install and upgrade. It loads dumps and configuration into the services and runs migrations. | [Components](components.md) |
+| Service-setup | The Job that runs on every install and upgrade. Service-setup loads dumps and configuration into the services and runs migrations. | [Components](components.md) |
 | Soft gateway | A name for an Edge Agent that reads another system, such as a database or a building management system, rather than a machine on the shop floor. | [Edge clusters](../concepts/edge-clusters.md#edge-agents-that-read-other-systems) |
 | Sparkplug address | The group, node and device names that place a participant in the Sparkplug topic tree. | [Data and the UNS](../concepts/data-and-the-uns.md) |
 | Sparkplug B | The specification for MQTT topics, payloads and sessions that all ACS device data uses. ACS timestamps are in nanoseconds, where standard Sparkplug uses milliseconds. | [Data and the UNS](../concepts/data-and-the-uns.md) |
-| Specialised host | An edge cluster host with the taint `factoryplus.app.amrc.co.uk/specialised`, which keeps floating deployments and the edge cluster's own services off it, so it only runs the deployments pinned to it. | [Edge clusters](../concepts/edge-clusters.md) |
+| Specialised host | An edge cluster host with the taint `factoryplus.app.amrc.co.uk/specialised`. The taint keeps floating deployments and the edge cluster's own services off the host, so the host only runs the deployments pinned to it. | [Edge clusters](../concepts/edge-clusters.md) |
 | Split driver | See Driver. | [Edge Agent and drivers](../concepts/edge-agent-and-drivers.md) |
 | Transient metric | A metric that is published live but not stored by the historians. The Edge Agent marks a metric transient in its birth when the metric's **Record** switch is off, or when its device's **Allow historian writes** switch is off. | [Data and the UNS](../concepts/data-and-the-uns.md) |
 | Unowned | A special ConfigDB object that stands in as the owner of objects nobody owns. Objects that the root principal (`admin`) creates are owned by Unowned, and any client may give ownership of its own objects to it. | [ConfigDB object model](../concepts/configdb-object-model.md) |
@@ -96,9 +96,3 @@ ACS implements the [Factory+ framework](https://factoryplus.app.amrc.co.uk), whi
 | UNS ingester | The part of `acs-ingest` that republishes Sparkplug device data on the UNS. | [Data and the UNS](../concepts/data-and-the-uns.md) |
 | Visualiser | A live picture of MQTT traffic by device, in the Admin and as a standalone service. | [Components](components.md) |
 | Wildcard | A special grant target meaning any target. | [Access control](../concepts/access-control.md) |
-
-## Related
-
-- [How ACS works](../concepts/how-acs-works.md)
-- [Components](components.md)
-- [Factory+ framework glossary](https://factoryplus.app.amrc.co.uk/docs/glossary)

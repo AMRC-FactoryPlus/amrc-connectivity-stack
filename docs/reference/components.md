@@ -1,8 +1,8 @@
 # Components
 
-This page lists every component directory in the ACS repository, grouped by type, with what each one is, its language and its status. It is for operators who want to know what a pod or image is, and for contributors looking for the code behind a feature. Each directory name links to that component's README, which has its configuration, interfaces and build steps.
+The ACS repository keeps each component in its own directory: central services, edge components, edge drivers, images, libraries and tools. The tables below give each directory's purpose, language and status. Each directory name links to the component's README, with its configuration, interfaces and build steps.
 
-For how the components work together, read [How ACS works](../concepts/how-acs-works.md). For the edge drivers in more detail (protocols, Edge Scout support and first release), read [Drivers](drivers.md).
+[How ACS works](../concepts/how-acs-works.md) explains how the components work together. [Drivers](drivers.md) has more on the edge drivers, including their protocols, Edge Scout support and first release.
 
 ## Status values
 
@@ -17,7 +17,7 @@ The "Turned on by" column names the key in [`deploy/values.yaml`](../../deploy/v
 
 ## Central services
 
-These run on the central cluster and are installed by the ACS Helm chart in [`deploy/`](../../deploy/).
+The ACS Helm chart in [`deploy/`](../../deploy/) installs these services on the central cluster.
 
 | Directory | What it is | Language | Status | Turned on by |
 |---|---|---|---|---|
@@ -49,7 +49,7 @@ These run on the central cluster and are installed by the ACS Helm chart in [`de
 
 ## Edge components
 
-These run on edge clusters. The central chart does not install them. Flux on each edge cluster installs them from the edge Helm charts held in the central Git server. [Edge clusters](../concepts/edge-clusters.md) explains how.
+These components run on edge clusters, and the central chart does not install them. Flux on each edge cluster installs them from the edge Helm charts held in the central Git server, as [Edge clusters](../concepts/edge-clusters.md) explains.
 
 | Directory | What it is | Language | Status | Installed by |
 |---|---|---|---|---|
@@ -60,7 +60,7 @@ These run on edge clusters. The central chart does not install them. Flux on eac
 
 ## Edge drivers
 
-Each driver is a container that runs beside the Edge Agent in its pod and talks one device protocol. [Drivers](drivers.md) has the full table, with the reason for each Beta and Experimental status, and [Edge Agent and drivers](../concepts/edge-agent-and-drivers.md) explains how they work.
+Each driver is a container that runs beside the Edge Agent in its pod and talks one device protocol. [Drivers](drivers.md) has the full table, with the reason for each Beta and Experimental status. [Edge Agent and drivers](../concepts/edge-agent-and-drivers.md) explains how drivers work.
 
 | Directory | Protocol or device | Language | Status |
 |---|---|---|---|
@@ -93,7 +93,7 @@ These directories build images that other parts of ACS use. None of them is a se
 
 ## Libraries
 
-These are shared code that services and drivers depend on, mostly through local `file:` dependencies. [Libraries](../development/libraries.md) explains how to use and build them.
+These directories hold shared code that services and drivers depend on, mostly through local `file:` dependencies. [Libraries](../development/libraries.md) explains how to use and build the libraries.
 
 | Directory | What it is | Language | Status |
 |---|---|---|---|
@@ -140,8 +140,4 @@ The chart also installs these upstream components. They have no directory of the
 
 ## Related
 
-- [How ACS works](../concepts/how-acs-works.md)
 - [Hostnames and ports](hostnames-and-ports.md)
-- [Helm values](helm-values.md)
-- [Drivers](drivers.md)
-- [Libraries](../development/libraries.md)

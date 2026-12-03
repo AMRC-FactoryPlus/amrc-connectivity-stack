@@ -1,8 +1,8 @@
 # Change-notify API (notify v2)
 
-This page is the specification of the standard Factory+ change-notify interface, which lets a client of a Factory+ HTTP service stay up to date with changes to the information that service holds. It is for developers who write a client that watches a service for changes, or who add the interface to a service.
+Notify v2 is version 2 of the standard Factory+ change-notify interface. Change-notify lets a client of a Factory+ HTTP service stay up to date with changes to the information the service holds. Client developers use notify v2 to watch a service for changes, and service developers add it to a service.
 
-Without this interface, a client that needs to follow changes has to poll the HTTP API and compare each answer with the last. Change-notify lets the client open one WebSocket to the service and subscribe to HTTP requests over it, after which the service sends a new response each time the answer to a request changes. Each update carries the new content of the resource, so the client needs no extra GET and cannot miss a change between a notification and its own read.
+Without change-notify, a client that needs to follow changes has to poll the HTTP API and compare each answer with the last. With change-notify, the client opens one WebSocket to the service and subscribes to HTTP requests over the socket. The service then sends a new response each time the answer to a request changes. Each update carries the new content of the resource, so the client needs no extra GET and cannot miss a change between a notification and its own read.
 
 The set of notifications a principal may request depends on that principal's permissions, so in practice most notifications have only one consumer. For this reason, and to avoid the need for dynamic MQTT access rules, the interface runs over a WebSocket provided by the service and does not use Sparkplug.
 
@@ -20,39 +20,39 @@ These ACS services serve notify v2, all at `notify/v2` under the service's own U
 
 The JavaScript server is `lib/js-service-api/lib/notify-v2.js`, which a service uses through the `Notify` class of `@amrc-factoryplus/service-api`. The Java server is in `acs-metadb/src/main/java/uk/co/amrc/factoryplus/notify/`.
 
-There are two client libraries. In JavaScript, `@amrc-factoryplus/rx-client` (`lib/js-rx-client/lib/notify-v2.js`) gives each service interface methods that return RxJS Observables. In Java, `FPNotifyV2` in `lib/java-service-client` does the same job.
+In JavaScript, the client library `@amrc-factoryplus/rx-client` (`lib/js-rx-client/lib/notify-v2.js`) gives each service interface methods that return RxJS Observables. In Java, `FPNotifyV2` in `lib/java-service-client` does the same job.
 
 ## Namespacing
 
-The HTTP endpoints here are all namespaced under `notify/v2`.
+The HTTP endpoints of notify v2 are all namespaced under `notify/v2`.
 
 The core Factory+ service specification reserves every top-level path that does not match `/^v[0-9]/` for future extensions to the core specification, so a service must always define its own API under a version number prefix.
 
 The Auth service is an exception, because it also serves `/authn`, `/authz`, `/load` and `/editor` beside `/v2`.
 
-The top-level prefix `notify/` is reserved for standard change-notify APIs. The prefix `notify/v2` is reserved for the API on this page and for future compatible extensions.
+The top-level prefix `notify/` is reserved for standard change-notify APIs. The prefix `notify/v2` is reserved for notify v2 and for future compatible extensions.
 
 The path component of a WebSocket request follows the same rules as any other HTTP request.
 
 ## Other versions
 
-This page defines version 2. Versions 0 and 1 sent changes over Sparkplug, and no ACS service serves them. The version 1 proposal is kept as a [design record](../design/dyn-deploy/notify-v1.md).
+Versions 0 and 1 of change-notify sent changes over Sparkplug, and no ACS service serves them. The version 1 proposal is kept as a [design record](../design/dyn-deploy/notify-v1.md).
 
 ## WebSocket interface
 
 The client opens a WebSocket at the path `notify/v2`, resolved under the service's URL prefix as usual, and translated to the `ws` or `wss` scheme if the WebSocket library needs it. The client must not request a sub-protocol in the WebSocket negotiation.
 
-The WebSocket client in a web browser cannot set the HTTP headers needed for authentication, so the first exchange on the socket is an authentication exchange, as the next section describes. Every later message on the WebSocket must be a text frame that contains exactly one JSON value, because message boundaries are significant. Messages from the client are subscription requests, and messages from the server are updates.
+The WebSocket client in a web browser cannot set the HTTP headers needed for authentication, so the first exchange on the socket is an authentication exchange, which [Authentication](#authentication) describes. Every later message on the WebSocket must be a text frame that contains exactly one JSON value, because message boundaries are significant. Messages from the client are subscription requests, and messages from the server are updates.
 
 For each open WebSocket the server keeps a list of subscriptions. Each subscription maps to a request to the service's plain HTTP API, and makes the server send a response whenever the resource the subscription names has changed. The client could get the same result by polling the HTTP endpoint and ignoring identical responses, so only idempotent HTTP requests can be subscribed to.
 
-The client remembers its own list of subscriptions, because the server does not report it. If the WebSocket closes for any reason, including a network problem, the server drops the list, and the client must subscribe again once it has reconnected.
+The client remembers its own list of subscriptions, because the server does not report the list. If the WebSocket closes for any reason, including a network problem, the server drops the list, and the client must subscribe again once it has reconnected.
 
 ### Authentication
 
 The first message from the client must be a text message containing the string `Bearer ` followed by a valid bearer token for the service. `Bearer` is case-sensitive and is followed by exactly one space, and the message must end straight after the token with no whitespace or newline. The client must not send any more messages until it has received a successful response.
 
-The token is one the service would accept in an HTTP `Authorization: Bearer` header. In ACS that is either a token from the service's own `POST /token` endpoint or, when OpenID is turned on, a Keycloak JWT.
+The token is one the service would accept in an HTTP `Authorization: Bearer` header. In ACS the token is either a token from the service's own `POST /token` endpoint or, when OpenID is turned on, a Keycloak JWT.
 
 The service must reply with a text message of exactly three characters, which is an HTTP status code from this table:
 
@@ -96,7 +96,7 @@ Some subscription types and statuses add more keys.
 
 #### Subscription status code
 
-The `status` key is the status of the subscription, which is a different thing from the status inside an HTTP response update. It broadly follows HTTP conventions, so a `2xx` code means the subscription is active and a `4xx` or `5xx` code means the subscription is closed. The meanings of `1xx` and `3xx` codes are not defined. These codes are valid:
+The `status` key is the status of the subscription, which is a different thing from the status inside an HTTP response update. The subscription status broadly follows HTTP conventions, so a `2xx` code means the subscription is active and a `4xx` or `5xx` code means the subscription is closed. The meanings of `1xx` and `3xx` codes are not defined. These codes are valid:
 
 | Status | Meaning |
 |---|---|
@@ -119,17 +119,17 @@ A 201 or 200 update must include a `response` key, and may include other keys de
 * `headers` (optional): HTTP headers that a plain HTTP request would have returned. These may be an object or an array, read as in the Fetch specification.
 * `body` (optional): A value that would have been encoded as JSON and returned as the response body.
 
-So only JSON bodies can be returned through this interface. The service includes only the headers it considers meaningful, which normally leaves out `Cache-Control`, and a missing `Content-Type` means `application/json`.
+Because `body` is a JSON value, only JSON bodies can be returned through this interface. The service includes only the headers it considers meaningful, which normally leaves out `Cache-Control`, and a missing `Content-Type` means `application/json`.
 
-This status code is the status of the resource being watched, not of the subscription. For example, an update with 201/404 status (subscription status 201, HTTP status 404) is a first response saying the resource does not exist, and a later 200/201 update might say that it has been created.
+The HTTP status code in `response` is the status of the resource being watched, not of the subscription. For example, an update with 201/404 status (subscription status 201, HTTP status 404) is a first response saying the resource does not exist, and a later 200/201 update might say that it has been created.
 
-The HTTP status code here differs from a standalone HTTP response in these ways:
+The HTTP status code in an update differs from a standalone HTTP response in these ways:
 
 * A 201 status code may say that a resource has been created, even though a GET would not normally return 201.
 * A 204 status code may say that a resource exists but its content is not being returned.
 * A 412 status code may say, where a subscription watches more than one resource, that this resource has left the set being watched.
 
-A service may answer 403 where permission is denied, or may hide the resource from the client altogether with a 404. Either way, it should follow one strategy, and that strategy should match its HTTP API.
+A service may answer 403 where permission is denied, or may hide the resource from the client altogether with a 404. Either way, the service should follow one strategy, which should match its HTTP API.
 
 #### Slow clients
 
@@ -144,7 +144,7 @@ The JavaScript server holds back updates once 8 MiB is waiting to be sent to a c
 
 ## Subscription methods
 
-Each method on this page requests a different form of subscription. A service supports subscriptions to only some of its HTTP requests, and answers any other subscription request with subscription status 404.
+Each subscription method requests a different form of subscription. A service supports subscriptions to only some of its HTTP requests, and answers any other subscription request with subscription status 404.
 
 Method names are case-sensitive.
 
@@ -154,16 +154,16 @@ CLOSE removes an existing subscription. The service may first send updates it ha
 
 ### WATCH
 
-A WATCH request is the same as polling one HTTP request and waiting for the response to change. Normally this is a GET of one URL, but a service may also support WATCH on a POST request where the POST is idempotent (for example, an endpoint that takes a complex search request), or on a HEAD request where the client does not need the response bodies.
+A WATCH request is the same as polling one HTTP request and waiting for the response to change. Normally a WATCH is a GET of one URL, but a service may also support WATCH on a POST request where the POST is idempotent (for example, an endpoint that takes a complex search request), or on a HEAD request where the client does not need the response bodies.
 
-The subscription request needs the key `request`, which defines the HTTP request to watch. It is an object with these keys:
+The subscription request needs the key `request`, which defines the HTTP request to watch. The `request` value is an object with these keys:
 
-* `url`: The URL to watch, relative to the service's base URL. It may include a query string.
+* `url`: The URL to watch, relative to the service's base URL. The URL may include a query string.
 * `method` (optional): The HTTP method of the request, case-sensitive and in upper case. The default is `GET`.
 * `headers` (optional): An object or array of headers.
 * `body` (optional): The JSON value of the request body.
 
-The `url` is a relative URL, so it is URL-decoded where needed. The `method`, `headers` and `body` keys are not normally needed or valid, because only idempotent requests are allowed. They are read in the same way as in HTTP response updates, so a request body can only be JSON. If there is no `Content-Type` header, it is `application/json`.
+The `url` is a relative URL, so it is URL-decoded where needed. The `method`, `headers` and `body` keys are not normally needed or valid, because only idempotent requests are allowed. They are read in the same way as in HTTP response updates, so a request body can only be JSON. A missing `Content-Type` header means `application/json`.
 
 ### SEARCH
 
@@ -173,14 +173,14 @@ For example, suppose a service supports the GET endpoint `v1/example/`, which re
 
 A SEARCH request must contain these extra keys:
 
-* `parent`: The parent URL of the resources to watch. It must end with a slash.
+* `parent`: The parent URL of the resources to watch, which must end with a slash.
 * `filter` (optional): A JSON object that filters the resources watched.
 
 #### Watching all children
 
 Without a filter, a SEARCH watches every resource directly under the `parent` URL. Each such resource has a child path, which is a string with no slashes that gives the child's URL when resolved against the parent URL. The parent URL must end in a slash for this resolution to work.
 
-SEARCH returns three forms of update:
+SEARCH sends these forms of update:
 
 * Full updates, with a `children` key.
 * Child updates, with a `child` key.
@@ -190,7 +190,7 @@ No update includes the body of the parent resource, because where SEARCH fits, t
 
 A full update holds the complete current state of every child, and the first 201 update must be a full update. Its `children` key is an object that maps each child path to an HTTP response for that child. Its `response` key holds a response for the parent, which is normally `{ status: 204 }`.
 
-Where the client can find out that a child exists but would get a 403 for it, the service should include that child in `children` with HTTP status 403. So a service that allows blind lookups that may return 403 also allows the listing of every child, including those the client may not read.
+Where the client can find out that a child exists but would get a 403 for it, the service should include that child in `children` with HTTP status 403. A service that allows blind lookups that may return 403 therefore also allows the listing of every child, including those the client may not read.
 
 A child update tells the client about a change to one child. The `child` key holds that child's path and the `response` key holds its HTTP response. A 200/404 child update means the child has been removed. A child update must not follow a no-access update unless a full update comes between them.
 
@@ -224,7 +224,7 @@ children:
             name: xyz-789
 ```
 
-This says that the parent resource had two children when the subscription started, and gives their paths and contents. These updates might follow:
+The first update says that the parent resource had two children when the subscription started, and gives their paths and contents. These updates might follow:
 
 ```yaml
 # Update to an existing child
@@ -262,7 +262,7 @@ A client that wants to watch only some of the children can give a `filter`, whic
 * An update that moves an existing child, which has already been reported, out of the selected set is reported as a 200/412 update.
 * A new selected child is reported as a 200/201 update. A removed selected child is reported as a 200/404 update.
 
-The filter is a JSON value, which the service applies to the body of a resource as a JSON Merge Patch. If the patch changes nothing, the resource is selected, and otherwise it is filtered out. This means that:
+The filter is a JSON value, which the service applies to the body of a resource as a JSON Merge Patch. If the patch changes nothing, the resource is selected, and otherwise the resource is filtered out. Because the filter works as a merge patch:
 
 * In practice the filter and the body must both be JSON objects to be useful.
 * A filter property of `null` selects resources that do not have that property. Leaving a property out of the filter allows any value, or none.
@@ -271,6 +271,5 @@ The filter is a JSON value, which the service applies to the body of a resource 
 
 ## Related
 
-- [Authentication](authentication.md), for the tokens a client sends in the first message.
-- [Data Access](../services/data-access.md#notify-interface), for the resources Data Access serves over this interface.
-- [Libraries](../development/libraries.md), for the client and server libraries.
+- [Authentication](authentication.md), for the tokens a client sends in the first message
+- [Libraries](../development/libraries.md), for the client and server libraries

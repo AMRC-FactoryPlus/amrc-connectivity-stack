@@ -1,7 +1,6 @@
 # Release notes
 
-This page lists the user-visible changes in each ACS release, newest first, for operators who are planning an upgrade.
-The steps for upgrading an installation are in [Upgrade ACS](../guides/operate/upgrade.md). Before you upgrade, read the notes here for every version after the one you run, up to the one you are installing, because some of them ask you to act before or after the upgrade.
+ACS releases are listed newest first, with the user-visible changes in each. Before you upgrade, read the notes for every version after the one you run, up to the one you are installing, because some of them ask you to act before or after the upgrade. To upgrade an installation, follow [Upgrade ACS](../guides/operate/upgrade.md).
 
 ## Versions on this page
 
@@ -59,7 +58,7 @@ The **Data** group in the Admin menu now holds every page for looking at data: *
 
 ### Live Activity reads from i3X, as cards or a table
 
-**Live Activity** now reads devices and their values from i3X, so it shows each person only the devices they may read, and it appears for anyone who can open the Explorer. Before, it showed one tile per Sparkplug topic and needed permission to read the whole Sparkplug namespace. A toggle at the top switches between two views. **Cards** gives each device a card with its status, its rate and a ten-minute sparkline, and **Table** gives each device a row, with a live stream of updates beside the table. i3X holds only devices that have an ISA-95 placement, and only their device data, so node data and BIRTH, DEATH and CMD messages no longer appear on the page.
+**Live Activity** now reads devices and their values from i3X, so it shows each person only the devices they may read. The page appears for anyone who can open the Explorer. Before, it showed one tile per Sparkplug topic and needed permission to read the whole Sparkplug namespace. A toggle at the top switches between two views. **Cards** gives each device a card with its status, its rate and a ten-minute sparkline, and **Table** gives each device a row, with a live stream of updates beside the table. i3X holds only devices that have an ISA-95 placement, and only their device data, so node data and BIRTH, DEATH and CMD messages no longer appear on the page.
 
 ### The Admin no longer stops on an old sign-in reply
 
@@ -76,13 +75,13 @@ historian left these metrics out. The UNS historian wrote them to the
 `uns` bucket, which is the bucket i3X and **UNS device** datasets read,
 so switching recording off did not stop a metric being stored.
 
-The metric is still published. Its live value is on Sparkplug and on
-the UNS as before. Only the history stops.
+The metric is still published, and its live value is on Sparkplug and
+on the UNS as before. Only the history stops.
 
 **Check before the upgrade.** After the upgrade, a metric with
 recording off gets no new history in either bucket. If people read the
 history of such a metric through i3X today, switch **Record** on for it
-before you upgrade. To find them, open a device in the Admin UI and
+before you upgrade. To find these metrics, open a device in the Admin UI and
 look for metrics with **Record** off. A metric added to an Edge Agent
 configuration by hand, with no `recordToDB` field on its tag, counts as
 off.
@@ -99,13 +98,13 @@ an ISA-95 level (an Enterprise, Site, Area, Work Center or Work Unit)
 now lets people build datasets from every device placed at or under
 that level, including devices placed there later. Before, Data Access
 used only grants on the device itself, so a grant on a level gave i3X
-access and no datasets, and a large site needed one grant per device.
+access and no datasets. A large site needed one grant per device.
 i3X already worked this way, so both halves of **Device data** now
 reach the same devices.
 
 The **Manage access** dialog on the ISA-95 page now offers **Build
-datasets from it**, and on a device it no longer greys the option out
-when a level above the device is chosen.
+datasets from it**. On a device, the dialog no longer greys the option
+out when a level above the device is chosen.
 
 **Check after the upgrade.** Anyone who already holds **Device data**
 on an ISA-95 level gains dataset access to the devices under it. Until
@@ -122,17 +121,17 @@ device page works for datasets.
 
 Data Access makes a default dataset for every placed device. When the
 device is deleted, its default dataset stays, so its history can still
-be read, but the admin UI no longer lists it anywhere: the dataset
-list, search, the timeline and the pickers leave it out. A link to it
-still opens it, with a note that its device has been deleted. Data
+be read. The admin UI no longer lists the dataset anywhere: the dataset
+list, search, the timeline and the pickers leave it out. A link to the
+dataset still opens it, with a note that its device has been deleted. Data
 Access marks these datasets with `device_deleted: true` in its metadata
 answers, and `GET v1/metadata?include=device_deleted` asks for it.
 
 ### Upgrading: the Dataset maker role is gone
 
 **Dataset maker** used to hold **Build datasets from device** and
-**Read i3X objects** on every device, and could read every dataset,
-which includes every device's default dataset. Putting someone in the
+**Read i3X objects** on every device. The role could also read every
+dataset, including every device's default dataset. Putting someone in the
 role gave them every device's data, so a per-device **Device data**
 grant limited nothing. Giving someone **Device data** also wasn't
 enough on its own: they needed the role as well before they could make
@@ -146,7 +145,7 @@ its devices, **Include in union** on the datasets it combines, and
 use, change and delete the datasets it made, and no others unless they
 are shared with it. **Use for sessions** on the Share card is now
 enough for the other person to make session datasets, so the card no
-longer offers a separate session-making grant, and **Manage access** no
+longer offers a separate session-making grant. **Manage access** no
 longer offers to make someone a Dataset maker.
 
 Service setup deletes the Dataset maker role and its grants. **Dataset
@@ -161,7 +160,7 @@ including one made before Data Access recorded owners, needs a share.
 
 **Fixed: everyone can read both the ISA-95 vocabulary and engineering
 units.** Two service-setup files each granted every account read
-access to one vocabulary, and loading either file removed the other's
+access to one vocabulary. Loading either file removed the other's
 grant, so after each run only one of the two was readable by people
 who are not administrators. All grants to every account now live in
 one file.
@@ -173,9 +172,9 @@ now signs people in on the Keycloak sign-in page instead of its own
 username and password form, and never sees or keeps the password.
 Closing a tab no longer signs you out: a reload or a new tab returns
 from Keycloak without asking again for as long as the Keycloak session
-lasts. That is 30 minutes idle and 10 hours in all by default, and the
-sign-in page now has a "Remember me" box that stretches it to 7 days
-idle and 30 days in all. `openid.rememberMe` in `values.yaml` sets
+lasts. The Keycloak session lasts 30 minutes idle and 10 hours in all
+by default. The sign-in page now has a "Remember me" box that stretches
+the session to 7 days idle and 30 days in all. `openid.rememberMe` in `values.yaml` sets
 those lengths, or turns the box off. Signing out of the admin UI also
 signs you out of Grafana and the visualiser.
 
@@ -194,54 +193,57 @@ User Admin service, which creates users from the Access Control page,
 accepts Keycloak tokens too, and fetches Keycloak's keys the same way.
 Service setup lets each Keycloak client it manages send people back to
 any page under its own address after signing out, so the admin UI's
-Logout and the visualiser's sign-out return to the page you were on. The admin UI lives at
-`admin.<acs-base>`, and the bare `<acs-base>` now redirects there, so
-there is one address with one sign-in. Before, each address kept its
+Logout and the visualiser's sign-out return to the page you were on.
+
+The admin UI lives at `admin.<acs-base>`. The bare `<acs-base>` now
+redirects there, so there is one address with one sign-in. Before, each address kept its
 own sign-in, and signing out on one left the other signed in.
 
 ### Upgrades no longer fail when the KDC is restarting
 
 The ConfigDB backup that runs before every upgrade signs in to Kerberos
-first, and gave up at once if the KDC was restarting at that moment,
-which stopped the whole upgrade with "pre-upgrade hooks failed". It now
-waits for the KDC, as the services do, and tries up to three times.
+first. If the KDC was restarting at that moment, the backup gave up at
+once, which stopped the whole upgrade with "pre-upgrade hooks failed".
+The backup now waits for the KDC, as the services do, and tries up to
+three times.
 
 ### Devices show online again after the Directory restarts
 
 When the Directory sees data from a device it has no birth for, it
 waits a few seconds and then asks the device's edge node to send its
-birth again. It used to wait inside the queue it handles every MQTT
-message with, one at a time, so on a site with a few hundred devices a
-restart of the Directory filled that queue with waits. The births the
-nodes sent back sat behind them and were never recorded, and the admin
-UI showed those devices offline until the Directory caught up, which
-could take hours or never happen. The wait now runs outside the queue,
+birth again. The Directory used to wait inside the queue it handles
+every MQTT message with, one at a time, so on a site with a few hundred
+devices a restart of the Directory filled that queue with waits. The
+births the nodes sent back sat behind the waits and were never
+recorded. The admin UI showed those devices offline until the Directory
+caught up, which could take hours or never happen. The wait now runs outside the queue,
 and each edge node is asked at most once a minute.
 
 ### Scan a device for its addresses (Edge Scout)
 
-The origin map editor has a new **Addresses** panel. Press **Scan**
+The origin map editor has a new **Addresses** panel, and
+[Scan a device for addresses](../guides/edge/scan-device-addresses.md)
+describes how to use it. Press **Scan**
 and the device's driver lists the addresses the device offers, so you
 can pick them for metrics instead of typing them, map many at once,
 and see what changed on the device since the last scan. OPC UA scans
 browse the server's address space, and MQTT scans listen to the broker
 for a few seconds and list the topics and JSON fields they hear. Data
 collection carries on during a scan, and nothing changes in the origin
-map until you press Save. See
-[Scan a device for addresses](../guides/edge/scan-device-addresses.md).
+map until you press Save.
 
 - **Values.** Every value in the tree shows its reading from the scan,
   in grey. A **Live values** switch reads the values on screen from the
   device every 5 seconds instead, after a warning, and stops on its own
   when the panel closes or the tab is hidden. The values go to a new
   ConfigDB app that only administrators read, never to Sparkplug.
-  `SCOUT_READ_INTERVAL_MS` on the Edge Agent sets the rate, and no
-  lower than every 2 seconds. OPC UA, MQTT and the simulator read live
+  `SCOUT_READ_INTERVAL_MS` on the Edge Agent sets the rate, which can
+  be no faster than once every 2 seconds. OPC UA, MQTT and the simulator read live
   values, and the switch is disabled for other drivers.
 - **Who can scan.** Only administrators, through a new "Scan device
   addresses" permission in the command escalation group, which
   administrators already hold. No grant is needed.
-- **What it needs.** service-setup creates the permission, the Edge
+- **What scanning needs.** service-setup creates the permission, the Edge
   Agent's grants, a ConfigDB app for each connection's scan status and
   a class for stored scans during the upgrade. The Edge Agent and the
   drivers must be from this release: an older Edge Agent shows "This
@@ -252,10 +254,11 @@ map until you press Save. See
 - **Which drivers scan.** OPC UA, MQTT and the simulator, plus the two
   test drivers. Every other driver in ACS, which is Modbus, ADS,
   BACnet, FTP, Pathfindr, RTDE, Open Protocol, TP-Link smart plug,
-  REST, UDP and FOCAS, says it cannot list its addresses, because the
-  JavaScript drivers are now built on the driver library in the same
-  release, as the Rust drivers already were. See
-  [Edge Scout driver notes](../guides/edge/scan-device-addresses-driver-notes.md).
+  REST, UDP and FOCAS, says it cannot list its addresses. These drivers
+  can say so because the JavaScript drivers are now built on the driver
+  library in the same release, as the Rust drivers already were. The
+  [Edge Scout driver notes](../guides/edge/scan-device-addresses-driver-notes.md)
+  say what each driver's scan lists.
 - **Scans are stored in the Files service,** which gains a `DELETE
   /v1/file/:uuid` route and a "Delete" permission. Each connection
   keeps its last two scans, and service-setup removes stored scans
@@ -266,19 +269,19 @@ map until you press Save. See
   delaying data. A 50,000-address scan on an agent held to the chart's
   100m CPU took about 21 seconds and left data latency unchanged.
   Memory stays well inside the limit.
-- **Driver custom UIs** can use version 2 of the contract to open the
-  address picker. See
-  [Driver-supplied configuration UIs](../development/driver-custom-ui.md#contract-version-2-edge-scout).
-- **Driver authors** can add scanning to a JS, Python or Rust driver.
-  See [Adding scouting to a driver](../development/edge-scout-for-drivers.md).
+- **Driver custom UIs** can use version 2 of the
+  [driver-supplied configuration UI contract](../development/driver-custom-ui.md#contract-version-2-edge-scout)
+  to open the address picker.
+- **Driver authors** can add scanning to a JS, Python or Rust driver by
+  following [Adding scouting to a driver](../development/edge-scout-for-drivers.md).
 
 ## v7.5.0
 
 ### Upgrading: engineering units come from a vocabulary
 
-Metrics keep their `Eng_Unit` strings, but a new vocabulary of units
-in ConfigDB now says which unit each string means, and i3X reports it.
-See [Engineering units](../services/engineering-units.md).
+Metrics keep their `Eng_Unit` strings. A new vocabulary of
+[engineering units](../services/engineering-units.md) in ConfigDB now
+says which unit each string means, and i3X reports that unit.
 
 - **service-setup fills the vocabulary during the upgrade.** Every
   `Eng_Unit` in an origin map or a schema default that is a recognised
@@ -307,44 +310,42 @@ See [Engineering units](../services/engineering-units.md).
 
 ### Gateway Depot: provision a cell gateway from the Admin UI
 
-A new service, the Gateway Depot, turns a blank PC into a cell gateway
-without anyone typing on the gateway. Download the depot USB stick from
-the Gateway Depot page of the Admin UI, boot the PC from it, and the PC
-appears on that page. Approve it there,
-and it installs Ubuntu Server, sets up its network and firewall, and
-installs K3s. Onboard it from the same page and it joins Factory+ as an
-edge cluster. A gateway can also join the cluster of another gateway, or
-replace one whose hardware has died. See [the Gateway Depot
-documentation](../services/gateway-depot.md).
+A new service, the [Gateway Depot](../services/gateway-depot.md),
+turns a blank PC into a cell gateway without anyone typing on the
+gateway. Download the depot USB stick from the Gateway Depot page of
+the Admin UI, boot the PC from it, and the PC appears on that page.
+Approve the PC there, and it installs Ubuntu Server, sets up its network
+and firewall, and installs K3s. Onboard the PC from the same page and it
+joins Factory+ as an edge cluster. A gateway can also join the cluster
+of another gateway, or replace one whose hardware has died.
 
 **Before you upgrade:** the depot is on by default, and it adds a host,
 `gateway-depot.<acs.baseUrl>`, which the gateways call. If your DNS has
 no wildcard record for the ACS base URL, add a record for that host
 before you upgrade, or set `gatewayDepot.enabled` to `false`. With Let's
-Encrypt a host with no DNS record stops the whole certificate from
+Encrypt, a host with no DNS record stops the whole certificate from
 renewing.
 
-The depot builds its USB stick in the cluster. This adds a 10Gi volume,
+The depot builds its USB stick in the cluster, which adds a 10Gi volume
 and a Job that downloads the Ubuntu Server image from
 `releases.ubuntu.com`. On a cluster with no internet access, set
 `gatewayDepot.stick.ubuntuIsoUrl` to a mirror, or set
 `gatewayDepot.stick.enabled` to `false` and build the stick by hand.
 
-People need the new **Provision gateways** permission to use it.
-Administrators hold it.
+People need the new **Provision gateways** permission to use the
+depot, and administrators hold it.
 
 ### Edge clusters can be bootstrapped without an administrator's password
 
-The cluster manager can now issue a one-time enrolment token for an edge
-cluster. Run the bootstrap script with `ACS_ENROL_TOKEN` set to the
+The cluster manager can now issue a one-time
+[enrolment token](../guides/edge/add-an-edge-cluster.md#enrolment-tokens)
+for an edge cluster. Run the bootstrap script with `ACS_ENROL_TOKEN` set to the
 token and it asks no questions. A token is good for one cluster, expires
 after 30 minutes, and can do nothing except create that cluster's two
-accounts. See [Add an edge
-cluster](../guides/edge/add-an-edge-cluster.md#enrolment-tokens).
-The bootstrap script still works as before without a token.
+accounts. The bootstrap script still works as before without a token.
 
-This adds three lines to the KDC's ACL. The KDC restarts during the
-upgrade to load them.
+Enrolment tokens add three lines to the KDC's ACL, and the KDC restarts
+during the upgrade to load them.
 
 ### The edge management images are built for arm64
 
@@ -373,8 +374,8 @@ on.
 ### Before you upgrade: version 7 removes the Edge Agent's built-in REST, MQTT, OPC UA and UDP connections
 
 The release with this change is a major release, ACS version 7. Read
-this section before upgrading a production installation. The move it
-makes is one way: there is no setting that moves a connection back, and
+this section before upgrading a production installation. The move to
+split drivers is one way: there is no setting that moves a connection back, and
 going back to version 6 after upgrading is not supported.
 Some sites must act straight after the upgrade, or some devices have no
 data until they do.
@@ -458,16 +459,18 @@ has the steps for running any upgrade.
    only for Edge Agents still on version 6. `false` (version 6's move
    back) is refused with an `ERROR:` line and treated as unset.
 
-**Check it worked.** The move runs in the `split-drivers` container of
-the `service-setup` Job, after `edge-helm-charts` has published this
-release's edge charts, so it never moves a connection before they are
-published. Its lines, and every `service-setup` log line about the move
-in this section, are in that container's log. Find the line starting
-`Split drivers:`. It says how many connections moved,
-how many were held back because their Edge Agent pins its image or has
-no Deployment, how many moved without their container because of a UDP
-port clash, and how many failed, and the lines above it name each
-connection. Act on every line starting `ERROR:`. Each Edge Agent pod has a running
+**Check the move worked.** The move runs in the `split-drivers`
+container of the `service-setup` Job, after `edge-helm-charts` has
+published this release's edge charts, so it never moves a connection
+before they are published. That container's log holds the move's own
+lines and every `service-setup` log line about the move in this
+section. Find the line starting `Split drivers:`. That line says how
+many connections moved, how many were held back because their Edge
+Agent pins its image or has no Deployment, how many moved without their
+container because of a UDP port clash, and how many failed. The lines
+above it name each connection. Act on every line starting `ERROR:`.
+
+Each Edge Agent pod has a running
 `driver-<name>` container for each of these connections, and their
 devices are publishing again a few minutes after the upgrade. An Edge
 Agent given a connection it can't run logs a line starting
@@ -550,12 +553,12 @@ historian queries that read those devices. Other changes you may see:
 - A write shows as written only once the server accepts it.
 - A secured server already accepts a new client certificate from every
   new Edge Agent pod, because the built-in connection made one each
-  time, and it accepts the split driver's in the same way. For a server
-  that has to be told to trust each client, the driver logs its
-  certificate's SHA-1 thumbprint and file when it starts, and logs that
-  the server may not trust its certificate when the server refuses the
-  connection, which the Edge Agent then reports as `AUTH` rather than
-  `CONN`.
+  time. The server accepts the split driver's certificate in the same
+  way. For a server that has to be told to trust each client, the
+  driver logs its certificate's SHA-1 thumbprint and file when it
+  starts. When the server refuses the connection, the driver logs that
+  the server may not trust its certificate, and the Edge Agent reports
+  the refusal as `AUTH` rather than `CONN`.
 - A server that comes back with a new certificate (renewed,
   reinstalled or replaced) is connected to again without restarting
   the Edge Agent, within about a minute of it coming back.
@@ -571,24 +574,26 @@ query that reads one of them may see data for the first time.
 **What a site with a UDP device must know.** A moved UDP connection's
 port now opens on the edge host its Edge Agent runs on, so a device on
 the plant network can send to that host's address, which it could not
-do with the built-in connection. That also means the port must be free
-on the host and allowed through the host's firewall. The upgrade does
+do with the built-in connection. Because the port opens on the host,
+the port must be free on the host and allowed through the host's
+firewall. The upgrade does
 not check that an Edge Agent with a UDP connection is pinned to a host,
 so on a cluster with more than one host, pin it with **Move** on the
-node's page before you point a device outside the cluster at it. See
-[Connect a UDP device](../guides/edge/connect-udp-devices.md) for the address
-to send to, the firewall rules and the host's receive buffer.
+node's page before you point a device outside the cluster at it.
+[Connect a UDP device](../guides/edge/connect-udp-devices.md) gives the
+address to send to, the firewall rules and the host's receive buffer.
 
-See [Upgrade to ACS 7](../guides/operate/upgrade-to-v7.md)
-for the full detail.
+[Upgrade to ACS 7](../guides/operate/upgrade-to-v7.md) has the full
+detail of the move.
 
-### Keycloak starts faster and is no longer restarted while it starts
+### Keycloak starts faster and is no longer restarted during startup
 
 Keycloak used to rebuild itself every time its pod started, which took a
-minute or more of CPU before it could answer. On a busy node that ran
-past the liveness probe, so Kubernetes killed it and it started again,
-sometimes more than once. The `acs-keycloak` image now does that build
-when the image is made, and the chart starts it with `start --optimized`.
+minute or more of CPU before it could answer. On a busy node the
+rebuild ran past the liveness probe, so Kubernetes killed Keycloak and
+it started again, sometimes more than once. The `acs-keycloak` image
+now does that build when the image is made, and the chart starts
+Keycloak with `start --optimized`.
 The chart also gives Keycloak a startup probe that allows 15 minutes to
 start before the liveness probe counts.
 
@@ -603,9 +608,9 @@ sets `openid.image` to its own Keycloak image must build it `FROM` the
 
 The `instance_uuid` column of a dataset download named the device for
 any metric that sits exactly one object inside it, such as
-`Circuits/TP_100/Current` where `TP_100` has an `Instance_UUID`. It
-now names that object, as `GET v1/metadata/:uuid/contents` already
-did. `schema_uuid` is corrected in the same way. This affected many
+`Circuits/TP_100/Current` where `TP_100` has an `Instance_UUID`. The
+column now names that object, as `GET v1/metadata/:uuid/contents`
+already did. `schema_uuid` is corrected in the same way. The error affected many
 metrics of a download from the UNS bucket, and the metrics of a
 top-level folder in a download from the `default` bucket.
 
@@ -622,12 +627,12 @@ these metrics should use `device_uuid`.
 
 The Data Access reference now says that every time window is `[from,
 to)`: a reading timestamped exactly at `from` is in the window, and a
-reading timestamped exactly at `to` is not. This covers session limits,
+reading timestamped exactly at `to` is not. The rule covers session limits,
 the `from` and `to` of downloads and series requests, and series
 buckets. The reference and the Admin UI's dataset builder used to say
 both ends were inclusive, which was wrong. Data Access has always
 worked this way, because InfluxDB's `range()` treats its stop time the
-same way, so nothing changes for clients. Sessions that meet end to
+same way. Nothing changes for clients. Sessions that meet end to
 end never share a reading. The dataset builder's Today and Yesterday
 windows now end at the next midnight, where they ended one millisecond
 before it, so they cover the whole day and adjacent days meet exactly.
@@ -639,7 +644,7 @@ before it, so they cover the whole day and adjacent days meet exactly.
 an object holding its UUID, name and time window, where it returned
 the UUIDs alone. The fields are `name`, `from`, `to`, `function` and
 `metadata`, with the same values as `GET v1/metadata/:uuid`. A client
-listing hundreds of datasets by name can now ask once, where before it
+listing hundreds of datasets by name can now ask once. Before, such a client
 sent one request per dataset, and that many requests at once could
 fail or slow the service. Without `include` the answer is unchanged. An
 unknown field gets a `422` that names it.
@@ -700,8 +705,8 @@ changes below. The Admin UI is updated in the same release.
   metric is configured, not its value, and i3X requires a value to
   conform to its type.
 - **`includeMetadata` works**, on `GET /objects`, `/objects/list` and
-  `/objects/related`. It adds each object's type namespace and the ids
-  it is related to.
+  `/objects/related`. The option adds each object's type namespace and
+  the ids it is related to.
 - A bulk request with no `elementIds` gets a 400, where it got a 500.
 - **`serverVersion` in `/info` is the ACS release**, such as `v6.22.0`,
   where it was always `0.1.0`. The service's `/ping` also reports the
@@ -719,9 +724,9 @@ changes below. The Admin UI is updated in the same release.
   answers 404 in the i3X error shape.
 
 The service rebuilds its database from ConfigDB the first time the new
-version starts, because the stored object types change. It answers 503
-until that is done, as it does on a first start. That takes seconds on
-a small installation.
+version starts, because the stored object types change. i3X answers
+503 until the rebuild is done, as it does on a first start, and the
+rebuild takes seconds on a small installation.
 
 - **Branches that exist only on the UNS come back when their devices
   next publish them.** The rebuild keeps what ConfigDB describes. A
@@ -734,7 +739,7 @@ a small installation.
 A service that opened its ConfigDB change feed while the old ConfigDB
 pod was shutting down could wait on that connection for ever, because
 the shared service client had no timeout on connecting or signing in.
-Testing this release, i3X was left answering 503 after an upgrade until
+In testing of this release, i3X was left answering 503 after an upgrade until
 its pod was restarted. Connecting and signing in now give up after 20
 seconds, and the connection is retried as it is after any other
 failure. Every JavaScript service built on the shared client gets this.
@@ -744,8 +749,8 @@ failure. Every JavaScript service built on the shared client gets this.
 ### Upgrading: the historians and the UNS ingester run as acs-ingest
 
 The Sparkplug historian, the UNS ingester and the UNS historian are
-now one service, acs-ingest, written in Elixir. It runs each of them
-as a part of one pod, and its `acs-ingest` Deployment replaces the
+now one service, acs-ingest, written in Elixir. acs-ingest runs each
+of them as a part of one pod, and its `acs-ingest` Deployment replaces the
 `historian-sparkplug`, `uns-ingester-sparkplug` and `historian-uns`
 Deployments. Each part still logs in as its own principal, with the
 keytab it had before, and has its own MQTT connection. The parts write
@@ -805,7 +810,7 @@ carries on across the upgrade.
   * The UNS ingester publishes DATA that names its metric instead of
     giving an alias. The JS published nothing for it.
   * The UNS historian writes Bytes and File values as text, where the
-    JS wrote `[object Object]`. It skips a value of the wrong JSON
+    JS wrote `[object Object]`. The historian skips a value of the wrong JSON
     type, a timestamp it can't read or InfluxDB can't store, and a
     message without the user properties it needs. The JS converted
     the value, or crashed.
@@ -859,13 +864,13 @@ existing kinds, **Sparkplug source** and **Sub-device**, read the
   kinds answer `503` with `uns_unavailable`.
 - **A second coverage summary.** Data Access creates the
   `acs_coverage_uns` bucket and the `acs-coverage-uns` task, and
-  backfills them from the `uns` bucket, as it does for `default`. This
-  takes InfluxDB time on the first start. `GET /v1/coverage/status`
+  backfills them from the `uns` bucket, as it does for `default`. The
+  backfill takes InfluxDB time on the first start. `GET /v1/coverage/status`
   reports it under `uns`.
 - **"Use Sparkplug data" is now "Build datasets from device".** The
   permission keeps its UUID, and the name changes on the next
-  service-setup run. It is a Data Access permission only, and it never
-  gave MQTT access.
+  service-setup run. The permission is for Data Access only, and it
+  never gave MQTT access.
 - **A new "Device data" permission.** This composite holds i3X's
   **Read i3X objects** and **Build datasets from device**, so one grant
   lets a person browse a device in i3X and build datasets from it. The
@@ -897,17 +902,19 @@ ISA-95 vocabulary, stored in a new ConfigDB app, ISA-95 Placement. The
 levels above the node come from the vocabulary. The placement is the
 only source of a device's position. The `ISA95_Hierarchy` values in
 origin maps are no longer read by anything once the upgrade has run.
-See [ISA-95 placement](../services/isa95-placement.md).
+[ISA-95 placement](../services/isa95-placement.md) describes how
+placements work.
 
 - **service-setup places every device during the upgrade.** For each
-  device with no placement, it uses the hierarchy at
+  device with no placement, service-setup uses the hierarchy at
   `Device_Information/ISA95_Hierarchy`, or else any hierarchy found
   elsewhere in the origin map (such as the nested
-  `Device_Information/Base_Device_Information/ISA95_Hierarchy`). It
-  matches the names to the vocabulary by name or alias, ignoring case,
-  and creates the nodes that are missing. It keeps the hierarchy's
-  Instance_UUID, so UNS history keys do not change. It never changes an
-  origin map, and never replaces a placement.
+  `Device_Information/Base_Device_Information/ISA95_Hierarchy`).
+  service-setup matches the names to the vocabulary by name or alias,
+  ignoring case, and creates the nodes that are missing. The migration
+  keeps the hierarchy's Instance_UUID, so UNS history keys do not
+  change. service-setup never changes an origin map, and never replaces
+  a placement.
 - **Devices with no hierarchy at all are placed at your organisation's
   Enterprise**, the chart value `acs.organisation`. They join the UNS,
   and i3X, under that Enterprise. Move them in the Admin UI, or with
@@ -924,16 +931,16 @@ See [ISA-95 placement](../services/isa95-placement.md).
   migration matches names to the vocabulary. If the vocabulary has two
   nodes for one place (for example "Site1" and "Site 1" under the same
   Enterprise), devices are split between them. **Merge into** on the
-  ISA-95 page arrives with this release. It moves the merged node's
+  ISA-95 page arrives with this release. **Merge into** moves the merged node's
   children and placements to the node you keep, and keeps the merged
   name as an alias. Children with the same name end up side by side
   under the kept node, so merge those as well.
-- **A new service, the placement watcher, runs by default.** It renders
-  each placement into its device's Edge Agent config, at
-  `Device_Information/ISA95_Hierarchy`, and does so again whenever a
+- **A new service, the placement watcher, runs by default.** The
+  watcher renders each placement into its device's Edge Agent config,
+  at `Device_Information/ISA95_Hierarchy`, and does so again whenever a
   placement or the vocabulary changes. Renaming a vocabulary node now
-  moves every device under it on the UNS. It needs a new Kerberos
-  principal, which the chart creates. Turn it off with
+  moves every device under it on the UNS. The watcher needs a new
+  Kerberos principal, which the chart creates. Turn it off with
   `placementWatcher.enabled: false` only if you will save each device
   in the Admin UI instead.
 - **Devices that only had a nested hierarchy drop off the UNS briefly
@@ -942,8 +949,9 @@ See [ISA-95 placement](../services/isa95-placement.md).
   Such a device returns once the watcher has patched its Edge Agent
   config and the Edge Agent has rebirthed it, normally within a minute.
 - **A device whose Edge Agent config entry has no `Instance_UUID` tag
-  cannot be patched** (its origin map is empty). The watcher logs it.
-  It gets its hierarchy when its origin map is saved.
+  cannot be patched** (its origin map is empty). The watcher logs such
+  a device, and the device gets its hierarchy when its origin map is
+  saved.
 - **A hierarchy that cannot go in a topic is not migrated.** A value
   that contains `/`, `+`, `#` or NUL, or is the word `Edge`, leaves the
   device unplaced. service-setup logs each one, so place them by hand.
@@ -954,7 +962,7 @@ See [ISA-95 placement](../services/isa95-placement.md).
 - **Import placements in bulk.** The ISA-95 page's **Import from
   Devices** is replaced by **Import placements**, which takes a CSV of
   device UUIDs and level names, shows a preview, and writes placements
-  only. It fills devices with no placement unless you tick
+  only. The import fills devices with no placement unless you tick
   **Overwrite existing placements**.
 - **ConfigDB refuses a placement whose vocabulary chain is broken**: a
   node with two parents, or with no parent one level up. Fix the
@@ -983,12 +991,12 @@ spinning.
 
 ## v6.18.0
 
-### Read access to a dataset shows what is in it
+### Read access to a dataset shows its contents
 
-Data Access has a new route, `GET v1/metadata/:uuid/contents`. It lists
-the devices a download of the dataset reads, with each device's name
-and its metrics: path, type, unit and description. It needs only
-`Read dataset` on the dataset. Until now a client that could download a
+Data Access has a new route, `GET v1/metadata/:uuid/contents`. The
+route lists the devices a download of the dataset reads, with each
+device's name and its metrics: path, type, unit and description. The
+route needs only `Read dataset` on the dataset. Until now a client that could download a
 dataset could not see what it contained: the structure needs
 `Edit dataset`, and a device's metric list needs `Build datasets from
 device` (then called `Use Sparkplug data`) on the device. Such a client had to guess metric names from downloaded
@@ -999,8 +1007,8 @@ service client has a matching `get_dataset_contents` method.
 ### Dataset downloads have a metric path column
 
 The CSV from `POST v1/data/:uuid` on Data Access has a new `path`
-column at the end: `device,metric,timestamp,value,unit,path`. It holds
-the full Sparkplug metric name, for example `Axes/X/Position/Actual`,
+column at the end: `device,metric,timestamp,value,unit,path`. The
+column holds the full Sparkplug metric name, for example `Axes/X/Position/Actual`,
 or the name alone for a metric at the top level of the device. Before,
 metrics with the same name in different folders could not be told
 apart. You can send a `path` value back in the `metrics` filter to
@@ -1014,7 +1022,7 @@ position keep working.
 Until now any principal that could log in to i3X could read every
 object, value and history series in the tree. i3X now checks a new
 permission, **Read i3X objects**, for every request. A caller sees a
-device, and everything below it, only when they hold it:
+device, and everything below it, only when they hold the permission:
 
 - on the device
 - on a class the device is a member of (a plural grant)
@@ -1022,15 +1030,16 @@ device, and everything below it, only when they hold it:
   device under that node
 - on every target (the wildcard).
 
-The Administrator group holds it on every target, and the Dataset
-maker and Dataset manager roles hold it on every device. **Nobody else
+The Administrator group holds **Read i3X objects** on every target,
+and the Dataset maker and Dataset manager roles hold it on every
+device. **Nobody else
 sees any i3X data after the upgrade until you grant it.** Before you
 upgrade, list the people and service accounts that use the i3X API,
 and grant each of them the devices or ISA-95 nodes they need. The
 device page, the node page's device list, the ISA-95 page and the
 Explorer in the admin UI each have a **Manage access** button for
-this. It opens a dialog that lists who can read the device or node and
-why, and gives or removes access.
+granting access. The button opens a dialog that lists who can read the
+device or node and why, and gives or removes access.
 
 A grant on an ISA-95 node applies to a device whose hierarchy matches
 the vocabulary: level by level, ignoring case, by name or alias. A
@@ -1086,7 +1095,7 @@ login to an ACS service hung instead of answering, whether the password
 was right or wrong. When a password login gets an error reply from the
 KDC, which happens even on the way to success, the Kerberos library
 retries it on the realm's master KDC. The services' `krb5.conf` named no
-master KDC, so the library looked one up in DNS, and the redirect
+master KDC, so the library looked one up in DNS. The redirect
 answered with the ingress, which never replied. The `krb5.conf` now
 names each realm's `master_kdc` and turns off `dns_lookup_kdc`. Clusters
 without the redirect see no change.
@@ -1096,7 +1105,7 @@ without the redirect see no change.
 `POST v1/data/:uuid` on Data Access no longer downloads a dataset with
 no time window of its own, such as a machine's device or union dataset.
 That request read the device's whole history and could run to gigabytes.
-It now returns `422` with a reason. Download a session dataset over the
+Data Access now returns `422` with a reason. Download a session dataset over the
 time you need, or pass `from` and `to` in the request body. Sessions
 download as before. The Admin UI's Data tab sends the time range in
 view, and the other download buttons show the reason when they are refused.
@@ -1108,8 +1117,8 @@ view, and the other download buttons show the reason when they are refused.
 Devices on the visualiser now fade when they have not sent a BIRTH or
 DATA for a while, so the active ones stand out. A device stays solid
 for 2 minutes after its last message, then fades over 10 minutes to
-40% opacity, and its line and label fade with it. It returns to full
-opacity as soon as it publishes again. Groups and Nodes stay solid
+40% opacity, and its line and label fade with it. The device returns
+to full opacity as soon as it publishes again. Groups and Nodes stay solid
 while any Device under them is publishing.
 
 Edge Agents only publish when a value changes, so a faded device has
@@ -1140,8 +1149,8 @@ limit. Subscriptions now follow the i3X spec:
 - **`/sync` returns 409 while a stream is open.** Close the stream
   before syncing.
 - Each queue holds at most 10,000 updates
-  (`I3X_SUBSCRIPTION_QUEUE_MAX`, not set by the chart). When it is
-  full, the oldest updates are dropped, and the next `/sync` answers
+  (`I3X_SUBSCRIPTION_QUEUE_MAX`, not set by the chart). When a queue
+  is full, the oldest updates are dropped, and the next `/sync` answers
   206 with a `responseDetail` saying how many were lost.
 - `lastSequenceNumber: -1` clears the queue. A value that is not a
   non-negative integer clears nothing.
@@ -1193,10 +1202,10 @@ value, for example `5m`, stops the service at startup.
 
 The check is part of the service client library, which turns it on for
 every MQTT client it creates when given the `mqtt_watchdog_timeout`
-option or the `MQTT_WATCHDOG_TIMEOUT` environment variable. It is off
-unless one of these is set, and never runs in a browser.
+option or the `MQTT_WATCHDOG_TIMEOUT` environment variable. The check
+is off unless one of these is set, and never runs in a browser.
 
-### Services reconnect after the broker refuses them
+### Services reconnect after a broker refusal
 
 MQTT.js 5.16, released in September 2026, stops reconnecting for good
 once the broker refuses a connection. Earlier releases kept trying.
@@ -1209,7 +1218,7 @@ probes with no MQTT connection until someone restarted them.
 Every service that connects through the service client now keeps
 reconnecting after a refusal, whichever MQTT.js release it uses.
 
-### Command Escalation answers 503 when it cannot send a command
+### Command Escalation answers 503 when a command cannot be sent
 
 Command Escalation answered 200 to a command request even when it had
 no MQTT connection. The command waited in memory, and was sent late,
@@ -1218,7 +1227,8 @@ the UNS ingester's rebirth requests all got 200 and none reached a
 device, so those devices sent no births and the UNS historian wrote
 nothing, with no error in any log.
 
-It now answers 503 when it cannot send the command, and logs why.
+Command Escalation now answers 503 when it cannot send the command,
+and logs why.
 Commands are no longer held while disconnected, so a reconnect does
 not release a backlog of old commands to devices. The UNS ingester
 logs a failed rebirth request and asks again when the device next
@@ -1236,7 +1246,7 @@ stored against the `Instance_UUID` of its nearest object, so it
 survives that object being renamed. A sub-device can be used inside a
 union or a session like any other dataset.
 
-- **Create them through the API for now.** `POST /v1/structure`
+- **Create sub-device datasets through the API for now.** `POST /v1/structure`
   accepts a Sub-device config whose metrics are given by their full
   Sparkplug name, for example `{ "path": "Axes/X/Position/Actual" }`.
   `GET /v1/sparkplug-sources/<device>/metrics` lists a device's
@@ -1245,7 +1255,7 @@ union or a session like any other dataset.
 - **The Datasets pages show them but cannot chart or edit them.** A
   sub-device appears in a dataset's structure with its metric count,
   but its metrics are not charted. The CSV download includes them.
-- **Who can create them.** The Dataset maker role can. A principal
+- **Who can create sub-device datasets.** The Dataset maker role can. A principal
   given `Create dataset` on each structure separately needs it on the
   new structure too.
 - **Data Access reads device information.** Service setup grants Data
@@ -1263,9 +1273,10 @@ is changed.
 ### A driver for FTP, FTPS and SFTP servers
 
 A new edge driver, **FTP / SFTP** (`edge-ftp`), reads files from a file
-server and writes files to it on command. It suits robot controllers
+server and writes files to it on command. The driver suits robot controllers
 and other kit that takes programs over FTP, and folders where another
-system drops files. See `edge-ftp/README.md`.
+system drops files. The driver's documentation is in
+`edge-ftp/README.md`.
 
 - **Reads.** A metric's address says what to read: `file:<path>`,
   `text:<path>`, `stat:<path>` (whether the file exists, its size and
@@ -1276,9 +1287,9 @@ system drops files. See `edge-ftp/README.md`.
 - **Commands.** Writes to `cmd:write`, `cmd:delete` and `cmd:rename`
   carry JSON and arrive through Command Escalation. A write takes the
   text inline or the UUID of a file in the Files service. `cmd:result`
-  reports how the last command went. Two new permissions cover them,
-  *Write files over FTP* and *Delete and rename files over FTP*. Grant
-  them per device.
+  reports how the last command went. Two new permissions, *Write files
+  over FTP* and *Delete and rename files over FTP*, cover these
+  commands. Grant them per device.
 - **Server checks.** FTPS and SFTP connections can pin the server's
   SHA-256 fingerprint, and SFTP needs one. When a server is refused,
   the driver's log shows the fingerprint it presented.
@@ -1291,7 +1302,7 @@ What changes on upgrade:
   **Edge delivery file**, and no other files. Make a file a member of
   that class before a write command can deliver it.
 - **The agent refuses files over 10 MiB.** Set `driverFileLimit`
-  (bytes) in the edge-agent chart values to change this. The agent
+  (bytes) in the edge-agent chart values to change the limit. The agent
   holds the file in memory while it sends it, so raise
   `limits.memory` alongside a large increase.
 - **Upgrade the Edge Agent with the driver.** An older agent answers
@@ -1314,7 +1325,7 @@ Now:
 - **No whole-history query.** The backfill walks back from today one
   day at a time. Below an empty day it looks for data in the 30 days
   below with one `last()` query that runs inside InfluxDB's storage
-  engine. It stops after 365 days in a row with no data below the
+  engine. The backfill stops after 365 days in a row with no data below the
   oldest data it has found (`COVERAGE_BACKFILL_EMPTY_DAYS`).
 - **Day counts run in the storage engine.** The hourly count in the
   backfill and in the hourly InfluxDB task now runs its window in UTC,
@@ -1382,7 +1393,7 @@ until i3X was restarted.
 
 i3X now uses the same fixes as the historians and the UNS ingester:
 
-* It subscribes to `UNS/v1/#` itself on every connect and checks the
+* i3X subscribes to `UNS/v1/#` itself on every connect and checks the
   broker's answer each time, instead of relying on the MQTT library's
   automatic resubscribe. If the broker refuses the subscription, i3X
   exits, so Kubernetes restarts it.
@@ -1408,8 +1419,8 @@ in UNS traffic, raise `stallTimeout` or set it to `0`.
 ### Data Access grows into Datasets
 
 The Admin UI's Data Access page grows into **Datasets**, at
-`/datasets`. It keeps the page's dataset model (devices, unions and
-sessions over the Data Access service) and builds on it.
+`/datasets`. Datasets keeps the page's dataset model (devices, unions
+and sessions over the Data Access service) and builds on it.
 `/data-access` opens Datasets. Datasets adds a timeline of
 equipment, devices and runs, a list, a page per dataset with charts,
 a builder, one-metric compare across runs, an Add-ons page, and a
@@ -1425,7 +1436,7 @@ What changes on upgrade:
   **Dataset maker** and **Dataset manager** client roles. Service setup
   creates them.
 - **Administrators can now see datasets.** The Administrator role gets
-  every Data Access permission. Before, it had none, so an
+  every Data Access permission. Before, the role had none, so an
   administrator saw an empty list.
 - **Root and wildcard grants list every dataset.** The dataset lists
   now follow the same rules as single permission checks.
@@ -1446,16 +1457,17 @@ What changes on upgrade:
   accounts can each stop any recording, but if one tablet resumes a
   run and another stops it, the earlier run is not marked void. Its
   owner or a Dataset manager can void it from its page.
-- **Data Access creates an InfluxDB bucket and task.** At startup it
-  creates the `acs_coverage` bucket and an hourly task, `acs-coverage`,
-  that counts points per device per hour. It then backfills the whole
+- **Data Access creates an InfluxDB bucket and task.** At startup Data
+  Access creates the `acs_coverage` bucket and an hourly task,
+  `acs-coverage`, that counts points per device per hour. Data Access
+  then backfills the whole
   history of the Sparkplug bucket, one day at a time with a pause
   between days, and repairs the last 7 days each night. On a large
   history the backfill takes hours, and `GET /v1/coverage/status` reports
   progress to callers with `Build datasets from device` on every device. Set `COVERAGE_ENABLED=false` on the
-  Data Access deployment to turn it off. Other settings are documented
-  in the Data Access service reference.
-- **New Data Access route `POST /v1/series`.** It returns, for a set of
+  Data Access deployment to turn coverage off. The Data Access service
+  reference documents the other settings.
+- **New Data Access route `POST /v1/series`.** The route returns, for a set of
   devices or a dataset over a window, the number of points per device
   per interval, the mean and point count per metric per interval, and
   the newest data time per device. The Admin UI uses it for data
@@ -1483,9 +1495,9 @@ Kubernetes restarts it, in these cases:
   Each service now subscribes itself on every connect and checks the
   broker's answer each time, instead of relying on the MQTT library's
   automatic resubscribe, which does not report a refusal.
-* Historians only: a write to InfluxDB fails. This already ended the
-  process, as an unhandled error, and the exit is now deliberate and
-  logged.
+* Historians only: a write to InfluxDB fails. A failed write already
+  ended the process, as an unhandled error, and the exit is now
+  deliberate and logged.
 * UNS ingester only: a publish fails because the MQTT client has shut
   down for good. Other publish failures are logged and counted.
 
@@ -1514,7 +1526,7 @@ the UNS historian also restarts, then waits quietly for the first UNS
 message.
 
 The UNS historian also no longer exits on a message that is not valid
-JSON. It logs the message's topic and skips it.
+JSON. The historian logs the message's topic and skips the message.
 
 ### Historians and the UNS ingester restart when they cannot connect
 
@@ -1528,7 +1540,7 @@ restarts it, if it has not been connected to the broker with a granted
 subscription for `connectTimeout` seconds (default 300). The time
 counts from startup, or from the moment the service lost its
 connection or subscription. Reconnecting without a granted
-subscription does not reset it.
+subscription does not reset the time.
 
 A service that is connected and subscribed is healthy however quiet
 the broker is, so quiet sites do not restart. A broker restart that
@@ -1561,7 +1573,7 @@ These changes are aimed at installations with tens of thousands of
 devices. Most of them are internal, but a few need you to act during
 the upgrade, and some change what clients see.
 
-### Upgrading: i3X needs a volume, and answers 503 while it first syncs
+### Upgrading: i3X needs a volume, and answers 503 during its first sync
 
 i3X now keeps its namespace and the last value of each metric in a
 SQLite database at `/data/i3x.db`, instead of on the JavaScript heap.
@@ -1588,7 +1600,7 @@ So does a start after the volume is lost, or after a change to the
 database schema or the i3X namespace.
 The pod reports ready at once, because its probes only check that the
 port is open, but the API answers **503** until the sync completes. In
-testing this took **about 6 minutes at 74,000 devices**. Later restarts
+testing the sync took **about 6 minutes at 74,000 devices**. Later restarts
 serve the stored tree at once and fetch only the configs that changed.
 If a few configs keep failing to load, i3X serves the tree without them
 after 2 minutes and keeps retrying (the `I3X_READY_GRACE_MS`
@@ -1597,8 +1609,8 @@ environment variable, which the chart does not set).
 Upgrade ConfigDB and i3X together. The new i3X follows ConfigDB through
 a new ETag search that older ConfigDB versions do not have. Against an
 older ConfigDB, i3X retries every 10 seconds and, on an empty database,
-never becomes ready. This matters only if you pin image tags for the
-two services separately.
+never becomes ready. The order matters only if you pin image tags for
+the two services separately.
 
 With the volume enabled, the i3X Deployment uses `RollingUpdate` with
 `maxSurge: 0` and `maxUnavailable: 1`. Kubernetes stops the old pod
@@ -1627,9 +1639,9 @@ database.
 ### Upgrading: the MQTT broker's heap is capped at 512 MB
 
 The HiveMQ broker ran with no JVM heap limit. The JVM then sizes its
-heap from the node's memory (25% by default, so 4 GB on a 16 GB node)
-and rarely gives memory back, so the broker kept whatever peak it had
-seen. The broker now runs with **`-Xmx512m`**, from a new
+heap from the node's memory (25% by default, so 4 GB on a 16 GB node).
+The JVM rarely gives memory back, so the broker kept whatever peak it
+had seen. The broker now runs with **`-Xmx512m`**, from a new
 `mqtt.javaOpts` value. With this heap the broker ran at about 800 MB
 resident under a fleet of about 44,000 Sparkplug devices.
 
@@ -1681,8 +1693,8 @@ they are off, `/mcp` answers 404. Set `i3x.mcp.enabled: true` to turn
 them back on.
 
 `i3x.maxHeapMB` (default **384**) caps the i3X JavaScript heap with
-`--max-old-space-size`. Set it to 0 for no cap. It applies only while
-MCP is off, because the search index needs several GB at fleet scale.
+`--max-old-space-size`. Set it to 0 for no cap. The cap applies only
+while MCP is off, because the search index needs several GB at fleet scale.
 If you enable MCP, raise the i3X memory limit to several GiB.
 
 ### i3X value reads honour maxDepth
@@ -1700,8 +1712,8 @@ integer with a 400. When the server sets a depth cap
 with a 206, as a request deeper than the cap already was.
 
 The Explorer in the admin UI shows a composition's current value as a
-tree of names, with nested compositions expanded. It reads 3 levels at
-once and loads deeper ones when you expand them.
+tree of names, with nested compositions expanded. The Explorer reads 3
+levels at once and loads deeper ones when you expand them.
 
 ### Other changes to the i3X API
 
@@ -1713,23 +1725,23 @@ once and loads deeper ones when you expand them.
   is disconnected (`I3X_STREAM_IDLE_MS`).
 - UNS messages for devices that are not in ConfigDB are ignored.
 
-The environment variables in this list are not set by the chart.
+The chart does not set the environment variables in this list.
 
 ### i3X keeps current values across restarts
 
-i3X keeps the values it receives from the UNS in its database. It also
-keeps values it reads from InfluxDB, but now only for devices that
+i3X keeps the values it receives from the UNS in its database. i3X
+also keeps values it reads from InfluxDB, but now only for devices that
 publish to the UNS: those whose `Device_Information` has an
 `ISA95_Hierarchy` with at least an Enterprise. A device without one is read from
 InfluxDB every time, as it was on v6.10.x.
 
 After a restart or an MQTT reconnect, i3X catches its stored values up
-from InfluxDB instead of reading every value again. It waits `marginMs`
-after connecting, so the historians can write what was published immediately
-before. It then reads the points written since the values were last
-current. Reads fall back to InfluxDB until
-the catch-up finishes. While connected, it also refreshes the values it
-keeps from InfluxDB every `refreshMs`.
+from InfluxDB instead of reading every value again. i3X waits
+`marginMs` after connecting, so the historians can write what was
+published immediately before. After that wait, i3X reads the points
+written since the values were last current. Reads fall back to InfluxDB
+until the catch-up finishes. While connected, i3X also refreshes the
+values it keeps from InfluxDB every `refreshMs`.
 
 ```yaml
 i3x:
@@ -1744,8 +1756,8 @@ Keep `marginMs` above the historians' `flushInterval`, and keep
 i3X clears its values and reads them again instead of catching up in
 some cases. The main ones are:
 
-- It has no record of when the values were last current. This happens
-  on **the first start of this version**.
+- i3X has no record of when the values were last current, which
+  happens on **the first start of this version**.
 - The gap is longer than `maxGapMs` (24 hours by default).
 - The catch-up query still fails after retries at 5, 15 and 45
   seconds.
@@ -1757,7 +1769,7 @@ some cases. The main ones are:
 
 During a bulk device import, ConfigDB looked up every watched class's
 members again on every object create. On one cluster importing about
-16 devices a second this kept PostgreSQL at about 0.9 of a core. Each
+16 devices a second the lookups kept PostgreSQL at about 0.9 of a core. Each
 class lookup now runs at most once per `configdb.classLookupInterval`,
 in ms:
 
@@ -1783,7 +1795,8 @@ while less than **8 MiB** is waiting to be sent. After that, the server
 holds back later updates and keeps only the latest state of each
 subscription (and of each child of a search). A slow client can
 therefore skip intermediate states, but it always ends with the
-server's current state. Every service that serves notify uses this.
+server's current state. Every service that serves notify uses this
+limit.
 Set the limit in bytes with the `NOTIFY_MAX_BUFFER` environment
 variable, which the chart does not set.
 
@@ -1803,7 +1816,8 @@ Node as alive from its NBIRTH until its NDEATH:
   15 intervals, then once every 8 intervals.
 - The offline alert still fires after 3 intervals with nothing from the
   Node, counted from the monitor's start, the return of its own MQTT
-  connection, or the Node's NDEATH. Any packet from the Node clears it.
+  connection, or the Node's NDEATH. Any packet from the Node clears the
+  alert.
 - The monitor no longer detects an Edge Agent that keeps its MQTT
   session open but has hung.
 
@@ -1813,8 +1827,8 @@ connection. Before, the monitor could crash when the broker
 restarted.
 
 The edge monitor no longer sends an agent a config reload on every
-birth when its cached config revision is stale. It now checks the live
-revision with ConfigDB first.
+birth when its cached config revision is stale. The edge monitor now
+checks the live revision with ConfigDB first.
 
 ### The Directory announces only real changes
 
@@ -1827,12 +1841,13 @@ and schema changes are announced as before.
 
 ### service-setup no longer loops when a restart is slow
 
-After it runs, service-setup restarts the MQTT broker and Keycloak and
-waited 120 seconds for each rollout. A slower rollout failed the Job,
-and each retry restarted both again. On a busy node this restarted the
-broker every few minutes, disconnecting every client. It now waits up
-to 600 seconds, and if the rollout has still not finished, it logs this
-and leaves the rollout to the Deployment controller.
+After it runs, service-setup restarts the MQTT broker and Keycloak,
+and it used to wait 120 seconds for each rollout. A slower rollout
+failed the Job, and each retry restarted both again. On a busy node the
+retries restarted the broker every few minutes, disconnecting every
+client. service-setup now waits up to 600 seconds. If the rollout has
+still not finished by then, service-setup logs the fact and leaves the
+rollout to the Deployment controller.
 
 ### The UNS value is the newest sample in a batch
 
@@ -1885,7 +1900,7 @@ Auth:
 
 - The registration map is updated per change instead of rebuilt. In a
   benchmark with 25,000 registrations, the CPU cost of each update
-  fell from about 48 ms to under 1 ms. This removes the load that made
+  fell from about 48 ms to under 1 ms. The change removes the load that made
   Keycloak's calls to Auth time out during bulk imports (#768).
 - Entries that come from ownership can appear in a different order in
   an ACL, and so in the Effective permissions tab of the admin UI. The
@@ -1901,19 +1916,19 @@ millions of rows to remove. The prune runs as part of the database
 migration, in the init container, so the Directory does not start until
 it has finished.
 
-On one installation with a 1.8GB session table this took **seven and a
-half minutes**. Everything which depends on the Directory (the
+On one installation with a 1.8GB session table the prune took **seven
+and a half minutes**. Everything which depends on the Directory (the
 Configuration Store, the historians, the command escalation service,
 the UNS ingester) will fail and restart while it runs, and will back
 off before recovering. They come back on their own once the Directory
-is up, but the cluster looks unhealthy in the meantime and the recovery
-is not instant, because Kubernetes backs off further on each restart.
+is up, but the cluster looks unhealthy in the meantime. Recovery is not
+instant, because Kubernetes backs off further on each restart.
 
 Plan a maintenance window, and take a backup of the Directory database
 first. The migration is a single transaction, so a failure rolls back
-cleanly and leaves the database as it was, but it cannot be undone once
-it has succeeded: the previous Directory will refuse to start against
-the migrated database.
+cleanly and leaves the database as it was. Once the migration has
+succeeded it cannot be undone: the previous Directory will refuse to
+start against the migrated database.
 
 Installations which have not been running long have very little to
 prune and will migrate in seconds.
@@ -1939,8 +1954,8 @@ millions of rows, along with several times as many schema records. One
 installation had a 5.6GB Directory database where every other database
 on the same server was around 10MB.
 
-The effect was that asking whether a device was online could take over
-a minute, which used up every database connection the Directory had.
+As a result, asking whether a device was online could take over a
+minute, which used up every database connection the Directory had.
 The visible symptoms were the admin interface hanging at login and
 dashboards showing no data, even though data was still being collected
 and stored normally throughout.
@@ -1952,25 +1967,26 @@ above. No API exposes session history, and nothing that a dashboard or
 an operator can see is different.
 
 Two database indexes have also been restored. They were dropped in ACS
-v3 and never replaced, which meant that finding the current session for
-a device involved scanning the whole table, which was the single largest cost in
-every device query.
+v3 and never replaced, so finding the current session for a device
+involved scanning the whole table. That scan was the single largest
+cost in every device query.
 
-### InfluxDB asks Kubernetes for the resources it needs
+### InfluxDB requests resources from Kubernetes
 
 InfluxDB was scheduled with no resource reservation, which made it the
-first thing the kernel would kill when a node ran short of memory,
-taking the historians down with it and interrupting data collection. It
-now requests CPU and memory. No limit is set, because InfluxDB's memory
-use depends on how many distinct series a site collects. Add one for
-your deployment if you want a ceiling.
+first thing the kernel would kill when a node ran short of memory.
+Losing InfluxDB took the historians down with it and interrupted data
+collection. InfluxDB now requests CPU and memory. No limit is set,
+because InfluxDB's memory use depends on how many distinct series a
+site collects. Add a limit for your deployment if you want a ceiling.
 
 ### The Sparkplug historian no longer exits on data for an unknown device
 
 Receiving data for a device whose birth certificate had not arrived yet
 would crash the historian, which stopped collection for every other
-device as well. This could happen after a restart, or in the window
-after the historian asks a device to rebirth and before it answers. The
+device as well. Data for an unknown device could arrive after a
+restart, or in the window after the historian asks a device to rebirth
+and before it answers. The
 metric is now skipped until the birth arrives.
 
 ## v6.5.0
@@ -1984,12 +2000,12 @@ buried the twenty or so schemas anyone actually picks.
 
 Schemas now declare whether a device can be built on them directly. The
 picker shows those by default, with a checkbox to show everything, and
-the schema editor has a toggle for it on locally authored schemas.
+the schema editor has a toggle for the flag on locally authored schemas.
 
 The flag lives in the schema body as `topLevel`, so it travels with the
-file in the AMRC schema library. It is a non-standard JSON Schema
-keyword, which validators ignore, and nothing in ACS validates schema
-bodies, so it is inert for every other consumer.
+file in the AMRC schema library. `topLevel` is a non-standard JSON
+Schema keyword, which validators ignore. Nothing in ACS validates schema
+bodies, so the flag is inert for every other consumer.
 
 A schema that says nothing is still shown, and the filter is switched
 off entirely until at least one schema in the deployment carries the
@@ -2002,7 +2018,7 @@ The bundled schema library moves to v1.6.0, in which all 139 schemas
 carry the flag: 32 are machines and systems a device can be built on,
 and the rest are parts used inside them.
 
-This reaches existing installations as well as fresh ones. The loader
+The marked library reaches existing installations as well as fresh ones. The loader
 replaces a schema body whenever the stored `source` matches its own, so
 a `helm upgrade` brings the marked library with it. Locally authored
 schemas record a different source and are skipped, so anything you have
@@ -2053,14 +2069,14 @@ things and are reported separately. If the Directory cannot be reached
 the live figure reads as unknown rather than zero.
 
 A device using a superseded schema shows that a newer version exists.
-Moving it across is still a deliberate origin map edit.
+Moving the device across is still a deliberate origin map edit.
 
 ### Choosing a schema for a device
 
 The schema selector on a device is now a searchable list rather than a
-dropdown of several hundred names. It shows whether each schema is
-yours or from the library, its version, and how many devices already use
-it, and it is materially faster: the list previously did work
+dropdown of several hundred names. The list shows whether each schema
+is yours or from the library, its version, and how many devices already
+use it. The list is also materially faster. Before, it did work
 proportional to the square of the number of schemas, which on a full
 library blocked the browser for about a second every time it rendered.
 
@@ -2068,7 +2084,7 @@ library blocked the browser for about a second every time it rendered.
 
 A plain `helm upgrade`. `service-setup` registers the two new ConfigDB
 objects the editor needs (a class holding drafts and the application
-holding their working state). Until it has run, the schema list works
+holding their working state). Until service-setup has run, the schema list works
 but creating a schema does not. Existing schemas, devices and origin
 maps are untouched, and nothing about how the edge agent consumes
 schemas has changed.
@@ -2079,8 +2095,8 @@ schemas has changed.
 
 Someone holding an account in a foreign Kerberos realm that this
 cluster already trusts can now sign in, without an administrator
-creating a Factory+ principal for them by hand. Previously this failed
-at the identity lookup, before the password was ever checked, and
+creating a Factory+ principal for them by hand. Previously such a
+sign-in failed at the identity lookup, before the password was ever checked, and
 reported "Invalid username or password" whatever was typed. Cross-realm
 trust is an arrangement between KDCs and provisions nothing in
 Factory+, so there was no principal to find.
@@ -2091,7 +2107,7 @@ realm. The password is verified by an AS-REQ against the named realm's
 own KDC, the only KDC that can verify it, so this cluster's `krb5.conf`
 must list that realm and be able to reach it. On success a principal is
 created here with the Kerberos identity attached, and it appears in the
-ACL editor like any other. It starts with no permissions.
+ACL editor like any other. The new principal starts with no permissions.
 
 Trusted realms are opt-in and nothing is trusted by default:
 
@@ -2102,21 +2118,20 @@ openid:
 ```
 
 Principal UUIDs are derived from the principal name (a UUIDv5 in a
-fixed namespace) rather than generated at random. Every cluster
-trusting a given realm therefore agrees on the same UUID for the same
-person, and permissions can be granted before that person has ever
-logged in. The `acs-keycloak-spi` README documents how to compute one.
+fixed namespace) rather than generated at random, so every cluster
+trusting a given realm agrees on the same UUID for the same person.
+Permissions can then be granted before that person has ever logged in. The `acs-keycloak-spi` README documents how to compute one.
 
 A realm entry may optionally carry an `authUrl` pointing at that
 realm's own Factory+ Auth service, in which case this cluster adopts
-the UUID the home cluster already holds instead of deriving one. That
-requires a principal for this cluster's `sv1openid` to exist on the
+the UUID the home cluster already holds instead of deriving one.
+Adopting the home cluster's UUID requires a principal for this cluster's `sv1openid` to exist on the
 home cluster, holding ReadKrb. Note that ReadKrb is a blanket
 permission: it confers read and enumeration of that cluster's entire
 identity table, and cannot be scoped to individual principals. Pick one
 mode and stay with it. Adding an `authUrl` later does not migrate
 anyone who has already signed in, so the estate divides according to
-when each person first logged in, and converging afterwards means
+when each person first logged in. Converging afterwards means
 re-pointing identity records by hand.
 
 ### Fully qualified usernames now work
@@ -2124,7 +2139,7 @@ re-pointing identity records by hand.
 Entering a username with its realm attached, `alice@THIS.REALM`,
 failed on every v6 cluster, including for local accounts, and presented
 as "Invalid username or password". Keycloak folds usernames to lower
-case before the Factory+ user store sees them, and Factory+ matches
+case before the Factory+ user store sees them. Factory+ matches
 identity names exactly, so the realm portion never matched what was
 stored. The lookup now retries with the realm upper-cased. Bare
 usernames were never affected and behave as before.
@@ -2137,8 +2152,8 @@ there will still not match.
 
 The Keycloak login page was rendering at 87.5% of its intended size,
 because the theme set a 14px root font size while every dimension in it
-was authored against the browser default of 16px. It now matches the
-acs-admin login card: same width, padding, control heights, title and
+was authored against the browser default of 16px. The login page now
+matches the acs-admin login card: same width, padding, control heights, title and
 description, and the same input and focus colours. The button shows a
 spinner while a login is in flight, which matters more now that a
 cross-realm login can involve a round trip to another realm's KDC.
@@ -2148,22 +2163,23 @@ cross-realm login can involve a round trip to another realm's KDC.
 ### Keycloak upgraded from 26.1 to 26.6
 
 The bundled Keycloak moves to 26.6.3, primarily for its PostgreSQL
-JDBC driver (42.7.11): the 42.7.4 driver shipped with Keycloak 26.1
-has a bug (pgjdbc #3373) where the GSS-encrypted database stream is
-corrupted by partial TCP reads, crashing Keycloak with "Could not use
-AES128 Cipher - Checksum failed" under network conditions that split
-GSS tokens across reads. It has been seen in production, and the trigger is
-environmental (TCP segmentation behaviour), so any site can hit it.
+JDBC driver (42.7.11). The 42.7.4 driver shipped with Keycloak 26.1
+has a bug (pgjdbc #3373) where partial TCP reads corrupt the
+GSS-encrypted database stream. The bug crashes Keycloak with "Could not
+use AES128 Cipher - Checksum failed" under network conditions that
+split GSS tokens across reads. The bug has been seen in production. Its
+trigger is environmental (TCP segmentation behaviour), so any site can
+hit it.
 
 Keycloak migrates its database schema one-way on first start of the
 new version, so downgrading afterwards requires a database restore. The
-F+ SPI is rebuilt against 26.6 (no source changes needed) and the
-chart now uses the KC_BOOTSTRAP_ADMIN environment variables in place
-of the KEYCLOAK_ADMIN ones deprecated in Keycloak 26 (only consulted
-when the master realm has no admin, so inert on established sites).
+F+ SPI is rebuilt against 26.6 (no source changes needed). The chart
+now uses the KC_BOOTSTRAP_ADMIN environment variables in place of the
+KEYCLOAK_ADMIN ones deprecated in Keycloak 26 (only consulted when the
+master realm has no admin, so inert on established sites).
 Keycloak 26.2-26.6 also tightens some token-endpoint behaviour
 (introspection audience checks, userinfo with lightweight tokens).
-None of it affects the flows ACS provisions, but sites with custom
+None of these changes affects the flows ACS provisions, but sites with custom
 OIDC clients should skim the upstream migration notes.
 
 ## v6.1.3
@@ -2245,18 +2261,19 @@ shaped like a JWT and openid is enabled.
 
 ## v6.0.0
 
-This is a major release. It changes the Sparkplug timestamp format, the
-way users log in to Grafana, the bundled Grafana version, and two
-ConfigDB permissions. None of these are backwards compatible, and
+Version 6 is a major release that changes the Sparkplug timestamp
+format, the way users log in to Grafana, the bundled Grafana version,
+and two ConfigDB permissions. None of these are backwards compatible, and
 several of the Grafana and Directory changes are one-way. Please read
 this whole section before upgrading a production installation.
 
-Note that v4 and v5 were not documented here. This section describes the
-changes from v5.1.0.
+The v4 and v5 releases have no notes on this page. The changes below
+are the changes from v5.1.0.
 
 ### Upgrade procedure
 
-The detail is in the sections below, and this is the order to work in.
+Work through the upgrade in this order, using the sections below for
+the detail.
 [Upgrade ACS](../guides/operate/upgrade.md) has the steps for running any
 upgrade, such as passing your values file and waiting for setup to finish.
 
@@ -2273,26 +2290,27 @@ upgrade, such as passing your values file and waiting for setup to finish.
    certificate. A Let's Encrypt site without DNS records for those two
    must add them before upgrading, for the same reason. A wildcard or
    externally-managed certificate needs nothing.
-2. **Snapshot two persistent volumes.** The Grafana volume, because the
-   dashboard and playlist migrations are one-way and cannot be rolled
-   back. And the shared Postgres volume, because the Directory database
-   migrates to a new schema version on first start of a v6 Directory
-   pod, and a v5 Directory pod will not start against it, so a rollback
-   without the snapshot leaves both Directory pods in CrashLoopBackOff.
+2. **Snapshot two persistent volumes.** Snapshot the Grafana volume,
+   because the dashboard and playlist migrations are one-way and cannot
+   be rolled back. Snapshot the shared Postgres volume too, because the
+   Directory database migrates to a new schema version on first start of
+   a v6 Directory pod. A v5 Directory pod will not start against the
+   migrated database, so a rollback without the snapshot leaves both
+   Directory pods in CrashLoopBackOff.
    (If you are caught in that state, the minimal repair is
    `update version set version = 12;` in the `directory` database.)
-3. **Run `helm upgrade`, then watch the `service-setup` Job.** It is a
-   plain Kubernetes Job, not a Helm hook, so `helm upgrade` reports
+3. **Run `helm upgrade`, then watch the `service-setup` Job.** The Job
+   is a plain Kubernetes Job, not a Helm hook, so `helm upgrade` reports
    success before the Job has done any work. The permission grants,
    the Keycloak realm and client provisioning, and the service
    registrations all happen inside it. On a cluster whose Keycloak is
    starting for the first time the Job can take several minutes while it
-   waits for Keycloak to become ready, and it retries until it succeeds,
-   so a Job that has not yet completed is not necessarily failing. Wait
-   for it to complete before relying on the upgrade.
-4. **After it completes**, confirm the Grafana migrations before you
-   rely on the install or upgrade the edge agents. A playlist that fails
-   to migrate is recorded as done and never retried, and the ones that
+   waits for Keycloak to become ready. The Job retries until it
+   succeeds, so a Job that has not yet completed is not necessarily
+   failing. Wait for the Job to complete before relying on the upgrade.
+4. **After the Job completes**, confirm the Grafana migrations before
+   you rely on the install or upgrade the edge agents. A playlist that
+   fails to migrate is recorded as done and never retried. The ones that
    did migrate still render, so looking at the playlist list in the UI
    will not tell you a playlist is missing. Instead check the Grafana
    log for the `Count validation` line on `playlists.playlist.grafana.app`
@@ -2415,27 +2433,27 @@ the break-glass override.
 ### Grafana upgraded from v10 to v12
 
 The bundled Grafana image moves from 10.0.1 to 12.4.5. Grafana 10.x
-left support in 2024, so this catches up two majors of security fixes,
-and the newer `auth.jwt` support is what lets machine-to-machine
+left support in 2024, so the move catches up two majors of security
+fixes. The newer `auth.jwt` support is also what lets machine-to-machine
 consumers sign in with tokens (see below).
 
 This release deliberately stops at 12.4.x rather than 13.x. Grafana 13
 removed the schema migration that adds the `playlist.created_at` and
 `updated_at` columns, which were introduced in 10.2.0, while still
-running a playlist migration that requires them. A database created by
-the Grafana 10.0.1 that ACS v5.1.0 shipped therefore cannot start under
-Grafana 13 at all. Grafana 12.4.x still ships that migration, so it
-adds the columns and completes the playlist migration itself, and a later
-move to 13 will then be safe.
+running a playlist migration that requires them. As a result, a
+database created by the Grafana 10.0.1 that ACS v5.1.0 shipped cannot
+start under Grafana 13 at all. Grafana 12.4.x still ships that
+migration, so it adds the columns and completes the playlist migration
+itself. A later move to 13 will then be safe.
 
-Three upstream Grafana changes are worth knowing about when upgrading
-an existing installation:
+These upstream Grafana changes matter when you upgrade an existing
+installation:
 
 - Your playlists and dashboards are migrated into Grafana's unified
   storage on first boot, and the migration is one-way: once the new
   image has written to the Grafana database you cannot return to the
-  previous one. This is why the upgrade procedure has you snapshot the
-  Grafana volume first. Check after upgrading that the playlists you
+  previous one. The upgrade procedure has you snapshot the Grafana
+  volume first for this reason. Check after upgrading that the playlists you
   expect are all present before you rely on the installation. The
   playlist migration logs a warning and carries on rather than failing
   if it rejects an individual playlist, so a clean run is not enough on
@@ -2470,16 +2488,16 @@ own installation, migrate off it before upgrading.
 
 Clients declared under `serviceSetup.config.openidClients` may now set
 `serviceAccountsEnabled: true`, which turns on the OAuth
-client-credentials grant so an unattended consumer, such as a display
-wall or a scheduled job, can exchange its generated client secret for a
-token without a human login. Such a client should normally also set
+client-credentials grant. An unattended consumer, such as a display
+wall or a scheduled job, can then exchange its generated client secret
+for a token without a human login. Such a client should normally also set
 `standardFlowEnabled: false`, as it has no browser session to redirect.
 Keycloak only supports service accounts on confidential clients, so the
 flag is ignored on a client marked `publicClient`.
 
 A client may also set `accessTokenLifespan` (in seconds) to override the
 realm's access-token lifespan, which defaults to 300 seconds, for that
-one client. This matters for an unattended display: a wall that signs a
+one client. The override matters for an unattended display: a wall that signs a
 Grafana panel in with a token (Grafana's `auth.jwt` `url_login`) holds
 no session and re-presents the same token on every request, so it stops
 working the moment the token expires and drops to a login screen. Give
@@ -2494,7 +2512,7 @@ If such a client reaches Keycloak's JWKS endpoint over plain HTTP,
 which happens with Grafana's `auth.jwt` on a cluster deployed with
 `acs.secure: false`, Grafana will not fetch the signing keys over HTTP
 and exits at startup with `jwt_set_url must have https scheme`. Running
-it in development mode (`GF_DEFAULT_APP_MODE: development`) lifts that
+Grafana in development mode (`GF_DEFAULT_APP_MODE: development`) lifts that
 restriction. A production deployment serves HTTPS and needs neither the
 override nor that concern.
 
@@ -2511,19 +2529,20 @@ Encrypt certificate includes each host automatically while its service
 is enabled, which is why the DNS records must exist before you upgrade.
 A disabled service's host is left off the certificate. These services
 use only cluster-internal URLs at runtime, so a missing DNS record or
-an uncovered host does not stop them running, but it stops the Admin's
-Explorer page and the browser-facing API from reaching them.
+an uncovered host does not stop them running. The missing record or
+uncovered host does stop the Admin's Explorer page and the
+browser-facing API from reaching them.
 
 ### i3X authenticates every request but does not authorize per object
 
 i3X is enabled by default and serves the entire Unified Namespace, live
-values and history, over `i3x.<acs.baseUrl>`. It authenticates every
+values and history, over `i3x.<acs.baseUrl>`. i3X authenticates every
 request (a call with no valid Factory+ credential is refused, apart
 from the public `/v1/info` endpoint), but it performs no per-object
 authorization. Any principal that can obtain a Factory+ token can read
 the whole namespace through i3X, and that includes every edge agent
-service account whose keytab sits on a shop-floor device. This is a
-wider audience than in v5, where the same data was gated per principal
+service account whose keytab sits on a shop-floor device. That
+audience is wider than in v5, where the same data was gated per principal
 by the MQTT and InfluxDB ACLs. The same authentication-only gate covers
 the `/mcp` endpoint, which exposes the namespace to an MCP client.
 
@@ -2559,8 +2578,8 @@ maintain outside this repository must be converted to version 2.
 ### Service registration has moved into the Helm chart
 
 Service URLs used to be registered from a fixed dump baked into the
-service-setup image. They are now generated by the chart and gated on
-each service's `enabled` flag, so only the services you actually deploy
+service-setup image. The chart now generates them and gates each on
+the service's `enabled` flag, so only the services you actually deploy
 are advertised in the Directory. No change to your values file is
 needed, and no stale registrations need clearing out. The Directory
 database picks up a new schema version automatically on startup, which
@@ -2586,8 +2605,8 @@ cannot be set.
 
 **If you are upgrading an installation that already has hierarchy values
 typed against its devices,** use "Import from Devices" on the ISA-95
-page rather than retyping them. This reads the values already saved on
-every device, shows you what it proposes to create, and builds the
+page rather than retyping them. The import reads the values already
+saved on every device, shows you what it proposes to create, and builds the
 vocabulary to match. Names that differ only in case or spelling from an
 existing node are attached to that node as aliases, so a device keeps
 resolving against the vocabulary without being edited. Devices are never
@@ -2600,8 +2619,8 @@ runs on upgrade. Nodes are derived from device values, which the import
 does not rewrite, so a migration that ran automatically would recreate
 any node you had pruned every time the chart was upgraded. Run it when
 you choose to, prune what you do not want, and the result stays as you
-left it. You can run it again at any time to pick up devices added
-later.
+left it. You can run the import again at any time to pick up devices
+added later.
 
 CSV import ignores the ISA-95 columns for the same reason the metric
 tree hides them. They are still present in an exported CSV, but editing
@@ -2611,8 +2630,8 @@ Hierarchy panel on the device, or the ISA-95 page, instead.
 ### MetaDB is present but disabled
 
 This release includes the first parts of the MetaDB, an RDF-backed
-reimplementation of the ConfigDB. It ships disabled and its integration
-is not yet complete, so it should not be enabled on a production
+reimplementation of the ConfigDB. The MetaDB ships disabled and its
+integration is not yet complete, so it should not be enabled on a production
 installation. Turning on `metadb.asConfigDB` repoints the Directory's
 ConfigDB advertisement at the MetaDB and requires `configdb.enabled` to
 be `false`. There is no migration of existing ConfigDB content into it.
@@ -2631,7 +2650,7 @@ Releases v4.0.0 to v4.5.0 have no notes on this page. Their notes are on GitHub.
 This release of ACS enables a true Unified Namespace (UNS). The UNS is a
 single point of truth for all data collected by ACS in human-readable
 format. The UNS is "fed" by ingesters, which take channels of data (in
-this case, Sparkplug), and publishes the human-readable content to
+this case, Sparkplug), and publish the human-readable content to
 `UNS/v1`. In the future additional ingesters may be added to ACS.
 
 In addition to the Sparkplug ingester, this release features a UNS 
@@ -2639,9 +2658,9 @@ historian, which persists the UNS data to the same InfluxDB
 database used by the legacy Sparkplug historian. **By default, the 
 UNS historian is disabled** in an effort to minimise the impact of
 this change on existing installations. To enable the UNS historian,
-set the `historians.uns.enabled` environment variable to `true`. If 
-you only want to exclusively persist UNS data (and not legacy 
-Sparkplug data) then set `historians.sparkplug.enabled` to `false`.
+set the `historians.uns.enabled` chart value to `true`. If you want
+to persist only UNS data (and not legacy Sparkplug data), set
+`historians.sparkplug.enabled` to `false`.
 
 ## v3.1.0
 
@@ -2649,8 +2668,8 @@ Sparkplug data) then set `historians.sparkplug.enabled` to `false`.
 A new administration interface has been added to ACS, which will slowly
 become the single-point-of-contact for all administrators and managers
 of ACS installations. Currently this interface only exposes the new
-alerts system, but will be expanded in future releases. It can be
-accessed from the base URL of your ACS installation. 
+alerts system, but will be expanded in future releases. The interface
+can be accessed from the base URL of your ACS installation.
 
 ### Global admin account changes
 
@@ -2660,8 +2679,8 @@ old account object (`d53f476a-29dd-4d79-b614-5b7fe9bc8acf`) can be
 deleted.
 
 The password for this account has moved from the `krb5-passwords` K8s
-Secret into a dedicated Secret for this purpose, `admin-password`. This
-contains a single key `password` holding the account password.
+Secret into a dedicated Secret for this purpose, `admin-password`. The
+Secret contains a single key `password` holding the account password.
 
 Note that this account bypasses all ACLs and should not be used for
 normal operation.
@@ -2669,12 +2688,12 @@ normal operation.
 ### Removed client roles
 
 Previously ACS deployed a Client Role called 'Global Debugger'
-(`4473fe9c-05b0-42cc-ad8c-8e05f6d0ca86`). This was
-a Group of permissions within the Auth service which was granted in the
-`permission` slot of access control entries. It was only useful if
+(`4473fe9c-05b0-42cc-ad8c-8e05f6d0ca86`). The role was a Group of
+permissions within the Auth service which was granted in the
+`permission` slot of access control entries, and it was only useful if
 granted with a wildcard `target`.
 
-This has been replaced by a Group of users called 'MQTT global
+'Global Debugger' has been replaced by a Group of users called 'MQTT global
 debuggers' (`f76f8445-ce78-41c5-90ec-5964fb0cd431`). Accounts and groups
 which should have global MQTT access should be added to this group, and the
 group should not appear in any additional access control entries.
@@ -2688,15 +2707,14 @@ should be removed.
 
 ### TLS certificate namespace
 IngressRoutes are now namespaced to the namespace of the chart release.
-Previously they were namespaced to the `default` namespace. This means
-that if you are providing your own wildcard TLS certificate you will
-need to ensure that it is moved from the `default` namespace to the
-namespace of the ACS release, otherwise Traefik will serve the default
-certificate instead.
+Previously they were namespaced to the `default` namespace. If you
+provide your own wildcard TLS certificate, move it from the `default`
+namespace to the namespace of the ACS release, otherwise Traefik will
+serve the default certificate instead.
 
 ## v3.0.0
 
-This is a major release, with fundamental changes to the architecture.
+v3.0.0 is a major release, with fundamental changes to the architecture.
 The [v3.0.0 release on GitHub](https://github.com/AMRC-FactoryPlus/amrc-connectivity-stack/releases/tag/v3.0.0)
 summarises what it added, which is mainly the components that manage
 edge clusters.

@@ -1,6 +1,8 @@
 # Reference
 
-These pages are for operators and developers who need to look something up: Helm values, hostnames, components, protocols, terms and release notes. They describe what ACS does, without the steps for doing a task. For a task, start from the [guides](../guides/README.md). To learn how ACS works, read the [concepts](../concepts/README.md).
+Operators and developers use the reference to look up Helm values, hostnames, components, protocols, terms and release notes. The reference describes what ACS does, without the steps for doing a task.
+
+For a task, start from the [guides](../guides/README.md). To learn how ACS works, read the [concepts](../concepts/README.md).
 
 ## Installing and running ACS
 

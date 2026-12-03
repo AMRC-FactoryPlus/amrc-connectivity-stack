@@ -1,12 +1,17 @@
 # Drivers
 
-This page lists the edge drivers in this repository, so an operator can choose one for a device and a contributor can see which drivers exist and how far each has been tested. It describes ACS v7.12.0.
+A driver is the program that talks to a device in its own protocol and hands the values to the Edge Agent. The drivers below are those in the ACS repository at v7.12.0, with how far each one has been tested.
 
-A driver is the program that talks to a device in its own protocol and hands the values to the Edge Agent. Since ACS 7.0.0 every driver is a split driver, which runs as its own container beside the Edge Agent, in the Edge Agent's pod, and talks to the Edge Agent over a local MQTT broker on topics under `fpEdge1/<connection>/`. The Edge Agent has no protocols built in. [Edge Agent and drivers](../concepts/edge-agent-and-drivers.md) explains the arrangement, and the [Edge Agent driver protocol](edge-driver-protocol.md) is the contract between the two.
+Since ACS 7.0.0 every driver is a split driver, and the Edge Agent has no protocols built in. A split driver runs as its own container beside the Edge Agent, in the Edge Agent's pod. The driver talks to the Edge Agent over a local MQTT broker on topics under `fpEdge1/<connection>/`. [Edge Agent and drivers](../concepts/edge-agent-and-drivers.md) explains the arrangement. The [Edge Agent driver protocol](edge-driver-protocol.md) is the contract between a driver and the Edge Agent, and a driver from outside this repository must follow it too.
 
 ## The drivers
 
-"Name in the Admin" is the driver you pick when you add a connection in the Admin. "First release" is the first ACS release that contained the driver's directory. "Edge Scout" says whether the driver can list its device's addresses and read their live values (see [Scan a device for addresses](../guides/edge/scan-device-addresses.md)). The status column is explained below the table.
+The columns of the table mean:
+
+- Name in the Admin: the driver you pick when you add a connection in the Admin.
+- Edge Scout: whether the driver can list its device's addresses and read their live values, as in [Scan a device for addresses](../guides/edge/scan-device-addresses.md).
+- First release: the first ACS release that contained the driver's directory.
+- Status: explained in [What the status means](#what-the-status-means), below the table.
 
 | Directory | Name in the Admin | Protocol or device | Language | Edge Scout | First release | Status |
 |---|---|---|---|---|---|---|
@@ -29,11 +34,11 @@ A driver is the program that talks to a device in its own protocol and hands the
 
 The Test (Rust) driver definition is hidden (`hidden: true` in `acs-service-setup/dumps/edge.yaml`), so the Admin does not offer it for new connections.
 
-The JavaScript drivers are built on [`lib/js-edge-driver`](../../lib/js-edge-driver/README.md) and the Rust drivers on [`lib/rs-edge-driver`](../../lib/rs-edge-driver/README.md). There is a Python driver library, [`lib/py-edge-driver`](../../lib/py-edge-driver/README.md), but no driver in this repository uses it.
+The JavaScript drivers are built on [`lib/js-edge-driver`](../../lib/js-edge-driver/README.md) and the Rust drivers on [`lib/rs-edge-driver`](../../lib/rs-edge-driver/README.md). No driver in this repository uses the Python driver library, [`lib/py-edge-driver`](../../lib/py-edge-driver/README.md).
 
 ### Payload format for each driver
 
-The Edge Agent decodes what a driver sends with the **Payload Format** set on the connection in the Admin, so the format must match what the driver publishes. The Admin's new-connection form starts on **Defined by Protocol**, which no driver uses, and a device left on it gets no values. The [Edge Agent driver protocol](edge-driver-protocol.md#data-packet-formats) explains how the Edge Agent decodes each format.
+The Edge Agent decodes what a driver sends with the **Payload Format** set on the connection in the Admin, so the format must match what the driver publishes. The Admin's new-connection form starts on **Defined by Protocol**, which no driver uses. A device left on **Defined by Protocol** gets no values. The [Edge Agent driver protocol](edge-driver-protocol.md#data-packet-formats) explains how the Edge Agent decodes each format.
 
 | Driver | Payload Format | Why |
 |---|---|---|
@@ -55,19 +60,19 @@ Each driver's README gives the metric path that goes with its format.
 
 The Experimental drivers and the reason for each:
 
-- **edge-bacnet.** The Admin's address hints for BACnet ask for a device ID and an object ID such as `analog-value:1`, but the driver reads the address as numbers in the form `type,instance[,propertyId]` and takes the device from the connection's host. Follow the driver's form, not the hints.
-- **edge-focas.** It has not been tested against a real FANUC controller.
-- **edge-openprotocol.** An image is built, but there is no driver definition for it, so it is not offered in the Admin's driver list.
-- **edge-rtde.** The driver connects to the controller and parses the state stream it sends, but it never sends the RTDE set-up handshake, and the port descriptions in its driver definition do not match Universal Robots' numbering (on a UR controller 30001 is the primary interface and 30004 is RTDE). Check it against a controller before you rely on it.
+- `edge-bacnet`: the Admin's address hints for BACnet ask for a device ID and an object ID such as `analog-value:1`, but the driver reads the address as numbers in the form `type,instance[,propertyId]` and takes the device from the connection's host. Follow the driver's form, not the hints.
+- `edge-focas`: the driver has not been tested against a real FANUC controller.
+- `edge-openprotocol`: the image is built, but the driver has no driver definition. The Admin's driver list therefore does not offer it.
+- `edge-rtde`: the driver connects to the controller and parses the state stream it sends, but never sends the RTDE set-up handshake. The port descriptions in its driver definition also do not match Universal Robots' numbering. On a UR controller, 30001 is the primary interface and 30004 is RTDE. Check the driver against a controller before you rely on it.
 
 ## Other entries in the driver list
 
-- **External driver.** A connection on this driver has no container in the Edge Agent's pod. Use it for a driver you run somewhere else that connects to the Edge Agent's driver broker. The driver logs in with the connection's name.
-- **Retired drivers.** The Edge Agent does not run MTConnect, S7, EtherNet/IP or Websocket connections, and there is no split driver for them. The MTConnect and S7 driver definitions are hidden (EtherNet/IP and Websocket never had one), so the Admin does not offer them for new connections, and an existing connection that uses one publishes no data. service-setup logs a warning for each such connection on every run.
+A connection on **External driver** has no container in the Edge Agent's pod. Use **External driver** for a driver you run somewhere else that connects to the Edge Agent's driver broker. The driver logs in with the connection's name.
+
+The Edge Agent does not run MTConnect, S7, EtherNet/IP or Websocket connections, which are retired drivers with no split driver. The MTConnect and S7 driver definitions are hidden (EtherNet/IP and Websocket never had one), so the Admin does not offer them for new connections. An existing connection that uses a retired driver publishes no data, and service-setup logs a warning for each such connection on every run.
 
 ## Related
 
 - [Connect a device](../guides/edge/connect-a-device.md) walks through adding a connection and a device in the Admin.
 - [Connect a UDP device](../guides/edge/connect-udp-devices.md) covers the network set-up the UDP driver needs.
 - [Writing a driver](../development/writing-a-driver.md) and [Rust drivers](../development/rust-drivers.md) are for contributors who want to add a driver.
-- [Edge Agent driver protocol](edge-driver-protocol.md) is the contract a driver from outside this repository must follow.

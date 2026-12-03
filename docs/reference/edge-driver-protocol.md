@@ -1,13 +1,13 @@
 # Edge Agent driver protocol
 
-This page is the specification of the protocol between the Edge Agent
-and its drivers, for anyone who writes a driver or works on the Edge
-Agent. It describes ACS v7.12.0. The Edge Agent handles configuration,
-Sparkplug encoding, report-by-exception and everything else that talks
-to the rest of Factory+. A driver gets data out of a southbound device
-and hands it to the Edge Agent. Since ACS 7.0.0 every driver runs as a
-separate program, usually a container beside the Edge Agent in its pod,
-and the two talk over MQTT through a broker inside the Edge Agent.
+The Edge Agent driver protocol is the MQTT protocol between the Edge
+Agent and its drivers, as of ACS v7.12.0. The Edge Agent handles
+configuration, Sparkplug encoding, report-by-exception and everything
+else that talks to the rest of Factory+. A driver gets data out of a
+southbound device and hands it to the Edge Agent. Since ACS 7.0.0 every
+driver runs as a separate program, usually a container beside the Edge
+Agent in its pod. The driver and the Edge Agent talk over MQTT through
+a broker inside the Edge Agent.
 
 The three driver libraries (`lib/js-edge-driver`, `lib/py-edge-driver`
 and `lib/rs-edge-driver`) implement the driver side, so a driver built
@@ -22,13 +22,13 @@ the driver libraries do where that differs from, or adds to, the
 proposal. Drivers built outside this repository depend on that
 behaviour, so the Implementation notes are part of the contract.
 
-A driver may also list the addresses its device offers, so an operator
-can pick them in the Admin UI. This is Edge Scout, and it is an
-optional part of the protocol: see [Scouting](#scouting).
+In the optional [Scouting](#scouting) part of the protocol, a driver
+lists the addresses its device offers, so an operator can pick them in
+the Admin UI. ACS calls this Edge Scout.
 
-## Summary for driver authors
+## What a driver must do
 
-What a driver must do, and what it may leave out:
+What a driver must do on each topic, and what it may leave out:
 
 Part|Driver must|Notes
 ---|---|---
@@ -47,29 +47,26 @@ Part|Driver must|Notes
 
 ## Definitions
 
-These are some terms used below.
-
 ### Address
 
-This represents a particular data source within a driver's southbound
-device. The address itself is a string in a driver-specific format. The
-driver can read an address, the result of which is a binary data packet.
+An address is a particular data source within a driver's southbound
+device, written as a string in a driver-specific format. The driver
+can read an address, and the result is a binary data packet.
 
 ### Address group
 
-Addresses may be collected into groups and each group is assigned a name
-by the Edge Agent. Each group may be assigned a poll interval, which
-indicates the frequency at which the Edge Agent would like to receive
-updates to the addresses in the group. A single address MAY appear in
-more than one group.
+The Edge Agent may collect addresses into groups and give each group a
+name. A group may have a poll interval, the frequency at which the Edge
+Agent would like to receive updates to the addresses in the group. A
+single address MAY appear in more than one group.
 
 ### Address configuration
 
-A configuration packet passed from the Edge Agent to the driver
-specifying the addresses currently in use and their data topic names. A
-given address MUST NOT be associated with more than one data topic name
-within a given address configuration. The address configuration is in
-JSON form and is an object with these properties:
+The address configuration is a configuration packet that the Edge Agent
+passes to the driver, giving the addresses currently in use and their
+data topic names. A given address MUST NOT be associated with more than
+one data topic name within a given address configuration. The address
+configuration is a JSON object with these properties:
 
 * `version`: The integer `1`.
 * `addrs`: An object whose keys are data topic names and whose values
@@ -82,75 +79,79 @@ JSON form and is an object with these properties:
       milliseconds for this group.
 * `features`: Optional. An object naming the optional parts of the
   protocol this Edge Agent serves, each with an integer version. The
-  only feature today is `scout`, with version `1`. See
+  only feature today is `scout`, with version `1`, described in
   [Scouting](#scouting). An Edge Agent from before ACS 7.6.0 sends no
   `features` key.
 
 **Implementation.** The Edge Agent makes one group per device, named
-after the device, with the device's polling interval. It sends `groups`
-but no driver library reads it. The Edge Agent owns the poll timer: it
-sends a `poll` message for each device on that device's interval,
-whether or not the driver's data source is asynchronous. A driver MAY
-ignore `groups` entirely.
+after the device, with the device's polling interval. The Edge Agent
+sends `groups`, but no driver library reads it, and a driver MAY ignore
+`groups` entirely. The Edge Agent owns the poll timer: it sends a
+`poll` message for each device on that device's interval, whether or
+not the driver's data source is asynchronous.
 
 ### Asynchronous (driver address)
 
-Some driver addresses are asynchronous, meaning that data arrives from
-the data source without prompting from the driver. Some are only
-asynchronous, meaning that the driver cannot request data and must wait
-for it. Drivers are not expected to cache data or poll data sources on a
-timer.
+An asynchronous address is one where data arrives from the data source
+without prompting from the driver. Some addresses are only
+asynchronous, so the driver cannot request data and must wait for it.
+Drivers are not expected to cache data or poll data sources on a timer.
 
 ### Connection name
 
-This is a name used by the Edge Agent to identify a particular driver.
-This MUST be a short string consisting of letters, numbers and
-underscores. The name is assigned by the Edge Agent configuration and
-needs to be supplied to the driver when it is deployed.
+The connection name is the name the Edge Agent uses to identify a
+particular driver. The name MUST be a short string consisting of
+letters, numbers and underscores. The Edge Agent configuration assigns
+the name, and the name needs to be supplied to the driver when the
+driver is deployed.
 
 **Implementation.** The name is the connection's driver id: its
 `driverId` in the Edge Agent config if it has one, or else its `name`.
 The id is also the key of the driver in `values.drivers` of the Edge
-Agent Deployment, so the chart uses it for `EDGE_USERNAME`, the
+Agent Deployment, so the chart uses the id for `EDGE_USERNAME`, the
 driver's password and, as `driver-<id>` in lowercase, the sidecar's
 container name. A Kubernetes container name is at most 63 lowercase
-letters, digits and hyphens, so a connection name only works as the
-id if it is letters, digits and hyphens, ends in a letter or digit and
-is at most 56 characters. A split driver connection with any other
-name, such as `api.example.org`, is given a `driverId` when its config
-is built: the name in lowercase with each run of other characters
-replaced by a hyphen, then a hyphen and the first 8 hex digits of the
-connection's UUID, here `api-example-org-1a2b3c4d`. The id is kept
-once given, and the connection keeps its name everywhere else. Only a
-driver that runs as a sidecar (its DriverDef has an image) is given an
-id: one with no container, such as a driver on the External DriverDef,
-logs in under its connection name, so its name is always its id. The
-Admin UI and service-setup both use `driver_ids` in
-`lib/js-service-client/lib/edge-connection.js` for this, and
-service-setup gives existing connections their ids when it runs. The
-Edge Agent ignores a message from a driver whose id contains anything
-other than letters, digits, underscores and hyphens.
+letters, digits and hyphens, so a connection name only works as the id
+if it is letters, digits and hyphens, ends in a letter or digit and is
+at most 56 characters.
+
+A split driver connection with any other name, such as
+`api.example.org`, is given a `driverId` when its config is built. The
+id is the name in lowercase with each run of other characters replaced
+by a hyphen, then a hyphen and the first 8 hex digits of the
+connection's UUID, here `api-example-org-1a2b3c4d`. The id is kept once
+given, and the connection keeps its name everywhere else.
+
+Only a driver that runs as a sidecar (its DriverDef has an image) is
+given an id. A driver with no container, such as one on the External
+DriverDef, logs in under its connection name, so its name is always its
+id. The Admin UI and service-setup both make ids with `driver_ids` in
+`lib/js-service-client/lib/edge-connection.js`, and service-setup gives
+existing connections their ids when it runs. The Edge Agent ignores a
+message from a driver whose id contains anything other than letters,
+digits, underscores and hyphens.
 
 ### Data packet
 
 When a driver reads an address, or an address pushes data to the driver
-asynchronously, the result is a binary data packet. This data packet may
-then be published on an appropriate data topic. Depending on its
-configuration, the Edge Agent may expect this data packet to have a
+asynchronously, the result is a binary data packet. The driver may then
+publish the packet on the matching data topic. Depending on its
+configuration, the Edge Agent may expect the data packet to have a
 certain format and may attempt to parse multiple Sparkplug metrics out
 of a single packet.
 
 ### Data topic name
 
 The Edge Agent configuration specifies the list of device addresses that
-the Edge Agent is interested in at the moment. Because device addresses
-are potentially long strings containing arbitrary characters, the Edge
+the Edge Agent is interested in at the moment. Device addresses are
+potentially long strings containing arbitrary characters, so the Edge
 Agent assigns a data topic name to each address it is currently using.
-These MUST be short strings of numbers, letters and underscores.
+Data topic names MUST be short strings of numbers, letters and
+underscores.
 
 **Implementation.** The Edge Agent uses integers written in decimal,
-counting up from a random start below 100000 for each connection. They
-are not stable across restarts, so a driver MUST NOT store them.
+counting up from a random start below 100000 for each connection. The
+names are not stable across restarts, so a driver MUST NOT store them.
 
 The Edge Agent MUST manage data topic names in such a way as to avoid
 problems with synchronisation, and MUST NOT assume a driver will react
@@ -158,31 +159,31 @@ instantly to a new address configuration.
 
 ### Driver configuration
 
-Configuration specific to a particular driver, containing connection
-information and credentials and so on. This is in JSON form and is
-passed to the Edge Agent as part of the Edge Agent configuration.
+The driver configuration is the configuration specific to one driver,
+such as connection information and credentials. The driver
+configuration is JSON, and is passed to the Edge Agent as part of the
+Edge Agent configuration.
 
 ### Edge Agent configuration
 
-The Edge Agent configuration is a JSON document managed by the Factory+
-infrastructure and retrieved by the Edge Agent. It contains information
-about configured drivers and instructions for mapping driver data
-packets to Sparkplug metrics.
+The Edge Agent configuration is a JSON document that the Factory+
+infrastructure manages and the Edge Agent retrieves. The document holds
+information about configured drivers and instructions for mapping
+driver data packets to Sparkplug metrics.
 
 ## Connection and authentication
 
 The Edge Agent runs an MQTT 3.1.1 broker for its drivers, with
-username and password authentication only. It listens on `mqtt://`
-URLs only. Where a driver runs outside the Edge Agent's pod, the
-broker's port must be made reachable from outside it (the edge-agent
-chart's `externalIPs` value does this).
+username and password authentication only. The broker listens on
+`mqtt://` URLs only. If a driver runs outside the Edge Agent's pod, the
+broker's port must be made reachable from outside the pod, which the
+edge-agent chart's `externalIPs` value does.
 
 The driver is an MQTT client. The driver MUST authenticate to the Edge
 Agent broker using its connection name as both username and client-id,
-and a password. This information must be supplied to the driver as part
-of its deployment.
+and a password. The driver's deployment must supply this information.
 
-Drivers which run as standalone applications SHOULD accept the following
+Drivers that run as standalone applications SHOULD accept the following
 environment variables:
 
 Name|Meaning
@@ -197,8 +198,8 @@ that the port defaults to 1883, and MAY accept `mqtts://`, `ws://` and
 
 ## MQTT data packets
 
-Under normal circumstances MQTT QoS 0 should be adequate and avoids
-additional overhead. However, to allow for situations where it is not,
+MQTT QoS 0 should be adequate under normal circumstances, and it avoids
+additional overhead. For situations where QoS 0 is not adequate,
 drivers SHOULD obey these conventions:
 
 * The driver SHOULD set up its subscriptions and wait for the SUBACKs
@@ -227,9 +228,9 @@ NOT allow retained messages.
 
 ## MQTT topics
 
-All topics are under the namespace `fpEdge1`. Each driver then
-communicates using topics under its own connection name. The Edge Agent
-SHOULD disallow publish or subscribe packets to other topics.
+All topics are under the namespace `fpEdge1`. Each driver uses topics
+under its own connection name. The Edge Agent SHOULD disallow publish
+or subscribe packets to other topics.
 
 **Implementation.** The Edge Agent's broker enforces these ACLs, where
 `Conn` is the driver's connection name and `\w` is a letter, digit or
@@ -252,19 +253,19 @@ Topics|First ACS release
 `write/#`, `result/\w+`|v7.0.0
 `scout`, `found/\w+`|v7.6.0
 
-A topic added from v7.6.0 onwards comes with a feature in `addr`, and a
+Each topic added from v7.6.0 onwards comes with a feature in `addr`. A
 driver uses the topic only after the Edge Agent has advertised that
 feature on the current MQTT session, so a new driver never breaks an
 older Edge Agent's ACL. `scout` and `found/\w+` are the first topics
 added this way.
 
-In these examples the connection name `Conn` will be used. Where
-necessary the data topic name `Data` will also be used.
+The topics below use the connection name `Conn` and, where needed, the
+data topic name `Data`.
 
     fpEdge1/Conn/status
 
-The driver publishes to this topic. All messages MUST be a single string
-from this table reporting on the status of the driver's southbound
+The driver publishes to this topic. Each message MUST be a single string
+from this table, reporting the status of the driver's southbound
 connection:
 
 Status|Meaning
@@ -278,12 +279,12 @@ Status|Meaning
 `ERR`|Some other error has occurred
 
 **Implementation.** On `READY` the Edge Agent publishes `conf` and then
-`addr` straight after it. On the first `UP` it publishes DBIRTH for the
-connection's devices. A move from `UP` to `DOWN`, `CONF`, `CONN`, `AUTH`
-or `ERR` makes it publish DDEATH. The JS library also publishes `ADDR`
-when it rejects an address configuration. That status is not in the
-table above, and the Edge Agent treats it as "not `UP`" without a
-DDEATH.
+`addr` straight after it. On the first `UP` the Edge Agent publishes
+DBIRTH for the connection's devices. A move from `UP` to `DOWN`,
+`CONF`, `CONN`, `AUTH` or `ERR` makes the Edge Agent publish DDEATH.
+The JS library also publishes `ADDR` when it rejects an address
+configuration. `ADDR` is not in the table above, and the Edge Agent
+treats it as "not `UP`" without a DDEATH.
 
 `CONN` should be used for situations such as a hostname that won't
 resolve or a southbound device not accepting incoming connections.
@@ -303,8 +304,8 @@ published to this topic is anything other than `UP`.
 
     fpEdge1/Conn/active
 
-The driver subscribes to this topic. All messages MUST be a single
-string, either `ONLINE` or `OFFLINE`, indicating whether the Edge Agent
+The driver subscribes to this topic. Each message MUST be a single
+string, either `ONLINE` or `OFFLINE`, saying whether the Edge Agent
 expects this driver to be active. On receipt of an `ONLINE` status, the
 driver MUST publish its current status to its `status` topic. On receipt
 of an `OFFLINE` status, the driver MUST discard any configuration and
@@ -314,10 +315,11 @@ possible.
 **Implementation.** The Edge Agent publishes `ONLINE` when it opens the
 connection and `OFFLINE` when it closes it, for example while reloading
 its configuration. None of the three driver libraries acts on
-`OFFLINE`. (The Python library also misses `ONLINE`, because it compares
-the payload bytes' `str()` form with the string.) They wait for the next `ONLINE` and `conf` instead, which
-works because the Edge Agent always sends a fresh `conf` after `READY`.
-Handling `OFFLINE` is optional for drivers.
+`OFFLINE`. The Python library also misses `ONLINE`, because it compares
+the payload bytes' `str()` form with the string. The libraries wait for
+the next `ONLINE` and `conf` instead, and the wait works because the
+Edge Agent always sends a fresh `conf` after `READY`. Handling `OFFLINE` is
+optional for drivers.
 
     fpEdge1/Conn/conf
 
@@ -328,12 +330,12 @@ time.
 
     fpEdge1/Conn/addr
 
-The driver subscribes to this topic. The Edge Agent publishes the
-address configuration. The driver MUST record this information, and may
-use it to configure its southbound connection. The Edge Agent MUST
-republish the address configuration every time it publishes a driver
-configuration. The Edge Agent MAY publish a new address configuration at
-any time. 
+The driver subscribes to this topic, and the Edge Agent publishes the
+address configuration to it. The driver MUST record this information,
+and may use it to configure its southbound connection. The Edge Agent
+MUST republish the address configuration every time it publishes a
+driver configuration. The Edge Agent MAY publish a new address
+configuration at any time.
 
 A driver receiving a `version` it does not recognise MUST set its status
 to `CONF`. A driver MUST accept and ignore additional keys it does not
@@ -342,13 +344,13 @@ compliance with an updated version of this specification.
 
 The driver SHOULD only attempt to honour a requested poll interval if
 its device connection provides facilities for polling a set of
-addresses. If data is not provided by the driver on time the Edge Agent
+addresses. If the driver does not provide data on time, the Edge Agent
 MUST poll explicitly.
 
 If a driver is performing polling it SHOULD attempt to provide new
 values for all addresses in a group in quick succession. The Edge Agent
 MUST assume that any reported value stands until a new value is
-reported and MAY choose to batch values reported upstream over
+reported, and MAY choose to batch values reported upstream over
 Sparkplug.
 
     fpEdge1/Conn/data/Data
@@ -359,10 +361,10 @@ expected to avoid sending duplicate data packets.
 
 The driver MAY publish to this topic asynchronously if its southbound
 data source is asynchronous. The driver SHOULD NOT attempt to poll on a
-timer, leaving that up to the Edge Agent.
+timer, and leaves that to the Edge Agent.
 
-The data packet format is up to the driver and the device configuration
-together. See [Data packet formats](#data-packet-formats).
+The driver and the device configuration together decide the data
+packet format, as described in [Data packet formats](#data-packet-formats).
 
     fpEdge1/Conn/cmd/Address
 
@@ -371,14 +373,14 @@ The driver subscribes to these topics with the wildcard subscription
 data to the driver's southbound device.
 
 **Implementation.** The original proposal put the data topic name after
-`cmd/`. The Edge Agent has always put the **address** there instead, and
-every published driver passes that string to its handler as the command
+`cmd/`, but the Edge Agent has always put the address there instead.
+Every published driver passes that string to its handler as the command
 name, so the address is the contract:
 
-* The address is everything in the topic after `fpEdge1/Conn/cmd/`. It
-  MAY contain `/`, so a driver MUST NOT take only the next topic level.
-  For example, a write to the address `plant/line1/speed` arrives on
-  `fpEdge1/Conn/cmd/plant/line1/speed`.
+* The address is everything in the topic after `fpEdge1/Conn/cmd/`. The
+  address MAY contain `/`, so a driver MUST NOT take only the next topic
+  level. For example, a write to the address `plant/line1/speed`
+  arrives on `fpEdge1/Conn/cmd/plant/line1/speed`.
 * An MQTT topic cannot contain `+`, `#` or NUL, so the Edge Agent refuses
   to write to an address containing any of them and sends nothing.
 * The Edge Agent only writes to addresses in the current address
@@ -386,22 +388,23 @@ name, so the address is the contract:
 * The Edge Agent publishes one `cmd` per metric written. Two metrics on
   the same address give two `cmd` messages.
 * The payload is the metric's new value written as raw bytes for its
-  Sparkplug type, whatever the device's payload format: integers and
-  floats at their natural width in the metric's byte order (big-endian
-  unless the metric sets `endianness`), Boolean as one byte 0 or 1, and
-  String, Text and UUID as UTF-8. Int64 and UInt64 are 8 bytes, exact up
-  to 2^53 because the Edge Agent receives the value as a JS number.
-  Other types, including DateTime, have no `cmd` form, and the Edge
-  Agent sends no `cmd` for them or for a value that doesn't fit its
-  type. (An Edge Agent before ACS 7.0.0 sent 8 uninitialised bytes for
-  a 64-bit write instead of the value.)
-* Every write is also published as a [typed write](#typed-writes) on
-  `write/<address>`. A driver that subscribes only to `cmd/#` never sees
-  it, and gets only the `cmd` messages.
-* The Edge Agent does not wait for a driver that only takes `cmd`. It
-  reports the new value in DDATA as soon as the write is published. It
-  waits only for a driver that takes [typed writes](#typed-writes),
-  which answers each one.
+  Sparkplug type, whatever the device's payload format. Integers and
+  floats are at their natural width in the metric's byte order
+  (big-endian unless the metric sets `endianness`). Boolean is one byte
+  0 or 1, and String, Text and UUID are UTF-8. Int64 and UInt64 are 8
+  bytes, exact up to 2^53 because the Edge Agent receives the value as
+  a JS number. Other types, including DateTime, have no `cmd` form, and
+  the Edge Agent sends no `cmd` for them or for a value that doesn't fit
+  its type. An Edge Agent before ACS 7.0.0 sent 8 uninitialised bytes
+  for a 64-bit write instead of the value.
+* The Edge Agent also publishes every write as a
+  [typed write](#typed-writes) on `write/<address>`. A driver that
+  subscribes only to `cmd/#` never sees the typed write, and gets only
+  the `cmd` messages.
+* The Edge Agent does not wait for a driver that only takes `cmd`, and
+  reports the new value in DDATA as soon as the write is published. The
+  Edge Agent waits only for a driver that takes
+  [typed writes](#typed-writes), which answers each one.
 
 The JS and Python libraries before ACS 7.0.0 took only the first level
 after `cmd/`, so drivers built on them cannot write to an address
@@ -410,7 +413,7 @@ containing `/`. The Rust library has always taken the whole remainder.
 When the Edge Agent publishes to this topic, the driver SHOULD attempt
 to write the data to its southbound device at the location given by the
 address. If the driver is unable or unwilling to write to the given
-address it should report an `RO` address error. Drivers MAY refuse to
+address, it should report an `RO` address error. Drivers MAY refuse to
 write to southbound devices in general.
 
     fpEdge1/Conn/write/Address
@@ -419,10 +422,10 @@ write to southbound devices in general.
 
 A `cmd` payload carries only the value's bytes, so a driver can't tell
 an Int16 from a Float or a String. A driver that needs the type to
-write, such as OPC UA, subscribes to `fpEdge1/Conn/write/#` **instead
-of** `cmd/#`. The Edge Agent publishes every write to both topics, so
-it doesn't need to know which form a driver uses, and a driver that
-subscribed to both would write each value twice.
+write, such as OPC UA, subscribes to `fpEdge1/Conn/write/#` instead
+of `cmd/#`. The Edge Agent publishes every write to both topics, so it
+doesn't need to know which form a driver uses. A driver that subscribed
+to both would write each value twice.
 
 The address is the rest of the topic, under the same rules as for
 `cmd`. The payload is a JSON object:
@@ -442,18 +445,18 @@ Float, Double|number, or the string `"NaN"`, `"Infinity"` or `"-Infinity"`, whic
 String, Text, UUID|string
 DateTime|number of milliseconds since the epoch
 
-Other types (Bytes, File, DataSet, Template and the property sets) are
-not sent. The byte order in a metric's `endianness` doesn't apply to a
-typed write. A driver MUST ignore keys it does not recognise, so the
-Edge Agent can add some later.
+The Edge Agent sends no typed write for other types (Bytes, File,
+DataSet, Template and the property sets). The byte order in a metric's
+`endianness` doesn't apply to a typed write. A driver MUST ignore keys
+it does not recognise, so the Edge Agent can add some later.
 
 The payload may also have an `id`, a string of letters, digits and
 `_`, for example `{"type": "Int16", "value": -2, "id": "9f3a1c02_7"}`.
 An `id` means the Edge Agent is waiting for the answer, and the driver
 MUST answer the write as described in [Write results](#write-results).
-Without an `id` the driver doesn't answer, and if the write fails or
-the driver can't use the value, it SHOULD report it on `err` as
-described below.
+Without an `id` the driver doesn't answer. If the write fails or the
+driver can't use the value, the driver SHOULD report the failure on
+`err`, as described below.
 
     fpEdge1/Conn/result/Id
 
@@ -466,43 +469,43 @@ an `id` by publishing to `result/<id>`, with:
 * an error code (`RO`, `CMD` or `ERR`, as for `err` below), optionally
   followed by a newline and a message, if it was not.
 
-A driver answers each write once. It answers a write it can't use
+A driver answers each write once. A driver answers a write it can't use
 (an address not in its address map, a bad payload) with `CMD` straight
 away, and doesn't also report it on `err`.
 
 **Implementation.** The Edge Agent's broker notes each driver that
 subscribes to its own `write/#`, and forgets it when the driver
 unsubscribes or disconnects. For such a driver the Edge Agent puts an
-`id` in every typed write and reports a written metric's new value in
-DDATA only when the answer says it was written, so the value carries
-the time of the answer. A refusal, or no answer within 10 seconds
-(`DRIVER_WRITE_TIMEOUT`, in milliseconds), leaves the old value in
-place, publishes nothing, and logs the device, metric, address and
-reason to the console. Each write has its own `id`, so several may be
-in flight at once, to the same address or different ones, and each
-value is reported when its own answer arrives. An answer to an `id`
-the Edge Agent isn't waiting for, such as one after the timeout, is
-logged and ignored. The `id` starts with a random part chosen when the
-connection starts, so an answer meant for an earlier run of the Edge
-Agent can't match.
+`id` in every typed write. The Edge Agent reports a written metric's
+new value in DDATA only when the answer says it was written, so the
+value carries the time of the answer. A refusal, or no answer within
+10 seconds (`DRIVER_WRITE_TIMEOUT`, in milliseconds), leaves the old
+value in place, publishes nothing, and logs the device, metric, address
+and reason to the console.
+
+Each write has its own `id`, so several may be in flight at once, to
+the same address or different ones. Each value is reported when its own
+answer arrives. An answer to an `id` the Edge Agent isn't waiting for,
+such as one after the timeout, is logged and ignored. The `id` starts
+with a random part chosen when the connection starts, so an answer
+meant for an earlier run of the Edge Agent can't match.
 
 A driver that only subscribes to `cmd/#` can't answer. The Edge Agent
-sends it no `id` and reports the value straight away.
+sends that driver no `id` and reports the value straight away.
 
 An Edge Agent from before ACS 7.0.0 never sends an `id`, and refuses a
 subscription to `write/#`, so a driver that takes typed writes cannot
 run against it at all.
 
 The JS and Rust driver libraries support both forms, and the Python
-library only `cmd`. In `lib/js-edge-driver` a
-handler class that sets `static typedWrites = true` gets typed writes
-through its `write(addr, type, value)` method, and any other handler
-gets `cmd`. In
+library only `cmd`. In `lib/js-edge-driver` a handler class that sets
+`static typedWrites = true` gets typed writes through its
+`write(addr, type, value)` method, and any other handler gets `cmd`. In
 `lib/rs-edge-driver` a handler sets `TYPED_WRITES` to `true` and
-implements `Handler::write`. In both, the library answers a write with
-an `id` on `result` when the handler's `write` returns or fails, so a
-handler needs no code for it, and a write without an `id` that fails is
-reported on `err` for the handler.
+implements `Handler::write`. Both libraries answer a write with an `id`
+on `result` when the handler's `write` returns or fails, so a handler
+needs no code for the answer. A write without an
+`id` that fails is reported on `err` for the handler.
 
     fpEdge1/Conn/err/Data
 
@@ -520,16 +523,16 @@ by a newline and a message for the log, for example `RO` or
 **Failed writes.** A driver that fails to write a `cmd` or typed
 `write` SHOULD publish `RO`, `CMD` or `ERR` to the error topic of the
 data topic for that address. A write error reports that one write
-only: the driver does not clear it, and it does not stop data for the
-address. The Edge Agent has already reported the new value in DDATA
-by then (see `cmd` above), so the error only reaches the log. A typed
-write with an `id` is answered on [`result`](#write-results) instead.
-When a typed write handler fails, the driver libraries publish the
-code the handler gives (`ERR` if it gives none) with its message, and
-they publish `CMD` for a typed write they can't use.
+only. The driver does not clear it, and it does not stop data for the
+address. The Edge Agent has already reported the new value in DDATA by
+then, as described for `cmd` above, so the error only reaches the log.
+A typed write with an `id` is answered on [`result`](#write-results)
+instead. When a typed write handler fails, the driver libraries publish
+the code the handler gives (`ERR` if it gives none) with its message.
+The libraries publish `CMD` for a typed write they can't use.
 
-The rest of this section is the original design for errors reading an
-address, which no driver library implements yet.
+The rules below for errors reading an address are the original
+design, and no driver library implements them yet.
 
 If the driver has a problem accessing an address included in the current
 address configuration, it MUST publish a single string from the table
@@ -538,11 +541,11 @@ accessing the address it MUST clear the error by publishing an empty
 message to the error topic. The driver MUST NOT publish to a data topic
 when an error has been reported.
 
-Every time the driver publishes `UP` to the status topic this clears all
-reported address errors. If the driver has a problem accessing an
-address which is likely to indicate a problem communicating with the
-southbound device altogether, the driver SHOULD report this via the
-driver status topic rather than an individual error topic.
+Each `UP` the driver publishes to the status topic clears all reported
+address errors. If a problem accessing an address is likely to mean a
+problem communicating with the southbound device altogether, the driver
+SHOULD report the problem on the driver status topic rather than an
+individual error topic.
 
 Error code|Meaning
 ---|---
@@ -560,15 +563,16 @@ the format of the data packet supplied is not suitable for some reason.
     fpEdge1/Conn/poll
 
 The driver subscribes to this topic. The Edge Agent publishes a message
-to this topic to request the driver to poll certain addresses. This
+to this topic to request the driver to poll certain addresses. The
 message consists of previously-configured data topic names separated by
 single newline characters.
 
 The driver MUST attempt to read the address associated with each data
 topic listed and publish a data packet, as soon as possible. If an error
 occurs reading the address, an address error or driver status error MUST
-be published. If a particular address cannot be explicitly read because
-the data source is entirely asynchronous it MUST be ignored.
+be published. If the driver cannot read a particular address on request,
+because its data source is entirely asynchronous, the driver MUST ignore
+that address.
 
 **Implementation.** The Edge Agent sends a pending address
 configuration before any `poll` or `cmd` that depends on it, and never
@@ -577,20 +581,21 @@ sends an empty `poll`.
     fpEdge1/Conn/req/Kind
     fpEdge1/Conn/rsp/Kind
 
-**Implementation.** These topics were added after the original proposal.
-A driver has no Factory+ identity of its own, so it asks the Edge Agent
-to fetch specific things on its behalf. The driver publishes a request
-to `req/<kind>` and the Edge Agent answers on `rsp/<kind>`. The driver
-must subscribe to `rsp/<kind>` itself, because the libraries don't. Both
-are optional, and only the kinds below exist:
+**Implementation.** The `req` and `rsp` topics were added after the
+original proposal. A driver has no Factory+ identity of its own, so it
+asks the Edge Agent to fetch specific things on its behalf. The driver
+publishes a request to `req/<kind>` and the Edge Agent answers on
+`rsp/<kind>`. The driver must subscribe to `rsp/<kind>` itself, because
+the libraries don't. Both topics are optional, and only the kinds below
+exist:
 
 Kind|Request payload|Reply (JSON)|Used by
 ---|---|---|---
 `cassette`|A Cassette UUID|`{"uuid", "cassette"}` or `{"uuid", "error"}`|edge-sim
 `file`|A Files service file UUID|`{"uuid", "size", "content"}` (content is base64) or `{"uuid", "error"}`|edge-ftp
 
-Any other kind gets `{"error": "Unknown request: <kind>"}`. Files over
-the Edge Agent's `DRIVER_FILE_LIMIT` are refused.
+Any other kind gets `{"error": "Unknown request: <kind>"}`. The Edge
+Agent refuses a file over its `DRIVER_FILE_LIMIT`.
 
 ## Data packet formats
 
@@ -619,10 +624,11 @@ UA client, publishes one JSON object per address:
 The device uses payload format `JSON` and each metric's path is empty.
 With an empty path the Edge Agent takes `payload.value`, and it takes
 the timestamp from `$.timestamp`. A timestamp in seconds is converted
-to milliseconds. Two optional keys are also read: `timestampNs`, a
-string of nanoseconds since the epoch, which takes precedence for
-sub-millisecond precision, and `simulated` with `run_id`, which
-edge-sim uses to mark simulated data.
+to milliseconds. The Edge Agent also reads two optional keys:
+
+* `timestampNs`, a string of nanoseconds since the epoch, which takes
+  precedence for sub-millisecond precision
+* `simulated` with `run_id`, which edge-sim uses to mark simulated data
 
 The Edge Agent tests (`tests/lib/helpers/driverPayload.test.ts`) check
 how each Sparkplug type survives the trip from this payload to a
@@ -640,13 +646,13 @@ DateTime|milliseconds since the epoch, or an ISO 8601 string|Exact to the millis
 
 Numbers may also be sent as strings, which are parsed for the metric's
 type. A `null` value is ignored, so the metric keeps its last value.
-This is the format edge-sim already uses.
+edge-sim already publishes data packets in this format.
 
 #### Values held in 16-bit registers
 
 Some devices keep Modbus-style registers in an OPC UA Int16 or UInt16
-array, and store a 32-bit value as two registers. A FANUC robot does
-this for its holding registers, with each REAL stored low word first.
+array, and store a 32-bit value as two registers. A FANUC robot stores
+its holding registers this way, with each REAL stored low word first.
 An address for a slice of such an array, such as
 `ns=1;i=304[209:210]` on edge-opcua, gets a JSON array of registers.
 A numeric metric reads the array as that many registers, joined in the
@@ -658,16 +664,16 @@ Int16, UInt16|1|one register, so no order
 Int32, UInt32, Float|2|BE: the first register is the most significant. LE, or no suffix: the first is the least significant, as Buffer payloads read.
 Int64, UInt64, Double|4|as above
 
-So a FANUC REAL is a `FloatLE` metric on the two registers. A register
-may be sent signed or unsigned: -1 and 65535 are the same register. An
-array of the wrong length, or one holding something that isn't a
-16-bit integer, gives that metric no value. The Edge Agent logs this
-once on the console, and the address's other metrics are read as
-usual.
+A FANUC REAL is a `FloatLE` metric on the two registers. A
+register may be sent signed or unsigned, and -1 and 65535 are the same
+register. An array of the wrong length, or one holding something that
+isn't a 16-bit integer, gives that metric no value. The Edge Agent logs
+the fault once on the console, and reads the address's other metrics
+as usual.
 
 A String metric given an array or an object gets no value either,
-because the payload format or path is wrong for it, and this is also
-logged once on the console. To read one element of an array, address
+because the payload format or path is wrong for it. The Edge Agent logs
+this fault once on the console too. To read one element of an array, address
 the element itself: `ns=2;s=Alarm[0]`.
 
 ## Gathering data
@@ -681,16 +687,17 @@ group. Each device publishes one DDATA for the values in the group that
 belong to it.
 
 * Packets that arrive within 10 milliseconds of the first packet of a
-  group join it, and the group is handed on 10 milliseconds after that
-  first packet. So every value reaches Sparkplug up to 10 ms later than
-  it arrived, a lone one included. Its timestamp doesn't change: a
-  value without one is still stamped with when its packet arrived.
+  group join it. The Edge Agent hands the group on 10 milliseconds
+  after that first packet, so every value reaches Sparkplug up to 10 ms
+  later than it arrived, a lone one included. The value's timestamp
+  doesn't change, and a value without one is still stamped with when
+  its packet arrived.
 
 * The wait is there because a driver writes each data packet to its
-  socket on its own, and an agent with nothing else to do wakes for
-  the first packet and would hand it on before the rest had arrived.
-  These figures were measured during development with the OPC UA
-  driver and the real agent, and show the DDATA published per
+  socket on its own. An agent with nothing else to do wakes for the
+  first packet, and without the wait would hand it on before the rest
+  had arrived. These figures were measured during development with the
+  OPC UA driver and the real agent, and show the DDATA published per
   notification:
 
   Wait | 66 values | 1,000 values | A lone value is held
@@ -707,8 +714,8 @@ belong to it.
 
 * `DRIVER_DATA_WAIT_MS` in the Edge Agent's environment sets the wait,
   up to 100. `0` waits for nothing past the current turn of the event
-  loop: whatever the agent reads from the driver's
-  socket in one go forms a group.
+  loop, so whatever the agent reads from the driver's socket in one go
+  forms a group.
 
 * A second packet for an address already in the group hands the group
   on first, so every value is published, in the order the driver sent
@@ -718,45 +725,47 @@ belong to it.
   result, and any write the agent sends, hands the group on first, so
   the data is published before what followed it.
 
-* Each address in a group is read as if it had come alone: a metric
+* Each address in a group is read as if it had come alone. A metric
   with no path still reads the whole payload, and a metric whose
   payload has no timestamp is stamped with when its packet arrived.
 
 A driver SHOULD publish the values it gets together (one notification,
 the results of one poll) back to back, so that they reach the agent in
-as few socket reads as possible, and SHOULD set `TCP_NODELAY` on its
-connection to the agent. Without it, Nagle's algorithm holds the second
-and later packets of a burst until the agent acknowledges the first,
-which on Linux can take 40 ms, so they miss the first packet's group.
-The Rust driver library sets `TCP_NODELAY`.
+as few socket reads as possible. A driver SHOULD also set `TCP_NODELAY`
+on its connection to the agent. Without `TCP_NODELAY`, Nagle's
+algorithm holds the second and later packets of a burst until the agent
+acknowledges the first. On Linux that can take 40 ms, so the held
+packets miss the first packet's group. The Rust driver library sets
+`TCP_NODELAY`.
 
 With 100 values changing 10 times a second on one device through a
-driver, the agent publishes 10 DDATA a second. With 1,000, a burst
-arrives in two or three socket reads, so it publishes 20 to 30 a second
-rather than 10,000.
+driver, the agent publishes 10 DDATA a second. With 1,000 values, a
+burst arrives in two or three socket reads, so the agent publishes 20
+to 30 DDATA a second rather than 10,000.
 
 ## Scouting
 
 Scouting lets the Admin UI ask a running driver to list the addresses
 its device offers, so an operator can pick addresses instead of typing
-them. It is optional. A driver either implements it, answers that it
-can't, or is built on a library from before it existed, and the Edge
-Agent can tell the three apart. Scouting needs ACS 7.6.0 or later. The
-formats the Edge Agent stores and the permissions it uses are in the
-[Edge Scout reference](edge-scout.md), and the design is in the
-[Edge Scout design](../design/edge-scout.md). This section is the
-contract between the Edge Agent and a driver.
+them. Scouting is optional, and needs ACS 7.6.0 or later. A driver
+either implements scouting, answers that it can't, or is built on a
+library from before scouting existed, and the Edge Agent can tell these
+cases apart. The [Edge Scout reference](edge-scout.md) has the formats
+the Edge Agent stores and the permissions it uses, and the
+[Edge Scout design](../design/edge-scout.md) has the design. The rules
+below are the contract between the Edge Agent and a driver.
 
-The three driver libraries do all of this section for a driver: the
+The three driver libraries handle all of these rules for a driver: the
 gate, the hello, `seq`, batching, the window, the limits, the watchdog,
-cancel and error handling. A handler only produces items. A driver that does not
-use a library must follow it in full.
+cancel and error handling. A handler built on a library only produces
+items. A driver that does not use a library must follow the rules in
+full.
 
 Every message on these topics is UTF-8 JSON, published at QoS 0 and
-never retained. A reader MUST ignore keys it does not recognise. JSON
-Schemas for every message, and fixtures that every implementation
-tests against, are in
-[`lib/edge-scout-schemas`](../../lib/edge-scout-schemas/README.md).
+never retained. A reader MUST ignore keys it does not recognise.
+[`lib/edge-scout-schemas`](../../lib/edge-scout-schemas/README.md)
+holds JSON Schemas for every message, and fixtures that every
+implementation tests against.
 
 ### The feature gate
 
@@ -773,15 +782,15 @@ A driver that takes part in scouting:
   or a bad address can then still answer that it cannot scan, instead
   of looking like a driver built before scouting.
 * MUST subscribe to `fpEdge1/Conn/scout` when it sees `features.scout`
-  with a version it knows, and only then. It subscribes at most once
-  per MQTT session.
+  with a version it knows, and only then. The driver subscribes at most
+  once per MQTT session.
 * MUST forget that it saw the feature whenever it connects to the
   broker, and MUST NOT subscribe to `scout` when it connects. After an
   Edge Agent is rolled back to a release without scouting, its address
   configuration has no `features` key, so the driver never asks for a
-  topic that the older Edge Agent's ACL refuses. (The broker drops the
-  whole connection of a driver that does, so a driver that subscribed
-  unconditionally would reconnect forever.)
+  topic that the older Edge Agent's ACL refuses. The broker drops the
+  whole connection of a driver that asks for such a topic, so a driver
+  that subscribed unconditionally would reconnect forever.
 * MUST NOT publish on `found/<id>` unless it has subscribed to `scout`
   on the current session.
 
@@ -834,8 +843,8 @@ belongs to.
   five.
 * `window` is the most `items` messages the driver may send ahead of
   the Edge Agent's acks, from 1 to 64. The Edge Agent sends 4. A
-  driver that keeps to it says so in its `accept`. A driver that
-  leaves `window` out of its `accept` gets no acks.
+  driver that keeps to the window says so in its `accept`. A driver
+  that leaves `window` out of its `accept` gets no acks.
 * `ack` says the Edge Agent has handled every message of the scan up
   to and including `seq`. The Edge Agent sends one after it has
   written each `items` message into the snapshot. A driver ignores an
@@ -867,8 +876,8 @@ Agent can tell when a message was dropped.
 {"seq": 0, "type": "end", "error": {"code": "OPTIONS", "message": "Root ns=2;s=Nope does not exist"}}
 ```
 
-* **`hello`** answers a hello on `found/hello`, with `seq` 0 every
-  time. `versions` lists the versions of this section the driver
+* `hello` answers a hello on `found/hello`, with `seq` 0 every time.
+  `versions` lists the versions of this part of the protocol the driver
   speaks. `supported` says whether the driver can scan, and comes from
   the driver's code, not its current state, so a driver whose
   configuration failed still answers correctly. `reads` says whether
@@ -876,13 +885,13 @@ Agent can tell when a message was dropped.
   from the driver's code. A hello without `reads` means false.
   `library` is the library's name and version, at most 128
   characters.
-* **`accept`** is the first answer to a `start`, sent before the
-  driver touches its device. `window` repeats the start's window when
-  the driver keeps to it (see "Rules for a scan").
-* **`items`** carries 1 to 500 items, and at most 256 KiB.
-* **`progress`** reports counts while the scan runs, at least every
+* `accept` is the first answer to a `start`, sent before the driver
+  touches its device. `window` repeats the start's window when the
+  driver keeps to it (see "Rules for a scan").
+* `items` carries 1 to 500 items, and at most 256 KiB.
+* `progress` reports counts while the scan runs, at least every
   5 s. `note` is optional, a few words on where the scan has got to.
-* **`end`** is the last message of every scan, exactly once. It has
+* `end` is the last message of every scan, exactly once. An `end` has
   either the result keys or `error`, never both:
     * `exhaustive` is true when the driver's discovery is complete by
       nature within its caps. An OPC UA browse is, and an MQTT listen
@@ -912,31 +921,31 @@ send `end` with `seq` 0 and no `accept`.
 ```
 
 * `id` identifies the item, at most 512 characters, and is unique
-  within the scan. The driver MUST derive it from the device alone,
-  never from the scan's root, so a node has the same `id` in a full
-  scan and in every branch scan.
+  within the scan. The driver MUST derive the `id` from the device
+  alone, never from the scan's root, so a node has the same `id` in a
+  full scan and in every branch scan.
 * `parent` is the `id` of the item's parent, or null at the top.
 * `name` is what the operator sees, at most 256 characters.
 * `kind` is `folder`, for structure, or `value`, for something a
   metric can read. A value may also have children.
-* `address` is required for a value. It MUST parse with the driver's
-  own address parser and MUST be in the driver's canonical form, the
-  form the driver prints from a parsed address, so the Admin UI can
-  compare it with a metric's address. `path` is the metric path within
-  the address's data packet, or null. Both are at most 1024
+* `address` is required for a value. The address MUST parse with the
+  driver's own address parser and MUST be in the driver's canonical
+  form, the form the driver prints from a parsed address, so the Admin
+  UI can compare it with a metric's address. `path` is the metric path
+  within the address's data packet, or null. Both are at most 1024
   characters.
 * `type` is a Sparkplug B type name without a byte order: `Int8`,
   `Int16`, `Int32`, `Int64`, `UInt8`, `UInt16`, `UInt32`, `UInt64`,
   `Float`, `Double`, `Boolean`, `String`, `Text`, `DateTime`, `UUID`,
-  `Bytes`, `File`, `DataSet` or `Template`. It is null when the driver
-  cannot say.
+  `Bytes`, `File`, `DataSet` or `Template`. `type` is null when the
+  driver cannot say.
 * `access` is `r`, `w`, `rw` or null. `unit` (at most 64 characters),
   `description` (at most 1024) and `sample`, the current value written
   as text (at most 256, and only when `limits.samples` is true), are
   optional.
-* `more: true` on a folder means it has children the scan did not
-  list, for example because of the depth cap.
-* `root` is what to send as `root` to scan this folder on its own. It
+* `more: true` on a folder means the folder has children the scan did
+  not list, for example because of the depth cap.
+* `root` is what to send as `root` to scan this folder on its own, and
   defaults to the item's `id`.
 * `detail` is an object of driver-specific facts, at most 2 KiB as
   JSON.
@@ -948,14 +957,14 @@ duplicate `id`, or any other fault, and counts what it dropped.
 
 ### Rules for a scan
 
-* A driver runs one scan at a time. It answers a `start` that arrives
-  while a scan is running with `end` and `ERR` on the new id, which
-  only a faulty Edge Agent can cause.
+* A driver runs one scan at a time. The driver answers a `start` that
+  arrives while a scan is running with `end` and `ERR` on the new id,
+  which only a faulty Edge Agent can cause.
 * A `cancel`, or a new driver configuration on `conf`, stops the
   running scan, which ends with `CANCELLED` within 5 s.
-* The driver keeps to every limit. At the item cap it stops and ends
-  with `truncated` and reason `items`. A folder at the depth cap gets
-  `more: true`, and the scan ends with reason `depth`. At
+* The driver keeps to every limit. At the item cap the driver stops and
+  ends with `truncated` and reason `items`. A folder at the depth cap
+  gets `more: true`, and the scan ends with reason `depth`. At
   `limits.seconds` the driver ends the scan with reason `seconds`,
   even if its device has stopped answering.
 * The driver waits `pace_ms` between southbound requests, and keeps
@@ -963,9 +972,9 @@ duplicate `id`, or any other fault, and counts what it dropped.
   hold up `data` messages to send `found` messages.
 * When the `start` has a `window` and the driver's `accept` repeats
   it, the driver MUST NOT publish an `items` message while `window`
-  of its `items` messages are not yet covered by an `ack`. It waits,
-  and stops waiting on a cancel, a new `conf` or the time limit, as
-  for `pace_ms`. `progress` and `end` messages are not counted. The
+  of its `items` messages are not yet covered by an `ack`. The driver
+  waits, and stops waiting on a cancel, a new `conf` or the time limit,
+  as for `pace_ms`. `progress` and `end` messages are not counted. The
   wait counts towards `limits.seconds`. The libraries cut a window
   over 64 to 64 and treat a missing, zero or non-integer window as
   none.
@@ -977,7 +986,7 @@ duplicate `id`, or any other fault, and counts what it dropped.
 
 While an operator has Live values turned on in the Admin UI, the Edge
 Agent reads the current values of the addresses on screen, through the
-driver, every few seconds. Values never go into Sparkplug. A driver
+driver, every few seconds. The values never go into Sparkplug. A driver
 whose hello says `reads: false` never gets a `read`.
 
 ```json
@@ -1002,8 +1011,8 @@ The driver answers once on `found/<id>`, with `seq` 0:
 
 * `values` has one entry for each address asked for, in any order.
   `value` is the value written as text, at most 1024 characters, or
-  null: a string as it is, a number or boolean as JSON writes it, and
-  anything else as JSON. A number JSON can't write is `NaN`,
+  null. A string is sent as it is, a number or boolean as JSON writes
+  it, and anything else as JSON. A number JSON can't write is `NaN`,
   `Infinity` or `-Infinity`. `type` is a Sparkplug B type name without
   a byte order, or null. `ts` is the value's source timestamp in ms
   since the epoch, or null. `error` is null or a short reason the
@@ -1016,8 +1025,8 @@ Rules for a read:
 
 * A read runs beside a scan, never inside it, and does not count as a
   scan. A driver answers a `read` while a scan is running.
-* The driver reads on the connection to the device it already has. It
-  never opens a session, a subscription or a client for a read.
+* The driver reads on the connection to the device it already has. The
+  driver never opens a session, a subscription or a client for a read.
 * A driver that has not answered in 4 s gives up and sends nothing.
   The Edge Agent then records `TIMEOUT` against every address of that
   read.
@@ -1027,21 +1036,22 @@ Rules for a read:
 **Implementation.** The Edge Agent reads for leases, which the Admin
 UI makes with the `watch` op of `Node Control/Scout` and ends with
 `unwatch`. A connection holds at most 4 leases, each ending 60 s after
-its last `watch`, and the agent reads the union of their addresses,
-at most 40, in the order the leases were made. It reads every
+its last `watch`. The agent reads the union of their addresses, at
+most 40, in the order the leases were made. The agent reads every
 `SCOUT_READ_INTERVAL_MS` (default 5000, at least 2000), and only while
-the CPU budget below allows, so data still comes first. It checks
-each answer, drops entries for addresses it did not ask for, cuts
-`value` at 1024 characters, and writes the values to the Edge scout
-values entry in ConfigDB only when something changed, and at least
-every 30 s while a lease is live.
+the CPU budget below allows, so data still comes first. The agent
+checks each answer, drops entries for addresses it did not ask for and
+cuts `value` at 1024 characters. The agent writes the values to the
+Edge scout values entry in ConfigDB only when something changed, and
+at least every 30 s while a lease is live.
 
 ### Codes
 
 Every outcome has exactly one code. The driver codes are the only ones
 a driver sends, in `error.code` of an `end`. The Edge Agent sets the
-rest, which the Admin UI shows. It also sets `OPTIONS` and `CANCELLED`
-itself for a scan that never reaches the driver, as the table says.
+rest, which the Admin UI shows. The Edge Agent also sets `OPTIONS` and
+`CANCELLED` itself for a scan that never reaches the driver, as the
+table says.
 
 Code|Set by|Meaning
 ---|---|---
@@ -1067,32 +1077,35 @@ Code|Set by|Meaning
 
 **Implementation.** The Edge Agent does not hand `found` messages to
 the [data gathering](#gathering-data) flush, so a scan does not split
-DDATA groups. It keeps each scan's `found` messages in an inbox and
-handles them in slices of 2 ms, only while the whole agent process,
-data included, uses less than 60% of its CPU limit (`SCOUT_CPU_SHARE`
-changes the share). It reads the limit from its cgroup (`cpu.max`, or
-`cpu.cfs_quota_us` under cgroup v1), and takes one CPU when there is
-none. After 200 ms without room it handles a slice anyway, so a busy
-agent still finishes a scan. A driver that keeps to the window never
-has more than 4 messages (1 MiB) waiting. When more than 4 MiB from a
-driver is waiting, which only a driver without a window can cause, the
-Edge Agent stops the scan at its own size cap and keeps what it had
-handled. When `TIMEOUT`, `LOST` or `AGENT` ends a scan, or the
-Edge Agent's own item or size cap stops it, the Edge Agent also sends
-`cancel`.
+DDATA groups. The Edge Agent keeps each scan's `found` messages in an
+inbox and handles them in slices of 2 ms. The agent handles a slice
+only while the whole agent process, data included, uses less than 60%
+of its CPU limit, and `SCOUT_CPU_SHARE` changes the share. The agent reads the
+limit from its cgroup (`cpu.max`, or `cpu.cfs_quota_us` under
+cgroup v1), and takes one CPU when there is none. After 200 ms without
+room the agent handles a slice anyway, so a busy agent still finishes a
+scan.
+
+A driver that keeps to the window never has more than 4 messages
+(1 MiB) waiting. When more than 4 MiB from a driver is waiting, which
+only a driver without a window can cause, the Edge Agent stops the scan
+at its own size cap and keeps what it had handled. When `TIMEOUT`,
+`LOST` or `AGENT` ends a scan, or the Edge Agent's own item or size cap
+stops it, the Edge Agent also sends `cancel`.
 
 **Load on the Edge Agent.** The window and the CPU budget exist so
-that a scan uses only spare CPU and data from the same Edge Agent
+that a scan uses only spare CPU, and data from the same Edge Agent
 reaches Sparkplug as quickly during a scan as before it. Without them,
 a large scan on an Edge Agent held to the edge-agent chart's 100m CPU
-would use the whole CPU quota, and CFS throttling would hold up the
-agent's event loop and delay its data until the scan ended. The
-end-to-end load test runs a 49,950-item edge-test-rs scan while
+would use the whole CPU quota. CFS throttling would then hold up the
+agent's event loop and delay its data until the scan ended.
+
+The end-to-end load test runs a 49,950-item edge-test-rs scan while
 edge-mqtt delivers a value every 50 ms, with the Edge Agent held to
-100m CPU and 200Mi, and passes when the 95th percentile DDATA latency
-during the scan is at most max(2 x baseline p95, 100 ms) and memory
-stays under 180Mi. The design record has the
-[measurements behind this](../design/edge-scout.md#load-on-the-edge-agent).
+100m CPU and 200Mi. The test passes when the 95th percentile DDATA
+latency during the scan is at most max(2 x baseline p95, 100 ms) and
+memory stays under 180Mi. The design record has the
+[measurements behind the window and the CPU budget](../design/edge-scout.md#load-on-the-edge-agent).
 
 ### Compatibility
 
@@ -1109,11 +1122,10 @@ With live values|Without live values|The hello has no `reads`, so a `watch` is r
 In this table "before scouting" means an Edge Agent or driver library
 from before ACS 7.6.0.
 
-edge-opcua and edge-mqtt first shipped with ACS 7.0.0 and subscribe to
-`write/#` when they connect, which Edge Agents before 7.0.0 refuse.
-That has nothing to do with scouting, but it means those two drivers
-cannot run on an Edge Agent older than 7.0.0 at all. The end-to-end
-tests check every driver against an ACS 7 Edge Agent from before
-scouting, a current one and a rollback between them, and check
-edge-test and edge-test-rs against the ACL of an Edge Agent from before
-v6.8.0 as well.
+For a reason unrelated to scouting, edge-opcua and edge-mqtt cannot run
+on an Edge Agent older than 7.0.0 at all. Both drivers first shipped
+with ACS 7.0.0 and subscribe to `write/#` when they connect, which Edge
+Agents before 7.0.0 refuse. The end-to-end tests check every driver
+against an ACS 7 Edge Agent from before scouting, a current one and a
+rollback between them. The tests also check edge-test and edge-test-rs
+against the ACL of an Edge Agent from before v6.8.0.

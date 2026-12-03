@@ -1,6 +1,6 @@
 # Edge management reference
 
-This page lists the parts of ACS that manage edge clusters: the Cluster Manager HTTP API, the bootstrap script, the ConfigDB applications, the Kubernetes custom resources and the Edge Monitor's timing. It is for operators who debug an edge cluster, and for integrators who script edge management or add their own Helm charts. For the how-to pages, see [Add an edge cluster](../guides/edge/add-an-edge-cluster.md) and [Manage edge deployments](../guides/edge/manage-edge-deployments.md). For the ideas behind them, see [Edge clusters](../concepts/edge-clusters.md).
+ACS manages edge clusters through the Cluster Manager HTTP API, the bootstrap script, a set of ConfigDB applications, Kubernetes custom resources and the Edge Monitor. [Add an edge cluster](../guides/edge/add-an-edge-cluster.md) and [Manage edge deployments](../guides/edge/manage-edge-deployments.md) cover the tasks, and [Edge clusters](../concepts/edge-clusters.md) explains the ideas behind them.
 
 ## Components
 
@@ -17,7 +17,7 @@ The edge-side components come from the `edge-cluster` Helm chart (`edge-helm-cha
 
 ## Cluster Manager HTTP API
 
-The Cluster Manager is the Factory+ service `2706aa43-a826-441e-9cec-cd3d4ce623c2` (Clusters). Its external URL is `https://clusters.<baseUrl>` (`http://` when `acs.secure` is `false`). Every route is under `/v1`. Callers authenticate with the usual Factory+ HTTP schemes (Basic, Negotiate or a Keycloak JWT, see [Call the APIs](../guides/access/call-the-apis.md)). The only route that needs no authentication is `GET /v1/cluster/<uuid>/bootstrap`.
+The Cluster Manager is the Factory+ service `2706aa43-a826-441e-9cec-cd3d4ce623c2` (Clusters). Its external URL is `https://clusters.<baseUrl>` (`http://` when `acs.secure` is `false`). Every route is under `/v1`. Callers authenticate with Basic, Negotiate or a Keycloak JWT, the usual Factory+ HTTP schemes that [Call the APIs](../guides/access/call-the-apis.md) describes. The only route that needs no authentication is `GET /v1/cluster/<uuid>/bootstrap`.
 
 In the table, `<uuid>` is the edge cluster's UUID, which the Admin shows as **Edge Cluster UUID** on the cluster page. The permission target is the cluster UUID.
 
@@ -44,12 +44,12 @@ The permissions are in the "Cluster manager permission" group. The Administrator
 |---|---|---|
 | Manage clusters | `a40acff8-0c61-4251-bef3-d8d53e50cdd0` | Bootstrap, enrolment tokens, setup status and node deletes |
 | Manage secrets | `07fba27a-0d01-4c07-875b-d25345261d3a` | Setting any key of a sealed secret, and deleting keys |
-| Create secrets | `a558eb08-e3fc-449f-8492-ae4f2514714b` | Adding a key that does not exist yet. A write to an existing key gets 403. This is enough for the Admin, which saves each password under a new key |
-| Delete clusters | `52824e33-e416-4ce8-b094-02b2dfc658ab` | Deleting an edge cluster. It is separate from Manage clusters so that the Gateway Depot, which holds Manage clusters, cannot delete clusters |
+| Create secrets | `a558eb08-e3fc-449f-8492-ae4f2514714b` | Adding a key that does not exist yet. A write to an existing key gets 403. Create secrets is enough for the Admin, which saves each password under a new key |
+| Delete clusters | `52824e33-e416-4ce8-b094-02b2dfc658ab` | Deleting an edge cluster. Delete clusters is separate from Manage clusters so that the Gateway Depot, which holds Manage clusters, cannot delete clusters |
 
 ### Enrolment tokens
 
-An enrolment token lets the bootstrap script join a cluster to ACS without an administrator's Kerberos password. The how-to is in [Add an edge cluster](../guides/edge/add-an-edge-cluster.md#enrolment-tokens).
+An enrolment token lets the bootstrap script join a cluster to ACS without an administrator's Kerberos password. The steps for using a token are in [Add an edge cluster](../guides/edge/add-an-edge-cluster.md#enrolment-tokens).
 
 `POST /v1/cluster/<uuid>/enrol` returns:
 
@@ -70,22 +70,22 @@ An enrolment token lets the bootstrap script join a cluster to ACS without an ad
 
 ### Secrets
 
-Passwords that a person types into a connection in the Admin never reach ConfigDB. The Admin sends each one to the Cluster Manager, which encrypts it with the edge cluster's public key (the `kubeseal_cert` that Edge Sync reports), wraps it in a SealedSecret and commits it to the cluster's Git repository. Flux applies it on the edge cluster, and Sealed Secrets turns it back into a Kubernetes Secret there, which the Edge Agent configuration refers to. Nobody can read a secret back through the API.
+Passwords that a person types into a connection in the Admin never reach ConfigDB. The Admin sends each password to the Cluster Manager. The Cluster Manager encrypts the password with the edge cluster's public key (the `kubeseal_cert` that Edge Sync reports), wraps it in a SealedSecret and commits the SealedSecret to the cluster's Git repository. Flux applies the SealedSecret on the edge cluster, where Sealed Secrets turns it back into a Kubernetes Secret that the Edge Agent configuration refers to. Nobody can read a secret back through the API.
 
-`PUT` and `DELETE` on the secret routes accept a `dryrun` query parameter. `GET secret-access` exists because Auth does not show callers their own ACL entries unless they hold Read ACL, so the Admin asks the Cluster Manager instead.
+`PUT` and `DELETE` on the secret routes accept a `dryrun` query parameter. Auth does not show callers their own ACL entries unless they hold Read ACL, so the Admin calls `GET secret-access` on the Cluster Manager instead.
 
 ### Deleting a node
 
 `GET cluster/<uuid>/node/<node>/delete` returns `{"allowed": false}` when the caller lacks Manage clusters. Otherwise it returns `allowed: true` with `node`, `name`, `cluster`, `connections` and `devices`, listing what a delete would remove. A node of another cluster gets 409 and anything that is not an edge node gets 404.
 
-`DELETE cluster/<uuid>/node/<node>` works in this order:
+When the Cluster Manager gets `DELETE cluster/<uuid>/node/<node>`, it works in this order:
 
-1. It removes the node's Edge deployment entry, so Edge Sync removes the Edge Agent's HelmRelease and the edge Kerberos Keys operator removes the agent's account.
-2. It waits up to 5 minutes for the agent's Kerberos identity to go. If it has not gone (for example because the cluster is offline), the Cluster Manager removes the identity, the role membership and the Sparkplug address itself.
-3. It deletes the node's devices and connections, the sealed secret file `edge-agent-sensitive-information-<node>` in the cluster repository, and grants for or on the node.
-4. Last, it deletes the node object, which takes its remaining config entries with it.
+1. Removes the node's Edge deployment entry, so Edge Sync removes the Edge Agent's HelmRelease and the edge Kerberos Keys operator removes the agent's account.
+2. Waits up to 5 minutes for the agent's Kerberos identity to go. If the identity has not gone (for example because the cluster is offline), the Cluster Manager removes the identity, the role membership and the Sparkplug address itself.
+3. Deletes the node's devices and connections, the sealed secret file `edge-agent-sensitive-information-<node>` in the cluster repository, and grants for or on the node.
+4. Deletes the node object last, which takes its remaining config entries with it.
 
-Each step tolerates having been done already, so a delete that stopped part way can be started again. The disabled Kerberos principal of the agent (`nd1/<cluster>/<node>`) and the node's Directory history are left behind.
+Each step tolerates having been done already, so you can start a delete that stopped part way again. A node delete leaves behind the agent's disabled Kerberos principal (`nd1/<cluster>/<node>`) and the node's Directory history.
 
 ### Deleting a cluster
 
@@ -112,24 +112,24 @@ When an Edge cluster configuration entry appears, the Cluster Manager:
 3. Writes a Git repository configuration for the cluster and initialises the repository with a `README.md`, an empty `by-hand` directory for manifests added by hand, and generated Flux manifests under `edo/cluster/`.
 4. Marks the setup status `ready`, after which the bootstrap URL and enrolment tokens are available.
 
-The Cluster Manager pins Flux `2.7.5` for edge clusters. When a cluster's recorded Flux version differs, it sets the cluster up again. The cluster repository holds a `flux-system` Kustomization that points at `./flux-system` in the edge Helm charts repository, which is how Flux on the edge cluster is upgraded.
+The Cluster Manager pins Flux `2.7.5` for edge clusters. When a cluster's recorded Flux version differs, the Cluster Manager sets the cluster up again. The cluster repository holds a `flux-system` Kustomization that points at `./flux-system` in the edge Helm charts repository, and that Kustomization is how Flux on the edge cluster gets upgraded.
 
-Do not rename a cluster after it is bootstrapped. Its Kerberos principals are named after it, so they would no longer match.
+Do not rename a cluster after it is bootstrapped, because its Kerberos principals are named after the cluster and would no longer match.
 
 ## Bootstrap script
 
-The script comes from the Bootstrap script entry in ConfigDB, with two files added: `self-link.yaml`, the cluster's own Flux manifests, and `flux-system.yaml`, the Flux install manifests from the `flux-system` directory of the edge Helm charts repository. It is a POSIX shell script that unpacks some manifests into a temporary directory and runs `kubectl` against the current kubeconfig context. It:
+The Cluster Manager serves the script from the Bootstrap script entry in ConfigDB, with two files added: `self-link.yaml`, the cluster's own Flux manifests, and `flux-system.yaml`, the Flux install manifests from the `flux-system` directory of the edge Helm charts repository. The bootstrap script is a POSIX shell script that unpacks some manifests into a temporary directory and runs `kubectl` against the current kubeconfig context. The script runs these steps:
 
-1. Stops with `I don't appear to have access to a cluster. Maybe you need to set KUBECONFIG?` if `kubectl get nodes` fails.
+1. If `kubectl get nodes` fails, stops with `I don't appear to have access to a cluster. Maybe you need to set KUBECONFIG?`.
 2. Prints `Deploying to edge cluster:` and the node list, then waits for Return (not with a token).
-3. Checks for an existing Flux (`flux-system/helm-controller`). If it finds one, it skips installing Flux and checks the Flux CRD versions.
+3. Checks for an existing Flux (`flux-system/helm-controller`). If the script finds one, it skips installing Flux and checks the Flux CRD versions.
 4. Creates the namespace from the cluster configuration (`fplus-edge` for clusters made in the Admin).
-5. Prints `Joining edge cluster to central cluster...` and runs the Pod `edge-bootstrap` from the Kerberos Keys operator image, with cluster-admin rights in that namespace and a `krb5.conf` that points at `kdc.<baseUrl>` and `kadmin.<baseUrl>` over TCP. Without a token the script attaches to the Pod, which prompts `ACS admin user:` and `Password:`. With `ACS_ENROL_TOKEN` set, the script passes the token in the Secret `edge-enrol`, waits for the Pod to finish and then deletes the Secret.
+5. Prints `Joining edge cluster to central cluster...` and runs the Pod `edge-bootstrap` from the Kerberos Keys operator image. The Pod has cluster-admin rights in that namespace and a `krb5.conf` that points at `kdc.<baseUrl>` and `kadmin.<baseUrl>` over TCP. Without a token the script attaches to the Pod, which prompts `ACS admin user:` and `Password:`. With `ACS_ENROL_TOKEN` set, the script passes the token in the Secret `edge-enrol`, waits for the Pod to finish and then deletes the Secret.
 6. The Pod creates keys for `op1krbkeys/<cluster>` and `op1flux/<cluster>` and stores them in the Secrets `krb-keys-keytabs` and `flux-secrets` on the edge cluster. The Pod talks to kadmin directly, so no other central service sees the keys.
-7. Stops with `Cluster join failed! (wrong password or expired token?)` if `flux-secrets` does not exist.
+7. If `flux-secrets` does not exist, stops with `Cluster join failed! (wrong password or expired token?)`.
 8. Prints `Installing Flux...` (unless Flux was already there), then `Installing edge cluster components...`, applies the `self-link` manifests, waits for the `self-link` Kustomization and prints `Done.`
 
-Running the script again is safe. It first deletes anything a failed earlier run left behind.
+Running the script again is safe, because the script first deletes anything a failed earlier run left behind.
 
 ## ConfigDB applications
 
@@ -152,7 +152,7 @@ The classes involved are Edge cluster (`f24d354d-abc1-4e32-98e1-0667b3e40b61`), 
 
 | Field | Type | Meaning |
 |---|---|---|
-| `name` | string, required | The cluster name. It forms the Sparkplug group ID and the Kerberos principal names. The Admin writes the Sparkplug-safe form of the name you type |
+| `name` | string, required | The cluster name, which forms the Sparkplug group ID and the Kerberos principal names. The Admin writes the Sparkplug-safe form of the name you type |
 | `namespace` | string, required | The Kubernetes namespace on the edge cluster. The Admin always writes `fplus-edge` |
 | `chart` | UUID | The Helm chart template for the cluster. The Admin writes the `helm.cluster` value of its service config. If absent, the Cluster Manager uses its own default |
 | `bare` | boolean, default `false` | Leave Flux's own manifests out of the cluster repository, for a cluster that already runs Flux |
@@ -162,11 +162,11 @@ Do not change an entry after the cluster is bootstrapped.
 
 ### Edge cluster setup status
 
-Private to the Cluster Manager. The `ready` property becomes `true` when setup has finished, and the bootstrap URL is not available before that.
+The setup status is private to the Cluster Manager. Its `ready` property becomes `true` when setup has finished, and the bootstrap URL is not available until then.
 
 ### Edge cluster status
 
-Edge Sync writes this from the Kubernetes Node objects on the edge cluster. An entry exists once the cluster has been bootstrapped.
+Edge Sync writes the cluster status from the Kubernetes Node objects on the edge cluster. An entry exists once the cluster has been bootstrapped.
 
 | Field | Meaning |
 |---|---|
@@ -175,20 +175,20 @@ Edge Sync writes this from the Kubernetes Node objects on the edge cluster. An e
 
 ### Flux template
 
-An object that maps file names in the cluster repository to arrays of manifest templates. String values of the form `{{template}}` are replaced with `namespace`, `helm` (the generated HelmRelease for the cluster chart), `url.self` (the cluster's repository) and `url.helm` (the edge Helm charts repository). With `bare` set, the Cluster Manager leaves out `flux-system.yaml`.
+The Flux template is an object that maps file names in the cluster repository to arrays of manifest templates. String values of the form `{{template}}` are replaced with `namespace`, `helm` (the generated HelmRelease for the cluster chart), `url.self` (the cluster's repository) and `url.helm` (the edge Helm charts repository). With `bare` set, the Cluster Manager leaves out `flux-system.yaml`.
 
 ### Edge deployment
 
-One entry per Edge Agent or other edge deployment, keyed by the object's UUID. Edge Sync on each cluster reads the entries whose `cluster` is its own.
+Each Edge Agent or other edge deployment has one entry, keyed by the object's UUID. Edge Sync on each cluster reads the entries whose `cluster` is its own.
 
 | Field | Meaning |
 |---|---|
-| `name` | The deployment name. For an Edge Agent it is the Sparkplug Node ID |
+| `name` | The deployment name. For an Edge Agent, the Sparkplug Node ID |
 | `cluster` | The UUID of the edge cluster |
 | `hostname` | The host to run on. Absent means Floating, which lets Kubernetes choose any host the deployment tolerates |
 | `chart` | The UUID of a Helm chart template |
 | `values` | Helm values merged last, over the template's values. For an Edge Agent the Admin writes `values.drivers`, the driver sidecars of its connections |
-| `createdAt` | When the Admin created it |
+| `createdAt` | When the Admin created the entry |
 | `charts` | Deprecated array of chart UUIDs, still read when `chart` is absent |
 
 ### Helm chart template
@@ -206,7 +206,7 @@ Edge Sync merges the Helm values in this order, the last one winning:
 2. The template's `values`, with templates filled in.
 3. The deployment's `values`.
 
-The templates that ship with ACS are below. The **New Edge Deployment** dialog in the Admin offers members of the Helm chart class and hides members of the System Helm chart class.
+ACS ships the templates below. The **New Edge Deployment** dialog in the Admin offers members of the Helm chart class and hides members of the System Helm chart class.
 
 | Object name | Chart | Class | Offered in New Edge Deployment |
 |---|---|---|---|
@@ -222,20 +222,20 @@ The charts themselves are in `edge-helm-charts/charts/`. Each ACS install or upg
 
 ### K8s resource template
 
-One entry per Kubernetes resource kind that Edge Sync manages: `GitRepository` (`source.toolkit.fluxcd.io/v1`) and `HelmRelease` (`helm.toolkit.fluxcd.io/v2`). Each has a `template`, a manifest with `{{...}}` placeholders, and a `resources` list of the API versions and kinds that Edge Sync replaces. Do not change these entries.
+There is one entry per Kubernetes resource kind that Edge Sync manages: `GitRepository` (`source.toolkit.fluxcd.io/v1`) and `HelmRelease` (`helm.toolkit.fluxcd.io/v2`). Each entry has a `template`, a manifest with `{{...}}` placeholders, and a `resources` list of the API versions and kinds that Edge Sync replaces. Do not change these entries.
 
 ### Edge Agent config
 
-The Edge Agent reads its configuration from this entry when it starts. Its contents are private to the Admin and the Edge Agent. The Edge Agent publishes the revision it is running over Sparkplug, and the Edge Monitor compares it with the entry's current ETag.
+The Edge Agent reads its configuration from this entry when it starts. The entry's contents are private to the Admin and the Edge Agent. The Edge Agent publishes the revision it is running over Sparkplug, and the Edge Monitor compares that revision with the entry's current ETag.
 
 ## Kubernetes objects on an edge cluster
 
-Everything below is in the cluster's namespace, `fplus-edge` for clusters made in the Admin.
+These objects are all in the cluster's namespace, `fplus-edge` for clusters made in the Admin.
 
 | Object | Name |
 |---|---|
 | GitRepository for the cluster's own repository | `self-link` |
-| Kustomization that applies it | `self-link` |
+| Kustomization that applies the cluster's own repository | `self-link` |
 | GitRepository for the edge Helm charts | `helm-charts` |
 | HelmRelease for the `edge-cluster` chart | `edge-cluster-<cluster uuid>` |
 | HelmRelease for each deployment | `<chart or prefix>-<deployment uuid>`, labelled `factoryplus.app.amrc.co.uk/uuid=<deployment uuid>` and `app.kubernetes.io/managed-by=edge-sync.factoryplus.app.amrc.co.uk` |
@@ -249,11 +249,11 @@ The `edge-cluster` chart makes four `KerberosKey` resources, for `op1krbkeys`, `
 
 ## Custom resources
 
-All three kinds have API version `factoryplus.app.amrc.co.uk/v1`.
+KerberosKey, SparkplugNode and LocalSecret all have API version `factoryplus.app.amrc.co.uk/v1`.
 
 ### KerberosKey
 
-Tells the Kerberos Keys operator to create a Kerberos principal and, optionally, a Factory+ account. On an edge cluster the operator may only create principals whose second part is the cluster's name, which limits the damage a compromised edge cluster can do. The main fields are:
+A KerberosKey tells the Kerberos Keys operator to create a Kerberos principal and, optionally, a Factory+ account. On an edge cluster the operator may only create principals whose second part is the cluster's name, which limits the damage a compromised edge cluster can do. The main fields are:
 
 | Field | Meaning |
 |---|---|
@@ -271,7 +271,7 @@ The operator records the account's UUID in the annotation `krbkeys.factoryplus.a
 
 ### SparkplugNode
 
-The Edge Agent chart creates one per agent, to tell the Edge Monitor what to watch.
+The Edge Agent chart creates one SparkplugNode per agent to tell the Edge Monitor what to watch.
 
 | Field | Meaning |
 |---|---|
@@ -281,26 +281,23 @@ The Edge Agent chart creates one per agent, to tell the Edge Monitor what to wat
 | `interval` | The liveness check interval, which sets the rebirth and Offline timings below. Default `3m` |
 | `secrets` | SealedSecrets to watch. A change makes the Edge Monitor tell the agent to reload its config. The Edge Agent chart lists `edge-agent-sensitive-information-<uuid>` |
 
-The Edge Monitor publishes a Sparkplug Device for each SparkplugNode resource, named after the Node ID of the Node it watches, which carries that Node's Offline alert.
+For each SparkplugNode resource, the Edge Monitor publishes a Sparkplug Device named after the Node ID of the watched Node. That Device carries the Node's Offline alert.
 
 ### LocalSecret
 
-Tells the Kerberos Keys operator to put a generated value into a key of a Secret. The fields are `secret`, `key` and `format`, and `format` must be `Password`. The Edge Agent chart uses them for driver passwords, and the OPC UA Server chart uses one to make its client password.
+A LocalSecret tells the Kerberos Keys operator to put a generated value into a key of a Secret. Its fields are `secret`, `key` and `format`, and `format` must be `Password`. The Edge Agent chart uses LocalSecrets for driver passwords, and the OPC UA Server chart uses one to make its client password.
 
 ## Edge Monitor timing
 
 The Edge Monitor treats a Node as up from any packet (normally its NBIRTH) until its NDEATH, which the MQTT broker publishes as the Node's will when its session drops. With the default interval of 3 minutes:
 
-- The Monitor may miss packets while it starts or while its own MQTT connection is down. If a whole interval passes after that without an NBIRTH from the Node, or after the Node's NDEATH, the Monitor sends a rebirth request. It repeats the request while the Node stays silent, with a delay that doubles each time up to 8 intervals (24 minutes), plus up to a quarter of the delay at random so that many Nodes are not asked at once.
-- If it sees no packets at all from the Node for 3 intervals (9 minutes) after it starts or after an NDEATH, it raises an Offline alert. The alert clears when the Node publishes again.
+- The Monitor may miss packets while it starts or while its own MQTT connection is down. If a whole interval then passes without an NBIRTH from the Node, or a whole interval passes after the Node's NDEATH, the Monitor sends a rebirth request. While the Node stays silent, the Monitor repeats the request with a delay that doubles each time, up to 8 intervals (24 minutes). The Monitor adds up to a quarter of each delay at random, so that many Nodes are not asked at once.
+- If the Monitor sees no packets at all from the Node for 3 intervals (9 minutes) after it starts or after an NDEATH, it raises an Offline alert. The alert clears when the Node publishes again.
 - If an Edge Agent publishes a config revision that differs from the current ETag of its Edge Agent config entry, the Monitor sends the NCMD `Node Control/Reload Edge Agent Config`.
 
 The Admin uses the Monitor to decide whether a cluster is reporting. When the Directory says the cluster's `Monitor` Node is offline, the cluster page shows **Stopped reporting** and the host status as **Unknown**.
 
 ## Related
 
-- [Add an edge cluster](../guides/edge/add-an-edge-cluster.md)
-- [Manage edge deployments](../guides/edge/manage-edge-deployments.md)
-- [Edge clusters](../concepts/edge-clusters.md)
 - [Git server](../services/git-server.md)
 - [Gateway Depot](../services/gateway-depot.md)

@@ -1,20 +1,20 @@
 # Helm values
 
-This page describes the values of the ACS Helm chart that an operator usually sets or tunes, with their defaults and what they do. It is for anyone writing a values file for an install or an upgrade.
+An operator usually sets or tunes the ACS Helm chart values below for an install or an upgrade. These keys and defaults follow ACS v7.12.0.
 
-The full list, with a comment on most keys, is [`deploy/values.yaml`](../../deploy/values.yaml). That file is the source of truth. If this page and the file disagree, the file is right. This page follows ACS v7.12.0. Values for the upstream charts that ACS installs (Traefik, Grafana, InfluxDB 2, cert-manager and OpenMetadata) sit under their own top-level keys and are documented by those projects.
+[`deploy/values.yaml`](../../deploy/values.yaml) has the full list, with a comment on most keys, and is the source of truth. Where `values.yaml` and the tables below disagree, `values.yaml` is right. Values for the upstream charts that ACS installs (Traefik, Grafana, InfluxDB 2, cert-manager and OpenMetadata) sit under their own top-level keys, and those projects document them.
 
 ## Values you must set
 
-The chart ships placeholders for the base domain and the Kerberos realm. Its checks only stop an install when a value is empty, so an install with the placeholders goes ahead, with hostnames and a realm that are not yours. Set these before your first install:
+The chart ships placeholders for the base domain and the Kerberos realm. The chart's checks stop an install only when a value is empty, so an install with the placeholders goes ahead with hostnames and a realm that are not yours. Set these values before your first install:
 
 | Key | Default | What to set |
 |---|---|---|
 | `acs.baseUrl` | `factoryplus.myorganisation.com` | The base domain. Every service is served at `<name>.<baseUrl>`. |
-| `identity.realm` | `FACTORYPLUS.MYORGANISATION.COM` | The Kerberos realm for every principal. By convention it is the base domain in capitals. |
-| `acs.organisation` | `AMRC` | Your organisation's name. It becomes part of Sparkplug group names (see the `acs` table below). |
+| `identity.realm` | `FACTORYPLUS.MYORGANISATION.COM` | The Kerberos realm for every principal. By convention, the realm is the base domain in capitals. |
+| `acs.organisation` | `AMRC` | Your organisation's name, which becomes part of Sparkplug group names (see the `acs` table below). |
 
-You also need to choose how ACS gets its TLS certificate. See [TLS and certificates](#tls-and-certificates).
+You also need to choose how ACS gets its TLS certificate, as [TLS and certificates](#tls-and-certificates) describes.
 
 A minimal values file for a site with its own wildcard certificate looks like this:
 
@@ -32,11 +32,11 @@ Settings that apply to the whole stack.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `acs.organisation` | `AMRC` | The organisation's name. Each edge cluster's Sparkplug group is `<organisation>-<cluster name>`, the central services publish under `<organisation>-Service-Core`, and i3X uses it as its namespace name. Service-setup also places devices that have no ISA-95 placement under an Enterprise of this name, and each briefcase records it as its source. Because it is part of Sparkplug addresses, set it before the first install. |
+| `acs.organisation` | `AMRC` | The organisation's name. Each edge cluster's Sparkplug group is `<organisation>-<cluster name>`, the central services publish under `<organisation>-Service-Core`, and i3X uses the name as its namespace name. Service-setup also places devices that have no ISA-95 placement under an Enterprise of this name, and each briefcase records the name as its source. Because the name is part of Sparkplug addresses, set it before the first install. |
 | `acs.baseUrl` | `factoryplus.myorganisation.com` | The base domain for every hostname, certificate and sign-in URL. [Hostnames and ports](hostnames-and-ports.md) lists the names. |
 | `acs.secure` | `true` | Serve every web host over HTTPS and MQTT over TLS on port 8883. With `false`, web hosts use plain HTTP and MQTT uses port 1883. |
 | `acs.tlsSecretName` | `factoryplus-tls` | The Secret, in the release namespace, that holds the certificate for every host. Most services also accept their own `<service>.tlsSecretName`. |
-| `acs.letsEncrypt.*` | off | See [TLS and certificates](#tls-and-certificates). |
+| `acs.letsEncrypt.*` | off | [TLS and certificates](#tls-and-certificates) lists these keys. |
 | `acs.defaultRegistry` | `ghcr.io/amrc-factoryplus` | The registry every ACS image is pulled from, unless a component sets its own `image.registry`. |
 | `acs.defaultTag` | not set | An image tag for every ACS image. When it is not set, images use `v<chart version>`. Set it when you install from a Git checkout, because the chart in the repository carries a placeholder version (`3.1.0`), not the release version. |
 | `acs.defaultPullPolicy` | `IfNotPresent` | The image pull policy, unless a component sets its own `image.pullPolicy`. |
@@ -51,22 +51,22 @@ Every ACS component has an `image` block with `repository`, and accepts `registr
 
 ## TLS and certificates
 
-You have three choices.
+Pick one of these ways to give ACS its TLS certificate.
 
 | Choice | Values | What you provide |
 |---|---|---|
-| Your own certificate (default) | `acs.secure: true`, `acs.letsEncrypt.enabled: false` | A TLS Secret named by `acs.tlsSecretName` (default `factoryplus-tls`) in the release namespace. It must cover every host you turn on, in practice `*.<baseUrl>` and `<baseUrl>`. Traefik also uses it as its default certificate. |
-| Let's Encrypt | `acs.secure: true`, `acs.letsEncrypt.enabled: true`, `acs.letsEncrypt.email` | Public DNS for every name on the certificate, and port 80 reachable from the internet for the HTTP-01 challenge. This turns on the cert-manager subchart. [Install ACS for production](../guides/operate/install-for-production.md) covers what cert-manager needs on the cluster. |
+| Your own certificate (default) | `acs.secure: true`, `acs.letsEncrypt.enabled: false` | A TLS Secret named by `acs.tlsSecretName` (default `factoryplus-tls`) in the release namespace. The certificate must cover every host you turn on, in practice `*.<baseUrl>` and `<baseUrl>`. Traefik also uses the Secret as its default certificate. |
+| Let's Encrypt | `acs.secure: true`, `acs.letsEncrypt.enabled: true`, `acs.letsEncrypt.email` | Public DNS for every name on the certificate, and port 80 reachable from the internet for the HTTP-01 challenge. `acs.letsEncrypt.enabled` also turns on the cert-manager subchart. [Install ACS for production](../guides/operate/install-for-production.md) covers what cert-manager needs on the cluster. |
 | No TLS | `acs.secure: false` | Nothing. Every host is served over plain HTTP, and MQTT moves to port 1883, which is closed until you set `traefik.ports.mqtt.expose: true`. |
 
 | Key | Default | Meaning |
 |---|---|---|
 | `acs.letsEncrypt.enabled` | `false` | Request a certificate from Let's Encrypt through cert-manager. |
 | `acs.letsEncrypt.email` | `''` | The email address for the Let's Encrypt account. The chart passes it to the cert-manager `Issuer` as it is, and does not check that it is set. |
-| `acs.letsEncrypt.staging` | `false` | Use the Let's Encrypt staging server, whose certificates browsers do not trust. It is for testing the set-up. |
+| `acs.letsEncrypt.staging` | `false` | Use the Let's Encrypt staging server, for testing the set-up. Browsers do not trust the staging server's certificates. |
 | `acs.letsEncrypt.additionalDnsNames` | `[]` | Extra full host names to add to the certificate, as a list, for example `[user-admin.acs.example.com]`. Each one must pass the HTTP-01 challenge like the names the chart adds. |
 
-The certificate the chart requests lists a fixed set of names plus one for each optional service you turn on. [Hostnames and ports](hostnames-and-ports.md#hostnames) shows which names are on it. Every name on it must resolve publicly, because one name that fails the challenge stops the whole certificate from being issued or renewed.
+The certificate the chart requests lists a fixed set of names plus one for each optional service you turn on. [Hostnames and ports](hostnames-and-ports.md#hostnames) shows which names are on the certificate. Every name on the certificate must resolve publicly, because one name that fails the challenge stops the whole certificate from being issued or renewed.
 
 ## identity
 
@@ -76,10 +76,10 @@ The Kerberos KDC and the KerberosKey operator.
 |---|---|---|
 | `identity.enabled` | `true` | Run the KDC and the KerberosKey operator. |
 | `identity.realm` | `FACTORYPLUS.MYORGANISATION.COM` | The Kerberos realm. |
-| `identity.kadminUsers` | `[]` | Extra kadmin access, as a list of objects with `principal`, `permission` and optional `restrictions`, which are added to the KDC's kadmin ACL. See the MIT Kerberos `kadm5.acl` documentation for their meaning. |
+| `identity.kadminUsers` | `[]` | Extra kadmin access, as a list of objects with `principal`, `permission` and optional `restrictions`, which are added to the KDC's kadmin ACL. The MIT Kerberos `kadm5.acl` documentation gives their meaning. |
 | `identity.crossRealm` | `[]` | Other Kerberos realms to trust. Each entry has `realm`, `domain` and optional `otherDomains`. The chart writes them into `krb5.conf`, with the KDC at `kdc.<domain>` and the admin server at `kadmin.<domain>`. |
-| `identity.identity.manualInit` | `false` | When `true`, the KDC's database setup container waits instead of creating the database, so you can restore a backup first. It waits on every pod start until you set it back. |
-| `identity.krbKeysOperator.namespaces` | `""` | Namespaces the KerberosKey operator watches, as a comma-separated list that may use glob patterns. Every `addon-*` namespace is always watched. When this is empty the operator watches the release namespace. When you set it, the list replaces the release namespace, so include the release namespace in it. |
+| `identity.identity.manualInit` | `false` | When `true`, the KDC's database setup container waits instead of creating the database, so you can restore a backup first. The container waits on every pod start until you set the value back. |
+| `identity.krbKeysOperator.namespaces` | `""` | Namespaces the KerberosKey operator watches, as a comma-separated list that may use glob patterns. Every `addon-*` namespace is always watched. When the list is empty, the operator watches the release namespace. When you set the list, it replaces the release namespace, so include the release namespace in it. |
 
 ## openid
 
@@ -87,12 +87,12 @@ Keycloak, which handles browser sign-in for the Admin, Grafana and the Visualise
 
 | Key | Default | Meaning |
 |---|---|---|
-| `openid.enabled` | `true` | Run Keycloak. When it is off, the Admin falls back to its own username and password form. |
+| `openid.enabled` | `true` | Run Keycloak. When Keycloak is off, the Admin falls back to its own username and password form. |
 | `openid.realm` | `factory_plus` | The Keycloak realm that service-setup creates. Grafana's sign-in URLs and every service's OpenID Connect discovery URL are built from it. |
 | `openid.loginTheme` | `factory-plus` | The sign-in page theme. `factory-plus` is the ACS theme in the `acs-keycloak` image. `""` keeps Keycloak's stock theme. |
 | `openid.rememberMe.enabled` | `true` | Show "Remember me" on the sign-in page. |
 | `openid.rememberMe.idle`, `openid.rememberMe.max` | `604800` (7 days), `2592000` (30 days) | With "Remember me" ticked, how long in seconds a person stays signed in while idle, and in all. Without it, Keycloak's defaults apply (30 minutes idle, 10 hours in all). |
-| `openid.trustedRealms` | `[]` | Kerberos realms whose users may sign in without an administrator creating a principal for them first. Each entry has `realm`, and optionally `authUrl`. The comment in `values.yaml` explains the choice between the two forms, which is hard to reverse once users have signed in. [Set up cross-realm sign-in](../guides/access/cross-realm-sign-in.md) covers it. |
+| `openid.trustedRealms` | `[]` | Kerberos realms whose users may sign in without an administrator creating a principal for them first. Each entry has `realm`, and optionally `authUrl`. The comment in `values.yaml` explains the choice between the two forms, which is hard to reverse once users have signed in. [Set up cross-realm sign-in](../guides/access/cross-realm-sign-in.md) covers trusted realms. |
 | `openid.image.repository` | `acs-keycloak` | The Keycloak image. Upstream Keycloak runs, but without the Factory+ user storage provider. |
 
 The OpenID Connect clients that service-setup creates in Keycloak are under `serviceSetup.config`:
@@ -116,13 +116,13 @@ Traefik is the ingress for every web host and the TCP entry point for MQTT and K
 | `traefik.logs.general.level` | `DEBUG` | Traefik's log level. Set a higher level, such as `INFO`, for less output. |
 | `traefik.providers.kubernetesCRD.allowCrossNamespace` | `true` | Lets routes refer to services and middlewares in other namespaces. |
 
-`values.yaml` also carries an Azure load balancer example (`loadBalancerIP` and a resource group annotation) under `traefik.ingressRoute.service`. It sits under `ingressRoute`, not under the Traefik chart's `service` key, so check the Traefik 23.1.0 chart's own values before you copy it.
+`values.yaml` also carries an Azure load balancer example (`loadBalancerIP` and a resource group annotation) under `traefik.ingressRoute.service`. The example sits under `ingressRoute`, not under the Traefik chart's `service` key, so check the Traefik 23.1.0 chart's own values before you copy it.
 
 ## coredns
 
 | Key | Default | Meaning |
 |---|---|---|
-| `coredns.traefikRedirect.enabled` | `false` | Write a `coredns-custom` ConfigMap in `kube-system` that makes `*.<baseUrl>` resolve to the `acs-traefik` Service inside the cluster. Turn it on when the cluster cannot resolve its own external names. It only works where CoreDNS reads `coredns-custom`, and it assumes the release is named `acs`. [Hostnames and ports](hostnames-and-ports.md#how-hostnames-are-formed) explains why services need those names. |
+| `coredns.traefikRedirect.enabled` | `false` | Write a `coredns-custom` ConfigMap in `kube-system` that makes `*.<baseUrl>` resolve to the `acs-traefik` Service inside the cluster. Turn the redirect on when the cluster cannot resolve its own external names. The ConfigMap only works where CoreDNS reads `coredns-custom`, and the redirect assumes the release is named `acs`. [Hostnames and ports](hostnames-and-ports.md#how-hostnames-are-formed) explains why services need those names. |
 
 ## Components
 
@@ -139,7 +139,7 @@ Each line turns a component on or off. [Components](components.md) says what eac
 | `dataAccess.enabled` | `true` | Data Access. |
 | `directory.enabled` | `true` | The Directory. |
 | `files.enabled` | `true` | The Files service. |
-| `gatewayDepot.enabled` | `true` | Gateway Depot. It adds the host `gateway-depot.<baseUrl>`, which must resolve. |
+| `gatewayDepot.enabled` | `true` | Gateway Depot, which adds the host `gateway-depot.<baseUrl>`. That host must resolve. |
 | `git.enabled` | `true` | The Git server, needed for edge clusters. |
 | `grafana.enabled` | `true` | Grafana. |
 | `historians.sparkplug.enabled` | `true` | The Sparkplug historian in `acs-ingest`, which writes to the InfluxDB bucket `default`. |
@@ -151,7 +151,7 @@ Each line turns a component on or off. [Components](components.md) says what eac
 | `monitor.enabled` | `true` | The central monitor. |
 | `mqtt.enabled` | `true` | The MQTT broker. |
 | `openid.enabled` | `true` | Keycloak. |
-| `openmetadata.enabled`, `openmetadata-dependencies.enabled` | `false` | OpenMetadata and the services it needs. See [OpenMetadata](../services/openmetadata.md). |
+| `openmetadata.enabled`, `openmetadata-dependencies.enabled` | `false` | [OpenMetadata](../services/openmetadata.md) and the services it needs. |
 | `openmetadataSmb.enabled` | `false` | Serves SMB shares to OpenMetadata over SFTP. Needs `openmetadata.enabled`. |
 | `placementWatcher.enabled` | `true` | The ISA-95 placement watcher, which is how devices reach the UNS. Leave it on. |
 | `postgres.enabled` | `true` | The Postgres database for Auth, ConfigDB, the Directory and Keycloak. |
@@ -181,7 +181,7 @@ The chart's volumes are `ReadWriteOnce`. Unless a storage class key is listed, e
 
 The chart also creates a 1Gi Postgres cluster named `manager-database`, which no current component uses.
 
-The volumes for the KDC, Git, Files, Gateway Depot and MetaDB have the `helm.sh/resource-policy: keep` annotation, and so does Grafana's through `grafana.persistence.annotations`, so `helm uninstall` leaves them in place.
+The volumes for the KDC, Git, Files, Gateway Depot and MetaDB have the `helm.sh/resource-policy: keep` annotation, and Grafana's volume gets the same annotation through `grafana.persistence.annotations`. Because of the annotation, `helm uninstall` leaves these volumes in place.
 
 ## Component settings
 
@@ -198,7 +198,7 @@ The settings below are the ones most often changed. Each component's section in 
 | `configdb.backup.retention` | `5` | How many dumps to keep. The hook deletes the oldest beyond this number. |
 | `configdb.backup.storageSize` | `1Gi` | The size of the `configdb-backups` volume. |
 
-[Back up and restore](../guides/operate/back-up-and-restore.md) explains how to use the backups.
+To use the backups, follow [Back up and restore](../guides/operate/back-up-and-restore.md).
 
 ### MQTT broker
 
@@ -226,7 +226,7 @@ The settings below are the ones most often changed. Each component's section in 
 
 ### Data Access
 
-`dataAccess.coverage.*` controls the coverage summary that timelines read, and `dataAccess.series.*` sets the limits on series reads. Each key is passed to Data Access as the environment variable named in its comment in `values.yaml`. [Data Access](../services/data-access.md) explains them.
+`dataAccess.coverage.*` controls the coverage summary that timelines read, and `dataAccess.series.*` sets the limits on series reads. Each key is passed to Data Access as the environment variable named in its comment in `values.yaml`, and [Data Access](../services/data-access.md) explains each setting.
 
 ### Briefcase
 
@@ -234,7 +234,7 @@ The settings below are the ones most often changed. Each component's section in 
 |---|---|---|
 | `briefcase.retryInterval` | `300` | Seconds to wait before trying a failed build or delivery again. |
 | `briefcase.delivery.enabled` | `false` | Deliver each briefcase to a container over the Azure Blob Storage API. |
-| `briefcase.delivery.secretName` | `briefcase-delivery` | A Secret you create in the release namespace, holding the container URL and the credentials. [Briefcase exporter](../services/briefcase.md) gives its keys. |
+| `briefcase.delivery.secretName` | `briefcase-delivery` | A Secret you create in the release namespace, holding the container URL and the credentials. [Briefcase exporter](../services/briefcase.md) lists the Secret's keys. |
 
 ### Gateway Depot
 
@@ -246,9 +246,9 @@ The settings below are the ones most often changed. Each component's section in 
 | `gatewayDepot.gateway.aptMirror` and the `aptMirrorKey*` keys | `""` | An apt mirror for the gateways, with its signing key. |
 | `gatewayDepot.gateway.privateCA`, `.privateCASecret` | `false`, `""` | Use these when ACS has a certificate from a private CA, so the gateways trust it. |
 | `gatewayDepot.stick.enabled` | `true` | Build the depot stick image on every install and upgrade. The Job downloads Ubuntu Server, so it needs internet access or `gatewayDepot.stick.ubuntuIsoUrl`. |
-| `gatewayDepot.stick.ubuntuIsoUrl` | `""` | Where to download the Ubuntu Server image from, if not `releases.ubuntu.com`. It is checked against a pinned checksum. |
+| `gatewayDepot.stick.ubuntuIsoUrl` | `""` | Where to download the Ubuntu Server image from, if not `releases.ubuntu.com`. The download is checked against a pinned checksum. |
 
-[Gateway Depot](../services/gateway-depot.md) explains the rest.
+[Gateway Depot](../services/gateway-depot.md) explains the other Gateway Depot settings.
 
 ### Visualiser
 
@@ -278,7 +278,7 @@ The settings below are the ones most often changed. Each component's section in 
 | Key | Default | Meaning |
 |---|---|---|
 | `serviceSetup.config.splitDrivers` | `{}` | Controls the move of Edge Agent connections from the built-in REST, MQTT, OPC UA and UDP drivers that ACS 7 removed to their split drivers. Each key is a protocol, `REST`, `MQTT`, `OPCUA` or `UDP`. Unset or `true` moves that protocol's connections on every install and upgrade. `hold` leaves them on the built-in driver, for a site whose Edge Agents still run version 6, and service-setup logs an error on every run that counts them. `false` is refused with an error and treated as unset, because there is no move back. `dryRun: true` logs what would move and changes nothing. [Upgrade to ACS 7](../guides/operate/upgrade-to-v7.md) explains when to use `hold`. |
-| `serviceSetup.config.repoMirror` | one repository, `helm` | Git repositories that service-setup creates in the Git server, as `shared/<key>`. Each has a `name`, and a `pull` setting to mirror an external repository. See [Git server](../services/git-server.md). |
+| `serviceSetup.config.repoMirror` | one repository, `helm` | Git repositories that service-setup creates in the Git server, as `shared/<key>`. Each has a `name`, and a `pull` setting to mirror an external repository. [Git server](../services/git-server.md) describes the shared repositories. |
 | `edgeHelm.repoPath` | `shared/helm` | The Git repository that the edge Helm charts are loaded into. |
 
 ### Third-party images
@@ -292,7 +292,7 @@ The settings below are the ones most often changed. Each component's section in 
 
 ## Logging and watchdogs
 
-Most services take a `verbosity` value, passed to them as the `VERBOSE` environment variable. It is a comma-separated list of log tags: `ALL` or `1` turns on every tag, `!tag` turns one off again, and `""` turns off debug logging. Errors and warnings are logged whatever it says.
+Most services take a `verbosity` value, passed to them as the `VERBOSE` environment variable. The value is a comma-separated list of log tags: `ALL` or `1` turns on every tag, `!tag` turns one off again, and `""` turns off debug logging. Errors and warnings are logged whatever the value says.
 
 | Key | Default |
 |---|---|
@@ -302,7 +302,7 @@ Most services take a `verbosity` value, passed to them as the `VERBOSE` environm
 | `cmdesc.verbosity` | `1` |
 | `mqtt.verbosity` | `0` |
 
-Several services also restart themselves when their MQTT connection stops working. Set any of these to `0` to turn the check off.
+Several services also restart themselves when their MQTT connection stops working. To turn the check off for a service, set its key to `0`.
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -323,7 +323,4 @@ These keys are in `values.yaml`, but changing them changes nothing:
 ## Related
 
 - [Install ACS](../getting-started/install-acs.md)
-- [Install ACS for production](../guides/operate/install-for-production.md)
 - [Upgrade ACS](../guides/operate/upgrade.md)
-- [Hostnames and ports](hostnames-and-ports.md)
-- [Components](components.md)

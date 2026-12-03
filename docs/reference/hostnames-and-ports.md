@@ -1,17 +1,23 @@
 # Hostnames and ports
 
-This page lists every hostname the ACS Helm chart serves and every port it opens on the load balancer. Use it when you set up DNS, a TLS certificate or a firewall for the central cluster, or when you work out what an edge cluster needs to reach.
+The ACS Helm chart serves each web service at its own hostname and opens its ports on the Traefik load balancer. You need these names and ports to set up DNS, a TLS certificate or a firewall for the central cluster, and to work out what an edge cluster needs to reach.
 
 ## How hostnames are formed
 
 Every web service is served at `<name>.<acs.baseUrl>`, where `acs.baseUrl` is the base domain you set in your values file (for example `acs.example.com`). The scheme is `https://` when `acs.secure` is `true` (the default) and `http://` when it is `false`.
 
-All of these names must resolve to the address of the Traefik load balancer that the chart installs. The practical way to do that is two DNS records, both pointing at the load balancer:
+Every one of these names must resolve to the address of the Traefik load balancer that the chart installs. In practice, two DNS records pointing at the load balancer do this:
 
 - a wildcard record, `*.acs.example.com`
 - a record for the base domain itself, `acs.example.com`
 
-The names must also resolve from inside the cluster, because ACS services call some of them by their external name. The service APIs and the MQTT broker fetch Keycloak's OpenID Connect discovery document from `openid.<acs.baseUrl>`, Grafana calls the Keycloak token URL on the same host, and the Directory gives out the external URLs of the Git server and User Admin (see [In-cluster addresses](#in-cluster-addresses)). If your cluster cannot resolve its own external names, set `coredns.traefikRedirect.enabled: true`. This writes a `coredns-custom` ConfigMap in `kube-system` that rewrites every `*.<acs.baseUrl>` lookup to the `acs-traefik` Service. It only takes effect on clusters whose CoreDNS reads `coredns-custom`, and it assumes the Helm release is named `acs`.
+The names must also resolve from inside the cluster, because ACS services call some of them by their external name:
+
+- The service APIs and the MQTT broker fetch Keycloak's OpenID Connect discovery document from `openid.<acs.baseUrl>`.
+- Grafana calls the Keycloak token URL on the same host.
+- The Directory gives out the external URLs of the Git server and User Admin, as [In-cluster addresses](#in-cluster-addresses) shows.
+
+If your cluster cannot resolve its own external names, set `coredns.traefikRedirect.enabled: true`. The chart then writes a `coredns-custom` ConfigMap in `kube-system` that rewrites every `*.<acs.baseUrl>` lookup to the `acs-traefik` Service. The ConfigMap only takes effect on clusters whose CoreDNS reads `coredns-custom`, and the rewrite assumes the Helm release is named `acs`.
 
 ## Hostnames
 
@@ -45,20 +51,20 @@ These names also need DNS records pointing at the load balancer, although no web
 | Hostname | Why it is needed |
 |---|---|
 | `kdc.<baseUrl>` and `kadmin.<baseUrl>` | The `krb5.conf` on every edge cluster names `kdc.<baseUrl>` as the Kerberos KDC and `kadmin.<baseUrl>` as the admin server. Another ACS install that lists this realm in `identity.crossRealm`, with `domain` set to this install's base domain, also looks for the KDC and admin server at these names. The wildcard record covers both. |
-| `data.<baseUrl>` | Only with Let's Encrypt. The certificate request lists this name, and every name on the certificate must pass the HTTP-01 challenge, so it needs a DNS record even though nothing is served there. |
+| `data.<baseUrl>` | Only with Let's Encrypt. The certificate request lists this name, and every name on the certificate must pass the HTTP-01 challenge. The name therefore needs a DNS record even though nothing is served there. |
 
 > [!NOTE]
 > With Let's Encrypt, `user-admin.<baseUrl>` is not on the certificate the chart requests, although the route is on by default. You can add it to the certificate with `acs.letsEncrypt.additionalDnsNames`.
 
-If you bring your own certificate instead (the default, `acs.tlsSecretName: factoryplus-tls`), it must cover every hostname you have turned on, which in practice means a wildcard certificate for `*.<baseUrl>` that also lists `<baseUrl>`. The [Helm values reference](helm-values.md#tls-and-certificates) covers the TLS settings.
+If you bring your own certificate instead (the default, `acs.tlsSecretName: factoryplus-tls`), the certificate must cover every hostname you have turned on. In practice you need a wildcard certificate for `*.<baseUrl>` that also lists `<baseUrl>`. The [Helm values reference](helm-values.md#tls-and-certificates) covers the TLS settings.
 
 ## Ports
 
-Traefik is the only thing the chart exposes outside the cluster. It opens these ports on its load balancer Service. All of them are TCP. There is no UDP port, so Kerberos clients must use TCP (`udp_preference_limit = 1` in `krb5.conf`).
+Traefik is the only thing the chart exposes outside the cluster. The Traefik load balancer Service opens the ports below, all of them TCP. Because there is no UDP port, Kerberos clients must use TCP (`udp_preference_limit = 1` in `krb5.conf`).
 
 | Port | Traefik entry point | What it carries | Open by default | Values key |
 |---|---|---|---|---|
-| 443 | `websecure` | Every web host above, over HTTPS, when `acs.secure` is `true`. This includes MQTT over WebSocket on `mqtt.<baseUrl>`. | Yes | Traefik chart default |
+| 443 | `websecure` | Every web host above, over HTTPS, when `acs.secure` is `true`, including MQTT over WebSocket on `mqtt.<baseUrl>`. | Yes | Traefik chart default |
 | 80 | `web` | Every web host above, over plain HTTP, when `acs.secure` is `false`. With Let's Encrypt, the HTTP-01 challenge also arrives on this port. | Yes | Traefik chart default |
 | 8883 | `mqttsecure` | MQTT over TLS, terminated by Traefik with the `mqtt.<baseUrl>` certificate, when `acs.secure` is `true` | Yes | `traefik.ports.mqttsecure` |
 | 1883 | `mqtt` | Plain MQTT, when `acs.secure` is `false` | **No** | `traefik.ports.mqtt` |
@@ -66,7 +72,7 @@ Traefik is the only thing the chart exposes outside the cluster. It opens these 
 | 464 | `kpasswd` | Kerberos password changes | Yes | `traefik.ports.kpasswd` |
 | 749 | `kadmin` | Kerberos administration (kadmin) | Yes | `traefik.ports.kadmin` |
 
-When `mqtt.enabled` is `true`, the default, the chart serves MQTT in three ways, all routed by Traefik to the `mqtt` Service in the release namespace:
+When `mqtt.enabled` is `true` (the default), the chart serves MQTT on the routes below, and Traefik sends all of them to the `mqtt` Service in the release namespace:
 
 | Route | When | Traefik entry point | Backend port |
 |---|---|---|---|
@@ -74,9 +80,9 @@ When `mqtt.enabled` is `true`, the default, the chart serves MQTT in three ways,
 | Plain MQTT on port 1883 | `acs.secure: false`. The entry point is defined, but `traefik.ports.mqtt.expose` is `false` by default, so the port is closed until you set it to `true`. | `mqtt` | 1883 |
 | MQTT over WebSocket at `mqtt.<baseUrl>` | On port 443 when `acs.secure` is `true`, and on port 80 when it is `false` | `websecure` or `web` | 9001 |
 
-The TCP route follows `acs.secure`, so a site with `acs.secure: false` serves plain MQTT only on port 1883, and a site with `acs.secure: true` serves it only over TLS on port 8883. The routes are in `deploy/templates/mqtt/ingress-mqtt.yaml` and `deploy/templates/mqtt/ingress-ws.yaml`.
+The TCP route follows `acs.secure`. A site with `acs.secure: false` serves plain MQTT only on port 1883, and a site with `acs.secure: true` serves MQTT only over TLS on port 8883. The routes are defined in `deploy/templates/mqtt/ingress-mqtt.yaml` and `deploy/templates/mqtt/ingress-ws.yaml`.
 
-Ports 88, 464 and 749 are routed to the KDC and its admin server for any client that can reach the load balancer. If the load balancer faces the internet, so do they.
+Traefik routes ports 88, 464 and 749 to the KDC and its admin server for any client that can reach the load balancer. If the load balancer faces the internet, the KDC and its admin server face the internet too.
 
 The chart's URLs never carry a port number, so the web hosts must be on the standard ports 443 and 80.
 
@@ -90,7 +96,7 @@ The chart's URLs never carry a port number, so the web hosts must be on the stan
 
 ## In-cluster addresses
 
-Inside the cluster, services find each other through the Directory. On every install and upgrade, service-setup registers these addresses with it. `<namespace>` is the release namespace.
+Inside the cluster, services find each other through the Directory. On every install and upgrade, service-setup registers these addresses with the Directory. `<namespace>` is the release namespace.
 
 | Service | Address registered in the Directory |
 |---|---|
@@ -98,12 +104,11 @@ Inside the cluster, services find each other through the Directory. On every ins
 | MQTT | `mqtt://mqtt.<namespace>.svc.cluster.local` |
 | Git, User Admin, OpenMetadata | The external URL, `https://git.<baseUrl>`, `https://user-admin.<baseUrl>` and `https://openmetadata.<baseUrl>` (`http://` when `acs.secure` is `false`) |
 
-When a client outside the cluster asks the Directory for a service through `directory.<baseUrl>`, the Directory rewrites each in-cluster address to the external name, `<name>.<baseUrl>`, and changes `http` to `https` and `mqtt` to `mqtts` if the request came in over TLS. This is why each external hostname matches the in-cluster Service name.
+When a client outside the cluster asks the Directory for a service through `directory.<baseUrl>`, the Directory rewrites each in-cluster address to the external name, `<name>.<baseUrl>`, and changes `http` to `https` and `mqtt` to `mqtts` if the request came in over TLS. The rewrite is the reason each external hostname matches the in-cluster Service name.
 
 ## Related
 
 - [Install ACS](../getting-started/install-acs.md)
 - [Install ACS for production](../guides/operate/install-for-production.md)
-- [Helm values](helm-values.md)
 - [Authentication reference](authentication.md)
 - [Add an edge cluster](../guides/edge/add-an-edge-cluster.md)

@@ -129,7 +129,7 @@ function close () {
 }
 
 function go (r) {
-  router.push({ path: '/data-explorer/hierarchy', query: { select: r.id } })
+  router.push({ path: '/data-explorer/hierarchy', query: { select: r.id, view: '1' } })
   close()
 }
 

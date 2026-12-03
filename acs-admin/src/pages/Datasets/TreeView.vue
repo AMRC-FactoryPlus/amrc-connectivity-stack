@@ -422,10 +422,13 @@ function activate (row) {
 
 /* ⌘K search opens the Tree view with ?select=<elementId>: open the
  * path to it, page far enough to show it, select it and scroll to it,
- * held rows and all. Waits for the i3X levels, which give the path. */
+ * held rows and all. Waits for the i3X levels, which give the path.
+ * With &view=1 it then opens the row in the Data view, as its eye
+ * button does. */
 watch(() => [route.query.select, roots.value, loading.value, ds.i3xReady || !!ds.i3xError], async ([id, r, busy, levels]) => {
   if (typeof id !== 'string' || !id || busy || !levels || !r.length) return
-  router.replace({ query: { ...route.query, select: undefined } })
+  const viewIt = route.query.view === '1'
+  router.replace({ query: { ...route.query, select: undefined, view: undefined } })
   const path = find_path(r, id)
   if (!path) {
     toast.error('That is not in the tree', { description: 'It may have moved, or you may not be able to read it.' })
@@ -439,6 +442,7 @@ watch(() => [route.query.select, roots.value, loading.value, ds.i3xReady || !!ds
   const i = rows.value.findIndex(row => row.key === id)
   if (i >= 0) frame.value?.scrollTo({ top: jump_offset(rows.value, i) })
   frame.value?.focus({ preventScroll: true })
+  if (viewIt && i >= 0 && pinnable(rows.value[i])) openSelected(rows.value[i])
 }, { immediate: true })
 
 function showMore (row) {

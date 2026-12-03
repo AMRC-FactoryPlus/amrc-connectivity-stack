@@ -52,6 +52,8 @@ drivers: {}
 #driverDebugUser: admin
 debug: false
 verbosity: ALL,!token,!service,!sparkplug
+# Seconds between the Edge Agent's attempts to fetch its config and
+# credentials while it starts up.
 poll_int: 10
 # The largest file, in bytes, the Edge Agent will fetch from the Files
 # service for a driver to write to its device (edge-ftp). The agent

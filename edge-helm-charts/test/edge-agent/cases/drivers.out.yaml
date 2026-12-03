@@ -103,7 +103,7 @@ spec:
             - name: VERBOSE
               value: "ALL,!token,!service,!sparkplug"
             - name: POLL_INT
-              value: 
+              value: "10"
             - name: DRIVER_FILE_LIMIT
               value: "10485760"
             - name: DIRECTORY_URL

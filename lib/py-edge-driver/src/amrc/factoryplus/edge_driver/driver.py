@@ -24,7 +24,7 @@ class Driver:
         edge_username: str,
         edge_mqtt: str,
         edge_password: str,
-        reconnect_delay: int = 500,
+        reconnect_delay: float = 5,
     ):
         """
         Initialize the Driver with the provided options.
@@ -34,7 +34,8 @@ class Driver:
             edge_username: Username to connect to edge MQTT
             edge_mqtt: Edge MQTT host
             edge_password: Password to connect to edge MQTT
-            reconnect_delay: Delay in reconnecting to the southbound device
+            reconnect_delay: Seconds to wait before reconnecting to the
+                southbound device
         """
         self.HandlerClass: Type[Handler] | None = handler
 

@@ -135,10 +135,12 @@ export const useDatasetsStore = defineStore('datasets', {
                 const node = nodeByUuid[info.node]
                 const addr = node?.sparkplugAddress
                 const metrics = historised_metrics(om)
-                const sparkplug = info.sparkplugName ?? null
+                /* The Edge Agent publishes the device under its name,
+                 * so that is its Sparkplug device ID. */
+                const sparkplug = d.name && d.name !== 'UNKNOWN' ? d.name : null
                 return {
                     uuid: d.uuid,
-                    name: d.name && d.name !== 'UNKNOWN' ? d.name : (sparkplug ?? d.uuid.slice(0, 8)),
+                    name: sparkplug ?? info.sparkplugName ?? d.uuid.slice(0, 8),
                     sparkplug,
                     address: addr && sparkplug ? `${addr.group_id}/${addr.node_id}/${sparkplug}` : null,
                     site: path[1] ?? null,

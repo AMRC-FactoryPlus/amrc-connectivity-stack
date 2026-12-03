@@ -138,7 +138,7 @@
             <SidebarDetail
                 icon="fas fa-bolt-lightning"
                 label="Sparkplug Device ID"
-                :value="device.deviceInformation.sparkplugName"
+                :value="device.name"
             />
             <SidebarDetail
                 v-if="device.createdAt"

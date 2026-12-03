@@ -139,18 +139,19 @@
           {{ dragText }}
         </div>
         <!-- Shared time axis. Drag or scroll sideways to move along it. -->
-        <div class="sticky top-0 z-20 grid grid-cols-[200px_minmax(0,1fr)_32px] border-b border-slate-200 bg-white">
+        <div class="sticky top-0 z-20 grid border-b border-slate-200 bg-white" :class="gridCols">
           <div></div>
           <div class="relative h-7 text-[11px] text-slate-500">
             <span v-if="future" class="pointer-events-none absolute inset-y-0 right-0" :style="{ left: `${future.frac * 100}%`, background: FUTURE_HATCH }"></span>
             <span v-for="t in ticks" :key="t.t" class="absolute top-1.5 -translate-x-1/2 whitespace-nowrap"
                   :class="t.major && 'font-semibold'" :style="{ left: `${t.frac * 100}%` }">{{ t.label }}</span>
           </div>
+          <div v-if="sheet" class="self-center px-3 text-right text-[11px] text-slate-500">{{ atNow ? 'Latest' : 'At end of view' }}</div>
           <div></div>
         </div>
 
         <div v-for="e in shownEntries" :key="e.key"
-             class="grid h-[72px] grid-cols-[200px_minmax(0,1fr)_32px] items-center border-b border-slate-100 last:border-b-0">
+             class="grid h-[72px] items-center border-b border-slate-100 last:border-b-0" :class="gridCols">
           <div class="min-w-0 px-3">
             <div class="truncate text-[13px] font-semibold" :title="e.path">{{ e.label }}</div>
             <div class="truncate text-xs text-slate-500">{{ e.deviceName }}{{ unitOf(e) ? ` · ${unitOf(e)}` : '' }}</div>
@@ -179,6 +180,19 @@
             </div>
             <SeriesChart v-else-if="series" :rows="shown[e.key].rows" :step="shown[e.key].step" :from="current.from" :to="current.to" :unit="unitOf(e)"/>
           </div>
+          <!-- The sheet: the newest value in view, large, and whether it is live. -->
+          <div v-if="sheet" class="min-w-0 px-3 text-right">
+            <template v-if="valueOf(e)">
+              <div class="truncate text-xl font-semibold leading-7 tabular-nums text-slate-900" :title="`${valueOf(e).text}${unitOf(e) ? ` ${unitOf(e)}` : ''}`">
+                {{ valueOf(e).text }}<span v-if="unitOf(e) && !e.text" class="ml-1 text-xs font-normal text-slate-500">{{ unitOf(e) }}</span>
+              </div>
+              <div class="flex items-center justify-end gap-1.5 text-xs text-slate-500">
+                <template v-if="isLive(e)"><span class="size-1.5 rounded-full bg-green-500"></span>Live</template>
+                <template v-else>{{ fmt_clock(valueOf(e).t) }}</template>
+              </div>
+            </template>
+            <div v-else class="text-xs text-slate-400">No value</div>
+          </div>
           <button type="button" class="flex size-8 items-center justify-center rounded text-slate-400 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950"
                   :title="`Unpin ${e.label}`" @click="pins.unpin(e.key)">
             <i class="fa-solid fa-xmark text-xs"></i><span class="sr-only">Unpin {{ e.label }}</span>
@@ -202,11 +216,11 @@ import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
-import { state_bands } from '@/lib/datasets/tree.js'
+import { state_bands, fmt_value } from '@/lib/datasets/tree.js'
 import { useTextStates } from './useTextStates.js'
 import { useDatasetsStore } from '@store/useDatasetsStore.js'
 import { useServiceClientStore } from '@store/serviceClientStore.js'
-import { fmt_window, fmt_time, fmt_duration } from '@/lib/datasets/model.js'
+import { fmt_window, fmt_time, fmt_duration, fmt_clock } from '@/lib/datasets/model.js'
 import { metric_count } from '@/lib/datasets/timeline.js'
 import { download_csv } from '@/lib/datasets/api.js'
 import { axis_ticks, chartable, series_key, latest_point, fmt_since, STEP_MS } from '@/lib/datasets/series.js'
@@ -332,7 +346,7 @@ if (props.start?.zoom in CHART_ZOOMS) {
 
 /* Text metrics: their values from i3X history, as bands. */
 const textStates = textOn.value
-  ? useTextStates(() => entries.value.filter(e => e.text && e.elementId).map(e => e.elementId), () => current.value)
+  ? useTextStates(() => entries.value.filter(e => e.text && e.elementId).map(e => ({ id: e.elementId, device: e.device, path: e.path })), () => current.value)
   : null
 function bandsOf (e) {
   const pts = textStates?.points(e.elementId)
@@ -352,6 +366,22 @@ function active (e) {
   if (!series.value) return true
   return !!shown.value[e.key]?.rows.some(r => r[1] != null)
 }
+/* The sheet's value column: the newest value up to the end of the view. */
+const gridCols = computed(() => props.sheet ? 'grid-cols-[200px_minmax(0,1fr)_136px_32px]' : 'grid-cols-[200px_minmax(0,1fr)_32px]')
+const atNow = computed(() => takesLive.value && at_now(current.value, nowMs.value, stepMs.value))
+function valueOf (e) {
+  const end = current.value.to
+  let pt = null
+  if (e.text) {
+    const pts = textStates?.points(e.elementId) ?? []
+    for (const p of pts) if (p[0] <= end && p[1] != null) pt = p
+  }
+  else {
+    for (const r of shown.value[e.key]?.rows ?? []) if (r[0] <= end && r[1] != null) pt = r
+  }
+  return pt ? { t: pt[0], text: fmt_value(pt[1]) } : null
+}
+const isLive = e => atNow.value && data.liveKeys.value.includes(e.key)
 const shownEntries = computed(() => props.sheet && onlyActive.value ? entries.value.filter(active) : entries.value)
 // The current view at the zoom's span, for the controls to move.
 const base = computed(() => {

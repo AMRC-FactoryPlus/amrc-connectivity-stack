@@ -154,13 +154,52 @@ describe("OIDCSession", () => {
         expect(kc.fetch).not.toHaveBeenCalled();
     });
 
-    it("refuses a reply this tab did not ask for", async () => {
+    it("ignores an old reply once, so the guard signs in afresh", async () => {
         const s = new OIDCSession({ config: CONFIG, window: win, fetch: kc.fetch });
+        win.set("https://admin.example.test/?code=old&state=old&session_state=x&iss=y");
+        expect(await s.finish_sign_in()).toBeNull();
+        expect(kc.fetch).not.toHaveBeenCalled();
+        expect(win.location.href).toBe("https://admin.example.test/");
+
+        await s.start_sign_in("/devices");
+        const state = new URL(win.assigned.at(-1)).searchParams.get("state");
+        win.set(`https://admin.example.test/?code=abc&state=${state}`);
+        expect(await s.finish_sign_in()).toEqual({ return_to: "/devices" });
+        expect(s.signed_in).toBe(true);
+        expect(win.sessionStorage.map.size).toBe(0);
+    });
+
+    it("ignores an old reply when an abandoned sign-in is still stored", async () => {
+        const s = new OIDCSession({ config: CONFIG, window: win, fetch: kc.fetch });
+        await s.start_sign_in("/");
+        win.set("https://admin.example.test/?code=old&state=old");
+        expect(await s.finish_sign_in()).toBeNull();
+    });
+
+    it("refuses a second reply this tab did not ask for", async () => {
+        const s = new OIDCSession({ config: CONFIG, window: win, fetch: kc.fetch });
+        win.set("https://admin.example.test/?code=abc&state=forged");
+        expect(await s.finish_sign_in()).toBeNull();
+        await s.start_sign_in("/");
         win.set("https://admin.example.test/?code=abc&state=forged");
         const done = await s.finish_sign_in();
         expect(done.error).toMatch(/did not match/);
         expect(kc.fetch).not.toHaveBeenCalled();
-        expect(win.location.href).toBe("https://admin.example.test/");
+        expect(win.location.href).toBe("https://admin.example.test/#/");
+    });
+
+    it("refuses an unmatched reply at once when the tab has no storage", async () => {
+        const broken = () => { throw new Error("no storage"); };
+        win.sessionStorage = { getItem: broken, setItem: broken, removeItem: broken };
+        const s = new OIDCSession({ config: CONFIG, window: win, fetch: kc.fetch });
+        win.set("https://admin.example.test/?code=abc&state=forged");
+        expect((await s.finish_sign_in()).error).toMatch(/did not match/);
+    });
+
+    it("ignores an old error reply once", async () => {
+        const s = new OIDCSession({ config: CONFIG, window: win, fetch: kc.fetch });
+        win.set("https://admin.example.test/?error=access_denied&state=old");
+        expect(await s.finish_sign_in()).toBeNull();
     });
 
     it("reports an error Keycloak sends back", async () => {

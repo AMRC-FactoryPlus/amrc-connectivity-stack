@@ -21,9 +21,16 @@
  * MQTT reconnect always finds a live token.
  *
  * Only the short-lived PKCE verifier and state go in sessionStorage,
- * for the round trip to Keycloak, and they are removed on return. */
+ * for the round trip to Keycloak, and they are removed on return.
+ *
+ * A reply this tab did not ask for is usually an old one: the address
+ * Keycloak sent the browser back to is in its history, and address-bar
+ * autocomplete offers it again. That reply is ignored once and a fresh
+ * sign-in starts. A second reply that does not match is an error, so a
+ * tab that cannot keep the flow record does not go round for ever. */
 
 const FLOW_KEY = "acs-oidc-flow";
+const STALE_KEY = "acs-oidc-stale";
 
 /* Renew this long before the access token expires. */
 const REFRESH_MARGIN_MS = 60 * 1000;
@@ -218,25 +225,36 @@ export class OIDCSession {
         if (!params.has("code") && !params.has("error")) return null;
 
         let flow = null;
+        let retried = false;
+        let storage = true;
         try {
             flow = JSON.parse(sessionStorage.getItem(FLOW_KEY) ?? "null");
+            retried = sessionStorage.getItem(STALE_KEY) != null;
             sessionStorage.removeItem(FLOW_KEY);
+            sessionStorage.removeItem(STALE_KEY);
         }
-        catch { /* treated as a state mismatch below */ }
+        catch { storage = false; }
 
         const code = params.get("code");
         const state = params.get("state");
         const error = params.get("error");
         const description = params.get("error_description");
+        const kc_error = error &&
+            (description ? `${error}: ${description}` : error);
 
         for (const p of CALLBACK_PARAMS) params.delete(p);
         here.hash = flow?.return_to ? `#${flow.return_to}` : here.hash;
         history.replaceState(null, "", here.toString());
 
-        if (error)
-            return { error: description ? `${error}: ${description}` : error };
-        if (!flow || flow.state !== state)
-            return { error: "The sign-in reply did not match this tab's request." };
+        if (kc_error && flow)
+            return { error: kc_error };
+        if (!flow || flow.state !== state) {
+            /* An old reply: start again, but only once. */
+            if (storage && !retried && this.mark_stale())
+                return null;
+            return { error: kc_error
+                || "The sign-in reply did not match this tab's request." };
+        }
 
         try {
             await this.grant({
@@ -250,6 +268,16 @@ export class OIDCSession {
             return { error: e.message };
         }
         return { return_to: flow.return_to ?? "/" };
+    }
+
+    /* Note that a stale reply was ignored, so the next one must match.
+     * False when the note cannot be kept. */
+    mark_stale () {
+        try {
+            this.window.sessionStorage.setItem(STALE_KEY, "1");
+            return this.window.sessionStorage.getItem(STALE_KEY) != null;
+        }
+        catch { return false; }
     }
 
     async grant (params) {

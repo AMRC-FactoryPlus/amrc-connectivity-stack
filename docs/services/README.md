@@ -1,8 +1,8 @@
 # Services
 
-These pages describe the ACS services and features that sit on top of the core Factory+ services, for operators who decide whether to turn them on and run them, and for developers who call their APIs. Each page covers what the service is for, how it is configured and how it behaves, without the step-by-step instructions for a task, which are in the [guides](../guides/README.md).
+The ACS services and features in this section sit on top of the core Factory+ services. The service pages are for operators who decide whether to turn a service on and run it, and for developers who call its API. Each service page covers what the service is for, how it is configured and how it behaves, and the [guides](../guides/README.md) have the step-by-step instructions for a task.
 
-The core services that every install runs (the MQTT broker, Directory, Auth, ConfigDB, the historians and the Admin) are described in [How ACS works](../concepts/how-acs-works.md) and listed in [Components](../reference/components.md).
+[How ACS works](../concepts/how-acs-works.md) describes the core services that every install runs (the MQTT broker, Directory, Auth, ConfigDB, the historians and the Admin), and [Components](../reference/components.md) lists them.
 
 ## Data services
 
@@ -39,6 +39,6 @@ The values in brackets are keys in `deploy/values.yaml`. [Helm values](../refere
 
 ## Where to go next
 
-- [Use datasets](../guides/data/use-datasets.md), to make and download your first dataset.
-- [Change-notify API (notify v2)](../reference/notify-v2.md), for the WebSocket interface that Data Access and the Git server offer.
-- [Documentation home](../README.md), for the full list of guides and concepts.
+- [Use datasets](../guides/data/use-datasets.md) takes you through making and downloading your first dataset.
+- [Change-notify API (notify v2)](../reference/notify-v2.md) covers the WebSocket interface that Data Access and the Git server offer.
+- [Documentation home](../README.md) has the full list of guides and concepts.

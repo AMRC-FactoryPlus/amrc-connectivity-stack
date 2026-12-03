@@ -1,33 +1,31 @@
 # Briefcase exporter
 
-This page is for operators who want to share datasets with people outside Factory+, and for data stewards who release those datasets. It explains what the briefcase exporter does, how to turn it on, how to release and withdraw a dataset, and the exact format of what leaves your site.
-
 The briefcase exporter (`acs-briefcase`) packages a dataset for sharing outside Factory+. When you release a dataset, the exporter builds a **briefcase** of it, which is one zip file that holds the dataset's telemetry, a description of each device and of the dataset, and the terms the data is released under. The exporter stores the zip in the Files service and records it against the dataset. Withdrawing the dataset withdraws the briefcase.
 
 A briefcase never changes once it is released. Releasing a withdrawn dataset again builds a new briefcase, with a new UUID, which names the one it replaces.
 
 The exporter can also deliver each briefcase to a sharing platform outside Factory+, which then serves it to the people allowed to have it. Delivery is off unless you turn it on.
 
-The exporter has no HTTP API. It is a worker that watches ConfigDB. It needs the Data Access service and the Files service, which the chart runs by default (`dataAccess.enabled` and `files.enabled`).
+The exporter is a worker that watches ConfigDB, and it has no HTTP API. The exporter needs the Data Access service and the Files service, which the chart runs by default (`dataAccess.enabled` and `files.enabled`).
 
 ## When to turn on the Briefcase exporter
 
-Turn the exporter on when you need to hand a fixed copy of a dataset to someone who has no Factory+ account, for example a research partner at the end of a trial. If everyone who needs the data has an account on your install, they can read the dataset through Data Access instead (see [Use datasets](../guides/data/use-datasets.md)), and you do not need the exporter.
+Turn the exporter on when you need to hand a fixed copy of a dataset to someone who has no Factory+ account, for example a research partner at the end of a trial. If everyone who needs the data has an account on your install, you do not need the exporter, because they can read the dataset through Data Access instead. [Use datasets](../guides/data/use-datasets.md) shows how they do that.
 
 The chart does not run the exporter by default (`briefcase.enabled: false`).
 
 ## Turn on the Briefcase exporter
 
-1. Set `briefcase.enabled: true` in your values file and upgrade the release (see [Upgrade ACS](../guides/operate/upgrade.md)).
+1. Set `briefcase.enabled: true` in your values file and [upgrade the release](../guides/operate/upgrade.md).
 
    ```yaml
    briefcase:
      enabled: true
    ```
 
-   The chart then runs the exporter and tells the Admin to show the **Release** tab on each dataset page. The Admin pod restarts during the upgrade so that it picks the setting up.
+   The chart then runs the exporter and tells the Admin to show the **Release** tab on each dataset page. The Admin pod restarts during the upgrade to pick up the setting.
 
-2. Give the people who release datasets the **Briefcase releaser** role. Administrators add them to it by hand, in **Platform > Access Control**. The role is described under [Permissions](#permissions).
+2. Give the people who release datasets the **Briefcase releaser** role, which [Permissions](#permissions) describes. An administrator adds each person to the role by hand, in **Platform > Access Control**.
 
 3. If you want briefcases delivered to a sharing platform, follow [Turn on delivery](#turn-on-delivery) as well.
 
@@ -35,18 +33,18 @@ The chart does not run the exporter by default (`briefcase.enabled: false`).
 
 ## Release and withdraw a dataset
 
-The **Release** tab on a dataset page does all of the following. To open it, go to **Data > Datasets**, open the dataset and select **Release**.
+You release and withdraw a dataset on the **Release** tab of its dataset page. To open the tab, go to **Data > Datasets**, open the dataset and select **Release**. The exporter builds a briefcase only for a dataset that has a start and end time and a release policy.
 
-1. Give the dataset a release policy. Under **Release policy**, select **Add a policy** and fill it in. The exporter will not build a briefcase without one, or for a dataset with no start and end time. The fields are described under [ConfigDB objects](#configdb-objects).
-2. Select **Release**. This adds the dataset to the `Published dataset` class, which is the release decision.
-3. The exporter builds the briefcase, uploads it to Files as a `Briefcase` file, and adds it to the dataset's `Briefcase release` entry. The tab shows **Building** while this happens and **Released** when it is done.
-4. A releaser downloads the briefcase from the **Briefcases** list on the tab and passes it on, or the exporter delivers it if delivery is on.
+1. Give the dataset a release policy. Under **Release policy**, select **Add a policy** and fill it in. [ConfigDB objects](#configdb-objects) describes the fields.
+2. Select **Release** to add the dataset to the `Published dataset` class. Membership of that class is the release decision.
+3. The exporter builds the briefcase, uploads it to Files as a `Briefcase` file, and adds it to the dataset's `Briefcase release` entry. The tab shows **Building** while the exporter works and **Released** when the briefcase is done.
+4. Pass the briefcase on. Either download it from the **Briefcases** list on the tab, or, if delivery is on, let the exporter deliver it.
 
 **Check:** the tab shows **Released**, and the **Briefcases** list has a row marked **Live**.
 
-To withdraw a dataset, select **Withdraw** on the same tab and give a reason. This removes the dataset from `Published dataset`. The exporter stamps the withdrawal time on the live briefcase and keeps the zip in Files as a record of what left. Copies that were already passed on are not recalled.
+To withdraw a dataset, select **Withdraw** on the same tab and give a reason. Withdrawing removes the dataset from `Published dataset`. The exporter stamps the withdrawal time on the live briefcase and keeps the zip in Files as a record of what left. Withdrawing does not recall copies that were already passed on.
 
-To correct a released dataset, withdraw it and release it again. Editing a released dataset does not rebuild its briefcase.
+Editing a released dataset does not rebuild its briefcase, so to correct a released dataset, withdraw it and release it again.
 
 ## How the exporter works
 
@@ -55,19 +53,21 @@ The exporter compares the members of `Published dataset` with the `Briefcase rel
 * A published dataset with no live briefcase needs one built.
 * A live briefcase whose dataset is no longer published needs withdrawing.
 
-Comparing the two, rather than reacting to each change, means a restart or a missed notification cannot lose work. The exporter works on one dataset at a time, withdrawals first.
+Because the exporter compares the two instead of reacting to each change, a restart or a missed notification cannot lose work. The exporter works on one dataset at a time, withdrawals first.
 
-A briefcase UUID is made at the first build attempt. A failed build is tried again after `briefcase.retryInterval` seconds under the same UUID. Once a briefcase is recorded, its UUID is never used again. The exporter reads a dataset's entry again before each build, and remembers work it has done until ConfigDB reports it, so it does not build a dataset twice.
+The exporter makes a briefcase's UUID at the first build attempt. If a build fails, the exporter tries again after `briefcase.retryInterval` seconds under the same UUID. Once a briefcase is recorded, its UUID is never used again.
 
-If ConfigDB refuses to list the members of `Published dataset`, for example while a grant is missing, the exporter logs it and asks again after `briefcase.retryInterval` seconds. Until then it keeps the last membership it read, so a refusal never looks like an empty class, which would withdraw every briefcase.
+Before each build, the exporter reads the dataset's entry again, and it remembers work it has done until ConfigDB reports that work. Both checks stop the exporter building a dataset twice.
+
+If ConfigDB refuses to list the members of `Published dataset`, for example while a grant is missing, the exporter logs the refusal and asks again after `briefcase.retryInterval` seconds. Until then the exporter keeps the last membership it read, so a refusal never looks like an empty class. An empty class would withdraw every briefcase.
 
 The chart runs one replica with the `Recreate` strategy, so two exporters never run at once.
 
 ## Delivering briefcases
 
-With delivery on, the exporter writes each briefcase to the sharing platform's **ingest container**, over the Azure Blob Storage API. This is the only connection between Factory+ and the platform, and it runs one way, because the exporter writes and never reads, lists or deletes. Its credential should allow nothing else.
+With delivery on, the exporter writes each briefcase to the sharing platform's **ingest container**, over the Azure Blob Storage API. The ingest container is the only connection between Factory+ and the platform. The connection runs one way, because the exporter writes and never reads, lists or deletes. The exporter's credential should allow nothing else.
 
-Every blob is named by the briefcase's UUID.
+The exporter names every blob by the briefcase's UUID.
 
 Blob | Written when | Content
 ---|---|---
@@ -75,7 +75,7 @@ Blob | Written when | Content
 `notices/<uuid>.release.json` | The zip has been accepted | A release notice
 `notices/<uuid>.withdraw.json` | The briefcase is withdrawn | A withdrawal notice
 
-The platform acts on notices only. The zip goes first and its release notice second, so a zip with no notice is an upload that has not finished. Sending a briefcase again writes the same names with the same content, so a retry is safe.
+The platform acts on notices only. The exporter writes the zip first and its release notice second, so a zip with no notice is an upload that has not finished. A retry is safe, because sending a briefcase again writes the same names with the same content.
 
 A release notice carries what the platform cannot learn from the zip.
 
@@ -94,18 +94,18 @@ A release notice carries what the platform cannot learn from the zip.
 }
 ```
 
-A withdrawal notice has `"notice": "withdraw"`, the same `version`, `briefcase`, `dataset` and `source`, and the `withdrawn` time. The reason for a withdrawal is not sent.
+A withdrawal notice has `"notice": "withdraw"`, the same `version`, `briefcase`, `dataset` and `source`, and the `withdrawn` time. The exporter does not send the reason for a withdrawal.
 
-With delivery on, the plan gains two kinds of work.
+With delivery on, the exporter's plan also covers deliveries and withdrawal notices.
 
 * A live briefcase of a published dataset that has not been delivered needs delivering. The exporter reads the zip back from Files, checks its size and checksum against the record, sends it, and records the time as `pushed`.
 * A withdrawn briefcase that was delivered needs a withdrawal notice. The exporter records the time as `withdrawal_pushed`. A briefcase that was never delivered gets no notice.
 
-A live briefcase built before delivery was turned on has no `pushed` time, so it is delivered when delivery is turned on. Briefcases that were already withdrawn by then are not delivered.
+A live briefcase built before delivery was turned on has no `pushed` time, so the exporter delivers the briefcase when delivery is turned on. The exporter does not deliver briefcases that were already withdrawn by then.
 
-Briefcases at the `enclave-only` tier are not delivered. The exporter records each briefcase's tier when it builds it. For a briefcase built before the tier was recorded, it reads the tier from the release policy inside the zip, not from the dataset, whose policy may have changed since.
+The exporter does not deliver briefcases at the `enclave-only` tier, and it records each briefcase's tier when it builds the briefcase. For a briefcase built before tiers were recorded, the exporter reads the tier from the release policy inside the zip. The dataset's own policy may have changed since the build, so the exporter does not read the tier from the dataset.
 
-Nothing comes back from the platform. `pushed` means the platform's storage accepted the briefcase, not that the platform has checked it. A failed delivery or notice is tried again after `briefcase.retryInterval` seconds.
+Nothing comes back from the platform, so `pushed` means the platform's storage accepted the briefcase, not that the platform has checked it. If a delivery or notice fails, the exporter tries again after `briefcase.retryInterval` seconds.
 
 ### Turn on delivery
 
@@ -116,7 +116,7 @@ Key | Content
 `url` | The ingest container's URL (`DELIVERY_URL`). With a SAS token in its query string, nothing else is needed
 `tenant-id`, `client-id`, `client-secret` | A service principal to sign in as, when the URL has no SAS token (`AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`)
 
-Either credential should be able to create and write blobs in the ingest container, and nothing else. For a SAS token that is the `c` and `w` permissions on the container.
+Either credential should be able to create and write blobs in the ingest container, and nothing else. For a SAS token, those are the `c` and `w` permissions on the container.
 
 1. Create the Secret.
 
@@ -134,7 +134,7 @@ Either credential should be able to create and write blobs in the ingest contain
        enabled: true
    ```
 
-The exporter reads the Secret when it starts, so restart it after you change the Secret.
+The exporter reads the Secret when it starts, so restart the exporter after you change the Secret.
 
 ```sh
 kubectl -n <namespace> rollout restart deployment/briefcase
@@ -168,7 +168,7 @@ File | Content
 `policy.json` | The dataset's release policy.
 `ro-crate-metadata.json` | Describes the briefcase and every file in it.
 
-The CSV columns are as follows.
+The CSV has these columns.
 
 Column | Content
 ---|---
@@ -182,9 +182,9 @@ The Parquet columns are `timestamp` (`TIMESTAMP(isAdjustedToUTC=true, MICROS)`, 
 
 In the RO-Crate, each device is an `IndividualProduct`. Each telemetry and device file says which device it is `about`, and each telemetry file gives the time range it covers. The briefcase's identifier is a `PropertyValue` holding its UUID. A briefcase that replaces a withdrawn one says so with Dublin Core's `replaces` (`http://purl.org/dc/terms/replaces`), added to the `@context`, pointing at `urn:uuid:<withdrawn briefcase>`.
 
-### What is left out
+### What a briefcase leaves out
 
-Only the fields above leave Factory+. In particular a briefcase never contains any of these.
+Only the fields above leave Factory+. In particular, a briefcase never contains any of these:
 
 * Factory+ principals, account names or permissions. The data owner is an organisation and a contact from the release policy.
 * The rest of the run metadata, such as who created or ran a recording, notes, and MES identifiers.
@@ -207,7 +207,7 @@ Client role | `Briefcase releaser` | `146755a2-f3bc-483e-8bdf-3cb3fb4d8bec`
 
 Each application has a schema in ConfigDB, so ConfigDB refuses a malformed entry.
 
-**`Release policy`** is on the dataset and is written by releasers. Because it is `Dataset metadata`, Data Access returns it with the dataset's metadata.
+Releasers write **`Release policy`** on the dataset. Because the application is a member of `Dataset metadata`, Data Access returns the policy with the dataset's metadata.
 
 Field | Content
 ---|---
@@ -218,13 +218,13 @@ Field | Content
 `trial` | Optional trial reference
 `embargo_until`, `review_by` | Optional dates
 
-**`Briefcase release`** is on the dataset and is written only by the exporter. It is `{ "briefcases": [...] }`, every briefcase built from the dataset, oldest first. Each has its `uuid`, the `file` (its Files object), its `sha256` and `size`, when it was `built`, the `exporter` version, the briefcase it `replaces` if any, and when it was `withdrawn` if it has been. The live briefcase is the last one, if it has no `withdrawn`. A briefcase also has the `tier` it was built under, and, with delivery on, when it was `pushed` and when its withdrawal was sent (`withdrawal_pushed`).
+Only the exporter writes **`Briefcase release`** on the dataset. The entry is `{ "briefcases": [...] }`, which lists every briefcase built from the dataset, oldest first. Each briefcase has its `uuid`, the `file` (its Files object), its `sha256` and `size`, when it was `built`, the `exporter` version, the briefcase it `replaces` if any, and when it was `withdrawn` if it has been. The live briefcase is the last one in the list, if that one has no `withdrawn`. A briefcase also has the `tier` it was built under, and, with delivery on, when it was `pushed` and when its withdrawal was sent (`withdrawal_pushed`).
 
-**`Briefcase notes`** is on the dataset and is written by releasers. It records why each briefcase was withdrawn, keyed by briefcase UUID, as `{ "<uuid>": { "reason", "by" } }`. It stays inside Factory+. It is a separate application so that releasers can say why without being able to change the release record.
+Releasers write **`Briefcase notes`** on the dataset. The entry records why each briefcase was withdrawn, keyed by briefcase UUID, as `{ "<uuid>": { "reason", "by" } }`, and stays inside Factory+. `Briefcase notes` is a separate application so that releasers can say why without being able to change the release record.
 
 ## Permissions
 
-The exporter runs as `sv1briefcase`, in the `Briefcase exporter` role. That role can do the following.
+The exporter runs as `sv1briefcase`, in the `Briefcase exporter` role. The role can:
 
 * Read the members of `Published dataset`, and read published datasets through Data Access (`Read dataset`).
 * Read `Briefcase release`, and the `General information` and `Device information` of each device.
@@ -232,11 +232,11 @@ The exporter runs as `sv1briefcase`, in the `Briefcase exporter` role. That role
 * Create `File` objects, add them to the `Briefcase` file type, and upload to the Files service.
 * Download `Briefcase` files, to deliver them.
 
-The Files service checks `Upload` against the wildcard target, so the grant uses it.
+The Files service checks `Upload` against the wildcard target, so the exporter's `Upload` grant uses the wildcard target.
 
-Administrators give people the `Briefcase releaser` role by hand. It can read datasets through Data Access, read and change membership of `Published dataset`, read and write `Release policy` and `Briefcase notes`, read `Briefcase release`, and download `Briefcase` files.
+Administrators give people the `Briefcase releaser` role by hand. The releaser role can read datasets through Data Access, read and change membership of `Published dataset`, read and write `Release policy` and `Briefcase notes`, read `Briefcase release`, and download `Briefcase` files.
 
-Auth applies a role's grants to its members only if the role is a subclass of `Principal`, so the releaser role is one.
+Auth applies a role's grants to its members only if the role is a subclass of `Principal`, so the releaser role is a subclass of `Principal`.
 
 ## Helm values
 
@@ -249,17 +249,17 @@ Value | Default | Content
 `briefcase.delivery.enabled` | `false` | Deliver briefcases to the sharing platform
 `briefcase.delivery.secretName` | `briefcase-delivery` | The Secret holding the ingest container's URL and credential
 
-The chart also sets these environment variables on the exporter.
+The chart also sets these environment variables on the exporter:
 
 * `DIRECTORY_URL`, the in-cluster Directory.
 * `WORK_DIR`, an `emptyDir` at `/work`, where each briefcase is built and zipped.
 * `SOURCE_ORGANISATION`, from `acs.organisation`, and `SOURCE_URL`, built from `acs.secure` (for the scheme) and `acs.baseUrl`. Each briefcase records these as the instance it came from.
 
-On the Admin, the chart sets `BRIEFCASE_EXPORTER=true`, which shows the Release tab, and a pod annotation, so that turning the exporter on or off restarts the Admin to pick the setting up.
+On the Admin, the chart sets `BRIEFCASE_EXPORTER=true`, which shows the Release tab. The chart also puts a pod annotation on the Admin, so turning the exporter on or off restarts the Admin to pick up the setting.
 
-## Testing
+## Test the exporter
 
-The unit tests run with `npm test` in `acs-briefcase`. To check a briefcase with the tools researchers use, build a sample from fake services and check it.
+Run the unit tests with `npm test` in `acs-briefcase`. To check a briefcase with the tools researchers use, build a sample from fake services and check the sample.
 
 ```sh
 cd acs-briefcase
@@ -269,17 +269,16 @@ pip install pyarrow bagit roc-validator
 python test/validate/check.py /tmp/briefcase/*.zip
 ```
 
-`check.py` validates the bag with the Library of Congress BagIt validator, runs every required RO-Crate 1.3 check, and reads each Parquet file with pyarrow, which must match its CSV row for row. The `Briefcase exporter` workflow (`.github/workflows/briefcase.yaml`) runs both on pull requests into `dev` and `main` that touch `acs-briefcase`.
+`check.py` validates the bag with the Library of Congress BagIt validator, runs every required RO-Crate 1.3 check, and reads each Parquet file with pyarrow, which must match its CSV row for row. The `Briefcase exporter` workflow (`.github/workflows/briefcase.yaml`) runs both on pull requests into `dev` and `main` that touch `acs-briefcase` or the workflow file.
 
 ## Known gaps
 
-* **Device details are as they are now, not as they were.** Device descriptions, and the metrics of a `Sub-device` dataset, come from each device's current origin map. Build a briefcase at the end of its trial, before the device's configuration changes.
-* **Editing a released dataset does not rebuild it.** Withdraw it and release it again to issue a corrected briefcase.
-* **The exporter never learns what the platform did with a briefcase.** A briefcase the platform rejects still shows as delivered. The platform must tell its own operators.
-* **A failed upload leaves an empty `File` object.** The exporter cannot delete File objects, so each failed attempt leaves one behind.
+* Device details are as they are now, not as they were. Device descriptions, and the metrics of a `Sub-device` dataset, come from each device's current origin map. Build a briefcase at the end of its trial, before the device's configuration changes.
+* Editing a released dataset does not rebuild its briefcase. To issue a corrected briefcase, withdraw the dataset and release it again.
+* The exporter never learns what the platform did with a briefcase, so a briefcase the platform rejects still shows as delivered. The platform must tell its own operators.
+* A failed upload leaves an empty `File` object behind. The exporter cannot delete File objects, so each failed attempt leaves one.
 
 ## Related
 
 * [Data Access](data-access.md), which serves the datasets the exporter packages.
 * [File service](file-service.md), where briefcases are stored.
-* [Use datasets](../guides/data/use-datasets.md), for building and sharing datasets inside Factory+.

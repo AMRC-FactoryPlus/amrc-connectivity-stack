@@ -1,8 +1,8 @@
 # Data Access
 
-This is the reference for the Data Access service (`acs-data-access`), for operators who configure it and for developers who call its API. If you want to make, share or download a dataset in the Admin, read [Use datasets](../guides/data/use-datasets.md) first. Contributors who change the service should also read [its README](../../acs-data-access/README.md), which covers how it works inside.
+The Data Access service (`acs-data-access`) lets people define, find and download **datasets**, which are named selections of device history, without querying InfluxDB themselves. Data Access has no user interface of its own, and the **Data > Datasets** pages in the Admin are its main client. A dataset's definition and metadata live in ConfigDB and its data lives in InfluxDB, so the service holds no permanent state.
 
-Data Access lets people define, find and download **datasets**, which are named selections of device history, without querying InfluxDB themselves. It has no user interface of its own, and the **Data > Datasets** pages in the Admin are its main client. A dataset's definition and metadata live in ConfigDB and the data lives in InfluxDB, so the service itself holds no permanent state.
+Operators configure the service through Helm values, and developers call its [HTTP API](#http-api-v1). To make, share or download a dataset in the Admin, start with [Use datasets](../guides/data/use-datasets.md). Contributors who change the service should also read [the Data Access README](../../acs-data-access/README.md), which covers how the service works inside.
 
 | | |
 |---|---|
@@ -15,7 +15,7 @@ Data Access lets people define, find and download **datasets**, which are named 
 
 ## Datasets
 
-A dataset is a ConfigDB object in the `Dataset` class (`c31d3cbd-01cd-4833-8014-c4512aef1e5c`). One config entry decides what data it holds. That entry is filed under one of six **structural applications**, and the application it is filed under is the dataset's kind, so Data Access looks for which of the six has an entry to work out how to read the dataset.
+A dataset is a ConfigDB object in the `Dataset` class (`c31d3cbd-01cd-4833-8014-c4512aef1e5c`). One config entry decides what data the dataset holds, and that entry is filed under one of six **structural applications**. The application that holds the entry is the dataset's kind. Data Access works out how to read a dataset by finding which of the six has an entry for it.
 
 | Kind (structural app) | UUID | `config` shape | Created today |
 |---|---|---|---|
@@ -26,29 +26,29 @@ A dataset is a ConfigDB object in the `Dataset` class (`c31d3cbd-01cd-4833-8014-
 | `Sparkplug source` | `f5d550c4-2831-11f1-b0b0-83fda3035799` | `{ "source": "<Sparkplug device or node UUID>" }` | No, read only |
 | `Sub-device` | `7f7d40cc-4075-4f06-90cf-aa6261d68f18` | Same as `UNS device metrics` | No, read only |
 
-The two `UNS device` kinds read the `uns` InfluxDB bucket, which the UNS historian writes and i3X reads, so they hold the same data i3X serves for the device. `Sparkplug source` and `Sub-device` read the `default` bucket, which the Sparkplug historian writes. Data Access refuses to create datasets of these two kinds (`422 structure_retired`), but existing ones keep working, so you can read, download, edit and delete them, and use them in unions and sessions.
+The two `UNS device` kinds read the `uns` InfluxDB bucket, which the UNS historian writes. i3X reads the same bucket, so these datasets hold the same data i3X serves for the device. `Sparkplug source` and `Sub-device` read the `default` bucket, which the Sparkplug historian writes. Data Access refuses to create datasets of these two kinds (`422 structure_retired`). Existing ones keep working: you can read, download, edit and delete them, and use them in unions and sessions.
 
 ### UNS device
 
-A `UNS device` dataset holds all the data of one device in the UNS. The source must be a device (a member of the `Device` class) with an ISA-95 placement, because only a placed device is on the UNS and so only a placed device has data in the `uns` bucket. Data Access finds the device's points by the `topLevelInstance` tag, which holds the device UUID.
+A `UNS device` dataset holds all the data of one device in the UNS. The source must be a device (a member of the `Device` class) with an ISA-95 placement, because only a placed device is on the UNS and has data in the `uns` bucket. Data Access finds the device's points by the `topLevelInstance` tag, which holds the device UUID.
 
-The dataset holds nothing from before the device joined the UNS, because the UNS historian starts writing a device when it first appears on the UNS and Data Access does not fall back to the `default` bucket for earlier time.
+The dataset holds nothing from before the device joined the UNS. The UNS historian starts writing a device when the device first appears on the UNS, and Data Access does not fall back to the `default` bucket for earlier time.
 
-Neither historian writes a metric marked transient (a metric with recording switched off). The `uns` bucket can still hold points for such a metric that ACS 7.11.0 and earlier wrote, and a download returns everything the bucket holds for the device, so it can include these. A download never includes the birth metadata (`Instance_UUID` and `Schema_UUID`) or the `Device Control` metrics, which the UNS historian does not write.
+Neither historian writes a metric marked transient (a metric with recording switched off). The `uns` bucket can still hold points for such a metric that ACS 7.11.0 and earlier wrote. A download returns everything the bucket holds for the device, so a download can include these points. A download never includes the birth metadata (`Instance_UUID` and `Schema_UUID`) or the `Device Control` metrics, which the UNS historian does not write.
 
 ### Default device datasets
 
-Data Access makes one `UNS device` dataset for every device with an ISA-95 placement, which is the device's **default dataset**. It makes them when it starts and whenever a device is placed, so a site that upgrades gets them for its existing devices with nothing to run. A site with no `uns` bucket gets none.
+Data Access makes one `UNS device` dataset for every device with an ISA-95 placement, called the device's **default dataset**. Data Access makes default datasets when it starts and whenever a device is placed, so a site that upgrades gets them for its existing devices with nothing to run. A site with no `uns` bucket gets none.
 
 A device needs only one whole-device dataset, so the default one is the only one:
 
-- **Nobody can make another.** `POST v1/structure` for a `UNS device` answers `409 use_default_dataset` with the default dataset's UUID. Older `UNS device` datasets still work and can still be deleted, but cannot be pointed at another device.
-- **Nobody can change or delete it.** Its structure, name, tags, labels, kind and run details are fixed, and those routes answer `409 default_dataset` whatever the caller holds. Data Access owns the dataset, and makes it again if someone removes it straight from ConfigDB while the device is placed.
-- **Its name is the device's name.** Data Access renames it when the device is renamed.
-- **Its UUID follows from the device's.** It is the UUIDv5 of the device UUID, as a lower-case string, in the namespace `21892bf2-0d9d-4496-a84e-37ff1829b94c`, so a client can work it out without a lookup. `GET v1/metadata/:uuid/contents` goes the other way, from a dataset to its device.
-- **Access follows the device.** `Build datasets from device` on the device gives `Read dataset`, `Include in union` and `Use for session` on its default dataset, and lets the holder read its structure (see [Permissions](#permissions)).
-- **It outlives the placement.** A device that loses its placement keeps its default dataset, because unions and sessions may use it. A device placed again uses the same one.
-- **It outlives the device.** A deleted device's default dataset stays, so its history can still be read and the unions and sessions that use it keep working. Its metadata then has `"device_deleted": true`, so a client can leave it out of its lists. The flag goes away if the device comes back.
+- Nobody can make another. `POST v1/structure` for a `UNS device` answers `409 use_default_dataset` with the default dataset's UUID. Older `UNS device` datasets still work and can still be deleted, but cannot be pointed at another device.
+- Nobody can change or delete the default dataset. Its structure, name, tags, labels, kind and run details are fixed, and those routes answer `409 default_dataset` whatever the caller holds. Data Access owns the dataset, and makes it again if someone removes it straight from ConfigDB while the device is placed.
+- Data Access gives the default dataset the device's name, and renames the dataset when the device is renamed.
+- The default dataset's UUID is the UUIDv5 of the device UUID, as a lower-case string, in the namespace `21892bf2-0d9d-4496-a84e-37ff1829b94c`, so a client can work the UUID out without a lookup. `GET v1/metadata/:uuid/contents` goes the other way, from a dataset to its device.
+- Access follows the device. `Build datasets from device` on the device gives `Read dataset`, `Include in union` and `Use for session` on its default dataset, and lets the holder read its structure, as [Permissions](#permissions) describes.
+- The default dataset outlives the placement. A device that loses its placement keeps its default dataset, because unions and sessions may use it. A device placed again uses the same one.
+- The default dataset outlives the device. A deleted device's default dataset stays, so its history can still be read and the unions and sessions that use it keep working. Its metadata then has `"device_deleted": true`, so a client can leave it out of its lists. The flag goes away if the device comes back.
 
 Use the default dataset wherever a device goes into a union or a session, so that people who share a device share one dataset for it.
 
@@ -59,21 +59,21 @@ A `UNS device metrics` dataset holds chosen metrics of one device in the UNS. Th
 Each entry in `metrics` names a metric relative to an object in the device's origin map (its `DeviceInformation` config):
 
 - `instance` is the `Instance_UUID` of the metric's nearest enclosing object, or the device UUID for a metric with none.
-- `metric` is the path from that object to the metric, without the InfluxDB type suffix, for example `Position/Actual`. It can include plain folders that have no `Instance_UUID` of their own.
+- `metric` is the path from that object to the metric, without the InfluxDB type suffix, for example `Position/Actual`. The path can include plain folders that have no `Instance_UUID` of their own.
 
-`GET v1/sparkplug-sources/:uuid/metrics` lists the references a device offers, which are the metrics with `Record_To_Historian` set, because nothing else reaches InfluxDB. A dataset lists 1 to 500 metrics, with no duplicates. Data Access does not check an `{ "instance", "metric" }` entry against the origin map when you create the dataset, so an entry for a metric that is not recorded is accepted and reads nothing.
+`GET v1/sparkplug-sources/:uuid/metrics` lists the references a device offers. The list holds only the metrics with `Record_To_Historian` set, because nothing else reaches InfluxDB. A dataset lists 1 to 500 metrics, with no duplicates. Data Access does not check an `{ "instance", "metric" }` entry against the origin map when you create the dataset, so an entry for a metric that is not recorded is accepted and reads nothing.
 
-When you create or update a dataset, an entry may give the full Sparkplug metric name instead, as `{ "path": "Axes/X/Position/Actual" }`. Data Access looks the path up in the device's current origin map and stores the matching `{ "instance", "metric" }` entry, so the stored config and `GET v1/structure/:uuid` always use the `instance` form. A path that does not name a recorded metric is refused with `422` and nothing is created. You can mix the two forms in one request.
+When you create or update a dataset, an entry may give the full Sparkplug metric name instead, as `{ "path": "Axes/X/Position/Actual" }`. Data Access looks the path up in the device's current origin map and stores the matching `{ "instance", "metric" }` entry in its place. The stored config and `GET v1/structure/:uuid` always use the `instance` form. A path that does not name a recorded metric is refused with `422` and nothing is created. You can mix the two forms in one request.
 
-When the dataset is read, each `instance` is looked up in the device's current origin map. Because a reference holds an `Instance_UUID`, renaming an object in the origin map does not break it. A reference whose instance is no longer in the origin map (most often after the device's schema changed) reads nothing, and never widens the read to the whole device.
+When Data Access reads the dataset, it looks up each `instance` in the device's current origin map. Because a reference holds an `Instance_UUID`, renaming an object in the origin map does not break the reference. A reference whose instance is no longer in the origin map (most often after the device's schema changed) reads nothing, and never widens the read to the whole device.
 
-In the `uns` bucket the `path` tag starts with the device's Sparkplug device ID, for example `Press_1/Axes/X/Position`. Data Access matches it with a regular expression that accepts any first segment followed by the metric's folder (`^[^/]+/Axes/X/Position$`), beside the `topLevelInstance` test that picks the device. So a change of Sparkplug device ID does not lose data, and ISA-95 moves do not change `path` at all.
+In the `uns` bucket the `path` tag starts with the device's Sparkplug device ID, for example `Press_1/Axes/X/Position`. Data Access matches the tag with a regular expression that accepts any first segment followed by the metric's folder (`^[^/]+/Axes/X/Position$`), beside the `topLevelInstance` test that picks the device. Because the expression accepts any first segment, a change of Sparkplug device ID does not lose data. ISA-95 moves do not change `path` at all.
 
 The Admin's Datasets pages do not create or edit `UNS device metrics` datasets, so use the API for them.
 
 ### Sparkplug source and Sub-device
 
-These two kinds read the `default` bucket. A `Sparkplug source` holds everything a Sparkplug device or node published, found by its `topLevelInstance` tag. A `Sub-device` holds chosen metrics of one Sparkplug device, with the same config and rules as [`UNS device metrics`](#uns-device-metrics). It finds each metric by the `path` tag (everything before the last `/` of the full metric name) and the `_measurement`.
+`Sparkplug source` and `Sub-device` datasets read the `default` bucket. A `Sparkplug source` holds everything a Sparkplug device or node published, found by its `topLevelInstance` tag. A `Sub-device` holds chosen metrics of one Sparkplug device, with the same config and rules as [`UNS device metrics`](#uns-device-metrics). A `Sub-device` finds each metric by the `path` tag (everything before the last `/` of the full metric name) and the `_measurement`.
 
 ### Union components
 
@@ -81,21 +81,21 @@ A `Union components` config is an array of other dataset UUIDs, and the union ho
 
 ### Session limits
 
-A `Session limits` dataset is a time slice of another dataset. `source` can be any dataset, including another session or a union. Both `from` and `to` are required, and a request missing either gets `422`. The session covers `[from, to)` (see [Time windows](#time-windows)).
+A `Session limits` dataset is a time slice of another dataset. `source` can be any dataset, including another session or a union. Both `from` and `to` are required, and a request missing either gets `422`. The session covers `[from, to)`, as [Time windows](#time-windows) describes.
 
 Datetimes must have exactly the form `2025-11-13T09:33:18.000Z`, with millisecond precision and the `Z` suffix. Data Access also refuses dates that do not survive a round trip through `Date.parse` and `toISOString`, such as 30 February.
 
 ### Time windows
 
-Every time window in Data Access includes its start and leaves out its end, written `[from, to)`. A reading timestamped exactly at `from` is in the window, and a reading timestamped exactly at `to` is not. This applies to `Session limits`, to the `from` and `to` of `POST v1/data/:uuid` and `POST v1/series`, to the `windows` and `pending` ranges in a series answer, and to each series bucket.
+Every time window in Data Access includes its start and leaves out its end, written `[from, to)`. A reading timestamped exactly at `from` is in the window, and a reading timestamped exactly at `to` is not. The rule applies to `Session limits`, to the `from` and `to` of `POST v1/data/:uuid` and `POST v1/series`, to the `windows` and `pending` ranges in a series answer, and to each series bucket.
 
-So two windows that meet never both hold the same reading, and a run split into back-to-back sessions downloads each reading once. This is how the InfluxDB Flux `range()` function treats `start` and `stop`, and Data Access passes `from` and `to` to it unchanged.
+Because of the rule, two windows that meet never both hold the same reading, and a run split into back-to-back sessions downloads each reading once. The InfluxDB Flux `range()` function treats `start` and `stop` the same way, and Data Access passes `from` and `to` to it unchanged.
 
 When windows nest, for example a session of a session or a request window over a session, Data Access takes the later of the two starts and the earlier of the two ends.
 
 ### Structurally invalid datasets
 
-A dataset is **structurally invalid** when it has no structural config entry, has entries under two or more structural apps, or cannot be resolved (for example a session or union that points at a missing or invalid dataset, or a circular reference). Data Access marks it with the special UUID `696396a0-2831-11f1-9b12-33d63b8c5115` in place of a structural app.
+A dataset is **structurally invalid** when it has no structural config entry, has entries under two or more structural apps, or cannot be resolved (for example a session or union that points at a missing or invalid dataset, or a circular reference). Data Access marks an invalid dataset with the special UUID `696396a0-2831-11f1-9b12-33d63b8c5115` in place of a structural app.
 
 Invalid datasets are left out of `GET v1/metadata` and `GET v1/metadata/:uuid` and cannot be downloaded. They do appear in `GET v1/structure` and `GET v1/structure/:uuid`, so you can find and fix them. `GET v1/structure/:uuid` on an invalid dataset returns the special UUID as `structure` and `null` as `config`.
 
@@ -105,14 +105,14 @@ Every route needs an authenticated caller, and Data Access accepts the same cred
 
 - Kerberos, as `Negotiate`.
 - `Basic` with a Kerberos principal name and password. A name without `@` gets the ACS realm added.
-- A bearer token from `POST /token` on the service, which you get by calling it with one of the methods above.
+- A bearer token from `POST /token` on the service, which you get by calling `/token` with one of the methods above.
 - A Keycloak JWT that carries the `fp_principal_uuid` claim, when `openid.enabled` is `true`.
 
 [Call the ACS APIs](../guides/access/call-the-apis.md) shows how to get each one.
 
 ## Permissions
 
-Data Access checks these permissions, defined under `Perm` in `acs-data-access/lib/constants.js`. Any of them may also be granted plural, against a class.
+Data Access checks these permissions, defined under `Perm` in `acs-data-access/lib/constants.js`. Any of these permissions may also be granted plural, against a class.
 
 | Permission | UUID | Target | What it allows |
 |---|---|---|---|
@@ -124,25 +124,27 @@ Data Access checks these permissions, defined under `Perm` in `acs-data-access/l
 | `Use for session` (`UseForSession`) | `c089b9a9-06cd-4211-94fc-9ad52a759987` | Dataset | Using it as the source of a `Session limits` dataset |
 | `Include in union` (`IncludeInUnion`) | `94d51085-af83-4796-8059-fcd578e3f572` | Dataset | Using it as a member of a `Union components` dataset |
 
-`Build datasets from device` is a Data Access permission only and gives no MQTT access. `lib/constants.js` keeps its old name, `UseSparkplug`, as an alias.
+`Build datasets from device` is a Data Access permission only and gives no MQTT access. `lib/constants.js` keeps the permission's old name, `UseSparkplug`, as an alias.
 
 ### Who holds what by default
 
 Nobody needs a role to make datasets. Data Access lets anyone create a dataset from the sources they hold permission on (`Build datasets from device` on a device, `Include in union` on each member of a union, `Use for session` on a session's source), and records the caller as the new dataset's owner.
 
-`acs-service-setup/dumps/everyone.yaml` grants every principal `Read dataset`, `Include in union`, `Use for session`, `Edit dataset` and `Delete dataset` on `Special.Mine`, which covers only the datasets that principal owns, so people manage what they made and nothing else. The same file lets everyone read the names the Admin shows (the `Info` and `Registration` apps and the dataset metadata apps), and write any equipment's `Recording in progress` entry, so any operator at a machine can start and stop its recordings. People reach other people's datasets through a share, which is a `Read dataset` grant (and optionally `Use for session`) on that dataset.
+`acs-service-setup/dumps/everyone.yaml` grants every principal `Read dataset`, `Include in union`, `Use for session`, `Edit dataset` and `Delete dataset` on `Special.Mine`. `Special.Mine` covers only the datasets that principal owns, so people manage what they made and nothing else. The same file lets everyone read the names the Admin shows (the `Info` and `Registration` apps and the dataset metadata apps). The file also lets everyone write any equipment's `Recording in progress` entry, so any operator at a machine can start and stop its recordings. People reach other people's datasets through a share, which is a `Read dataset` grant (and optionally `Use for session`) on that dataset.
 
-The **Dataset manager** client role (`4ab8468a-166b-4c01-afa6-7bd558db806b`) reads, edits and deletes every dataset, uses any dataset in a union or session, and holds `Build datasets from device` and i3X's `Read i3X objects` on every device. Add a person to it when they must look after other people's datasets. A dataset owned by Data Access itself, such as one created by an early release of the service that did not record an owner, can be edited or deleted only by a Dataset manager or an administrator. The **Administrator** group holds `Data Access permission` (`1e3cb5aa-a3f7-4bb6-9ef1-c3bc08427f60`), the parent of all the permissions above, on the wildcard (`acs-service-setup/dumps/admin.yaml`), and the Data Access lists honour that wildcard grant.
+The **Dataset manager** client role (`4ab8468a-166b-4c01-afa6-7bd558db806b`) reads, edits and deletes every dataset, uses any dataset in a union or session, and holds `Build datasets from device` and i3X's `Read i3X objects` on every device. Add a person to the role when they must look after other people's datasets. A dataset owned by Data Access itself, such as one created by an early release of the service that did not record an owner, can be edited or deleted only by a Dataset manager or an administrator.
 
-`acs-service-setup/dumps/data-access.yaml` defines the Dataset manager role and all its grants. Service setup loads it on every install and upgrade, and a dump load replaces every grant of each principal it names, so a grant you add to the role by hand is removed on the next run. Give extra access to the people instead, or to a group of your own.
+The **Administrator** group holds `Data Access permission` (`1e3cb5aa-a3f7-4bb6-9ef1-c3bc08427f60`), the parent of all the permissions above, on the wildcard (`acs-service-setup/dumps/admin.yaml`). The Data Access lists honour that wildcard grant.
+
+`acs-service-setup/dumps/data-access.yaml` defines the Dataset manager role and all its grants, and service setup loads the file on every install and upgrade. A dump load replaces every grant of each principal it names, so a grant you add to the role by hand is removed on the next run. Give extra access to the people instead, or to a group of your own.
 
 ### Device data and the ISA-95 hierarchy
 
-The **Device data** composite permission (`6abc1879-429d-4c0f-a5e4-00a655a09f26`) holds i3X's `Read i3X objects` and `Build datasets from device`. One grant of it on a device lets a person browse the device in i3X and build datasets from it, because each service sees its own half. The Admin's **Manage access** dialog gives either half (**Browse in i3X**, **Build datasets from it**) or both as `Device data`.
+The **Device data** composite permission (`6abc1879-429d-4c0f-a5e4-00a655a09f26`) holds i3X's `Read i3X objects` and `Build datasets from device`. One grant of `Device data` on a device lets a person browse the device in i3X and build datasets from it, because each service sees its own half. The Admin's **Manage access** dialog gives either half (**Browse in i3X**, **Build datasets from it**) or both as `Device data`.
 
-A grant of `Build datasets from device`, or of `Device data`, on an ISA-95 vocabulary node covers every device placed at or under that node, including devices placed there later, as `Read i3X objects` does in i3X. Data Access reads each device's node from the ISA-95 Placement app and the nodes above it from the ISA-95 Vocabulary app, and follows a device that moves. So one grant on a Site lets a person browse every device in the Site in i3X and build datasets from each of them. Only `Build datasets from device` follows the hierarchy, and a grant of any other Data Access permission on a node does nothing.
+A grant of `Build datasets from device`, or of `Device data`, on an ISA-95 vocabulary node covers every device placed at or under that node, including devices placed there later, as `Read i3X objects` does in i3X. Data Access reads each device's node from the ISA-95 Placement app and the nodes above it from the ISA-95 Vocabulary app, and follows a device that moves. With one grant on a Site, a person can browse every device in the Site in i3X and build datasets from each of them. Only `Build datasets from device` follows the hierarchy, and a grant of any other Data Access permission on a node does nothing.
 
-On a device's [default dataset](#default-device-datasets), `Build datasets from device` on the device also counts as `Read dataset`, `Include in union` and `Use for session`, and lets the holder read the dataset's structure through `v1/structure`. It never counts as `Edit dataset` or `Delete dataset`, and it applies to no other dataset of the device.
+On a device's [default dataset](#default-device-datasets), `Build datasets from device` on the device also counts as `Read dataset`, `Include in union` and `Use for session`, and lets the holder read the dataset's structure through `v1/structure`. The grant never counts as `Edit dataset` or `Delete dataset`, and it applies to no other dataset of the device.
 
 ### Metadata outside the API
 
@@ -174,11 +176,11 @@ A refusal with a stable `error` code has a JSON body with `error` and `message` 
 
 ### `GET v1/metadata`
 
-Returns a JSON array of the UUIDs of the valid datasets you hold `Read dataset` on. That includes the default dataset of every device you hold `Build datasets from device` on. The route takes no time filter.
+Returns a JSON array of the UUIDs of the valid datasets you hold `Read dataset` on. The list includes the default dataset of every device you hold `Build datasets from device` on. The route takes no time filter.
 
 #### `include`: metadata for every dataset in one request
 
-`GET v1/metadata?include=<fields>` returns an object for each dataset in place of its UUID. Each object has `uuid` and the fields you ask for, with the values `GET v1/metadata/:uuid` gives them, so a client that needs the names of hundreds of datasets can ask once.
+`GET v1/metadata?include=<fields>` returns an object for each dataset in place of its UUID. Each object has `uuid` and the fields you ask for, with the values `GET v1/metadata/:uuid` gives them. A client that needs the names of hundreds of datasets can then ask once.
 
 `include` is a comma-separated list of these fields:
 
@@ -190,7 +192,7 @@ Returns a JSON array of the UUIDs of the valid datasets you hold `Read dataset` 
 | `metadata` | Config entries keyed by application UUID, for every application in `Dataset metadata` |
 | `device_deleted` | `true` for the default dataset of a deleted device, left out otherwise |
 
-`parts` is not available here, because finding a dataset's parts costs a ConfigDB watch for each dataset, so it comes only from `GET v1/metadata/:uuid`. You may repeat the parameter (`include=name&include=from`), and `uuid` is accepted and changes nothing. An empty `include=` returns objects with `uuid` alone. The list holds the same datasets as the plain list, checked the same way.
+`parts` is not available here, because finding a dataset's parts costs a ConfigDB watch for each dataset. Only `GET v1/metadata/:uuid` returns `parts`. You may repeat the parameter (`include=name&include=from`). `uuid` is accepted as a field and changes nothing. An empty `include=` returns objects with `uuid` alone. The list holds the same datasets as the plain list, checked the same way.
 
 ```http
 GET /v1/metadata?include=name,from,to
@@ -221,7 +223,7 @@ A field the service does not know returns `422`:
 
 ### `GET v1/metadata/:uuid`
 
-Needs `Read dataset` on `:uuid`. Returns `404` if the dataset does not exist or is structurally invalid. On success it returns:
+Needs `Read dataset` on `:uuid`. Returns `404` if the dataset does not exist or is structurally invalid. On success the route returns:
 
 | Property | Type | Meaning |
 |---|---|---|
@@ -237,9 +239,9 @@ Needs `Read dataset` on `:uuid`. Returns `404` if the dataset does not exist or 
 
 ### `GET v1/metadata/:uuid/contents`
 
-Lists the devices and metrics a download of the dataset reads. It needs only `Read dataset` on `:uuid`, with the same answers as `GET v1/metadata/:uuid` (`403` without it, `404` if the dataset does not exist or is invalid). You need no permission on the devices, because Data Access reads their origin maps with its own rights, as it does for a download.
+Lists the devices and metrics a download of the dataset reads. The route needs only `Read dataset` on `:uuid`, with the same answers as `GET v1/metadata/:uuid` (`403` without it, `404` if the dataset does not exist or is invalid). You need no permission on the devices, because Data Access reads their origin maps with its own rights, as it does for a download.
 
-The dataset is resolved as for `POST v1/data/:uuid`, through unions and sessions down to a list of device sources. On success it returns:
+Data Access resolves the dataset as for `POST v1/data/:uuid`, through unions and sessions down to a list of device sources. On success the route returns:
 
 | Property | Type | Meaning |
 |---|---|---|
@@ -256,9 +258,15 @@ Each device entry has:
 | `store` | string | Where a download reads the device: `uns` (the `uns` bucket) for the UNS kinds, `sparkplug` (the `default` bucket) for `Sparkplug source` and `Sub-device` |
 | `metrics` | array | The metrics a download reads, in the shape `GET v1/sparkplug-sources/:uuid/metrics` returns |
 
-A whole-device source gives every metric in the device's origin map with `Record_To_Historian` set. A metrics source gives only its selected metrics, and leaves out a selected metric whose object is no longer in the origin map, as the download does. A device reached through several sources of one store appears once, with all its metrics if any of those sources is whole-device and otherwise the union of what they select. A device reached through both stores appears once for each, and a download reads it from both. A device with no origin map has `"metrics": []`.
+Each device's `metrics` list follows these rules:
 
-The list comes from the origin map, not from the bucket, so a download of a `UNS device` dataset can also return points for transient metrics that the list does not show (see [UNS device](#uns-device)). A metric's `path` is its full Sparkplug metric name, and you can send it as a `metrics` selector to `POST v1/data/:uuid` to download only that metric.
+- A whole-device source gives every metric in the device's origin map with `Record_To_Historian` set.
+- A metrics source gives only its selected metrics. Like the download, the list leaves out a selected metric whose object is no longer in the origin map.
+- A device reached through several sources of one store appears once. The device then has all its metrics if any of those sources is whole-device, and otherwise the union of what they select.
+- A device reached through both stores appears once for each, and a download reads it from both.
+- A device with no origin map has `"metrics": []`.
+
+The list comes from the origin map, not from the bucket, so a download of a `UNS device` dataset can also return points for [transient metrics](#uns-device) that the list does not show. A metric's `path` is its full Sparkplug metric name. You can send the `path` as a `metrics` selector to `POST v1/data/:uuid` to download only that metric.
 
 ```json
 {
@@ -285,7 +293,7 @@ The list comes from the origin map, not from the bucket, so a download of a `UNS
 
 ### Metadata writes
 
-These routes write a dataset's metadata with the service's own rights, after checking that you may edit the dataset. Each needs `Edit dataset` on `:uuid`, returns `404` if `:uuid` is not a dataset (invalid datasets count as datasets here) and returns `204` on success. Each is refused with `409 default_dataset` for a [default dataset](#default-device-datasets).
+The metadata routes write a dataset's metadata with the service's own rights, after checking that you may edit the dataset. Each route needs `Edit dataset` on `:uuid` and returns `204` on success. A route returns `404` if `:uuid` is not a dataset, and invalid datasets count as datasets here. Every route is refused with `409 default_dataset` for a [default dataset](#default-device-datasets).
 
 | Method and path | Body | Writes |
 |---|---|---|
@@ -296,11 +304,13 @@ These routes write a dataset's metadata with the service's own rights, after che
 | `PUT v1/metadata/:uuid/run` | object | Replaces `Run metadata` |
 | `PATCH v1/metadata/:uuid/run` | JSON merge patch | Merges into `Run metadata`, so two edits to different fields both stick |
 
-A body of the wrong shape returns `422`. These routes exist because ConfigDB checks a config write against the application for every object at once, so a caller with write access to these apps could change them for any dataset (and, through `General Information`, rename any object). The routes keep those writes to datasets the caller may edit.
+A body of the wrong shape returns `422`.
+
+The metadata routes exist because ConfigDB checks a config write against the application, for every object at once. A caller with write access to these apps could change them for any dataset, and through `General Information` could rename any object. The routes keep those writes to datasets the caller may edit.
 
 ### `POST v1/data/:uuid`
 
-Needs `Read dataset` on `:uuid`. Data Access resolves the dataset through unions and sessions into a flat list of `{ device, store, from, to }` sources, one per device source, with time bounds narrowed through every enclosing session. It reads each source from its store's bucket with a Flux query filtered on `topLevelInstance == "<device UUID>"` and the time range, and streams all of them back as **one CSV file** (`text/csv`, named `<dataset UUID>.csv`). A metrics source also filters on its metrics, and one with more than 100 metrics is read with several queries.
+Needs `Read dataset` on `:uuid`. Data Access resolves the dataset through unions and sessions into a flat list of `{ device, store, from, to }` sources, one per device source, with time bounds narrowed through every enclosing session. Data Access reads each source from its store's bucket with a Flux query filtered on `topLevelInstance == "<device UUID>"` and the time range. The answer streams all the sources back as one CSV file (`text/csv`, named `<dataset UUID>.csv`). A metrics source also filters on its metrics, and Data Access reads a metrics source with more than 100 metrics in several queries.
 
 The columns are, in this order:
 
@@ -317,11 +327,11 @@ The columns are, in this order:
 | `schema_uuid` | The `Schema_UUID` of that object, or the device's schema |
 | `type` | The type the historian stored: `double`, `int`, `uint`, `boolean` or `string` |
 
-The columns are the same whichever bucket a row comes from. A row from the `uns` bucket has no `device` tag, so Data Access takes `device` from the first segment of the row's `path` tag and `path` from the rest, which makes a `UNS device` download and a `Sparkplug source` download of the same device match in `device`, `metric`, `path` and `unit`. Two metrics with the same name in different folders have the same `metric` and different `path` values. New columns are added at the end, so clients that read columns by position keep working.
+The columns are the same whichever bucket a row comes from. A row from the `uns` bucket has no `device` tag, so Data Access takes `device` from the first segment of the row's `path` tag and `path` from the rest. With this split, a `UNS device` download and a `Sparkplug source` download of the same device match in `device`, `metric`, `path` and `unit`. Two metrics with the same name in different folders have the same `metric` and different `path` values. New columns are added at the end, so clients that read columns by position keep working.
 
 #### Time window
 
-The body can carry `from` and `to` as ISO 8601 date-times (for example `2026-11-03T09:00:00Z`). They narrow each source's own range and never widen it, and the download includes readings at `from` and leaves out readings at `to`. Every source needs a start and an end:
+The body can carry `from` and `to` as ISO 8601 date-times (for example `2026-11-03T09:00:00Z`). `from` and `to` narrow each source's own range and never widen it. The download includes readings at `from` and leaves out readings at `to`. Every source needs a start and an end:
 
 - A dataset bounded by `Session limits` downloads with no window in the body.
 - A dataset with no time window of its own, such as a device dataset or a union of them, needs both `from` and `to`, because otherwise the download would read the whole history of every device in it. Without them the answer is `422`.
@@ -331,26 +341,26 @@ The body can carry `from` and `to` as ISO 8601 date-times (for example `2026-11-
 
 The body can also hold one of these filters:
 
-- **`metrics`** (array of strings) exports only the listed metrics. A point is exported if it matches any entry.
-  - An entry that contains `/` is a full Sparkplug metric path, for example `Axis/X/Position`. It matches points whose `path` tag is `Axis/X` and whose measurement is `Position`, with any type suffix. In the `uns` bucket the `path` tag also starts with the Sparkplug device ID, which Data Access allows for.
+- `metrics` (array of strings) exports only the listed metrics. A point is exported if it matches any entry.
+  - An entry that contains `/` is a full Sparkplug metric path, for example `Axis/X/Position`. The entry matches points whose `path` tag is `Axis/X` and whose measurement is `Position`, with any type suffix. In the `uns` bucket the `path` tag also starts with the Sparkplug device ID, which Data Access allows for.
   - An entry without `/`, for example `Position`, matches that metric name at any path, including the top level of the device.
   - Names never include the `:x` type suffix. An entry that ends in `:i`, `:u`, `:d`, `:b` or `:s` is refused with `422`.
   - The list must have 1 to 100 entries. Each must be a non-empty string of at most 512 characters, with no control characters and no empty path segment (no leading, trailing or doubled `/`). Duplicates are ignored.
-- **`measurement`** (string, deprecated) exports only the one InfluxDB `_measurement` that equals this value, which must include the type suffix, for example `Position:d`. Use `metrics` instead. An absent, `null` or empty `measurement` is ignored, and any other non-string value gets `422`.
+- `measurement` (string, deprecated) exports only the one InfluxDB `_measurement` that equals this value, which must include the type suffix, for example `Position:d`. Use `metrics` instead. An absent, `null` or empty `measurement` is ignored, and any other non-string value gets `422`.
 
-A request with both filters, or a filter that breaks these rules, gets `422` with `{ "error": "<reason>" }`. Every filter value is escaped before it goes into the query.
+A request with both filters, or a filter that breaks these rules, gets `422` with `{ "error": "<reason>" }`. Data Access escapes every filter value before the value goes into the query.
 
 A dataset that reads the `uns` bucket on a site with no UNS historian gets `503` with `{"error": "uns_unavailable"}`.
 
 ### `POST v1/series`
 
-Returns bucketed data for timelines and charts, for a set of devices or one dataset, over a time window. For each bucket it can return:
+Returns bucketed data for timelines and charts, for a set of devices or one dataset, over a time window. For each bucket the route can return:
 
 - `count`, the number of data points each device wrote.
 - `mean` and `n`, the mean and number of points of chosen metrics.
 - `last`, the time of each device's newest data point.
 
-A device request reads the bucket its `store` names. A dataset request reads each source from its own store's bucket and merges the results by device: counts add up, means merge weighted by `n`, and `last` is the newer time. Counts at `1h` or coarser read the [coverage summary](#coverage-summary) instead of raw data when it is ready.
+A device request reads the bucket its `store` names. A dataset request reads each source from its own store's bucket and merges the results by device: counts add up, means merge weighted by `n`, and `last` is the newer time. Counts at `1h` or coarser read the [coverage summary](#coverage-summary) instead of raw data when the summary is ready.
 
 #### Request
 
@@ -415,19 +425,19 @@ Steps up to `6h` align to UTC. `1d` and `1w` buckets start at midnight and on Mo
 - Arrays are sparse, so a bucket with no data is absent.
 - `points` rows are `[start, mean, n]`, where `n` is the number of raw points in the bucket. A client can fold a live value `v` into the newest bucket with `mean = (mean * n + v) / (n + 1)`.
 - `count` and `last` are present only when requested. `last` is `null` when the device has no data in the lookback.
-- `windows` is present only for a dataset request. It lists the separate `[from, to)` ranges, inside the request window, in which the device belongs to the dataset, and counts and means cover only these ranges.
-- For a dataset request, `last` is the newest data inside the device's dataset windows within the lookback. It is not limited to the request window, so a device still in the dataset reports its newest data even when `to` is in the past.
+- `windows` is present only for a dataset request. The list holds the separate `[from, to)` ranges, inside the request window, in which the device belongs to the dataset. Counts and means cover only these ranges.
+- For a dataset request, `last` is the newest data inside the device's dataset windows within the lookback. The value is not limited to the request window, so a device still in the dataset reports its newest data even when `to` is in the past.
 - `type` is the requested type, or the type of the newest point. `unit` is the `unit` tag of the newest point.
 - `asOf` is the server time when the query ran, so a bucket that ends after `asOf` is partial.
 - `source` says where the counts came from: `raw`, `coverage` (the coverage summary) or `mixed` (the summary plus raw data for the newest hours and for hours the backfill has not reached). Means and `last` always come from raw data.
-- `pending` is present only when part of the window has no counts yet, because the backfill has not reached it and it is too long to count from raw data. It lists those ranges as `[from, to)` pairs, so a client can show "still building history" and ask again later.
+- `pending` is present only when part of the window has no counts yet, because the backfill has not reached that part and the part is too long to count from raw data. `pending` lists those ranges as `[from, to)` pairs, so a client can show "still building history" and ask again later.
 - `denied` lists requested devices you may not read.
 
 The response has `Cache-Control: private, max-age=300` when `to` is more than two buckets before `asOf` and nothing is pending, and `no-store` otherwise.
 
 #### Series permissions
 
-- A dataset request needs `Read dataset` on the dataset. It then covers every device of the dataset, inside the dataset's windows, as for `POST v1/data/:uuid`.
+- A dataset request needs `Read dataset` on the dataset. The grant then covers every device of the dataset, inside the dataset's windows, as for `POST v1/data/:uuid`.
 - A device request needs `Build datasets from device` on each device. Root and wildcard grants apply, and the caller may be a Kerberos principal or a JWT caller. A principal the Auth service has no ACL for is denied every device. Devices without the grant are listed in `denied` and left out, and the request fails only when every device is denied.
 - `mean` and `last` entries follow the check of their device.
 - In a dataset request, a `mean` metric on a device that the dataset reaches through a metrics source must be one of that source's metrics, or the request gets `422`. If the device is in the dataset more than once, the sources that include the metric (whole-device sources include every metric) must cover all the device's windows. Counts and `last` are per device, so for a metrics source they cover the whole device.
@@ -450,7 +460,7 @@ The response has `Cache-Control: private, max-age=300` when `to` is more than tw
 | Queries running at once | 4 (`SERIES_CONCURRENCY`) |
 | Queries waiting to run, across all requests | 400 (`SERIES_MAX_QUEUE`) |
 
-The chart always sets the four `SERIES_*` variables from these values, so set them in your values file and they survive an upgrade. Do not set them with `kubectl set env`, because the next Helm upgrade replaces them.
+The chart always sets the four `SERIES_*` variables from the Helm values below, so a value you set in your values file survives an upgrade. Do not set the variables with `kubectl set env`, because the next Helm upgrade replaces them.
 
 | Helm value | Variable | Default |
 |---|---|---|
@@ -459,7 +469,7 @@ The chart always sets the four `SERIES_*` variables from these values, so set th
 | `dataAccess.series.timeoutMs` | `SERIES_TIMEOUT_MS` | `120000` |
 | `dataAccess.series.queryTimeoutMs` | `SERIES_QUERY_TIMEOUT_MS` | `90000` |
 
-Keep `queryTimeoutMs` below `timeoutMs`. The series route has its own query limiter, so a long `POST v1/data` download does not delay it. A request never fails for having too many windows, because windows that do not fit the per-request query budget are read together in one slower query.
+Keep `queryTimeoutMs` below `timeoutMs`. The series route has its own query limiter, so a long `POST v1/data` download does not delay a series request. A request never fails for having too many windows, because windows that do not fit the per-request query budget are read together in one slower query.
 
 | Status | When |
 |---|---|
@@ -474,13 +484,13 @@ Keep `queryTimeoutMs` below `timeoutMs`. The series route has its own query limi
 
 A query that does not finish never answers `200`, so a slow chart shows a timeout and not "no data". `400`, `413`, `422` and `uns_unavailable` answers have a JSON body with `error` and `message`.
 
-When a request ends early (the client disconnects, a time limit is reached, or one query fails), Data Access closes its open InfluxDB queries and never sends the ones still waiting, so a slow request that a page sends again and again costs InfluxDB at most its time limit each time.
+A request can end early because the client disconnects, a time limit is reached or one query fails. Data Access then closes its open InfluxDB queries and never sends the ones still waiting, so a slow request that a page sends again and again costs InfluxDB at most its time limit each time.
 
-The UNS historian creates the `uns` bucket when it starts, which may be after Data Access. Until the bucket exists, a `uns` query reads as empty and Data Access logs it once.
+The UNS historian creates the `uns` bucket when it starts, which may be after Data Access. Until the bucket exists, a `uns` query reads as empty and Data Access logs the fact once.
 
 ### `GET v1/coverage/status`
 
-Returns the state of the [coverage summary](#coverage-summary). Any authenticated caller may read `enabled`, `ready`, `stale` and `error`. The other fields describe data across all devices, so they are included only for a caller with `Build datasets from device` on every device (a wildcard grant).
+Returns the state of the [coverage summary](#coverage-summary). Any authenticated caller may read `enabled`, `ready`, `stale` and `error`. The other fields describe data across all devices, so the route includes them only for a caller with `Build datasets from device` on every device (a wildcard grant).
 
 The top level describes the summary of the `default` bucket. When the site has a UNS historian, `uns` holds the state of the `uns` bucket's summary in the same shape.
 
@@ -512,12 +522,12 @@ The top level describes the summary of the `default` bucket. When the site has a
 
 - `stale` is `true` when the newest summarised hour is more than 3 hours old, and Data Access also logs a warning then.
 - `error` is `null`, or a code for the last failure (`provisioning_failed`, `backfill_failed` or `repair_failed`). The Data Access log has the detail.
-- `backfill.oldestData` is the start of the oldest `Europe/London` day with raw data that the backfill has found so far, or `null` if it has found none.
-- `backfill.backfilledTo` is where the summary's coverage ends. It can be up to about `backfillEmptyDays` below `oldestData`, because the backfill stops only after that many empty days. Reads older than `backfilledTo` never come from the summary.
+- `backfill.oldestData` is the start of the oldest `Europe/London` day with raw data that the backfill has found so far, or `null` if the backfill has found none.
+- `backfill.backfilledTo` is where the summary's coverage ends. The value can be up to about `backfillEmptyDays` below `oldestData`, because the backfill stops only after that many empty days. Reads older than `backfilledTo` never come from the summary.
 
 ### `GET v1/structure`
 
-Returns a JSON array of the UUIDs of the datasets whose structure you may read: those you hold `Edit dataset` on, and the [default dataset](#default-device-datasets) of every device you hold `Build datasets from device` on. Unlike `v1/metadata`, it includes structurally invalid datasets.
+Returns a JSON array of the UUIDs of the datasets whose structure you may read: those you hold `Edit dataset` on, and the [default dataset](#default-device-datasets) of every device you hold `Build datasets from device` on. Unlike `v1/metadata`, the list includes structurally invalid datasets.
 
 ### `GET v1/structure/:uuid`
 
@@ -532,9 +542,9 @@ The body does not hold the dataset UUID.
 
 ### `POST v1/structure`
 
-The body is `{ "structure": "<structural app UUID>", "config": <config for that kind> }`. Data Access checks the config's shape for the kind, then checks that you hold the source permission for every source the config names (see [Permissions](#permissions)). That is enough on its own, and you need no other permission to create. A config that names no source, which only an empty `Union components` can do, proves nothing, so it needs `Create dataset` on the `structure` app UUID instead. `Create dataset` never stands in for a source permission.
+The body is `{ "structure": "<structural app UUID>", "config": <config for that kind> }`. Data Access checks the config's shape for the kind, then checks that you hold the source permission for every source the config names, as listed under [Permissions](#permissions). The source permissions are enough on their own, and you need no other permission to create. Only an empty `Union components` config names no source. Such a config proves nothing, so it needs `Create dataset` on the `structure` app UUID instead. `Create dataset` never stands in for a source permission.
 
-A `UNS device` or `UNS device metrics` source is then checked to be a device with an ISA-95 placement. These checks run after the permission check, so a caller without permission learns nothing about the source. After that, a metrics config's `{ "path" }` entries are converted to `{ "instance", "metric" }`, and a path that does not resolve gets `422`.
+Data Access then checks that a `UNS device` or `UNS device metrics` source is a device with an ISA-95 placement. These checks run after the permission check, so a caller without permission learns nothing about the source. After that, Data Access converts a metrics config's `{ "path" }` entries to `{ "instance", "metric" }`, and a path that does not resolve gets `422`.
 
 On success Data Access creates a `Dataset` object owned by you, writes the config under `structure`, records the subclass links to its sources, and returns the new dataset's UUID as a JSON string.
 
@@ -553,7 +563,7 @@ For example, a `UNS device metrics` dataset named by path:
 }
 ```
 
-These refusals have a JSON body with a stable `error` code and a `message`. The service client's `create_dataset` passes the body through as the error's `body`.
+The refusals in the table below have a JSON body with a stable `error` code and a `message`. The service client's `create_dataset` passes the body through as the error's `body`.
 
 | Status | `error` | When |
 |---|---|---|
@@ -567,14 +577,14 @@ These refusals have a JSON body with a stable `error` code and a `message`. The 
 
 The body has the same shape as for `POST v1/structure`. The path names the dataset, and Data Access ignores any `uuid` in the body. Needs `Edit dataset` on `:uuid`.
 
-- If the dataset is **valid**, the request's `structure` must match the current one, and a change of kind gets `409`. The old sources' subclass links are removed before the new ones are written.
-- If the dataset is **invalid**, every config entry it has under any structural app is deleted and the new config is written. Rewriting an invalid dataset makes it anew, so it counts as a create: rewriting one as `Sparkplug source` or `Sub-device` gets `422 structure_retired`.
+- If the dataset is valid, the request's `structure` must match the current one, and a change of kind gets `409`. Data Access removes the old sources' subclass links before it writes the new ones.
+- If the dataset is invalid, Data Access deletes every config entry the dataset has under any structural app and writes the new config. Rewriting an invalid dataset makes the dataset anew and counts as a create. Rewriting one as `Sparkplug source` or `Sub-device` therefore gets `422 structure_retired`.
 
-Only the source permissions for the new config are checked, and `PUT` does not check `Create dataset`. A UNS kind's new source is checked and path entries are converted as for `POST`, before anything is removed, so a refused update leaves the old config in place. Rewriting a dataset as a `UNS device`, or pointing an existing `UNS device` dataset at another device, gets `409 use_default_dataset`, because that device has its own default dataset. A [default dataset](#default-device-datasets) cannot be edited at all (`409 default_dataset`).
+`PUT` checks only the source permissions for the new config, and does not check `Create dataset`. Data Access checks a UNS kind's new source and converts path entries as for `POST` before it removes anything, so a refused update leaves the old config in place. Rewriting a dataset as a `UNS device`, or pointing an existing `UNS device` dataset at another device, gets `409 use_default_dataset`, because that device has its own default dataset. A [default dataset](#default-device-datasets) cannot be edited at all (`409 default_dataset`).
 
 ### `GET v1/union-sources` and `GET v1/session-sources`
 
-Each returns a JSON array of the UUIDs of the valid datasets you may use in a new dataset. `v1/union-sources` lists those you hold `Include in union` on, and `v1/session-sources` those you hold `Use for session` on. Both include the default dataset of every device you hold `Build datasets from device` on. These are separate from `Read dataset`, so a dataset can appear here and not in `v1/metadata`, or the other way round.
+Each route returns a JSON array of the UUIDs of the valid datasets you may use in a new dataset. `v1/union-sources` lists those you hold `Include in union` on, and `v1/session-sources` those you hold `Use for session` on. Both include the default dataset of every device you hold `Build datasets from device` on. These permissions are separate from `Read dataset`, so a dataset can appear in these lists and not in `v1/metadata`, or the other way round.
 
 ### `GET v1/sparkplug-sources/:uuid/metrics`
 
@@ -591,9 +601,9 @@ Needs `Build datasets from device` on the device `:uuid`. Returns the metrics a 
 
 ### `GET v1/delete/:uuid`
 
-Deletes a dataset. This is a `GET` request, not a `DELETE`. Needs `Delete dataset` on `:uuid`. A [default dataset](#default-device-datasets) cannot be deleted by anyone (`409` with `"error": "default_dataset"`).
+Deletes a dataset with a `GET` request, not a `DELETE`. Needs `Delete dataset` on `:uuid`. A [default dataset](#default-device-datasets) cannot be deleted by anyone (`409` with `"error": "default_dataset"`).
 
-The delete is refused with `409` while any other dataset still points at this one, which means while a `Union components` list contains it or a `Session limits` config names it as its `source`. Nothing is written when the delete is refused, and the body lists the datasets that point at it:
+Data Access refuses the delete with `409` while any other dataset still points at this one, that is, while a `Union components` list contains the dataset or a `Session limits` config names it as its `source`. A refused delete writes nothing, and the body lists the datasets that point at the dataset:
 
 ```json
 {
@@ -604,11 +614,11 @@ The delete is refused with `409` while any other dataset still points at this on
 }
 ```
 
-Delete from the top of the graph down, which means removing the union or session first and then its members. Invalid datasets are checked too, because they keep their config entries. When nothing points at the dataset, Data Access removes its subclass links in both directions, deletes the ConfigDB object and returns the dataset UUID as a JSON string.
+Delete from the top of the graph down: remove the union or session first, then its members. The check covers invalid datasets too, because they keep their config entries. When nothing points at the dataset, Data Access removes its subclass links in both directions, deletes the ConfigDB object and returns the dataset UUID as a JSON string.
 
 ### Reads after writes
 
-Every route that writes waits until the service's in-memory index holds what it wrote, and only then answers, so a read sent straight after a write returns the new value with no need to wait or retry. This covers:
+Every route that writes answers only once the service's in-memory index holds what the route wrote, so a read sent straight after a write returns the new value with no need to wait or retry. The wait covers these writes:
 
 | Write | Read that returns the new value |
 |---|---|
@@ -619,17 +629,17 @@ Every route that writes waits until the service's in-memory index holds what it 
 | `PUT v1/structure/:uuid` | The new config in `GET v1/structure/:uuid`, and `from` and `to` in `GET v1/metadata/:uuid` |
 | `GET v1/delete/:uuid` | `404` from the single-dataset reads, and the dataset gone from the lists |
 
-The wait changes no status code and no body, and lasts at most 2 seconds (`WRITE_WAIT_MS`, an environment variable the chart does not set). If the write has not shown by then, Data Access logs `A write to ... did not show after 2000 ms` and answers normally, because ConfigDB has accepted the write, and a read can return the old value for a moment.
+The wait changes no status code and no body, and lasts at most 2 seconds (`WRITE_WAIT_MS`, an environment variable the chart does not set). If the write has not shown by then, Data Access logs `A write to ... did not show after 2000 ms` and answers normally, because ConfigDB has accepted the write. A read can then return the old value for a moment.
 
-These are outside the wait, because they do not come from the index:
+The wait does not cover these, because they do not come from the index:
 
-- A write made straight to ConfigDB, not through Data Access. A read returns it once ConfigDB's change notification arrives.
+- A write made straight to ConfigDB, not through Data Access. A read returns the write once ConfigDB's change notification arrives.
 - Permissions. Your right to a new dataset comes from the Auth service in its own time.
 - `parts`, which each read asks ConfigDB for.
 
 ## Notify interface
 
-Data Access serves the [change-notify API](../reference/notify-v2.md) on the WebSocket path `/notify/v2`, so a client can be told when datasets change instead of polling. It offers eight resources:
+Data Access serves the [change-notify API](../reference/notify-v2.md) on the WebSocket path `/notify/v2`, so a client can be told when datasets change instead of polling. The notify interface has eight resources:
 
 ```text
 WATCH  v2/metadata/
@@ -642,7 +652,7 @@ WATCH  v2/union-sources/
 WATCH  v2/session-sources/
 ```
 
-The resource paths start with `v2/`, not `v1/`, so subscribe to `v2/metadata/` and not to the HTTP path. Each resource applies the permission rule of the HTTP route with the same name, including what `Build datasets from device` gives on a default dataset. No notify resource answers `403` or `404` for the resource itself, and some bodies differ from the HTTP answers, as the sections below say. A subscription gets `500` and ends if Data Access loses one of the ConfigDB or Auth sources it reads, and the client can subscribe again.
+The resource paths start with `v2/`, not `v1/`, so subscribe to `v2/metadata/` and not to the HTTP path. Each resource applies the permission rule of the HTTP route with the same name, including what `Build datasets from device` gives on a default dataset. No notify resource answers `403` or `404` for the resource itself, and some bodies differ from the HTTP answers. A subscription gets `500` and ends if Data Access loses one of the ConfigDB or Auth sources it reads, and the client can subscribe again.
 
 ### Lists
 
@@ -653,7 +663,7 @@ The resource paths start with `v2/`, not `v1/`, so subscribe to `v2/metadata/` a
 | `WATCH v2/union-sources/` | Valid datasets you hold `Include in union` on, as `GET v1/union-sources` |
 | `WATCH v2/session-sources/` | Valid datasets you hold `Use for session` on, as `GET v1/session-sources` |
 
-Each update has status `200` and a JSON array of dataset UUIDs as its body. A list watch sends the whole list when it first answers and the whole list again each time a dataset joins or leaves it, never only the difference. The order of the UUIDs is not specified. A principal with no rights gets an empty array.
+Each update has status `200` and a JSON array of dataset UUIDs as its body. A list watch sends the whole list when it first answers, and the whole list again each time a dataset joins or leaves the list, never only the difference. The order of the UUIDs is not specified. A principal with no rights gets an empty array.
 
 ### Searches
 
@@ -669,7 +679,7 @@ A search sends one snapshot that holds every child, and after that only changes,
 
 The order of children in a snapshot, and of the updates one change causes for different children, is not specified. A principal with no rights gets a snapshot with no children.
 
-The body of a metadata search child is the metadata body described under [Single datasets](#single-datasets). The search answers as soon as Data Access knows the datasets and your ACL, so soon after the service starts a body can have the name `"UNKNOWN"`, no `function`, no `metadata` and an empty `parts`, followed by a `200` child update when the missing part has been read. Parts are read only while a metadata search is open, so the first search after a quiet time can get an empty `parts` in every body and then an update for each dataset that has parts. `parts` is a set, and its order is not specified.
+The body of a metadata search child is the metadata body described under [Single datasets](#single-datasets). Because the search answers as soon as Data Access knows the datasets and your ACL, a body sent soon after the service starts can have the name `"UNKNOWN"`, no `function`, no `metadata` and an empty `parts`. A `200` child update follows when Data Access has read the missing part. Data Access reads parts only while a metadata search is open, so the first search after a quiet time can get an empty `parts` in every body and then an update for each dataset that has parts. `parts` is a set, and its order is not specified.
 
 The body of a structure search child is `{structure, config}`. The structure search includes invalid datasets, each as a child with this body:
 
@@ -681,32 +691,32 @@ A dataset that becomes invalid while the search is open gets a `200` child updat
 
 ### Single datasets
 
-`WATCH v2/metadata/:uuid` sends the metadata of one dataset: an object with the keys `uuid`, `name`, `from`, `to`, `function`, `metadata`, `parts` and `device_deleted`, with the meanings `GET v1/metadata/:uuid` gives them. `from`, `to`, `function`, `metadata` and `device_deleted` are left out when they do not apply. It differs from the HTTP route in these ways:
+`WATCH v2/metadata/:uuid` sends the metadata of one dataset: an object with the keys `uuid`, `name`, `from`, `to`, `function`, `metadata`, `parts` and `device_deleted`, with the meanings `GET v1/metadata/:uuid` gives them. `from`, `to`, `function`, `metadata` and `device_deleted` are left out when they do not apply. The watch differs from the HTTP route in these ways:
 
-- It answers at once. When it cannot give a body it sends status `200` with no body. That is the answer for a dataset that does not exist, is invalid or that you may not read, where the HTTP route answers `404` or `403`, and it is also the first answer from a service that has only now started.
+- The watch answers at once, and when it cannot give a body it sends status `200` with no body. The empty `200` is the answer for a dataset that does not exist, is invalid or that you may not read, where the HTTP route answers `404` or `403`. A service that has only now started also sends the empty `200` as its first answer.
 - The first body can have an empty `parts`, and a dataset that has parts gets a second update with them when ConfigDB has answered.
-- It sends a new answer each time the body changes. A dataset that is deleted, becomes invalid or is no longer readable gets the `200` with no body again.
+- The watch sends a new answer each time the body changes. A dataset that is deleted, becomes invalid or is no longer readable gets the `200` with no body again.
 - An empty name is sent as an empty string, where the HTTP route gives `"UNKNOWN"`.
 
-`WATCH v2/structure/:uuid` sends `{structure, config}` for a valid dataset whose structure you may read, and again each time it changes. It sends nothing at all for a dataset that does not exist, is invalid or that you may not read, and nothing when a dataset it has answered for goes away, so the client keeps the last body it was allowed to see. It never sends the invalid marker, so use `WATCH v2/structure/` or the structure search to find invalid datasets. If a default dataset's stored config is changed in ConfigDB to name another device, a principal who had it only through the old device gets no message with the new config on this watch, and the structure search sends a `404` child update for it.
+`WATCH v2/structure/:uuid` sends `{structure, config}` for a valid dataset whose structure you may read, and again each time the structure changes. Nothing at all is sent for a dataset that does not exist, is invalid or that you may not read. When a dataset the watch has answered for goes away, the watch sends nothing, so the client keeps the last body it was allowed to see. To find invalid datasets, use `WATCH v2/structure/` or the structure search, because this watch never sends the invalid marker. If a default dataset's stored config is changed in ConfigDB to name another device, a principal who had the dataset only through the old device gets no message with the new config on this watch, and the structure search sends a `404` child update for the dataset.
 
 A `:uuid` that is not a UUID makes the service close the WebSocket. A principal that Auth does not know gets the `200` with no body from `WATCH v2/metadata/:uuid` and no answer from the other seven resources.
 
 ## Coverage summary
 
-Timelines show how much data arrived for each device in each hour, day or week. Counting the raw bucket over months is slow, so Data Access keeps a small summary of those counts in its own InfluxDB bucket, and `POST v1/series` reads it for counts at `1h` or coarser.
+Timelines show how much data arrived for each device in each hour, day or week. Counting the raw bucket over months is slow, so Data Access keeps a small summary of those counts in its own InfluxDB bucket. `POST v1/series` reads the summary for counts at `1h` or coarser.
 
-Each raw bucket has its own summary, because both buckets key on the device and one summary of both would count each device twice. `acs_coverage`, kept by the InfluxDB task `acs-coverage`, counts the `default` bucket. When the site has a UNS historian, `acs_coverage_uns`, kept by the task `acs-coverage-uns`, counts the `uns` bucket. The two work the same way and share the settings below.
+Each raw bucket has its own summary, because both buckets key on the device and one summary of both would count each device twice. `acs_coverage`, kept by the InfluxDB task `acs-coverage`, counts the `default` bucket. When the site has a UNS historian, `acs_coverage_uns`, kept by the task `acs-coverage-uns`, counts the `uns` bucket. The two summaries work the same way and share the settings below.
 
-The summary needs no setup. On every start Data Access creates the bucket and the task if they are missing (using its existing InfluxDB token), then backfills the history already in InfluxDB one day at a time from today backwards, so a fresh install and an upgrade both get it with no Helm hook. Until the summary is ready, the series route counts raw data, and spans too long for that are listed in `pending`.
+The summary needs no setup. On every start, Data Access creates the bucket and the task if they are missing, using its existing InfluxDB token. Data Access then backfills the history already in InfluxDB one day at a time, from today backwards, so a fresh install and an upgrade both get the summary with no Helm hook. Until the summary is ready, the series route counts raw data, and spans too long for that are listed in `pending`.
 
-Data Access keeps the summary current in three ways:
+Data Access keeps the summary current like this:
 
 - The task runs every hour at 5 minutes past and recounts the last 6 closed hours, which absorbs late data from batching and short store-and-forward.
 - A daily repair at 03:00 `Europe/London` recounts the last 7 full days.
-- The backfill stops after 365 days in a row with no data below the oldest data it has found, or at `COVERAGE_BACKFILL_FROM`, so raw data below a longer gap (such as points from a device with a wrong clock) is not summarised until you raise `backfillEmptyDays` or set `backfillFrom`.
+- The backfill stops after 365 days in a row with no data below the oldest data it has found, or at `COVERAGE_BACKFILL_FROM`. Raw data below a longer gap (such as points from a device with a wrong clock) is not summarised until you raise `backfillEmptyDays` or set `backfillFrom`.
 
-If the backfill fails, Data Access logs one line that names the step that failed and tries again after 15 minutes, 30 minutes, 1 hour, 2 hours and 4 hours, then every 6 hours, keeping its progress between tries. `GET v1/coverage/status` shows how far it has got. The [Data Access README](../../acs-data-access/README.md#coverage-summary-internals) describes the algorithm.
+If the backfill fails, Data Access logs one line that names the step that failed. Data Access tries again after 15 minutes, 30 minutes, 1 hour, 2 hours and 4 hours, then every 6 hours, and keeps its progress between tries. `GET v1/coverage/status` shows how far the backfill has got. The [Data Access README](../../acs-data-access/README.md#coverage-summary-internals) describes the algorithm.
 
 ### Coverage settings
 
@@ -732,7 +742,7 @@ The chart does not set these, and their defaults need no change:
 | `COVERAGE_RECOUNT_HOURS` | `6` | Closed hours each task run recounts (1 to 48) |
 | `COVERAGE_MIN_TIME` | `2000-01-01T00:00:00Z` | Raw points before this are taken to be bad device clocks, and the backfill ignores them |
 
-The chart also sets `INFLUXDB_UNS_BUCKET` to `uns` when `historians.uns.enabled` is `true`. Without it Data Access still starts, but it keeps no `uns` summary, makes no default datasets, and the UNS kinds answer `503 uns_unavailable`.
+The chart also sets `INFLUXDB_UNS_BUCKET` to `uns` when `historians.uns.enabled` is `true`. Without the variable, Data Access still starts but keeps no `uns` summary and makes no default datasets. The UNS kinds then answer `503 uns_unavailable`.
 
 For example, to pause the backfill on a busy InfluxDB while keeping the hourly task and coverage reads:
 
@@ -742,28 +752,25 @@ dataAccess:
     backfill: false
 ```
 
-With the backfill off, the summary is not used until a backfill has written its progress marker, so timelines count raw data and long spans show as `pending`. If a backfill had already started, the summary is used down to where it got to, and it resumes from there when you turn it on again.
+With the backfill off, Data Access does not use the summary until a backfill has written its progress marker, so timelines count raw data and long spans show as `pending`. If a backfill had already started, Data Access uses the summary down to where the backfill got to. The backfill resumes from there when you turn it on again.
 
 ### Caveats
 
-- If raw data is deleted from a raw bucket, the summary still counts it until those hours are recounted (6 hours by the task, 7 days by the repair). To rebuild the summary from scratch, delete the `acs_coverage` bucket (or `acs_coverage_uns`) and restart Data Access, which creates the bucket and backfills again.
-- If two Data Access replicas run, both backfill. The writes are idempotent, so this costs only duplicate work. The chart runs one replica.
+- If raw data is deleted from a raw bucket, the summary still counts the deleted data until those hours are recounted (6 hours by the task, 7 days by the repair). To rebuild the summary from scratch, delete the `acs_coverage` bucket (or `acs_coverage_uns`) and restart Data Access, which creates the bucket and backfills again.
+- If two Data Access replicas run, both backfill. The writes are idempotent, so the second replica costs only duplicate work. The chart runs one replica.
 - InfluxDB keeps task run logs in the `_tasks` bucket for 3 days. Use `GET v1/coverage/status`, the Data Access log or `influx task run list` to see failures.
 
 ## Known limitations
 
-- **One time zone for days and weeks.** `1d` and `1w` series buckets, the coverage summary's days and the daily repair follow `Europe/London`, which the code fixes (`TIME_ZONE` in `acs-data-access/lib/series.js`). The Admin's dataset builder also shows times in UK time. Sites in other time zones see days that start at UK midnight.
-- **Only metric filters on download.** A download can be limited to a list of metric paths or names, but not by device, schema or type, and it cannot be subsampled.
-- **No history before a device joined the UNS.** The UNS kinds read only the `uns` bucket and never fall back to the `default` bucket.
-- **Metrics sources and schema changes.** Changing a device's schema gives its sub-objects new `Instance_UUID`s, so references to the old ones read nothing until the dataset is edited. A `Sub-device` reference is read by the metric's current path, so points recorded before an enclosing object was renamed are not returned.
-- **Overlapping sources are not merged.** A union that reaches the same metric twice, for example through a `Sparkplug source` and a `Sub-device` of one device, or through both stores, returns those rows twice. The Admin warns about this when you build such a union.
-- **Sessions need both ends.** A `Session limits` dataset needs both `from` and `to`, so an open-ended session is not possible.
-- **One read permission.** `Read dataset` covers both the metadata and the data of a dataset. There is no way to let someone see that a dataset exists without letting them download it.
+- One time zone for days and weeks. `1d` and `1w` series buckets, the coverage summary's days and the daily repair follow `Europe/London`, which the code fixes (`TIME_ZONE` in `acs-data-access/lib/series.js`). The Admin's dataset builder also shows times in UK time. Sites in other time zones see days that start at UK midnight.
+- Only metric filters on download. A download can be limited to a list of metric paths or names, but not by device, schema or type, and a download cannot be subsampled.
+- No history before a device joined the UNS. The UNS kinds read only the `uns` bucket and never fall back to the `default` bucket.
+- Metrics sources and schema changes. Changing a device's schema gives its sub-objects new `Instance_UUID`s, so references to the old ones read nothing until the dataset is edited. A `Sub-device` reference is read by the metric's current path, so points recorded before an enclosing object was renamed are not returned.
+- Overlapping sources are not merged. A union that reaches the same metric twice, for example through a `Sparkplug source` and a `Sub-device` of one device, or through both stores, returns those rows twice. The Admin warns about overlapping sources when you build such a union.
+- Sessions need both ends. A `Session limits` dataset needs both `from` and `to`, so an open-ended session is not possible.
+- One read permission. `Read dataset` covers both the metadata and the data of a dataset. No permission lets someone see that a dataset exists without letting them download it.
 
 ## Related
 
-- [Use datasets](../guides/data/use-datasets.md), the task guide for the Admin and the API.
-- [Data Access README](../../acs-data-access/README.md), for contributors.
 - [Briefcase exporter](briefcase.md), which packages published datasets for sharing outside ACS.
 - [i3X](i3x.md), which serves the same `uns` data live.
-- [Change-notify API](../reference/notify-v2.md).

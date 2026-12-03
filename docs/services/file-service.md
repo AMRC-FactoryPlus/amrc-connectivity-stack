@@ -1,8 +1,8 @@
 # Files
 
-This page describes the Files service in ACS (`acs-files`), which stores whole files such as PDFs, CSV exports, CAD models and zip archives, and links each one to an object in ConfigDB. It is for operators who run the service and for developers who upload or download files from their own code.
+The Files service (`acs-files`) stores whole files, such as PDFs, CSV exports, CAD models and zip archives, and links each file to an object in ConfigDB.
 
-Factory+ moves most data as Sparkplug metrics, which suit numbers, strings and short values but not a 200 MB CAD model or a zip of a dataset. The Files service holds that kind of content on a Kubernetes volume, and ConfigDB records which object each file belongs to, who uploaded it and how big it is. Permissions on the files come from the Auth service, like the rest of ACS.
+Factory+ moves most data as Sparkplug metrics, which suit numbers, strings and short values but not a 200 MB CAD model or a zip of a dataset. The Files service holds that kind of content on a Kubernetes volume. ConfigDB records which object each file belongs to, who uploaded the file and how big it is. Permissions on the files come from the Auth service, like the rest of ACS.
 
 | | |
 |---|---|
@@ -17,25 +17,20 @@ Factory+ moves most data as Sparkplug metrics, which suit numbers, strings and s
 
 Every file is a ConfigDB object of the class `File` (`b8fae5ab-678e-4d35-802f-2dd8ee3b5b02`), or of a subclass of it. The object's UUID is the file's UUID, so the object exists before any content does, and a file's content is uploaded exactly once against that UUID.
 
-The service keeps two things for each file:
-
-- **The content**, as a file named after the UUID on the `files-storage` volume.
-- **An upload record**, as a config entry under the `Files Configuration` application (`731cb924-71bb-49fa-8cb8-1584bd1ebad3`) on the File object.
-
-The upload record has these fields:
+For each file, the service keeps the content as a file named after the UUID on the `files-storage` volume. The service also keeps an **upload record**, as a config entry under the `Files Configuration` application (`731cb924-71bb-49fa-8cb8-1584bd1ebad3`) on the File object. The upload record has these fields:
 
 | Field | Meaning |
 |---|---|
 | `file_uuid` | The File object's UUID |
 | `date_uploaded` | When the upload finished |
-| `user_who_uploaded` | The principal that uploaded it |
+| `user_who_uploaded` | The principal that uploaded the file |
 | `file_size` | Size in bytes |
 | `original_file_name` | The `original-filename` request header, or `null` if the upload did not send one |
 | `device_uuid` | The `device-uuid` request header, or `null` |
 
 ### Kinds of file
 
-A file's class says what kind of file it is. Each kind is a subclass of `File`, and a member of the `File Group` class (`cd5b941e-f952-4cba-9db5-323b1db80d23`) so the Admin and other tools can find the kinds. PDF, CAD, CSV, TXT and Briefcase are members of `File Type` (`923801b3-c97a-48d8-8af9-da97dc13fe2d`), which is a subclass of `File Group`. ACS defines these:
+A file's class says what kind of file it is. Each kind is a subclass of `File` and a member of the `File Group` class (`cd5b941e-f952-4cba-9db5-323b1db80d23`), so the Admin and other tools can find the kinds. PDF, CAD, CSV, TXT and Briefcase are members of `File Type` (`923801b3-c97a-48d8-8af9-da97dc13fe2d`), which is a subclass of `File Group`. ACS defines these kinds:
 
 | Kind | UUID or name | Defined by |
 |---|---|---|
@@ -47,16 +42,16 @@ A file's class says what kind of file it is. Each kind is a subclass of `File`, 
 | Edge scout result | `Edge scout result` | The Edge Agent, for [Edge Scout](../reference/edge-scout.md) scan snapshots |
 | Edge delivery file | `Edge delivery file` | The `edge-ftp` driver. An Edge Agent may fetch a file in this class and write it to a device |
 
-The kind matters for permissions, because a grant on a class covers every file in it. The service itself does not read the kind or check the content against it.
+The kind matters for permissions, because a grant on a class covers every file in that class. The Files service itself does not read the kind or check the content against the kind.
 
 ## Upload a file
 
-An upload has two steps:
+To upload a file:
 
-1. Create a File object in ConfigDB, in the `File` class or one of the kinds above. This needs the ConfigDB permission to create objects in that class.
+1. Create a File object in ConfigDB, in the `File` class or one of the kinds above. You need the ConfigDB permission to create objects in that class.
 2. Send the content with `PUT /v1/file/<File object UUID>`.
 
-The JavaScript service client does both in one call, `fplus.Files.upload_file(typeUUID, file)`. It creates the object in the `File` class, uploads the content, and then adds the object to the kind you name. That membership is added after the upload, so the caller needs the `Upload` permission on the new object through a grant on `File`, on its own objects (`Mine`) or on the wildcard. A grant on the kind alone does not cover the upload.
+The JavaScript service client does both steps in one call, `fplus.Files.upload_file(typeUUID, file)`. The call creates the object in the `File` class, uploads the content, and then adds the object to the kind you name. Because the client adds that membership after the upload, the caller needs the `Upload` permission on the new object through a grant on `File`, on its own objects (`Mine`) or on the wildcard. A grant on the kind alone does not cover the upload.
 
 For example, with a Kerberos ticket and an existing File object:
 
@@ -91,10 +86,10 @@ Permission checks on a single file apply class grants, so a grant on a kind of f
 
 ### PUT /v1/file/:uuid
 
-The request body is the raw content. Send `Content-Type: application/octet-stream`. Two headers are optional:
+The request body is the raw content. Send `Content-Type: application/octet-stream`, and add either of these optional headers:
 
 - `original-filename` is stored in the upload record.
-- `device-uuid` links the file to a device. It must be the UUID of a device, which is an object in the `Device` class.
+- `device-uuid` links the file to a device. The value must be the UUID of a device, which is an object in the `Device` class.
 
 The service answers with these statuses:
 
@@ -108,7 +103,7 @@ The service answers with these statuses:
 | `413` | The content is larger than `files.bodyLimit` |
 | `201` | Stored. The body is `{"message": "File uploaded successfully.", "uuid": "<file UUID>"}` |
 
-The service writes the content to a temporary file first, writes the upload record, and only then gives the file its final name, so a failed upload never leaves content that can be downloaded.
+The service writes the content to a temporary file first and then writes the upload record. Only after both does the service give the file its final name, so a failed upload never leaves content that can be downloaded.
 
 ### GET /v1/file/:uuid
 
@@ -131,13 +126,13 @@ Removes the content and then the upload record. The File object stays in ConfigD
 | `403` | The caller has no `Delete` permission on the file |
 | `204` | Deleted, or there was no content to delete |
 
-A file with no content is not an error, because a File object is made before its upload and the upload may never happen. So the call can be repeated, and if removing the upload record fails, a retry finishes the job. An upload that is still in progress is not stopped.
+A file with no content is not an error, because a File object is made before its upload and the upload may never happen. As a result you can repeat the call, and if removing the upload record fails, a retry finishes the job. The call does not stop an upload that is still in progress.
 
 Edge Scout uses this route to delete scan snapshots, as the [Edge Scout reference](../reference/edge-scout.md#files-delete-route) describes.
 
 ### GET /v1/file
 
-Returns `{"files": [...]}`, the names of every file on the volume. A name with `.temp` on the end is an upload in progress. This route needs `List Storage` on the wildcard, which by default only administrators hold.
+Returns `{"files": [...]}`, the names of every file on the volume. A name with `.temp` on the end is an upload in progress. The route needs `List Storage` on the wildcard, which by default only administrators hold.
 
 ## Permissions
 
@@ -153,14 +148,14 @@ The `Files Permission` set (`09cce2eb-dc82-4a5a-b2ec-bca12f456ab8`) holds four p
 These grants exist by default:
 
 - The Administrator group holds the whole set on the wildcard, so administrators can do everything.
-- Every Edge Agent can upload, download and delete the File objects it owns, which are its Edge Scout snapshots. It can also download members of `Edge delivery file`, so the `edge-ftp` driver can write them to a device.
+- Every Edge Agent can upload, download and delete the File objects it owns, which are its Edge Scout snapshots. Every Edge Agent can also download members of `Edge delivery file`, so the `edge-ftp` driver can write them to a device.
 - The Briefcase exporter can upload, and can download Briefcase files. The `Briefcase releaser` role can download Briefcase files.
 
 Anyone else needs a grant before they can use a file. [Manage users and permissions](../guides/access/manage-users-and-permissions.md) explains how to add one.
 
 ## The Admin Files page
 
-**Platform > Files** in the Admin lists every File object with its upload record. Select a row to see its details and select **Download** to save the content. The page has an **Upload File** button, but it is turned off, so upload through the API or the service client.
+**Platform > Files** in the Admin lists every File object with its upload record. Select a row to see its details, and select **Download** to save the content. The **Upload File** button on the page is turned off, so upload through the API or the service client.
 
 ## Configuration
 
@@ -177,7 +172,7 @@ Size `files.storage` for the files you expect to keep. Briefcase zips and Edge S
 
 ## Start-up clean-up
 
-When the service starts, it looks for `.temp` files left by uploads that a restart interrupted. If the upload record for one exists, the upload had finished, so the service gives the file its final name. If there is no record, it deletes the temporary file, and the File object is left with no content, ready for another upload.
+When the service starts, it looks for `.temp` files left by uploads that a restart interrupted. If the upload record for a `.temp` file exists, the upload had finished, so the service gives the file its final name. If there is no record, the service deletes the temporary file, and the File object is left with no content, ready for another upload.
 
 ## Known issues
 
@@ -187,7 +182,5 @@ When the service starts, it looks for `.temp` files left by uploads that a resta
 
 ## Related
 
-- [Briefcase exporter](briefcase.md), which stores dataset zips in Files.
-- [Edge Scout reference](../reference/edge-scout.md), for how the Edge Agent stores scan snapshots.
-- [Call the ACS APIs](../guides/access/call-the-apis.md), to sign in from a script.
 - [Services](README.md), for the other optional and add-on services.
+

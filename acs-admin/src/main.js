@@ -60,6 +60,7 @@ import DatasetPage from '@pages/Datasets/DatasetPage.vue';
 import DatasetBuilder from '@pages/Datasets/DatasetBuilder.vue';
 import DatasetCompare from '@pages/Datasets/DatasetCompare.vue';
 import DatasetAddons from '@pages/Datasets/AddonsPage.vue';
+import PinnedData from '@pages/Datasets/PinnedData.vue';
 import { load_login, save_login } from '@/lib/saved-login.js';
 import { oidc_session } from '@/lib/oidc.js';
 
@@ -328,6 +329,15 @@ const routes = [
   {
     path: '/datasets/add-ons',
     component: DatasetAddons,
+    meta: {
+      section: 'datasets',
+      name: 'Datasets',
+      icon: 'database'
+    }
+  },
+  {
+    path: '/datasets/pinned',
+    component: PinnedData,
     meta: {
       section: 'datasets',
       name: 'Datasets',

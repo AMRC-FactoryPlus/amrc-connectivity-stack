@@ -5,6 +5,7 @@ import type { HistoricalValue, ObjectInstance } from '../../../api/types'
 import { errorText, useObjectHistory } from '../../../data/queries'
 import { Card } from '../primitives'
 import { Spinner } from '../../common/Spinner'
+import { WarningIcon } from '../../common/icons' // ACS
 import { CardCodeSample } from '../../details/CodeSamplePanel'
 import { buildObjectRequestTabs } from '../../details/requestTabs'
 import { EngUnitText } from '../../../acs/EngUnitText' // ACS
@@ -234,6 +235,13 @@ export function HistoryTab({ object, unit = null }: { object: ObjectInstance; un
 
       {!error && historyData.length > 0 && (
         <>
+          {/* ACS: the server cut the values short of the end of the range */}
+          {historyQuery.data?.partialDetail && (
+            <p className="mb-1 flex items-center gap-1.5 text-[11px] text-i3x-warning">
+              <WarningIcon size={12} />
+              Partial result: {historyQuery.data.partialDetail}
+            </p>
+          )}
           {unit && (
             <p className="mb-1 text-[11px] text-i3x-text-muted">
               Values in <EngUnitText unit={unit} className="!text-i3x-text" />

@@ -41,7 +41,7 @@ export function buildColumns(column1Header, column1MainKey, column1SubKey, colum
                 if (column1SubKey) {
                     return h('div', {class: 'max-w-[500px] truncate'}, [
                         h('div', {class: 'max-w-[500px] truncate font-medium'}, get(row.original, column1MainKey, "Unknown")),
-                        h('div', {class: 'max-w-[500px] truncate text-gray-400'}, get(row.original, column1SubKey, "Unknown"))
+                        h('div', {class: 'max-w-[500px] truncate text-muted-foreground'}, get(row.original, column1SubKey, "Unknown"))
                     ])
                 } else {
                     return h('span', {class: 'max-w-[500px] truncate font-medium'}, get(row.original, column1MainKey, "Unknown"))
@@ -59,7 +59,7 @@ export function buildColumns(column1Header, column1MainKey, column1SubKey, colum
                 if (column2SubKey) {
                     return h('div', {class: 'max-w-[500px] truncate'}, [
                         h('div', {class: 'max-w-[500px] truncate font-medium'}, get(row.original, column2MainKey, "Unknown")),
-                        h('div', {class: 'max-w-[500px] truncate text-gray-400'}, get(row.original, column2SubKey, "Unknown"))
+                        h('div', {class: 'max-w-[500px] truncate text-muted-foreground'}, get(row.original, column2SubKey, "Unknown"))
                     ])
                 } else {
                     return h('span', {class: 'max-w-[500px] truncate font-medium'}, get(row.original, column2MainKey, "Unknown"))

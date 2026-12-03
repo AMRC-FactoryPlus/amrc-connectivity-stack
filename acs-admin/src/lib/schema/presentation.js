@@ -21,21 +21,21 @@ import { NodeKind, SPARKPLUG_TYPES } from './constants.js'
 export const NODE_PRESENTATION = {
   [NodeKind.METRIC]: {
     icon: 'fa-gauge',
-    colour: 'text-slate-400',
+    colour: 'text-muted-foreground',
     label: 'metric',
     title: 'Metric',
     mono: true,
   },
   [NodeKind.COMPONENT]: {
     icon: 'fa-cube',
-    colour: 'text-slate-700',
+    colour: 'text-foreground',
     label: 'component',
     title: 'Component',
     weight: 'font-medium',
   },
   [NodeKind.COMPONENT_LIST]: {
     icon: 'fa-cubes',
-    colour: 'text-slate-700',
+    colour: 'text-foreground',
     label: 'component list',
     title: 'Component list',
     weight: 'font-medium',
@@ -43,20 +43,20 @@ export const NODE_PRESENTATION = {
   [NodeKind.GROUP]: {
     icon: 'fa-folder',
     openIcon: 'fa-folder-open',
-    colour: 'text-amber-500',
+    colour: 'text-warning',
     label: 'group',
     title: 'Group',
   },
   [NodeKind.OPAQUE]: {
     icon: 'fa-file-code',
-    colour: 'text-slate-300',
+    colour: 'text-muted-foreground/70',
     label: 'Not modelled',
     title: 'Not modelled',
     mono: true,
   },
   [NodeKind.RESERVED]: {
     icon: 'fa-lock',
-    colour: 'text-slate-400',
+    colour: 'text-muted-foreground',
     label: 'set by the platform',
     title: 'Set by the platform',
     mono: true,
@@ -167,13 +167,13 @@ export function originOf (row) {
   if (row.origin === 'AMRC library') {
     return {
       icon: 'fa-lock',
-      colour: 'text-slate-400',
+      colour: 'text-muted-foreground',
       label: 'AMRC library',
     }
   }
   return {
     icon: 'fa-location-dot',
-    colour: 'text-slate-700',
+    colour: 'text-foreground',
     label: 'Local',
   }
 }

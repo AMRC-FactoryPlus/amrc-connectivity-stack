@@ -5,7 +5,7 @@
 <!--
   - Design preview of the navigation for a user with a given set of
   - permissions: the icon rail, the panel for the area of `page`, and
-  - the page itself. Home and the Visualiser are the real pages, on
+  - the page itself. Home, the Visualiser and Live Activity are the real pages, on
   - fixture data (home-fixtures.js); other pages show behind their
   - access gate. Built from the same components as App.vue. See
   - README.md for the query parameters.
@@ -42,6 +42,7 @@
         <Home v-else-if="!page || page.key === 'home'"/>
         <PageGate v-else :section="page.key">
           <Visualiser v-if="page.key === 'visualiser'"/>
+          <Activity v-else-if="page.key === 'activity'"/>
           <div v-else class="p-10 text-sm text-gray-500">The {{ page.title }} page shows here.</div>
         </PageGate>
       </main>
@@ -56,6 +57,7 @@ import PageGate from '@components/PageGate.vue'
 import Device from '@pages/EdgeManager/Devices/Device.vue'
 import Home from '@pages/Home.vue'
 import Visualiser from '@pages/Visualiser.vue'
+import Activity from '@pages/Activity.vue'
 import { Badge } from '@components/ui/badge'
 import { Button } from '@components/ui/button'
 import { SidebarInset, SidebarProvider } from '@components/ui/sidebar'
@@ -67,7 +69,7 @@ export default {
   name: 'NavPreview',
 
   components: {
-    NavRail, NavPanel, PageGate, Device, Home, Visualiser, Badge, Button, SidebarInset, SidebarProvider,
+    NavRail, NavPanel, PageGate, Device, Home, Visualiser, Activity, Badge, Button, SidebarInset, SidebarProvider,
   },
 
   setup () {

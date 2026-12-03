@@ -120,7 +120,7 @@ const seed = () => {
 
   /* The navigation for one user: `acl` is none, empty, device, root
    * or loading (nav-fixtures.js). Root also sees the cluster tree.
-   * Home and the Visualiser run on home-fixtures.js: i3X shows the one
+   * Home, the Visualiser and Live Activity run on home-fixtures.js: i3X shows the one
    * device to `device`, and every device to root, or the first
    * `devices=n` of them. */
   if (surface === 'nav') {

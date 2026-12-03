@@ -241,6 +241,80 @@ describe("OIDCSession", () => {
         expect(s.signed_in).toBe(false);
     });
 
+    describe("a token in the address", () => {
+        const HOUR = 3600;
+        const kiosk = (secs = HOUR) => jwt({
+            preferred_username: "service-account-polyptic-kiosk",
+            exp: Math.floor(Date.now() / 1000) + secs,
+        });
+
+        it("signs in with a token before the fragment, as Polyptic puts it", async () => {
+            const token = kiosk();
+            win.set(`https://admin.example.test/?auth_token=${token}#/activity?view=table`);
+            const s = new OIDCSession({ config: CONFIG, window: win, fetch: kc.fetch });
+            expect(await s.finish_sign_in()).toEqual({ return_to: null });
+            expect(win.location.href).toBe("https://admin.example.test/#/activity?view=table");
+            expect(s.signed_in).toBe(true);
+            expect(s.fixed).toBe(true);
+            expect(s.username).toBe("service-account-polyptic-kiosk");
+            expect(await s.token()).toBe(token);
+            expect(kc.fetch).not.toHaveBeenCalled();
+        });
+
+        it("takes the token from the route's query too, and keeps the rest", async () => {
+            const token = kiosk();
+            win.set(`https://admin.example.test/#/activity?view=table&auth_token=${token}&theme=dark`);
+            const s = new OIDCSession({ config: CONFIG, window: win, fetch: kc.fetch });
+            await s.finish_sign_in();
+            expect(win.location.href).toBe("https://admin.example.test/#/activity?view=table&theme=dark");
+            expect(await s.token()).toBe(token);
+        });
+
+        it("never tries to renew it", async () => {
+            win.set(`https://admin.example.test/?auth_token=${kiosk(120)}#/`);
+            const s = new OIDCSession({ config: CONFIG, window: win, fetch: kc.fetch });
+            await s.finish_sign_in();
+            await vi.advanceTimersByTimeAsync(110 * 1000);
+            expect(kc.fetch).not.toHaveBeenCalled();
+            expect(s.signed_in).toBe(true);
+        });
+
+        it("ends the session when a service refuses it or it expires", async () => {
+            const on_ended = vi.fn();
+            win.set(`https://admin.example.test/?auth_token=${kiosk()}#/`);
+            const s = new OIDCSession({ config: CONFIG, window: win, fetch: kc.fetch, on_ended });
+            await s.finish_sign_in();
+            await expect(s.token(await s.token())).rejects.toBeInstanceOf(SessionEnded);
+            expect(on_ended).toHaveBeenCalledOnce();
+            expect(s.signed_in).toBe(false);
+            expect(kc.fetch).not.toHaveBeenCalled();
+
+            win.set(`https://admin.example.test/?auth_token=${kiosk(60)}#/`);
+            const t = new OIDCSession({ config: CONFIG, window: win, fetch: kc.fetch, on_ended });
+            await t.finish_sign_in();
+            await vi.advanceTimersByTimeAsync(61 * 1000);
+            await expect(t.token()).rejects.toBeInstanceOf(SessionEnded);
+        });
+
+        it("reports an expired or unreadable token, and still takes it out of the address", async () => {
+            win.set(`https://admin.example.test/?auth_token=${kiosk(-10)}#/activity`);
+            const s = new OIDCSession({ config: CONFIG, window: win, fetch: kc.fetch });
+            expect((await s.finish_sign_in()).error).toMatch(/expired/);
+            expect(win.location.href).toBe("https://admin.example.test/#/activity");
+            expect(s.signed_in).toBe(false);
+
+            win.set("https://admin.example.test/?auth_token=nonsense#/");
+            expect((await s.finish_sign_in()).error).toMatch(/not a token/);
+        });
+
+        it("leaves an address without one alone", async () => {
+            win.set("https://admin.example.test/?a=b+c#/activity?view=table");
+            const s = new OIDCSession({ config: CONFIG, window: win, fetch: kc.fetch });
+            expect(await s.finish_sign_in()).toBeNull();
+            expect(win.location.href).toBe("https://admin.example.test/?a=b+c#/activity?view=table");
+        });
+    });
+
     it("signs out through Keycloak with the id token, back to the Admin", async () => {
         const { s } = await sign_in(win, kc);
         s.sign_out();

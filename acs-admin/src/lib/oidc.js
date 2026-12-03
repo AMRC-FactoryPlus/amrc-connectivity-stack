@@ -27,13 +27,25 @@
  * Keycloak sent the browser back to is in its history, and address-bar
  * autocomplete offers it again. That reply is ignored once and a fresh
  * sign-in starts. A second reply that does not match is an error, so a
- * tab that cannot keep the flow record does not go round for ever. */
+ * tab that cannot keep the flow record does not go round for ever.
+ *
+ * An unattended display, such as a Polyptic screen, cannot use the
+ * sign-in form. It gets a token for a Keycloak service account instead
+ * and puts it in the address as `auth_token`, as Grafana's url_login
+ * and the Visualiser take it. The Admin uses that token as it is and
+ * takes it out of the address bar at once. It cannot be renewed, so the
+ * service-account client needs a long accessTokenLifespan. When it
+ * expires or a service refuses it, the session ends as a refused
+ * renewal does. */
 
 const FLOW_KEY = "acs-oidc-flow";
 const STALE_KEY = "acs-oidc-stale";
 
 /* Renew this long before the access token expires. */
 const REFRESH_MARGIN_MS = 60 * 1000;
+
+/* The address parameter an unattended display's token comes in. */
+export const TOKEN_PARAM = "auth_token";
 
 /* Query parameters Keycloak adds on the way back. */
 const CALLBACK_PARAMS = ["code", "state", "session_state", "iss",
@@ -178,6 +190,9 @@ export class OIDCSession {
 
     get signed_in () { return !!this.tokens; }
 
+    /** Whether the token came in the address, so it cannot be renewed. */
+    get fixed () { return !!this.tokens?.fixed; }
+
     /** The person's name from the token: the Kerberos UPN without the
      * realm, as the password form used. */
     get username () {
@@ -222,6 +237,8 @@ export class OIDCSession {
         const { location, history, sessionStorage } = this.window;
         const here = new URL(location.href);
         const params = here.searchParams;
+        const given = this.take_token(here);
+        if (given) return given;
         if (!params.has("code") && !params.has("error")) return null;
 
         let flow = null;
@@ -268,6 +285,38 @@ export class OIDCSession {
             return { error: e.message };
         }
         return { return_to: flow.return_to ?? "/" };
+    }
+
+    /* A token in the address, before the fragment (as Polyptic puts it)
+     * or in the route's own query. It is taken out of the address bar
+     * whatever happens, so it is not kept in history or copied with a
+     * link. Null when there is none. */
+    take_token (here) {
+        let token = null;
+        if (here.searchParams.has(TOKEN_PARAM)) {
+            token = here.searchParams.get(TOKEN_PARAM);
+            here.searchParams.delete(TOKEN_PARAM);
+        }
+        const [route, query] = here.hash.split(/\?(.*)/s);
+        const q = new URLSearchParams(query ?? "");
+        if (q.has(TOKEN_PARAM)) {
+            token ??= q.get(TOKEN_PARAM);
+            q.delete(TOKEN_PARAM);
+            const rest = q.toString();
+            here.hash = rest ? `${route}?${rest}` : route;
+        }
+        if (token == null) return null;
+        this.window.history.replaceState(null, "", here.toString());
+
+        const exp = jwt_claims(token)?.exp;
+        if (!exp)
+            return { error: "The sign-in token in the address is not a token ACS can use." };
+        if (exp * 1000 <= Date.now())
+            return { error: "The sign-in token in the address has expired. Get a new one from Keycloak." };
+
+        clearTimeout(this.timer);
+        this.tokens = { access_token: token, expires_at: exp * 1000, fixed: true };
+        return { return_to: null };
     }
 
     /* Note that a stale reply was ignored, so the next one must match.
@@ -347,7 +396,17 @@ export class OIDCSession {
      * service client's `bearer_jwt` option. */
     async token (bad) {
         if (!this.tokens) throw new SessionEnded("Not signed in");
-        const { access_token, expires_at } = this.tokens;
+        const { access_token, expires_at, fixed } = this.tokens;
+        if (fixed) {
+            /* A token from the address has no renewal to fall back on. */
+            if ((bad && bad === access_token) || expires_at <= Date.now()) {
+                const e = new SessionEnded("The sign-in token from the address has expired or was refused");
+                this.forget();
+                this.on_ended(e);
+                throw e;
+            }
+            return access_token;
+        }
         if ((bad && bad === access_token) || expires_at - Date.now() < REFRESH_MARGIN_MS)
             await this.refresh();
         return this.tokens.access_token;

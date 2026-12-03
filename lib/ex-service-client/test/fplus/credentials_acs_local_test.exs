@@ -1,11 +1,11 @@
 # ACS Service Client
-# Tests for Kerberos credentials against the acs-local cluster
+# Tests for Kerberos credentials against a local ACS install
 # Copyright 2026 University of Sheffield
 
 defmodule FPlus.CredentialsACSLocalTest do
-  # Run with the acs-local cluster up (see the README):
+  # Run with a local ACS install up (see the README):
   #
-  #   ACS_LOCAL_PASSWORD="$(acs-local password)" \
+  #   ACS_LOCAL_PASSWORD=<the admin password> \
   #   ACS_LOCAL_KEYTAB=<path to the sv1warehouse keytab> \
   #   mix test --include acs_local
 

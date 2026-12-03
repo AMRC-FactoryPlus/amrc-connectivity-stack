@@ -1,6 +1,6 @@
 /* ACS Keycloak SPI
  * Wiremock-driven tests for the F+ auth HTTP-backed user store. Stubs
- * mirror the actual existing acs-auth v2 identity endpoints (Phase 3).
+ * mirror the actual existing acs-auth v2 identity endpoints.
  * Copyright 2026 University of Sheffield AMRC
  */
 
@@ -799,11 +799,11 @@ class FPAuthBackedUserStoreTest {
             .isEmpty();
     }
 
-    // -- SPNEGO authentication injection (Phase 6) -----------------------
+    // -- SPNEGO authentication injection -------------------------------
 
     @Test
     void requests_have_no_authorization_header_when_authenticator_is_null() {
-        // Phase 2 mode: no Kerberos auth. Useful for tests against
+        // No Kerberos auth. Useful for tests against
         // unauthenticated F+ stand-ins like Wiremock.
         wiremock.stubFor(get(urlPathEqualTo("/v2/principal/" + UUID_ALICE))
             .willReturn(okJson(PRINCIPAL_JSON)));

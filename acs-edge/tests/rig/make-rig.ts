@@ -37,7 +37,7 @@
  *                        `$.value` topics carry JSON arrays of
  *                        {value, timestamp}, as a batching source sends,
  *                        and whose Edge Agent pins its image tag, as
- *                        the busiest production agent does (ACS-35)
+ *                        a site's busiest agent might do
  *   --pin-tag <tag>      the tag a --batched agent pins (default the
  *                        cluster's current release, v6.24.0)
  *

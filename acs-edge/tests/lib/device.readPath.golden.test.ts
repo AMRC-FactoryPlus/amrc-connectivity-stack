@@ -9,7 +9,7 @@
  * publishes: name, type, value (with its JS type), timestamp,
  * timestampNs, isNull and the simulated-data properties. A message that
  * throws records the error instead. The snapshot file next to this one
- * is the output of the read path as it was before ACS-13, apart from
+ * is the output of the read path as it was before the JSON (Batched) Boolean fix, apart from
  * the one intended change named in the "JSON (Batched) Boolean" case.
  */
 
@@ -557,17 +557,17 @@ const CASES: { [name: string]: Case } = {
             { a: j([]) },
         ],
     },
-    /* Intended change (ACS-13, for ACS-35): under JSON (Batched), a
+    /* Intended change: under JSON (Batched), a
      * JSON object is read as plain JSON, so one device can take both
      * kinds of topic. Before, it published nothing. Other payloads that
-     * are not arrays are still dropped (ACS-51). */
+     * are not arrays are still dropped. */
     "JSON (Batched): object and array topics on one device": {
         format: "JSON (Batched)",
         tags: MIXED_TAGS,
         steps: [] as Step[],
     },
     "JSON (Batched) Boolean": {
-        /* Intended change (ACS-13): before, a Boolean metric was never
+        /* Intended change: before, a Boolean metric was never
          * published from JSON (Batched), because false was dropped as
          * "no value" and every later true matched the last value. */
         format: "JSON (Batched)",
@@ -730,7 +730,7 @@ describe("Device._handleData golden output", () => {
     /* Under JSON (Batched), an object payload gives exactly what plain
      * JSON gives. Anything else that is not an array (invalid JSON,
      * null, a number, a string, a boolean) is dropped by JSON
-     * (Batched), where plain JSON reads a falsy one as 0 (ACS-51). */
+     * (Batched), where plain JSON reads a falsy one as 0. */
     test("JSON (Batched) reads an object payload exactly as JSON does", () => {
         const is_object = (p: any) => {
             try {

@@ -24,7 +24,7 @@ import { AgentMonitor } from "../lib/monitor/agent.js";
 import { App }          from "../lib/uuids.js";
 
 const NODE      = "d0b02634-54e5-4ffa-a218-03e802ed6cad";
-const AGENT     = "AMRC-Central/Bristol";
+const AGENT     = "Site-A/Cell-01";
 const CDB       = "AMRC-Service-Core/Config_DB";
 const OTHER_APP = "cb40bed5-49ad-4443-a7f5-08c75009da8f";
 
@@ -62,7 +62,7 @@ class Harness {
             debug,
             ConfigDB: {
                 get_config: async () =>
-                    ({ group_id: "AMRC-Central", node_id: "Bristol" }),
+                    ({ group_id: "Site-A", node_id: "Cell-01" }),
                 get_config_etag: async (app, obj) => {
                     assert.equal(app, App.AgentConfig);
                     assert.equal(obj, NODE);

@@ -1,7 +1,7 @@
 /* ACS Keycloak SPI
  * Null Object implementation of FactoryPlusUserStore: every lookup
- * returns Optional.empty(). Used by the factory as the production
- * default until Phase 2 wires in the real HTTP-backed store. Lets
+ * returns Optional.empty(). Used by the factory when no 'auth.url' is
+ * configured. Lets
  * Keycloak boot with the federation provider configured but no F+
  * dependency, useful for testing the SPI loads cleanly without any
  * F+ infrastructure.

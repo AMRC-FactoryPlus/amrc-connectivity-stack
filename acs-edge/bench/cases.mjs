@@ -120,8 +120,8 @@ function json_case (name, n, opts = {}) {
 }
 
 /* One value per message, {"value": v, "timestamp": ms} with no path.
- * This is what edge-sim publishes, and what the split drivers in
- * ACS-12 are expected to publish for each address, so it is the
+ * This is what edge-sim publishes, and what the split drivers
+ * are expected to publish for each address, so it is the
  * smallest message and shows the fixed cost per message best. */
 function value_case (name) {
     const addr = `site/area/cell/${name}`;

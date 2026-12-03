@@ -5,9 +5,9 @@
  * Implements UserLookupProvider by delegating to a FactoryPlusUserStore.
  * The store abstraction means this class never touches HTTP, JSON, or
  * Kerberos directly - those concerns live behind the interface and arrive
- * via constructor injection. Phase 2 swaps the production wiring from
- * NullFactoryPlusUserStore to a real F+-backed implementation without
- * any change here.
+ * via constructor injection. The factory chooses between
+ * NullFactoryPlusUserStore and the F+-backed store without any change
+ * here.
  * Copyright 2026 University of Sheffield AMRC
  */
 
@@ -98,7 +98,7 @@ public class FactoryPlusUserStorageProvider
         // criteria. We handle the two single-criterion cases the
         // FactoryPlusUserStore can answer cheaply (exact username,
         // exact email); free-text search and other params fall through
-        // empty until Phase 5 introduces a richer F+ search endpoint.
+        // empty, because F+ has no richer search endpoint.
         String username = params.get(UserModel.USERNAME);
         if (username != null) {
             UserModel user = getUserByUsername(realm, username);
@@ -115,16 +115,16 @@ public class FactoryPlusUserStorageProvider
     @Override
     public Stream<UserModel> searchForUserByUserAttributeStream(RealmModel realm,
             String attrName, String attrValue) {
-        // F+ has no concept of arbitrary user attributes today. Phase 5
-        // could light this up if F+ exposes attributes via ConfigDB.
+        // F+ has no concept of arbitrary user attributes today. This
+        // could be filled in if F+ exposes attributes via ConfigDB.
         return Stream.empty();
     }
 
     @Override
     public Stream<UserModel> getGroupMembersStream(RealmModel realm,
             GroupModel group, Integer first, Integer max) {
-        // Phase 5 implements group membership; until then no federated
-        // users appear in any group.
+        // Group membership is not implemented, so no federated users
+        // appear in any group.
         return Stream.empty();
     }
 

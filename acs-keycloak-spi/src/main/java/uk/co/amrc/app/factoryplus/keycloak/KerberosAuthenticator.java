@@ -8,9 +8,8 @@
  *
  * Concrete behaviour requires a Kerberos KDC and a valid keytab so it
  * cannot be unit-tested without serious infrastructure. The interface
- * lets the rest of the SPI be tested with a mock; a manual
- * verification recipe (Phase 11) covers the real path against the
- * cluster's KDC.
+ * lets the rest of the SPI be tested with a mock, and the real path is
+ * checked by hand against a cluster's KDC.
  *
  * Copyright 2026 University of Sheffield AMRC
  */

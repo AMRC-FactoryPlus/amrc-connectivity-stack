@@ -1,5 +1,5 @@
 /* ACS Keycloak SPI
- * The null store is the production default until Phase 2. If it ever
+ * The null store is the default when no auth.url is set. If it ever
  * regressed to returning a real user (say, after a sloppy refactor) the
  * SPI would silently start authenticating ghosts. These tests pin the
  * contract: every lookup, including weird inputs, returns Optional.empty.

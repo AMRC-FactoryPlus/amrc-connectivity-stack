@@ -1,6 +1,6 @@
 # Mix doesn't start the application in tests (see mix.exs), so start
-# the client's dependencies. Tests tagged :acs_local need the acs-local
-# cluster; see the README.
+# the client's dependencies. Tests tagged :acs_local need a local ACS
+# install; see the README.
 #
 # assert_receive waits up to a second, rather than ExUnit's 100 ms, as
 # a busy run of async tests can take longer than that to start a

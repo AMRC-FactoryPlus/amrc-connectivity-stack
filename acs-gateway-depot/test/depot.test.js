@@ -121,7 +121,7 @@ function report (m, phase, more = {}) {
             hostname: `fpcgw-${m.inventory.serial.toLowerCase()}`,
             north: "enp1s0", south: "enp2s0", k3s: "",
             nics: [
-                { name: "enp1s0", mac: "00:00:00:00:00:01", link: true, ipv4: "10.9.0.7/24" },
+                { name: "enp1s0", mac: "00:00:00:00:00:01", link: true, ipv4: "198.51.100.7/24" },
                 { name: "enp2s0", mac: "00:00:00:00:00:02", link: true, ipv4: "192.168.1.200/24" },
             ],
         },
@@ -311,25 +311,25 @@ test("onboarding creates a cluster, enrols it and hands the gateway a token once
     const m = machine();
     await ready(depot, m);
 
-    const rv = await depot.onboard(m.id, { mode: "create", cluster_name: "Tapeline" }, "alice@R");
+    const rv = await depot.onboard(m.id, { mode: "create", cluster_name: "Cell01" }, "alice@R");
     assert.equal(rv.gateway.state, State.Onboarding);
 
     let job;
     await until(() => (job = collect(depot, m)));
     assert.equal(job.type, "onboard");
     assert.equal(job.mode, "create");
-    assert.equal(job.token, "token-for-cluster-Tapeline");
-    assert.equal(job.bootstrap_url, "http://cm/cluster-Tapeline/bootstrap");
+    assert.equal(job.token, "token-for-cluster-Cell01");
+    assert.equal(job.bootstrap_url, "http://cm/cluster-Cell01/bootstrap");
     /* It is handed over once. */
     assert.equal(collect(depot, m, { busy: true }), undefined);
 
-    clusters.hosts.set("cluster-Tapeline", ["fpcgw-serial1"]);
+    clusters.hosts.set("cluster-Cell01", ["fpcgw-serial1"]);
     depot.checkin(m.id, report(m, "onboarded", { job_done: { id: job.id, ok: true } }), "10.0.0.9");
     await until(() => depot.list()[0].onboard.reported);
 
     const box = depot.list()[0];
     assert.equal(box.state, State.Onboarded);
-    assert.equal(box.onboard.cluster.name, "Tapeline");
+    assert.equal(box.onboard.cluster.name, "Cell01");
     assert.deepEqual(clusters.calls.map(c => c[0]), ["create", "enrol", "unenrol"]);
 });
 
@@ -337,7 +337,7 @@ test("a failed job fails the gateway, revokes the token, and a retry reuses the 
     const { clusters, depot } = await setup();
     const m = machine();
     await ready(depot, m);
-    await depot.onboard(m.id, { mode: "create", cluster_name: "Tapeline" }, "alice@R");
+    await depot.onboard(m.id, { mode: "create", cluster_name: "Cell01" }, "alice@R");
 
     let job;
     await until(() => (job = collect(depot, m)));
@@ -347,7 +347,7 @@ test("a failed job fails the gateway, revokes the token, and a retry reuses the 
     assert.equal(depot.list()[0].onboard.error, "The Factory+ bootstrap failed. See the log.");
     assert.ok(clusters.calls.some(c => c[0] == "unenrol"));
 
-    await depot.onboard(m.id, { mode: "create", cluster_name: "Tapeline" }, "alice@R");
+    await depot.onboard(m.id, { mode: "create", cluster_name: "Cell01" }, "alice@R");
     assert.equal(clusters.calls.filter(c => c[0] == "create").length, 1);
 });
 
@@ -355,7 +355,7 @@ test("a gateway that drops its job is failed, not left onboarding for ever", asy
     const { depot } = await setup();
     const m = machine();
     await ready(depot, m);
-    await depot.onboard(m.id, { mode: "create", cluster_name: "Tapeline" }, "alice@R");
+    await depot.onboard(m.id, { mode: "create", cluster_name: "Cell01" }, "alice@R");
     await until(() => collect(depot, m));
 
     /* 46 seconds later it calls in, idle, with nothing to report. */
@@ -374,24 +374,24 @@ test("joining asks the first gateway for a token and passes it on", async () => 
     let job;
     await until(() => (job = collect(depot, first)));
     clusters.hosts.set("cluster-Cell", ["fpcgw-first"]);
-    depot.checkin(first.id, report(first, "onboarded", { job_done: { id: job.id, ok: true } }), "10.9.0.7");
+    depot.checkin(first.id, report(first, "onboarded", { job_done: { id: job.id, ok: true } }), "198.51.100.7");
     await until(() => depot.get(first.id).onboard.reported);
 
     await ready(depot, second);
     await depot.onboard(second.id, { mode: "join", server: first.id }, "alice@R");
 
     let token_job;
-    await until(() => (token_job = depot.checkin(first.id, report(first, "onboarded"), "10.9.0.7").job));
+    await until(() => (token_job = depot.checkin(first.id, report(first, "onboarded"), "198.51.100.7").job));
     assert.equal(token_job.type, "join-token");
     depot.checkin(first.id, report(first, "onboarded",
-        { job_done: { id: token_job.id, ok: true, result: { token: "K10::join" } } }), "10.9.0.7");
+        { job_done: { id: token_job.id, ok: true, result: { token: "K10::join" } } }), "198.51.100.7");
 
     let join_job;
     await until(() => (join_job = collect(depot, second)));
     assert.equal(join_job.mode, "join");
     assert.equal(join_job.k3s_token, "K10::join");
     /* The first gateway's northbound address. */
-    assert.equal(join_job.k3s_url, "https://10.9.0.7:6443");
+    assert.equal(join_job.k3s_url, "https://198.51.100.7:6443");
     /* Joining needs no enrolment token: the cluster is already enrolled. */
     assert.equal(clusters.calls.filter(c => c[0] == "enrol").length, 1);
 });
@@ -404,7 +404,7 @@ test("a replacement keeps the hostname, takes over the cluster and retires the o
     let job;
     await until(() => (job = collect(depot, old)));
     clusters.hosts.set("cluster-Cell", ["fpcgw-old"]);
-    depot.checkin(old.id, report(old, "onboarded", { job_done: { id: job.id, ok: true } }), "10.9.0.7");
+    depot.checkin(old.id, report(old, "onboarded", { job_done: { id: job.id, ok: true } }), "198.51.100.7");
     await until(() => depot.get(old.id).onboard.reported);
 
     depot.scout(fresh, "10.0.0.5");
@@ -416,12 +416,12 @@ test("a replacement keeps the hostname, takes over the cluster and retires the o
     assert.match(conf, /GW_HOSTNAME='fpcgw-old'/);
 
     depot.checkin(fresh.id, { secret: fresh.secret, phase: "installed" }, "10.0.0.5");
-    depot.checkin(fresh.id, report(fresh, "ready"), "10.9.0.7");
+    depot.checkin(fresh.id, report(fresh, "ready"), "198.51.100.7");
     /* No cluster name: it takes over the old gateway's cluster. */
     await depot.onboard(fresh.id, { mode: "create" }, "bob@R");
     await until(() => (job = collect(depot, fresh)));
     assert.equal(job.token, "token-for-cluster-Cell");
-    depot.checkin(fresh.id, report(fresh, "onboarded", { job_done: { id: job.id, ok: true } }), "10.9.0.7");
+    depot.checkin(fresh.id, report(fresh, "onboarded", { job_done: { id: job.id, ok: true } }), "198.51.100.7");
     await until(() => depot.get(old.id).state == State.Replaced);
 
     assert.equal(depot.get(old.id).replaced_by, fresh.id);

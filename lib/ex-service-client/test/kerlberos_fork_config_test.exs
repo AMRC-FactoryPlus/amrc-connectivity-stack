@@ -89,7 +89,7 @@ defmodule KerlberosForkConfigTest do
     assert conf.udp_preference_limit == 1
   end
 
-  # Patch 8. acs-local's cluster DNS answers SRV queries for anything
+  # Patch 8. A local cluster's DNS can answer SRV queries for anything
   # under acs.localhost with Traefik's ports, which kerlberos added to
   # the configured KDC, and then mostly tried instead of it.
   describe "KDCs from DNS" do

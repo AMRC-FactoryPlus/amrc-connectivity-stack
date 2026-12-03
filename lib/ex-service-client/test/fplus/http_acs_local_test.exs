@@ -1,5 +1,5 @@
 # ACS Service Client
-# Tests for HTTP requests against the acs-local cluster
+# Tests for HTTP requests against a local ACS install
 # Copyright 2026 University of Sheffield
 
 defmodule FPlus.HTTPACSLocalTest do

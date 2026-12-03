@@ -1,9 +1,8 @@
 /* ACS Keycloak SPI
  * Abstraction over the source of truth for users (Factory+ auth
  * service). The provider depends on this interface, not on any specific
- * implementation, so unit tests can mock it and Phase 2 can slot in a
- * real HTTP-backed implementation behind it without touching the
- * provider.
+ * implementation, so unit tests can mock it and the real HTTP-backed
+ * implementation sits behind it without touching the provider.
  *
  * Lookups are read-only. The single write on this interface is
  * `admit`, which persists a cross-realm user's Kerberos identity after

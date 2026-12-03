@@ -197,7 +197,7 @@ describe("DriverConnection writes", () => {
 
     /* A driver that doesn't answer writes may read only cmd/, so a
      * value cmd/ can't carry is an error, not a write nobody reads
-     * reported as done (ACS-51). Nothing is sent. */
+     * reported as done. Nothing is sent. */
     it("fails when the cmd form can't carry the value", async () => {
         const conn = await open(["a", "b"]);
         expect(write(conn, [metric(T.dateTime, 5, "a")])?.message)

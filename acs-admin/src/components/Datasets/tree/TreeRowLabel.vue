@@ -47,6 +47,12 @@
                 @click.stop="emit('access', row)">
           <TreeIcon name="shield" :size="13"/>
         </button>
+        <button v-if="viewable" type="button" data-no-drag
+                class="hidden size-5 shrink-0 place-items-center rounded text-[#6b7280] hover:bg-[rgba(51,51,51,0.08)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3b82f6] group-hover:grid"
+                :title="viewTitle" :aria-label="viewLabel"
+                @click.stop="emit('view', row)">
+          <TreeIcon name="eye" :size="13"/>
+        </button>
         <button v-if="copyable" type="button" data-no-drag
                 class="hidden size-5 shrink-0 place-items-center rounded text-[#6b7280] hover:bg-[rgba(51,51,51,0.08)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3b82f6] group-hover:grid"
                 title="Copy element ID" :aria-label="`Copy the element ID of ${row.name}`"
@@ -96,6 +102,8 @@ const props = defineProps({
   partPinned: { type: Boolean, default: false },
   // Offer Manage access on hover.
   access: { type: Boolean, default: false },
+  // Offer View on hover: open the Data view on this row's metrics.
+  viewable: { type: Boolean, default: false },
   // Offer Copy element ID on hover (rows with a real i3X elementId).
   copyable: { type: Boolean, default: true },
   latest: { type: String, default: '' },
@@ -103,7 +111,7 @@ const props = defineProps({
   // Held in the sticky header: no hover actions.
   held: { type: Boolean, default: false },
 })
-const emit = defineEmits(['activate', 'pin', 'access', 'copy', 'more'])
+const emit = defineEmits(['activate', 'pin', 'access', 'copy', 'more', 'view'])
 
 const component = computed(() => props.row.kind === 'component')
 const iconColour = computed(() => component.value ? '#6d28d9' : props.row.kind === 'metric' ? '#8b5cf6' : '#64748b')
@@ -116,6 +124,8 @@ const title = computed(() => {
   if (props.row.kind === 'metric' && props.row.node?.recorded === false) return `${props.row.name}: not recorded to the historian`
   return props.row.name
 })
+const viewTitle = computed(() => props.row.kind === 'metric' ? 'View this metric' : 'View the metrics under this')
+const viewLabel = computed(() => props.row.kind === 'metric' ? `View ${props.row.name}` : `View the metrics under ${props.row.name}`)
 const pinTitle = computed(() => {
   if (!props.pinned) return 'Load full history and pin'
   return props.row.kind === 'metric' ? 'Unpin' : 'Unpin every metric under this'

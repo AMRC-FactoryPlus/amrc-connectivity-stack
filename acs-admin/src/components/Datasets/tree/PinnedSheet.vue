@@ -2,31 +2,38 @@
   - Copyright (c) University of Sheffield AMRC 2026.
   -->
 
-<!-- The Tree view's pinned metrics, in a sheet that slides up over the
-     tree (vaul-vue, the Vue port of Vaul). It is the Data tab on the
-     tree's pins, opened at the time and zoom the timeline shows. Drag
-     the handle down, press Escape or click outside to close it. -->
+<!-- The Tree view's Data view, in a sheet that slides up over the tree
+     (vaul-vue, the Vue port of Vaul). It is the Data tab on the tree's
+     pins, or on a selected set the eye button opened (the metrics under
+     a row, or one metric in expand mode), which leaves the pins alone.
+     It opens at the time and zoom the timeline shows. Drag the handle
+     down, press Escape or click outside to close it. -->
 <template>
   <DrawerRoot v-model:open="open" handle-only>
     <DrawerPortal>
       <DrawerOverlay class="fixed inset-0 z-40 bg-black/40"/>
       <DrawerContent class="fixed inset-x-0 bottom-0 z-50 flex h-[88svh] flex-col rounded-t-[10px] border-t border-slate-200 bg-white shadow-lg outline-none">
-        <div class="flex shrink-0 items-center gap-3 px-4 pb-2 pt-2">
-          <div class="w-8"></div>
-          <DrawerHandle class="!mx-auto !h-1.5 !w-12 !rounded-full !bg-slate-300"/>
+        <div class="relative flex shrink-0 items-center gap-3 px-4 pb-2 pt-6">
+          <div class="flex min-w-0 flex-1 items-baseline gap-2 text-sm">
+            <span class="truncate font-semibold text-slate-900">{{ heading }}</span>
+          </div>
+          <DrawerHandle class="!absolute !left-1/2 !top-3 !h-1.5 !w-12 !-translate-x-1/2 !rounded-full !bg-slate-300"/>
+          <Button v-if="selected && keys.length" size="sm" variant="outline" @click="pinAll">
+            <i class="fa-solid fa-thumbtack mr-2"></i>Pin {{ keys.length === 1 ? 'it' : `all ${keys.length}` }}
+          </Button>
           <DrawerClose class="grid size-8 place-items-center rounded text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950"
-                       aria-label="Close pinned metrics">
+                       aria-label="Close the Data view">
             <i class="fa-solid fa-xmark"></i>
           </DrawerClose>
         </div>
-        <DrawerTitle class="sr-only">Pinned metrics</DrawerTitle>
-        <DrawerDescription class="sr-only">The metrics pinned in the Tree view, charted over time.</DrawerDescription>
+        <DrawerTitle class="sr-only">{{ heading }}</DrawerTitle>
+        <DrawerDescription class="sr-only">{{ selected ? 'The selected metrics over time.' : 'The pinned metrics over time.' }}</DrawerDescription>
 
         <div class="min-h-0 flex-1 px-4 pb-4">
-          <div v-if="!devices.length" class="rounded-md border border-slate-200 px-4 py-10 text-center text-sm text-slate-500">
-            Nothing is pinned. Hover a row in the tree and click its pin.
+          <div v-if="!keys.length" class="rounded-md border border-slate-200 px-4 py-10 text-center text-sm text-slate-500">
+            Nothing pinned
           </div>
-          <DataTab v-else-if="open" :record="record" :resolved="resolved" sheet :start="view"/>
+          <DataTab v-else-if="open" :key="record.pins" :record="record" :resolved="resolved" sheet :start="view" :expand="selected?.expand ?? null"/>
         </div>
       </DrawerContent>
     </DrawerPortal>
@@ -37,28 +44,53 @@
 import { computed, watch } from 'vue'
 import { DrawerClose, DrawerContent, DrawerDescription, DrawerHandle, DrawerOverlay, DrawerPortal, DrawerRoot, DrawerTitle } from 'vaul-vue'
 import { split_key } from '@/lib/datasets/series.js'
-import { TREE_PINS } from '@/lib/datasets/tree.js'
+import { toast } from 'vue-sonner'
+import { PIN_MAX, TREE_PINS, TREE_SELECTED } from '@/lib/datasets/tree.js'
+import { Button } from '@/components/ui/button'
 import { usePins } from '@/components/Datasets/page/usePins.js'
 import DataTab from '@/components/Datasets/page/DataTab.vue'
 
 const open = defineModel('open', { type: Boolean, default: false })
-defineProps({
+const props = defineProps({
   // { zoom, centre, follow }: where the timeline was.
   view: { type: Object, default: null },
+  // What the eye button opened, or null for the pins: { name, keys,
+  // expand }, where `expand` is the key to open in expand mode.
+  selected: { type: Object, default: null },
 })
 
-const pins = usePins(TREE_PINS)
+const treePins = usePins(TREE_PINS)
+const chosen = usePins(TREE_SELECTED)
+const pins = computed(() => props.selected ? chosen : treePins)
+const keys = computed(() => pins.value.keys.value)
+// Each opening on a row starts the selected set from that row.
+watch(() => [open.value, props.selected], ([o, sel]) => {
+  if (o && sel) chosen.replace(sel.keys)
+}, { immediate: true })
+function pinAll () {
+  const more = keys.value.filter(k => !treePins.has(k))
+  if (treePins.keys.value.length + more.length > PIN_MAX) {
+    toast.error(`Up to ${PIN_MAX.toLocaleString('en-GB')} metrics can be pinned`, { description: 'Unpin some first.' })
+    return
+  }
+  treePins.add(more)
+  toast.success(more.length === 1 ? 'Pinned' : `Pinned ${more.length.toLocaleString('en-GB')} metrics`)
+}
+
+const heading = computed(() => props.selected ? props.selected.name : 'Pinned metrics')
 
 // The devices of the pins, kept while the sheet is open so that
 // unpinning a device's last metric does not take it off the picker.
 let seen = new Set()
 watch(open, v => { if (v) seen = new Set() })
 const devices = computed(() => {
-  for (const k of pins.keys.value) seen.add(split_key(k).device)
+  for (const k of keys.value) seen.add(split_key(k).device)
   return [...seen]
 })
 
 // A record with no UUID: the Data tab reads the devices, not a dataset.
-const record = { uuid: null, pins: TREE_PINS, structure: true, title: 'Pinned in the Tree view' }
+const record = computed(() => props.selected
+  ? { uuid: null, pins: TREE_SELECTED, structure: true, title: props.selected.name }
+  : { uuid: null, pins: TREE_PINS, structure: true, title: 'Pinned metrics' })
 const resolved = computed(() => ({ devices: devices.value, unknown: [] }))
 </script>

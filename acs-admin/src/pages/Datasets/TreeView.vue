@@ -101,7 +101,14 @@
 
         <!-- Rows. The frame's empty space below them keeps the names
              column's rule, the ticks and now. -->
-        <div class="relative" :style="{ height: `${rows.length * ROW_H}px`, width: `${fullWidth}px` }">
+        <div ref="rowsEl" class="relative" :style="{ height: `${rows.length * ROW_H}px`, width: `${fullWidth}px` }"
+             @pointerdown="onSelectDown">
+          <!-- A drag across the lanes: the rows' devices over that time,
+               to make a dataset of. -->
+          <div v-if="selection" class="pointer-events-none absolute z-[7] rounded border-2 border-dashed border-slate-900 bg-slate-900/[.06]"
+               :style="{ top: `${selection.first * ROW_H}px`, height: `${(selection.last - selection.first + 1) * ROW_H}px`, left: `${labelW + selX.left}px`, width: `${Math.max(2, selX.right - selX.left)}px` }"></div>
+          <div v-if="selection && sel.dragging && selX.right > selX.left" class="pointer-events-none absolute z-[8] whitespace-nowrap rounded bg-slate-900 px-2 py-1 text-xs text-white shadow"
+               :style="selTipStyle">{{ fmt_selection(selection.from, selection.to) }}</div>
           <!-- An open device's rows share a faint band in the timeline,
                so its components and metrics read as one group. -->
           <div v-for="g in shownGroups" :key="`group-${g.id}`" aria-hidden="true"
@@ -121,9 +128,9 @@
             <TreeRowLabel :row="row" :label-width="labelW" :selected="row.index === selectedIndex"
                           :active-guide="guideFor(row)"
                           :pinnable="pinnable(row)" :pinned="isPinned(row)" :part-pinned="pinState(row) === 'some'"
-                          :access="canGive && !!accessFor(row)" :copyable="copyable(row)"
+                          :access="canGive && !!accessFor(row)" :copyable="copyable(row)" :viewable="pinnable(row)"
                           :latest="latestText(row)" :unit="row.node?.unit ?? ''"
-                          @activate="activate" @pin="togglePin" @access="openAccess" @copy="copyId" @more="showMore"/>
+                          @activate="activate" @pin="togglePin" @access="openAccess" @copy="copyId" @more="showMore" @view="openSelected"/>
             <!-- Hovering or selecting a row lights its lane too. -->
             <div class="relative shrink-0"
                  :class="row.index === selectedIndex ? 'bg-[rgba(59,130,246,0.07)]' : 'group-hover:bg-[rgba(51,51,51,0.04)]'"
@@ -181,7 +188,15 @@
 
     <I3xAccessButton v-if="accessTarget" v-model:open="accessOpen" headless v-bind="accessTarget"/>
 
-    <PinnedSheet v-model:open="sheetOpen" :view="sheetView"/>
+    <PinnedSheet v-model:open="sheetOpen" :view="sheetView" :selected="sheetSelected"/>
+
+    <!-- On the page, not in the frame, so the frame cannot clip it. -->
+    <Teleport to="body">
+      <SelectionCard v-if="selection && !sel.dragging" class="fixed z-50"
+                     :style="{ top: `${cardPos.top}px`, left: `${cardPos.left}px` }"
+                     :from="selection.from" :to="selection.to" :summary="selSummary" :now="now"
+                     @close="sel = null" @make="makeSelection"/>
+    </Teleport>
 
     <AlertDialog v-model:open="pinAskOpen">
       <AlertDialogContent v-if="pinAsk">
@@ -231,16 +246,19 @@ import { useLayoutStore } from '@store/layoutStore.js'
 import { open_hierarchy_search } from '@/lib/hierarchy-search.js'
 import { can_give_i3x } from '@/lib/access/perms-admin.js'
 import { explorer_actions } from '@/lib/i3x-explorer-host.js'
-import { TREE_ZOOMS as ZOOMS, track_range, ticks, centre_label, fmt_clock, london_date_key } from '@/lib/datasets/model.js'
+import { TREE_ZOOMS as ZOOMS, track_range, ticks, centre_label, fmt_clock, london_date_key, snap } from '@/lib/datasets/model.js'
+import { fmt_selection } from '@/lib/datasets/chart-view.js'
+import SelectionCard from '@/components/Datasets/timeline/SelectionCard.vue'
+import { useEventListener } from '@vueuse/core'
 import {
   HEADER_H, label_w_limits, clamp_label_w, x_of, t_of, scroll_left_for, view_centre, in_track,
-  visible_x, visible_ticks, make_dataset_query,
+  visible_x, visible_ticks, make_dataset_query, selection_summary,
 } from '@/lib/datasets/timeline.js'
 import { LIMITS, series_key } from '@/lib/datasets/series.js'
 import {
   ROW_H, TREE_PINS, CHILD_PAGE_SIZE, PIN_CONFIRM, PIN_MAX, metrics_under, find_path, reveal_plan, build_hierarchy, tree_rows, visible_range, sticky_rows, jump_offset,
   ancestor_indexes, subtree_end, devices_under, metric_chartable, metric_pinnable, line_path, fmt_value,
-  filter_tree, device_groups, weighted_cells, state_bands, NOW_AT,
+  filter_tree, device_groups, weighted_cells, state_bands, NOW_AT, rows_devices, SELECT_SNAP,
 } from '@/lib/datasets/tree.js'
 import { live_badge } from '@/components/Datasets/page/page-logic.js'
 import { usePins, pinned_entries, stale_pins } from '@/components/Datasets/page/usePins.js'
@@ -841,7 +859,22 @@ function statesOf (row) {
  * the timeline shows. */
 const sheetOpen = ref(false)
 const sheetView = ref(null)
+// What the eye button opened, or null for the pins.
+const sheetSelected = ref(null)
 function openSheet () {
+  sheetSelected.value = null
+  showSheet()
+}
+/* The eye button: the Data view on a selected set, apart from the
+ * pins. One metric opens in expand mode; a level, device or component
+ * opens on the metrics under it. */
+function openSelected (row) {
+  const keys = row.kind === 'metric' ? [keyOf(row)] : under(row.node).slice(0, PIN_MAX)
+  if (!keys.length) return
+  sheetSelected.value = { name: row.name, keys, expand: row.kind === 'metric' ? keys[0] : null }
+  showSheet()
+}
+function showSheet () {
   // Before the first scroll lands (or while the view is held at a
   // time) the scroll position is not yet where the view is meant to be.
   const held = pending ?? anchored?.t
@@ -953,5 +986,115 @@ function onKey (e) {
     default: handled = false
   }
   if (handled) e.preventDefault()
+}
+
+/* ------------------------------------------------------------------
+ * Selection: press on a lane and drag across rows and time, as on the
+ * Datasets view, to make a dataset of the rows' devices.
+ * ------------------------------------------------------------------ */
+
+// { i0, i1 } row indexes, { t0, t1 } times as dragged, `dragging`.
+const sel = ref(null)
+const rowsEl = ref(null)
+const selStep = computed(() => SELECT_SNAP[zoom.value] ?? SELECT_SNAP.hours)
+const selection = computed(() => {
+  const s = sel.value
+  if (!s || !rows.value.length) return null
+  const step = selStep.value
+  return {
+    first: Math.min(s.i0, s.i1),
+    last: Math.max(s.i0, s.i1),
+    from: snap(Math.min(s.t0, s.t1), step),
+    to: snap(Math.max(s.t0, s.t1), step),
+    devices: rows_devices(rows.value, s.i0, s.i1, LIMITS.devices),
+  }
+})
+const selX = computed(() => selection.value
+  ? { left: x_of(selection.value.from, range.value), right: x_of(selection.value.to, range.value) }
+  : { left: 0, right: 0 })
+const selSummary = computed(() => selection_summary(selection.value?.devices ?? [], ds.deviceIndexByUuid))
+// The drag tooltip, at the edge being dragged, above the selection.
+const selTipStyle = computed(() => {
+  const s = selection.value
+  if (!s) return {}
+  const rightEdge = sel.value.t1 >= sel.value.t0
+  const x = labelW.value + (rightEdge ? selX.value.right : selX.value.left)
+  const top = s.first * ROW_H >= 28 ? s.first * ROW_H - 26 : (s.last + 1) * ROW_H + 4
+  return { left: `${x}px`, top: `${top}px`, transform: rightEdge ? 'translateX(-100%)' : 'none' }
+})
+
+function selPoint (e) {
+  const r = rowsEl.value.getBoundingClientRect()
+  return { x: e.clientX - r.left - labelW.value, y: e.clientY - r.top, vx: e.clientX - frame.value.getBoundingClientRect().left }
+}
+const rowAt = y => Math.max(0, Math.min(rows.value.length - 1, Math.floor(y / ROW_H)))
+
+function onSelectDown (e) {
+  if (e.button !== 0 || !rowsEl.value || !frame.value) return
+  if (e.target.closest?.('a, button, input, [data-no-drag], [role=treeitem]')) return
+  const p = selPoint(e)
+  // The names column is sticky over the lanes.
+  if (p.vx < labelW.value || p.x < 0) return
+  e.preventDefault()
+  const i = rowAt(p.y)
+  const t = t_of(p.x, range.value)
+  sel.value = { i0: i, i1: i, t0: t, t1: t, dragging: true }
+  window.addEventListener('pointermove', onSelectMove)
+  window.addEventListener('pointerup', onSelectUp, { once: true })
+  window.addEventListener('pointercancel', onSelectUp, { once: true })
+}
+function onSelectMove (e) {
+  if (!sel.value?.dragging) return
+  const p = selPoint(e)
+  sel.value = { ...sel.value, i1: rowAt(p.y), t1: t_of(Math.max(0, p.x), range.value) }
+}
+function onSelectUp () {
+  stopSelect()
+  if (!sel.value) return
+  // A click, not a drag.
+  const s = selection.value
+  if (!s || s.to - s.from < selStep.value || !s.devices.length) { sel.value = null; return }
+  sel.value = { ...sel.value, dragging: false }
+}
+function stopSelect () {
+  window.removeEventListener('pointermove', onSelectMove)
+  window.removeEventListener('pointerup', onSelectUp)
+  window.removeEventListener('pointercancel', onSelectUp)
+}
+onBeforeUnmount(stopSelect)
+// Escape clears the selection first, before the app's own Escape.
+useEventListener(window, 'keydown', e => {
+  if (e.key !== 'Escape' || !sel.value) return
+  sel.value = null
+  e.stopPropagation()
+}, { capture: true })
+// The rows change under a selection when the tree opens or closes.
+watch(() => rows.value.length, () => { if (sel.value && !sel.value.dragging) sel.value = null })
+
+/* Where the card goes: beside the selection, inside the window. */
+const winTick = ref(0)
+useEventListener(window, 'scroll', () => { winTick.value++ }, { passive: true, capture: true })
+useEventListener(window, 'resize', () => { winTick.value++ }, { passive: true })
+const cardPos = computed(() => {
+  void view.left; void view.top; void winTick.value
+  const CARD_W = 300, CARD_H = 260, GAP = 12, EDGE = 8
+  const el = rowsEl.value
+  if (!el || !selection.value) return { left: 0, top: 0 }
+  const r = el.getBoundingClientRect()
+  const right = r.left + labelW.value + selX.value.right + GAP
+  const left = r.left + labelW.value + selX.value.left - GAP - CARD_W
+  const maxX = window.innerWidth - CARD_W - EDGE
+  const x = right <= maxX ? right : left >= EDGE ? left : maxX
+  const y = r.top + selection.value.first * ROW_H
+  return {
+    left: Math.max(EDGE, Math.min(maxX, x)),
+    top: Math.max(EDGE, Math.min(window.innerHeight - CARD_H - EDGE, y)),
+  }
+})
+
+function makeSelection () {
+  const s = selection.value
+  if (!s?.devices.length) return
+  router.push({ path: '/datasets/new', query: make_dataset_query(s) })
 }
 </script>

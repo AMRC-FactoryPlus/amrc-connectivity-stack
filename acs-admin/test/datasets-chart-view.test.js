@@ -13,7 +13,7 @@ import {
     spark_range, default_spark_range, MIN_SPAN, SPARK_RANGES,
 } from '../src/lib/datasets/chart-view.js'
 import { ZOOMS } from '../src/lib/datasets/model.js'
-import { dataset_window, chart_pairs, sparkline_path, y_range, gap_joins, live_mode, display_rows, SeriesCache, every_for_width, series_key } from '../src/lib/datasets/series.js'
+import { dataset_window, chart_pairs, sparkline_path, y_range, gap_joins, live_mode, display_rows, SeriesCache, every_for_width, series_key, view_stats } from '../src/lib/datasets/series.js'
 
 const SEC = 1000
 const MIN = 60 * SEC
@@ -419,4 +419,21 @@ describe('fine sparkline spans', () => {
         const d = sparkline_path(rows, { from: now - MIN, to: now, w: 600, h: 20, step: true })
         expect(d.match(/V/g).length).toBeGreaterThan(10)
     })
+})
+
+describe('view_stats', () => {
+  it('weights each bucket mean by its samples and keeps only buckets in view', () => {
+    const pts = [[0, 100, 1], [10, 1, 1], [20, 4, 3], [30, null, 0], [40, 9, 2]]
+    const s = view_stats(pts, 10, 40)
+    expect(s).toEqual({ mean: (1 + 12) / 4, lo: 1, hi: 4, n: 4, buckets: 2 })
+  })
+
+  it('is null when nothing in view has a value', () => {
+    expect(view_stats([[0, null, 0]], 0, 10)).toBeNull()
+    expect(view_stats(undefined, 0, 10)).toBeNull()
+  })
+
+  it('counts a bucket with no sample count once', () => {
+    expect(view_stats([[0, 2], [1, 4]], 0, 10).mean).toBe(3)
+  })
 })

@@ -29,6 +29,9 @@ const MAX_DEPTH = 20
 
 // The pins store key for metrics pinned in the tree, not in a dataset.
 export const TREE_PINS = 'tree'
+// The pins store key for what the eye button opened in the Data view:
+// a set apart from the tree's pins, replaced at each opening.
+export const TREE_SELECTED = 'tree-selected'
 // Pinning a level, device or component pins every metric under it, as
 // subscribing to one does in the i3X Explorer. More than PIN_CONFIRM at
 // once asks first, and the tree holds at most PIN_MAX pins.
@@ -644,4 +647,40 @@ export function merge_latest (values, items) {
     next.set(elementId, vqt)
   }
   return next ?? values
+}
+
+/**
+ * A bucket mean for people: worked out by the historian, not sent by
+ * the device, so its trailing digits mean nothing. Six significant
+ * figures; whole numbers stay whole.
+ */
+export function fmt_mean (v) {
+    if (typeof v !== 'number' || !Number.isFinite(v) || Number.isInteger(v)) return fmt_value(v)
+    return raw_number(Number(v.toPrecision(6)))
+}
+
+/**
+ * The devices a drag across tree rows a..b covers, in row order: a
+ * device, component or metric row gives its device, and a level row
+ * every device under it. At most `cap`.
+ *
+ * @param rows  tree_rows() rows
+ * @returns [device UUID]
+ */
+export function rows_devices (rows, a, b, cap = Infinity) {
+    const out = new Set()
+    const lo = Math.max(0, Math.min(a, b)), hi = Math.min(rows.length - 1, Math.max(a, b))
+    for (let i = lo; i <= hi && out.size < cap; i++) {
+        const r = rows[i]
+        if (!r || r.kind === 'more') continue
+        if (r.device) { out.add(r.device); continue }
+        if (r.node) for (const d of devices_under(r.node, cap - out.size)) out.add(d)
+    }
+    return [...out].slice(0, cap)
+}
+
+/** How far a selection snaps at each Tree view zoom, in ms. */
+export const SELECT_SNAP = {
+    seconds: 10 * 1000, minutes: 60 * 1000, hours: 5 * 60 * 1000,
+    days: 15 * 60 * 1000, weeks: 60 * 60 * 1000, years: 24 * 60 * 60 * 1000,
 }

@@ -70,6 +70,8 @@ export function usePins (uuid) {
       if (keys.value.some(k => drop.has(k))) set(keys.value.filter(k => !drop.has(k)))
     },
     clear () { set([]) },
+    /** Make these keys the whole set. */
+    replace (list) { set([...new Set(list)]) },
   }
 }
 

@@ -1396,3 +1396,30 @@ export function serial () {
         stop () { stopped = true; next = null },
     }
 }
+
+/**
+ * What a metric's buckets in view [from, to) measured: the mean of
+ * every sample (each bucket's mean weighted by its sample count), the
+ * lowest and highest bucket means, and how many samples there were.
+ * Data Access gives bucket means, not raw extremes, so `lo` and `hi`
+ * are the lowest and highest means of the bucket size in view. Null
+ * when no bucket in view has a value.
+ *
+ * @param points  [[ms, mean|null, n]] from v1/series
+ * @returns { mean, lo, hi, n, buckets } or null
+ */
+export function view_stats (points, from, to) {
+    let sum = 0, n = 0, lo = Infinity, hi = -Infinity, buckets = 0
+    for (const p of points ?? []) {
+        const [t, v, c] = p
+        if (t < from || t >= to || v == null || !Number.isFinite(v)) continue
+        const k = Number.isFinite(c) && c > 0 ? c : 1
+        sum += v * k
+        n += k
+        buckets++
+        if (v < lo) lo = v
+        if (v > hi) hi = v
+    }
+    if (!buckets) return null
+    return { mean: sum / n, lo, hi, n, buckets }
+}

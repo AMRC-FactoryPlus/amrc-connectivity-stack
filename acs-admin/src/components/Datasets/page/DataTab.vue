@@ -86,7 +86,6 @@
             <span v-if="data.live.value && entries.length && data.hint.value" class="text-xs font-normal text-slate-400">{{ data.hint.value }}</span>
           </div>
           <div v-if="record.uuid" class="text-[13px] text-slate-500">Pinned metrics change this view and the CSV download. They do not change the dataset.</div>
-          <div v-else class="text-[13px] text-slate-500">The same pins as the Tree view. Pin or unpin here or there.</div>
         </div>
         <div class="flex shrink-0 gap-2">
           <Button size="sm" variant="ghost" :disabled="!pins.keys.value.length" @click="pins.clear()">Clear pins</Button>
@@ -109,7 +108,13 @@
         Pin metrics on the left to chart them here.
       </Card>
 
-      <div v-if="entries.length" class="flex shrink-0 flex-wrap items-center gap-2">
+      <!-- Expand mode: one metric, large. -->
+      <MetricDetail v-if="expandedEntry" :key="expandedEntry.key" class="min-h-0 flex-1"
+                    :entry="expandedEntry" :start="detailStart"
+                    :pinnable="!!record.pins && canPinEntry(expandedEntry)" :pinned="treePins.has(expandedEntry.key)"
+                    @pin="treePins.toggle(expandedEntry.device, expandedEntry.path)" @back="collapse"/>
+
+      <div v-if="entries.length && !expandedEntry" class="flex shrink-0 flex-wrap items-center gap-2">
         <TimelineToolbar :zoom="labels.zoom ?? ''" :label="labels.label" :date-value="labels.dateValue" :now="data.now.value"
                          :fine="true" :step-text="stepText"
                          @go="t => setView(go_view(base, t, maxTo))"
@@ -126,11 +131,11 @@
         </Button>
       </div>
 
-      <p v-if="sheet && entries.length && !shownEntries.length" class="rounded-md border border-slate-200 px-4 py-8 text-center text-sm text-slate-500">
+      <p v-if="sheet && entries.length && !shownEntries.length && !expandedEntry" class="rounded-md border border-slate-200 px-4 py-8 text-center text-sm text-slate-500">
         None of the pinned metrics has data in this view. Turn off Show only active to see them all.
       </p>
 
-      <Card v-if="shownEntries.length" ref="chartCard" class="relative touch-pan-y select-none"
+      <Card v-if="shownEntries.length && !expandedEntry" ref="chartCard" class="relative touch-pan-y select-none"
             :class="[dragging ? 'cursor-grabbing' : 'cursor-grab', sheet ? 'min-h-0 flex-1 overflow-y-auto' : 'overflow-hidden']"
             @pointerdown="startDrag" @wheel="onWheel">
         <!-- While dragging: the range that will be in view. -->
@@ -141,12 +146,13 @@
         <!-- Shared time axis. Drag or scroll sideways to move along it. -->
         <div class="sticky top-0 z-20 grid border-b border-slate-200 bg-white" :class="gridCols">
           <div></div>
+          <div v-if="sheet"></div>
           <div class="relative h-7 text-[11px] text-slate-500">
             <span v-if="future" class="pointer-events-none absolute inset-y-0 right-0" :style="{ left: `${future.frac * 100}%`, background: FUTURE_HATCH }"></span>
             <span v-for="t in ticks" :key="t.t" class="absolute top-1.5 -translate-x-1/2 whitespace-nowrap"
                   :class="t.major && 'font-semibold'" :style="{ left: `${t.frac * 100}%` }">{{ t.label }}</span>
           </div>
-          <div v-if="sheet" class="self-center px-3 text-right text-[11px] text-slate-500">{{ atNow ? 'Latest' : 'At end of view' }}</div>
+          <div v-if="sheet"></div>
           <div></div>
         </div>
 
@@ -155,6 +161,19 @@
           <div class="min-w-0 px-3">
             <div class="truncate text-[13px] font-semibold" :title="e.path">{{ e.label }}</div>
             <div class="truncate text-xs text-slate-500">{{ e.deviceName }}{{ unitOf(e) ? ` · ${unitOf(e)}` : '' }}</div>
+          </div>
+          <!-- The sheet: the newest value in view, large, and whether it is live. -->
+          <div v-if="sheet" class="min-w-0 pr-4 text-right">
+            <template v-if="valueOf(e)">
+              <div class="truncate text-xl font-semibold leading-7 tabular-nums text-slate-900" :title="`${valueOf(e).text}${unitOf(e) ? ` ${unitOf(e)}` : ''}`">
+                {{ valueOf(e).text }}<span v-if="unitOf(e) && !e.text" class="ml-1 text-xs font-normal text-slate-500">{{ unitOf(e) }}</span>
+              </div>
+              <div class="flex items-center justify-end gap-1.5 text-xs text-slate-500">
+                <template v-if="isLive(e)"><span class="size-1.5 rounded-full bg-green-500"></span>Live</template>
+                <template v-else>{{ fmt_clock(valueOf(e).t) }}</template>
+              </div>
+            </template>
+            <div v-else class="text-xs text-slate-400">-</div>
           </div>
           <div class="relative h-full min-w-0" role="img" :aria-label="describe(e)">
             <span v-for="t in ticks" :key="t.t" class="pointer-events-none absolute inset-y-0 w-px bg-slate-100"
@@ -180,22 +199,13 @@
             </div>
             <SeriesChart v-else-if="series" :rows="shown[e.key].rows" :step="shown[e.key].step" :from="current.from" :to="current.to" :unit="unitOf(e)"/>
           </div>
-          <!-- The sheet: the newest value in view, large, and whether it is live. -->
-          <div v-if="sheet" class="min-w-0 px-3 text-right">
-            <template v-if="valueOf(e)">
-              <div class="truncate text-xl font-semibold leading-7 tabular-nums text-slate-900" :title="`${valueOf(e).text}${unitOf(e) ? ` ${unitOf(e)}` : ''}`">
-                {{ valueOf(e).text }}<span v-if="unitOf(e) && !e.text" class="ml-1 text-xs font-normal text-slate-500">{{ unitOf(e) }}</span>
-              </div>
-              <div class="flex items-center justify-end gap-1.5 text-xs text-slate-500">
-                <template v-if="isLive(e)"><span class="size-1.5 rounded-full bg-green-500"></span>Live</template>
-                <template v-else>{{ fmt_clock(valueOf(e).t) }}</template>
-              </div>
-            </template>
-            <div v-else class="text-xs text-slate-400">No value</div>
-          </div>
+          <button v-if="sheet" type="button" class="flex size-8 items-center justify-center rounded text-slate-400 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950"
+                  :title="`Expand ${e.label}`" @click="expand(e)">
+            <i class="fa-solid fa-up-right-and-down-left-from-center text-xs"></i><span class="sr-only">Expand {{ e.label }}</span>
+          </button>
           <button type="button" class="flex size-8 items-center justify-center rounded text-slate-400 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950"
-                  :title="`Unpin ${e.label}`" @click="pins.unpin(e.key)">
-            <i class="fa-solid fa-xmark text-xs"></i><span class="sr-only">Unpin {{ e.label }}</span>
+                  :title="`${removeWord} ${e.label}`" @click="pins.unpin(e.key)">
+            <i class="fa-solid fa-xmark text-xs"></i><span class="sr-only">{{ removeWord }} {{ e.label }}</span>
           </button>
         </div>
       </Card>
@@ -216,7 +226,7 @@ import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
-import { state_bands, fmt_value, raw_number } from '@/lib/datasets/tree.js'
+import { state_bands, fmt_value, fmt_mean, raw_number, TREE_PINS, TREE_SELECTED } from '@/lib/datasets/tree.js'
 import { useTextStates } from './useTextStates.js'
 import { useDatasetsStore } from '@store/useDatasetsStore.js'
 import { useServiceClientStore } from '@store/serviceClientStore.js'
@@ -230,6 +240,8 @@ import { useChartSeries } from './useChartSeries.js'
 import TimelineToolbar from '../timeline/TimelineToolbar.vue'
 import { go_view, step_view, zoom_view, pan_view, view_labels, fmt_view_range, inside_x, at_now, clamp_view, zoom_span, nearest_zoom, fmt_span, CHART_ZOOMS } from '@/lib/datasets/chart-view.js'
 import SeriesChart from './SeriesChart.vue'
+import MetricDetail from './MetricDetail.vue'
+import { usePins } from './usePins.js'
 
 const props = defineProps({
   record: { type: Object, required: true },
@@ -241,6 +253,8 @@ const props = defineProps({
   // Where to start: { zoom, centre, follow } from the Tree view, so the
   // sheet shows the time and scale the timeline did.
   start: { type: Object, default: null },
+  // In the sheet: the key of a metric to open in expand mode.
+  expand: { type: String, default: null },
 })
 defineEmits(['download'])
 
@@ -289,9 +303,11 @@ const canPin = m => chartable(m.type) || (textOn.value && m.type != null)
 
 // Each chart is the charts column less its label and unpin columns.
 const LABEL_PX = 200 + 32
+// The sheet adds the value and expand columns.
+const SHEET_PX = 136 + 32
 const chartsEl = ref(null)
 const { width: chartsWidth } = useElementSize(chartsEl)
-const chartW = computed(() => chartsWidth.value ? Math.max(200, chartsWidth.value - LABEL_PX) : 600)
+const chartW = computed(() => chartsWidth.value ? Math.max(200, chartsWidth.value - LABEL_PX - (props.sheet ? SHEET_PX : 0)) : 600)
 
 /* The view: one zoom (always one lit), and where it sits. A dataset
  * that takes live data starts on the zoom nearest 24 hours, ending at
@@ -367,7 +383,7 @@ function active (e) {
   return !!shown.value[e.key]?.rows.some(r => r[1] != null)
 }
 /* The sheet's value column: the newest value up to the end of the view. */
-const gridCols = computed(() => props.sheet ? 'grid-cols-[200px_minmax(0,1fr)_136px_32px]' : 'grid-cols-[200px_minmax(0,1fr)_32px]')
+const gridCols = computed(() => props.sheet ? 'grid-cols-[200px_136px_minmax(0,1fr)_32px_32px]' : 'grid-cols-[200px_minmax(0,1fr)_32px]')
 const atNow = computed(() => takesLive.value && at_now(current.value, nowMs.value, stepMs.value))
 function valueOf (e) {
   const end = current.value.to
@@ -378,6 +394,9 @@ function valueOf (e) {
   }
   else {
     for (const r of shown.value[e.key]?.rows ?? []) if (r[0] <= end && r[1] != null) pt = r
+    // A value i3X sent shows as sent; a bucket mean is rounded.
+    const raw = pt && series.value?.metrics[e.key]?.tail?.some(x => x[0] === pt[0] && x[1] === pt[1])
+    if (pt && !raw) return { t: pt[0], text: fmt_mean(pt[1]) }
   }
   return pt ? { t: pt[0], text: fmt_value(pt[1]) } : null
 }
@@ -411,7 +430,8 @@ function wholeWindowAgain () {
 
 const labels = computed(() => view_labels(current.value, chartW.value, nowMs.value, zoom.value))
 const stepText = computed(() => fmt_span(span.value))
-const ticks = computed(() => axis_ticks(current.value.from, current.value.to, 8))
+// About one label per 90 px, so they never run together.
+const ticks = computed(() => axis_ticks(current.value.from, current.value.to, Math.max(2, Math.min(8, Math.floor(chartW.value / 90)))))
 
 // What each chart draws, worked out once per change.
 const shown = computed(() => {
@@ -513,4 +533,28 @@ async function downloadPinned () {
     pinnedDownloading.value = false
   }
 }
+
+/* Expand mode, in the sheet: one metric, large, at the list's time.
+ * Going back shows the list at the time the metric was left on. */
+const treePins = usePins(TREE_PINS)
+// The selected set lists what the eye button opened; the pins, pins.
+const removeWord = computed(() => props.record.pins === TREE_SELECTED ? 'Remove' : 'Unpin')
+const canPinEntry = e => e.text || chartable(e.type)
+const expanded = ref(props.expand)
+watch(() => props.expand, k => { expanded.value = k })
+const expandedEntry = computed(() => props.sheet && expanded.value ? entries.value.find(e => e.key === expanded.value) ?? null : null)
+const detailStart = ref(null)
+function expand (e) {
+  detailStart.value = { zoom: zoom.value, centre: (current.value.from + current.value.to) / 2, follow: takesLive.value && at_now(current.value, nowMs.value, stepMs.value) }
+  expanded.value = e.key
+}
+function collapse (v) {
+  if (v?.zoom in CHART_ZOOMS) {
+    zoomSel.value = v.zoom
+    pos.value = v.follow ? { follow: true } : { centre: v.centre }
+  }
+  expanded.value = null
+}
+// Opened expanded: start where the sheet starts.
+if (props.expand) detailStart.value = props.start
 </script>

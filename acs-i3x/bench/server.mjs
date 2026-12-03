@@ -86,7 +86,7 @@ for (let i = 0; i < warmCount; i++) {
     }
 }
 function publish(d, segments, instancePath) {
-    const topic = `UNS/v1/AMRC/Bristol/Central/Signals/Edge/${d.name.replace(/ /g, "_")}/${segments.join("/")}`;
+    const topic = `UNS/v1/My-Org/Site-A/Central/Signals/Edge/${d.name.replace(/ /g, "_")}/${segments.join("/")}`;
     const payload = Buffer.from(JSON.stringify({ timestamp: unsNow, value: `uns-${d.i}-${segments.join(".")}` }));
     valueCache.onUnsMessage(topic, payload, {
         properties: { userProperties: { InstanceUUIDPath: instancePath.join(":"), SchemaUUIDPath: "" } },

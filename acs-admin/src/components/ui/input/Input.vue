@@ -78,7 +78,7 @@ const modelValue = useVModel(props, 'modelValue', emits, {
     <div class="relative">
       <!-- Icon on the left if provided -->
       <div v-if="icon" class="absolute left-0 top-0 bottom-0 flex items-center pl-3 pointer-events-none">
-        <i :class="`fa-fw fa-solid fa-${icon} text-gray-400 text-sm`"></i>
+        <i :class="`fa-fw fa-solid fa-${icon} text-muted-foreground text-sm`"></i>
       </div>
       <input
         :type="inputType"
@@ -92,7 +92,7 @@ const modelValue = useVModel(props, 'modelValue', emits, {
         :step="step"
         class="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
         :class="[
-          { 'border-red-500': v?.$error, 'pl-[2.1rem]': icon, 'pr-10': revealable },
+          { 'border-destructive': v?.$error, 'pl-[2.1rem]': icon, 'pr-10': revealable },
           className,
           inputClass
         ]"
@@ -102,14 +102,14 @@ const modelValue = useVModel(props, 'modelValue', emits, {
         v-if="revealable && !isEncrypting"
         type="button"
         tabindex="-1"
-        class="absolute right-0 top-0 bottom-0 flex items-center pr-3 text-gray-400 hover:text-gray-600"
+        class="absolute right-0 top-0 bottom-0 flex items-center pr-3 text-muted-foreground hover:text-foreground"
         :title="revealed ? 'Hide password' : 'Show password'"
         @click="revealed = !revealed"
       >
         <i :class="revealed ? 'fa-solid fa-eye-slash' : 'fa-solid fa-eye'"></i>
       </button>
     </div>
-    <p v-if="info" class="text-xs text-gray-500">
+    <p v-if="info" class="text-xs text-muted-foreground">
       {{info}}
     </p>
     <div v-if="v?.$errors.length" class="text-red-500 text-xs mt-0.5">

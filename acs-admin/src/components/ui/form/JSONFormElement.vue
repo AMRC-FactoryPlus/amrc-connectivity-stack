@@ -64,7 +64,7 @@
       </div>
     </template>
 
-    <p v-if="element.description" class="text-sm text-gray-500">
+    <p v-if="element.description" class="text-sm text-muted-foreground">
       {{ element.description }}
     </p>
   </div>

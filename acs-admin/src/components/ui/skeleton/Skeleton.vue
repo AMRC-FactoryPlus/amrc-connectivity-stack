@@ -9,7 +9,7 @@ const props = defineProps({
 <template>
   <div
     :class="
-      cn('animate-pulse rounded-md bg-slate-100 dark:bg-slate-800', props.class)
+      cn('animate-pulse rounded-md bg-muted', props.class)
     "
   />
 </template>

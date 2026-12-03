@@ -17,7 +17,7 @@ const props = defineProps({
   <Primitive
     :as="as"
     :as-child="asChild"
-    :class="cn('transition-colors text-gray-400 hover:text-slate-950 dark:hover:text-slate-50', props.class)"
+    :class="cn('transition-colors text-muted-foreground hover:text-foreground', props.class)"
   >
     <slot />
   </Primitive>

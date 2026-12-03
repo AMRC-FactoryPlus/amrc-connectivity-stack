@@ -35,7 +35,7 @@ const selectedValues = computed(() => new Set(props.column?.getFilterValue() as 
   <Popover>
     <PopoverTrigger as-child>
       <Button variant="outline" size="sm" class="h-8 border-dashed flex items-center justify-center gap-1.5">
-        <i class="fa-solid fa-filter text-gray-900"></i>
+        <i class="fa-solid fa-filter text-foreground"></i>
         {{ title }}
         <template v-if="selectedValues.size > 0">
           <Separator orientation="vertical" class="mx-2 h-4" />

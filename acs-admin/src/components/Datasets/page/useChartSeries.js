@@ -7,6 +7,7 @@ import { useDocumentVisibility, useNow } from '@vueuse/core'
 import { useServiceClientStore } from '@store/serviceClientStore.js'
 import { fetch_series } from '@/lib/datasets/api.js'
 import { useI3xLive } from '@composables/useI3xLive.js'
+import { raw_store, splice_raw, thin_rows } from '@/lib/datasets/raw-history.js'
 import {
   LIMITS, STEP_MS, SeriesCache, series_request, mean_entry, count_too_long,
   dataset_window, window_is_live, bucket_start, bucket_end, every_for_width,
@@ -352,7 +353,22 @@ export function useChartSeries (record, entries, { view = null, width = 600, str
       ? t => cache.active(m.device, t)
       : t => newest != null && t < newest
     const from = range.value.from - LEAD_BUCKETS * step.value
-    return display_rows(m, s.every, { active, until, prior: leadOf(cache, key, from), from })
+    const out = display_rows(m, s.every, { active, until, prior: leadOf(cache, key, from), from })
+    return with_raw(key, out)
+  }
+
+  /* Raw values from i3X history, wherever the page has read them,
+   * in place of the bucket means: full resolution is always preferred. */
+  const elementOf = computed(() => new Map(charted.value.map(e => [e.key, e.elementId])))
+  function with_raw (key, out) {
+    void raw_store.version.value
+    const id = elementOf.value.get(key)
+    if (!id) return out
+    const { from, to } = range.value
+    const spans = raw_store.covered(id, from, to)
+    if (!spans.length) return out
+    const rows = splice_raw(out.rows, raw_store.points(id), spans)
+    return { rows: thin_rows(rows, from, to, toValue(width)), step: true, raw: spans }
   }
 
   return {

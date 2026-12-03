@@ -10,11 +10,11 @@
      axes, the time still to come, Now, and a green dot on the newest
      value while it is live. -->
 <template>
-  <VChart class="h-full w-full" :option="option" autoresize/>
+  <VChart ref="chart" class="h-full w-full" :option="option" autoresize/>
 </template>
 
 <script setup>
-import { computed, defineAsyncComponent } from 'vue'
+import { computed, defineAsyncComponent, ref } from 'vue'
 import { use } from 'echarts/core'
 import { LineChart } from 'echarts/charts'
 import { GridComponent, MarkAreaComponent, MarkLineComponent, MarkPointComponent, TooltipComponent } from 'echarts/components'
@@ -72,6 +72,19 @@ const marks = computed(() => {
 
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 const num = v => typeof v === 'number' ? raw_number(v) : v
+
+/* Pixels in the chart, from its left edge, to times and back, for a
+ * selection drawn over it. */
+const chart = ref(null)
+function timeAt (x) {
+  const p = chart.value?.convertFromPixel?.({ xAxisIndex: 0 }, [x, 0])
+  return Array.isArray(p) ? p[0] : null
+}
+function xAt (t) {
+  const p = chart.value?.convertToPixel?.({ xAxisIndex: 0 }, [t, 0])
+  return Array.isArray(p) ? p[0] : null
+}
+defineExpose({ timeAt, xAt })
 
 const option = computed(() => ({
   animation: false,

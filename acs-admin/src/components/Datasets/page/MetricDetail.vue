@@ -77,11 +77,29 @@
             <i class="fa-solid fa-triangle-exclamation mr-2"></i>{{ data.error.value }}
           </div>
 
-          <!-- The history. Drag or scroll sideways to move. -->
+          <!-- The history. Scroll sideways to move. Numbers: drag to
+               select a stretch; text: drag to move. -->
           <div ref="chartEl" class="relative min-h-[300px] flex-1 touch-pan-y select-none rounded-lg border border-slate-200"
-               :class="dragging ? 'cursor-grabbing' : 'cursor-grab'"
+               :class="text ? (dragging ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-crosshair'"
                :aria-label="describe" role="img"
-               @pointerdown="startDrag" @wheel="onWheel">
+               @pointerdown="text ? startDrag($event) : startSelect($event)" @wheel="onWheel">
+            <!-- The stretch selected, and what to do with it. -->
+            <template v-if="selBox">
+              <div class="pointer-events-none absolute inset-y-2 z-10 rounded border-2 border-dashed border-slate-900 bg-slate-900/[.06]"
+                   :style="{ left: `${selBox.left}px`, width: `${selBox.width}px` }"></div>
+              <div v-if="!sel.dragging" class="absolute top-4 z-20 flex -translate-x-1/2 items-center gap-1 rounded-md border border-slate-200 bg-white p-1 shadow-md"
+                   :style="{ left: `${selBox.left + selBox.width / 2}px` }" @pointerdown.stop>
+                <span class="whitespace-nowrap px-2 text-xs tabular-nums text-slate-500">{{ fmt_selection(sel.t0, sel.t1) }}</span>
+                <Button size="sm" variant="ghost" :disabled="raw.loading.value || selRaw" @click="loadFull">
+                  <i :class="['fa-solid mr-2', raw.loading.value ? 'fa-circle-notch animate-spin' : 'fa-magnifying-glass-plus']"></i>Load full resolution
+                </Button>
+                <Button size="sm" variant="ghost" @click="makeDataset">
+                  <i class="fa-solid fa-plus mr-2"></i>Create dataset
+                </Button>
+                <button type="button" class="grid size-7 place-items-center rounded text-slate-400 hover:bg-slate-100 hover:text-slate-900"
+                        aria-label="Clear the selection" @click="sel = null"><i class="fa-solid fa-xmark text-xs"></i></button>
+              </div>
+            </template>
             <div class="absolute inset-0 px-2 py-2">
               <template v-if="text">
                 <div class="relative h-full">
@@ -101,7 +119,7 @@
                   <span v-if="data.loading.value" v-wave aria-hidden="true" class="skel-line h-3.5 w-full"></span>
                   <template v-else>No data in this view</template>
                 </div>
-                <SeriesChart v-else axes :rows="shown.rows" :step="shown.step" :from="current.from" :to="current.to"
+                <SeriesChart v-else ref="seriesChart" axes :rows="shown.rows" :step="shown.step" :from="current.from" :to="current.to"
                              :unit="unit" :now="nowMs" :live="atNow && liveNow"/>
               </template>
             </div>
@@ -131,13 +149,18 @@ import { Button } from '@/components/ui/button'
 import { fmt_clock, fmt_day, fmt_time } from '@/lib/datasets/model.js'
 import { chartable, view_stats, STEP_MS } from '@/lib/datasets/series.js'
 import { fmt_mean, fmt_value, state_bands } from '@/lib/datasets/tree.js'
-import { at_now, clamp_view, go_view, pan_view, step_view, view_labels, zoom_span, zoom_view, fmt_span, CHART_ZOOMS } from '@/lib/datasets/chart-view.js'
+import { at_now, clamp_view, go_view, pan_view, step_view, view_labels, zoom_span, zoom_view, fmt_span, fmt_selection, CHART_ZOOMS } from '@/lib/datasets/chart-view.js'
 import { useChartSeries } from '@/components/Datasets/page/useChartSeries.js'
 import { useTextStates } from '@/components/Datasets/page/useTextStates.js'
 import TimelineToolbar from '@/components/Datasets/timeline/TimelineToolbar.vue'
 import SeriesChart from '@/components/Datasets/page/SeriesChart.vue'
 import { toast } from 'vue-sonner'
 import { useTreeLatest } from '@/components/Datasets/tree/useTreeLatest.js'
+import { useRawHistory } from '@/components/Datasets/page/useRawHistory.js'
+import { raw_store, raw_stats } from '@/lib/datasets/raw-history.js'
+import { make_dataset_query } from '@/lib/datasets/timeline.js'
+import { useEventListener } from '@vueuse/core'
+import { useRouter } from 'vue-router'
 
 const props = defineProps({
   // A pinned_entries() entry: { key, device, path, type, unit, elementId, label, deviceName }.
@@ -245,6 +268,73 @@ function onWheel (ev) {
   setView(pan_view(current.value, -ev.deltaX, chartW.value, nowMs.value))
 }
 
+/* Drag across the chart to select a stretch: then load it at full
+ * resolution, or make a dataset of the device over it. */
+const router = useRouter()
+const seriesChart = ref(null)
+const sel = ref(null)
+function chartX (ev) {
+  const el = seriesChart.value?.$el
+  return el ? ev.clientX - el.getBoundingClientRect().left : null
+}
+function startSelect (ev) {
+  if (ev.button !== 0 || !seriesChart.value) return
+  const x = chartX(ev)
+  const t = seriesChart.value.timeAt(x)
+  if (t == null) return
+  sel.value = { t0: t, t1: t, dragging: true }
+  window.addEventListener('pointermove', moveSelect)
+  window.addEventListener('pointerup', endSelect)
+  window.addEventListener('pointercancel', endSelect)
+}
+function moveSelect (ev) {
+  const t = seriesChart.value?.timeAt(chartX(ev))
+  if (t == null || !sel.value) return
+  sel.value = { ...sel.value, t1: Math.min(t, Date.now()) }
+}
+function endSelect () {
+  window.removeEventListener('pointermove', moveSelect)
+  window.removeEventListener('pointerup', endSelect)
+  window.removeEventListener('pointercancel', endSelect)
+  const s = sel.value
+  if (!s) return
+  const [t0, t1] = s.t0 <= s.t1 ? [s.t0, s.t1] : [s.t1, s.t0]
+  // A click, not a drag: nothing selected.
+  const a = seriesChart.value?.xAt(t0), b = seriesChart.value?.xAt(t1)
+  sel.value = a != null && b != null && Math.abs(b - a) >= 4 ? { t0, t1, dragging: false } : null
+}
+onBeforeUnmount(endSelect)
+useEventListener(window, 'keydown', ev => { if (ev.key === 'Escape' && sel.value) { ev.stopPropagation(); sel.value = null } }, { capture: true })
+// Where the selection sits in the chart box, from its times.
+const selBox = computed(() => {
+  const s = sel.value
+  const c = seriesChart.value
+  if (!s || !c) return null
+  void current.value
+  const a = c.xAt(Math.min(s.t0, s.t1)), b = c.xAt(Math.max(s.t0, s.t1))
+  if (a == null || b == null) return null
+  const pad = 8   // the chart sits inside the box's padding
+  return { left: pad + a, width: Math.max(2, b - a) }
+})
+const raw = useRawHistory()
+const selRaw = computed(() => {
+  void raw.version.value
+  const s = sel.value
+  return !!s && !!props.entry?.elementId && !raw_store.missing(props.entry.elementId, s.t0, Math.min(s.t1, Date.now())).length
+})
+async function loadFull () {
+  const s = sel.value
+  if (!s || !props.entry?.elementId) return
+  await raw.load([props.entry.elementId], s.t0, s.t1)
+  if (!raw.error.value) sel.value = null
+  else toast.error('Full resolution did not load', { description: raw.error.value })
+}
+function makeDataset () {
+  const s = sel.value
+  if (!s || !props.entry) return
+  router.push({ path: '/data-explorer/datasets/new', query: make_dataset_query({ devices: [props.entry.device], from: Math.round(s.t0), to: Math.round(s.t1) }) })
+}
+
 /* The latest value, streamed from i3X while the dialog is open. */
 const latest = useTreeLatest(() => open.value && props.entry?.elementId ? [props.entry.elementId] : [])
 const latestVqt = computed(() => props.entry ? latest.value(props.entry.elementId) : undefined)
@@ -271,6 +361,26 @@ const stats = computed(() => {
   const m = props.entry && data.series.value?.metrics[props.entry.key]
   return m ? view_stats(m.points, current.value.from, current.value.to) : null
 })
+/* Opening a metric reads its view at full resolution, when the
+ * buckets say it is not too many values. */
+const RAW_AUTO_MAX = 200000
+let autoFor = null
+watch(() => [props.entry?.key, stats.value], () => {
+  const e = props.entry
+  if (!e?.elementId || text.value || autoFor === e.key || !stats.value) return
+  autoFor = e.key
+  if (stats.value.n <= RAW_AUTO_MAX) raw.load([e.elementId], current.value.from, current.value.to)
+})
+
+// When raw values cover the whole view, the numbers come from them.
+const rawStats = computed(() => {
+  void raw.version.value
+  const id = props.entry?.elementId
+  if (!id || text.value) return null
+  const { from, to } = current.value
+  if (raw_store.missing(id, from, Math.min(to, Date.now())).length) return null
+  return raw_stats(raw_store.points(id), from, to)
+})
 
 /* Text: values from i3X history, as bands and a list of changes. */
 const texts = useTextStates(() => open.value && text.value && props.entry?.elementId
@@ -296,8 +406,8 @@ const tiles = computed(() => {
       { label: 'Values', value: textPoints.value.length ? new Set(changes.value.map(c => c[1])).size.toLocaleString('en-GB') : null, note: null },
     ]
   }
-  const s = stats.value
-  const per = `${BUCKET[data.every.value] ?? ''} means`
+  const s = rawStats.value ?? stats.value
+  const per = rawStats.value ? null : `${BUCKET[data.every.value] ?? ''} means`
   return [
     { label: 'Mean', value: s ? fmt_mean((s.mean)) : null, unit: unit.value, note: null },
     { label: 'Lowest', value: s ? fmt_mean((s.lo)) : null, unit: unit.value, note: per },
@@ -306,7 +416,7 @@ const tiles = computed(() => {
 })
 
 const describe = computed(() => {
-  const s = stats.value
+  const s = rawStats.value ?? stats.value
   if (text.value) return `${name.value}: ${changes.value.length} changes in view`
   if (!s) return `${name.value}: no data in this view`
   return `${name.value}: mean ${fmt_mean((s.mean))}, lowest ${fmt_mean((s.lo))}, highest ${fmt_mean((s.hi))}${unit.value ? ` ${unit.value}` : ''} in view`

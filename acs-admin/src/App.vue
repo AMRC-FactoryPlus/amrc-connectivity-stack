@@ -93,6 +93,7 @@ import BulkPlacementImportDialog from '@components/ISA95/BulkPlacementImportDial
 import MergeISA95NodeDialog from '@components/ISA95/MergeISA95NodeDialog.vue'
 import MoveISA95NodeDialog from '@components/ISA95/MoveISA95NodeDialog.vue'
 import { ACS_VERSION } from '@/lib/version.js'
+import { raw_store } from '@/lib/datasets/raw-history.js'
 
 export default {
   name: 'App',
@@ -222,6 +223,8 @@ export default {
     logout(){
       // Cleanup the client store state.
       this.s.logout();
+      // Values read for charts are this person's alone.
+      raw_store.clear();
       // With Keycloak, end its session too; it sends the browser back
       // here, which asks the person to sign in again.
       const oidc = oidc_session();

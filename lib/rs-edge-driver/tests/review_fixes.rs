@@ -1,4 +1,4 @@
-//! Findings from the code review of the split-driver work (ACS-51).
+//! Findings from the code review of the split-driver work.
 //! Each test failed on the library before its fix.
 
 mod common;

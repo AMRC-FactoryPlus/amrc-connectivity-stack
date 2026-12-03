@@ -126,12 +126,12 @@ describe('typeHandler', () => {
                 expect(metrics.array[0].timestamp).toEqual(timestamp);
             })
 
-            /* SKIPPED, open question (ACS-31): setValueByName does not
+            /* SKIPPED, open question: setValueByName does not
              * check the value against the metric's type, so this does
              * not throw. The original author left a TODO saying so.
              * Values from devices are coerced when they are parsed, so
              * the data path is not affected. typeHandler.ts is being
-             * changed by ACS-33, so this is left as it is. */
+             * changed separately, so this is left as it is. */
             it.skip("Should return an error", () => {
                 expect(() => metrics.setValueByName("metric", 2)).toThrowError();
             })
@@ -194,11 +194,11 @@ describe('typeHandler', () => {
                 expect(metrics.getByAddress(address)).toEqual(metricArray); 
             })
 
-            /* SKIPPED, open question (ACS-31): getByAddress throws a
+            /* SKIPPED, open question: getByAddress throws a
              * TypeError for an address it does not know, rather than
              * returning undefined. The agent only calls it with
              * addresses taken from the same Metrics, so this is not
-             * reached today. typeHandler.ts is being changed by ACS-33,
+             * reached today. typeHandler.ts is being changed separately,
              * so this is left as it is. */
             it.skip("Should return undefined", () => {
                 const incorrectAddress = "address";
@@ -227,7 +227,7 @@ describe('typeHandler', () => {
                 expect(metrics.getByAddrPath(address, path)).toEqual(metricArray[0]); 
             })
 
-            /* SKIPPED, open question (ACS-31): as getByAddress above,
+            /* SKIPPED, open question: as getByAddress above,
              * getByAddrPath throws for an unknown address. Device only
              * calls it with paths from getPathsForAddr, which returns
              * [] for an unknown address, so it is not reached today. */
@@ -253,7 +253,7 @@ describe('typeHandler', () => {
                 expect(metrics.getIndicesByAddrPath("%QD1026", "path")).toEqual([]);
             })
 
-            /* ACS-27: an OPC UA node read by two metrics, one with a
+            /* An OPC UA node read by two metrics, one with a
              * path, kept both after the move to the split driver
              * removed the path, but only the last was updated. */
             it("Should keep every metric with the same address and path", () => {

@@ -1,7 +1,7 @@
 /*
  * ACS Edge Agent
- * Fixes from the split-drivers code review of the Edge Agent core
- * (ACS-51): writes a cmd-only driver can't read, null commands, every
+ * Fixes from the split-drivers code review of the Edge Agent core:
+ * writes a cmd-only driver can't read, null commands, every
  * driver connection closed on stop, addresses named like Object
  * properties, and the device ready timer
  * Copyright 2026 University of Sheffield

@@ -25,6 +25,8 @@ load_config () {
     K3S_DEFER=no
     K3S_URL=
     K3S_TOKEN=
+    K3S_INSTALL_VERSION=
+    K3S_INSTALL_SHA256=
     MULTI_NODE=no
     NORTH_IF=auto
     NORTH_PROBE_URL=

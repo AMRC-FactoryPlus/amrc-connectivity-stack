@@ -11,6 +11,7 @@ import { UUIDs } from "@amrc-factoryplus/service-client";
 //import { Clusters }         from "./clusters.js";
 import { ClusterDelete }    from "./cluster-delete.js";
 import { NodeDelete }       from "./node-delete.js";
+import { PlatformAPI }      from "./platform-api.js";
 import { SealedSecrets }    from "./secrets.js";
 import { Edge }             from "./uuids.js";
 
@@ -27,6 +28,7 @@ export class EdgeDeploy {
         this.secrets = new SealedSecrets(opts);
         this.node_delete = opts.node_delete ?? new NodeDelete(opts);
         this.cluster_delete = opts.cluster_delete ?? new ClusterDelete(opts);
+        this.platform = opts.platform ?? new PlatformAPI(opts);
     }
 
     wrap (fn) {
@@ -59,6 +61,19 @@ export class EdgeDeploy {
             .delete(this.wrap(this.delete_node));
         app.get("/cluster/:cluster/node/:node/delete",
             this.wrap(this.node_delete_plan));
+        const platform = fn => this.wrap((...a) => fn.apply(this.platform, a));
+        app.patch("/cluster/:cluster/edge-status",
+            platform(this.platform.edge_status));
+        app.get("/platform", platform(this.platform.list_platform));
+        app.route("/cluster/:cluster/platform")
+            .get(platform(this.platform.get_platform))
+            .put(platform(this.platform.put_platform));
+        app.post("/cluster/:cluster/platform/hold",
+            platform(this.platform.hold));
+        app.post("/cluster/:cluster/platform/resume",
+            platform(this.platform.resume));
+        app.post("/cluster/:cluster/platform/approve",
+            platform(this.platform.approve));
         app.route("/cluster/:cluster")
             .delete(this.wrap(this.delete_cluster));
         app.get("/cluster/:cluster/delete",

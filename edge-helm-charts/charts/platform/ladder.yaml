@@ -1,0 +1,94 @@
+# The k3s and Flux versions this ACS release moves edge clusters to.
+#
+# The Cluster Manager reads this file from the helm repo. The last entry
+# of `k3s` and of `flux` is the pin. The others are the steps on the way,
+# one per minor version, because Kubernetes upgrades one minor version at
+# a time and Flux must not skip a minor either. A cluster below the first
+# entry of either list is below the floor and gets no steps.
+#
+# test/ladder.test.js checks this file. When you change the pin, also
+# change Gateway Depot's K3S_VERSION (acs-gateway-depot/gateway/versions.env)
+# and add a charts/flux-system-v<version> folder for a new Flux version.
+pin:
+  k3s: v1.35.10+k3s1
+  flux: 2.9.6
+
+images:
+  # The tag is the k3s version with + replaced by -.
+  k3s_upgrade: docker.io/rancher/k3s-upgrade
+  # The tag is v<flux version>.
+  flux_cli: ghcr.io/fluxcd/flux-cli
+  # system-upgrade-controller drains nodes with this image.
+  kubectl: docker.io/rancher/kubectl:v1.30.3@sha256:86264eefaba5ffc7df2ab290f02dc4c79befd29ff9dfc6d0de630e71d6bfd375
+
+# One per minor version, oldest first. `built` is the month the k3s
+# binary was released. The k3s upgrade image refuses a target built
+# earlier than the binary it replaces, so these never go backwards.
+# `digest` is of rancher/k3s-upgrade at that version's tag.
+k3s:
+  - version: v1.28.15+k3s1
+    built: "2024-10"
+    digest: sha256:5f8750f35979b7b7d3f1963d44446bcaf818578ad31d3e154c288f3ef9acf3c1
+  - version: v1.29.15+k3s1
+    built: "2025-03"
+    digest: sha256:0be03e14c4657e8a2da3189c375360b65d4fca485ddf0de645bec9f018698366
+  - version: v1.30.14+k3s2
+    built: "2025-07"
+    digest: sha256:9277d1ddfea45835c51163a5e80fc60adc1d2f21e7e9881bc87ad19911b0b416
+  - version: v1.31.14+k3s1
+    built: "2025-11"
+    digest: sha256:bc3a52a8084ed8f9d768f8395af3c0bc92ca7339781b2f4c7661f86c78289212
+  - version: v1.32.13+k3s1
+    built: "2026-03"
+    digest: sha256:a51530d62449b469b7c76ec191117ad1cc3325cab8f0bbcc0991aa6f9a631962
+  - version: v1.33.13+k3s2
+    built: "2026-08"
+    digest: sha256:c6d3a96dd9ff1d570fce32fb0a5bbc98ced99ecc3dbf96c8800c56a44aed32cc
+  - version: v1.34.13+k3s1
+    built: "2026-11"
+    digest: sha256:cdad2301b3070ea6c8a3f23eee523578a7a43a1060925262453ee97fc1728d56
+  - version: v1.35.10+k3s1
+    built: "2026-11"
+    digest: sha256:df1815be259ebe5411909d6747a3456064cea4e4f99b2fa5fbbe33653c316fe3
+
+# One per minor version, oldest first. `kubernetes` is the range of
+# Kubernetes minor versions that Flux version supports, inclusive.
+# `removes` lists the API versions that Flux version no longer serves, so
+# a repo still using one must be fixed before the step. `cli_digest` is
+# of ghcr.io/fluxcd/flux-cli at that version's tag, which runs
+# `flux migrate` before the step to the next version.
+flux:
+  - version: 2.7.5
+    kubernetes: ["1.32", "1.34"]
+    removes:
+      - source.toolkit.fluxcd.io/v1beta1
+      - kustomize.toolkit.fluxcd.io/v1beta1
+      - helm.toolkit.fluxcd.io/v2beta1
+      - notification.toolkit.fluxcd.io/v1beta1
+    cli_digest: sha256:3a4f9b0a26c26db8193c476e0abe33c32187eae8ce7a0a604d38a51783544946
+  - version: 2.8.8
+    kubernetes: ["1.33", "1.35"]
+    removes:
+      - source.toolkit.fluxcd.io/v1beta2
+      - kustomize.toolkit.fluxcd.io/v1beta2
+      - helm.toolkit.fluxcd.io/v2beta2
+    cli_digest: sha256:3113a880461938a47ab2ec877aecbf19c570e4df9848d20228d1b4d2c7f8a764
+  - version: 2.9.6
+    kubernetes: ["1.34", "1.36"]
+    removes:
+      - image.toolkit.fluxcd.io/v1beta2
+      - notification.toolkit.fluxcd.io/v1beta2
+    cli_digest: sha256:b1ac18156f227af9a524b842a96f2c20986c7a779ef721df3ba4e4540f449d76
+
+# Upstream end of support for each Kubernetes minor version, used to
+# warn about the central cluster.
+kubernetes:
+  "1.32": "2026-02-28"
+  "1.33": "2026-06-28"
+  "1.34": "2026-10-27"
+  "1.35": "2027-02-28"
+  "1.36": "2027-06-28"
+
+central:
+  # The central cluster Kubernetes versions this release supports.
+  kubernetes: ["1.33", "1.36"]

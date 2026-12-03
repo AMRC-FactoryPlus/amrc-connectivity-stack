@@ -373,6 +373,15 @@ const routes = [
     }
   },
   {
+    path: '/platform-manager',
+    component: () => import('@pages/PlatformManager/PlatformManager.vue'),
+    meta: {
+      section: 'platform_manager',
+      name: 'Platform Manager',
+      icon: 'layer-group'
+    }
+  },
+  {
     // Full screen, for a tablet next to the equipment.
     path: '/kiosk/:equipment?',
     component: Kiosk,

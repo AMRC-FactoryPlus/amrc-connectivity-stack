@@ -5,6 +5,7 @@ export const Edge = {
         Deployments:    "f2b9417a-ef7f-421f-b387-bb8183a48cdb",
         HelmChart:      "729fe070-5e67-4bc7-94b5-afd75cb42b03",
         K8sTemplate:    "88436128-09a3-4c9c-b7f4-b0e495137265",
+        PlatformState:  "a36397b0-df82-49f0-8896-365cf07d1a23",
     },
     Class: {
         Cluster:        "f24d354d-abc1-4e32-98e1-0667b3e40b61",

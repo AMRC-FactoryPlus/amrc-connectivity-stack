@@ -19,6 +19,8 @@ import { UUIDs, ServiceError } from "@amrc-factoryplus/service-client";
 
 import { Update, Delete }       from "./actions.js";
 import { Checkout }             from "./checkout.js";
+import { SHARED_FOLDER }        from "./ladder.js";
+import { kustomization_folder } from "./platform-steps.js";
 import { Edge }                 from "./uuids.js";
 
 /* How often we read every cluster's config from scratch, as well as
@@ -113,11 +115,21 @@ export class Clusters {
         }
     }
 
-    flux_system () {
+    /* The Flux manifests a cluster bootstraps with: those in the
+     * folder its flux-system Kustomization applies, so the Flux it
+     * installs is the one Flux then keeps it on. */
+    async flux_system (uuid) {
+        const kust = await Checkout.fetch_file({
+            fplus: this.fplus, uuid,
+            path:   "edo/cluster/flux-system.yaml",
+        }).catch(() => null);
+        const folder = kustomization_folder(kust) ?? SHARED_FOLDER;
         return Checkout.fetch_file({
             fplus:  this.fplus,
             uuid:   this.config.repo.helm.uuid,
-            path:   "flux-system/flux-system.yaml",
+            path:   folder == SHARED_FOLDER
+                ? `${SHARED_FOLDER}/flux-system.yaml`
+                : `${folder}/gotk-components.yaml`,
         });
     }
 
@@ -290,7 +302,7 @@ export class Clusters {
 
     async bootstrap (uuid) {
         const status = await this.cluster_status(uuid);
-        const flux = await this.flux_system();
+        const flux = await this.flux_system(uuid);
         if (!status.ready || !flux) return null;
 
         const { namespace, name }           = status.spec;

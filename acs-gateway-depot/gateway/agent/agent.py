@@ -12,11 +12,14 @@
 #           chose and exits, and the installer carries on with them.
 #   report  Runs at the end of the install to say it finished.
 #   agent   Runs on the installed gateway. Checks in with the service and
-#           runs the jobs it hands over: onboarding, and making a join
-#           token so another gateway can join this one's cluster.
+#           runs the jobs it hands over: onboarding, making a join token
+#           so another gateway can join this one's cluster, and asking a
+#           cluster which k3s version it runs before joining it.
 #
 # Standard library only, because it has to run in the installer.
 
+import base64
+import hashlib
 import json
 import os
 import secrets
@@ -240,11 +243,16 @@ def run_bootstrap(url, token, ctx):
 
 
 def onboard(job, svc):
+    # The service says which K3s to install: the pin for a new cluster,
+    # the control plane's version for a join. Without one, k3s-setup.sh
+    # installs the pin in versions.env.
+    k3s = {"K3S_INSTALL_VERSION": job.get("k3s_version", ""),
+           "K3S_INSTALL_SHA256": job.get("k3s_sha256", "")}
     if job["mode"] == "join":
         set_conf({"K3S_DEFER": "no", "K3S_MODE": "join",
-                  "K3S_URL": job["k3s_url"], "K3S_TOKEN": job["k3s_token"]})
+                  "K3S_URL": job["k3s_url"], "K3S_TOKEN": job["k3s_token"], **k3s})
     else:
-        set_conf({"K3S_DEFER": "no", "K3S_MODE": "create"})
+        set_conf({"K3S_DEFER": "no", "K3S_MODE": "create", **k3s})
 
     if run_quiet(["/bin/bash", f"{ROOT}/sh/configure.sh"]) != 0:
         return "Setting up K3s failed. See the log."
@@ -270,7 +278,67 @@ def join_token():
     token = out.stdout.strip().splitlines()[-1] if out.stdout.strip() else ""
     if out.returncode != 0 or not token:
         raise RuntimeError(f"K3s did not make a join token: {out.stderr.strip()[:200]}")
-    return {"token": token}
+    return {"token": token, "version": api_server_version()}
+
+
+def api_server_version():
+    """The k3s version this cluster's API server runs, or "" if it does
+    not say. During an upgrade it can differ from the binary on disk."""
+    out = run(["/usr/local/bin/k3s", "kubectl", "version", "-o", "json"])
+    try:
+        return json.loads(out).get("serverVersion", {}).get("gitVersion", "")
+    except ValueError:
+        return ""
+
+
+def cluster_ca(url, token):
+    """An SSL context that trusts the cluster's own CA, or None.
+
+    A full join token starts K10 and the SHA-256 of the cluster's CA
+    certificates, which K3s serves at /cacerts. We only send the token
+    to a server whose CA matches it, as K3s does when it joins.
+    """
+    if not token.startswith("K10") or "::" not in token:
+        return None
+    want = token[3:token.index("::")]
+    loose = ssl.create_default_context()
+    loose.check_hostname = False
+    loose.verify_mode = ssl.CERT_NONE
+    with urllib.request.urlopen(f"{url}/cacerts", timeout=20, context=loose) as res:
+        cacerts = res.read()
+    if hashlib.sha256(cacerts).hexdigest() != want:
+        raise RuntimeError("The cluster's CA does not match the join token.")
+    ctx = ssl.create_default_context(cadata=cacerts.decode())
+    # The cluster's address may not be a name in its certificate, and the
+    # CA is pinned by the token.
+    ctx.check_hostname = False
+    return ctx
+
+
+def k3s_version(job):
+    """Ask a cluster this gateway is about to join which k3s version its
+    API server runs. Returns "" for the version if it cannot tell."""
+    url = job["k3s_url"].rstrip("/")
+    token = job["k3s_token"]
+    ctx = cluster_ca(url, token)
+    if ctx is None:
+        return {"version": ""}
+    secret = token.split("::", 1)[1]
+    # A token from `k3s token create` is a Kubernetes bootstrap token,
+    # which the API server accepts. The node-token file holds a user and
+    # password, which it may not.
+    if ":" in secret:
+        auth = "Basic " + base64.b64encode(secret.encode()).decode()
+    else:
+        auth = f"Bearer {secret}"
+    req = urllib.request.Request(f"{url}/version", headers={"Authorization": auth})
+    try:
+        with urllib.request.urlopen(req, timeout=20, context=ctx) as res:
+            return {"version": json.load(res).get("gitVersion", "")}
+    except (OSError, ValueError) as err:
+        with open(LOG, "a") as log:
+            log.write(f"\nfplus-gw: the cluster did not say its k3s version: {err}\n")
+        return {"version": ""}
 
 
 class Job(threading.Thread):
@@ -292,6 +360,9 @@ class Job(threading.Thread):
                     open(f"{STATE}/onboarded", "w").close()
             elif self.job["type"] == "join-token":
                 done["result"] = join_token()
+                error = None
+            elif self.job["type"] == "k3s-version":
+                done["result"] = k3s_version(self.job)
                 error = None
             else:
                 error = f"This gateway does not know the job type {self.job['type']}."

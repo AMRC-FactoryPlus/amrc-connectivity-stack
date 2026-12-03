@@ -6,6 +6,14 @@ icon: https://www.sheffield.ac.uk/themes/custom/uos/favicon.svg
 description: The AMRC Connectivity Stack (ACS) is a collection of open-source services developed by the AMRC that enables an end-to-end implementation of the Factory+ framework.
 home: factoryplus.app.amrc.co.uk
 type: application
+annotations:
+  # The k3s and Flux versions this release moves edge clusters to, and
+  # the central Kubernetes versions it supports. The Cluster Manager
+  # reads them from the chart index to say what the next release needs.
+  # They must match edge-helm-charts/charts/platform/ladder.yaml, which
+  # edge-helm-charts/test/platform checks.
+  factoryplus.app.amrc.co.uk/edge-pin: "k3s=v1.35.10+k3s1,flux=2.9.6"
+  factoryplus.app.amrc.co.uk/kubernetes: "1.33-1.36"
 keywords:
   - factoryplus
   - sheffield

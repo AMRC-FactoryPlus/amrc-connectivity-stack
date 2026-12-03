@@ -12,6 +12,10 @@ export const Edge = {
         HelmChart:      "729fe070-5e67-4bc7-94b5-afd75cb42b03",
         K8sTemplate:    "88436128-09a3-4c9c-b7f4-b0e495137265",
         Bootstrap:      "a807d8fc-63ff-48bb-85c7-82b93beb606e",
+        /* Whether we keep a cluster's k3s up to date. */
+        Platform:       "086d28a6-8d4e-48b1-b180-6249c7a8d7b5",
+        /* Where we have got to with each cluster's k3s. */
+        PlatformState:  "a36397b0-df82-49f0-8896-365cf07d1a23",
     },
     Class: {
         Cluster:    "f24d354d-abc1-4e32-98e1-0667b3e40b61",
@@ -30,6 +34,9 @@ export const Edge = {
          * apart from Manage clusters, so the Gateway Depot, which has
          * that, cannot delete clusters. */
         DeleteClusters: "52824e33-e416-4ce8-b094-02b2dfc658ab",
+        /* Change a cluster's platform settings: follow, hold, ring
+         * and maintenance window. */
+        ManagePlatform: "d6fc3f25-41ef-4d0f-9ea0-db442da948bb",
     },
     Resource: {
         GitRepo:        "03827afc-d4dc-11f0-9645-dfc5bcb16bc6",

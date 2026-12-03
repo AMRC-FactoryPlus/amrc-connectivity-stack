@@ -135,6 +135,9 @@
       <div v-else-if="surface === 'edge-cluster'" class="flex min-h-0 flex-1 flex-col p-4">
         <EdgeCluster/>
       </div>
+      <div v-else-if="surface === 'platform-manager'" class="flex min-h-0 flex-1 flex-col p-4">
+        <PlatformManager/>
+      </div>
       <div v-else-if="surface === 'driver-ui'" class="flex gap-4 p-4">
         <div class="flex-1 max-w-xl rounded-lg border p-4">
           <div class="mb-3 flex items-center gap-2 text-xs">
@@ -187,6 +190,7 @@ import ScoutMapDialog from '@components/EdgeManager/Devices/OriginMapEditor/Scou
 import ScoutPicker from '@components/EdgeManager/Devices/OriginMapEditor/Scout/ScoutPicker.vue'
 import DriverCustomUI from '@components/EdgeManager/Devices/OriginMapEditor/DriverCustomUI.vue'
 import EdgeCluster from '@pages/EdgeManager/EdgeClusters/EdgeCluster.vue'
+import PlatformManager from '@pages/PlatformManager/PlatformManager.vue'
 import scoutV2Document from '../test/fixtures/driver-ui/scout-v2.html?raw'
 
 import { devices, drafts, schemas } from './fixtures.js'
@@ -211,6 +215,7 @@ export default {
 
   components: {
     EdgeCluster,
+    PlatformManager,
     ComponentPickerDialog, I3xAccessButton, ISA95, PublishSchema,
     ISA95PlacementPicker, MergeISA95NodeDialog, MoveISA95NodeDialog, NewISA95NodeDialog,
     RawSchemaDialog, SchemaPicker, Schemas, SchemaEditor, Toaster,
@@ -325,6 +330,7 @@ export default {
       if (this.surface === 'scout') return 'Edge Scout'
       if (this.surface === 'driver-ui') return 'Driver interface'
       if (this.surface === 'edge-cluster') return 'Edge cluster'
+      if (this.surface === 'platform-manager') return 'Platform Manager'
       return 'Schemas'
     },
 

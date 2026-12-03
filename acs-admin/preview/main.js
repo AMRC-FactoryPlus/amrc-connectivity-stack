@@ -41,6 +41,7 @@ import * as clusterfx from './cluster-fixtures.js'
 import * as homefx from './home-fixtures.js'
 import { useAlertStore } from '../src/store/useAlertStore.js'
 import { useClusterOnlineStore } from '../src/store/useClusterOnlineStore.js'
+import * as platformfx from './platform-fixtures.js'
 
 window.events = mitt()
 
@@ -78,7 +79,7 @@ const router = createRouter({
       path: '/edge-clusters/:clusteruuid/nodes/:nodeuuid/devices/:deviceuuid',
       component: Preview,
     },
-    { path: '/edge-clusters/:clusteruuid', component: Preview },
+    { path: '/edge-clusters/:clusteruuid', name: 'Cluster', component: Preview },
     /* The nav surface's links go nowhere. */
     { path: '/:any(.*)*', component: Preview },
   ],
@@ -159,18 +160,33 @@ const seed = () => {
     }
     return
   }
-  /* The edge cluster page, with its Delete cluster button. `delete` and
-   * `reporting` are described in cluster-fixtures.js. */
+  /* The edge cluster page, with its Delete cluster button and its
+   * Platform tab. `delete` and `reporting` are described in
+   * cluster-fixtures.js, `platform` (a state key) and `manage` in
+   * platform-fixtures.js. */
   if (surface === 'edge-cluster') {
-    stub(useEdgeClusterStore(), clusterfx.clusters)
-    stub(useNodeStore(), clusterfx.nodes)
+    const platform = query.get('platform')
+    const page = clusterfx.page_fixtures(platform ?? 'stepping-k3s')
+    stub(useEdgeClusterStore(), page.clusters)
+    stub(useNodeStore(), page.nodes)
     stub(useDeploymentStore(), [])
     stub(useDepotGatewayStore(), [])
     useDepotGatewayStore().rxsub = { unsubscribe () {} }
     useAccessStore().check = navfx.USERS.root.check()
     useAccessStore().start = async () => {}
     s.client = clusterfx.make_client(query.get('delete') ?? 'offline',
-      query.get('reporting') ?? 'yes')
+      query.get('reporting') ?? 'yes', platform ?? 'stepping-k3s',
+      query.get('manage') !== '0')
+    return
+  }
+  /* The Platform Manager page, from the fake Cluster Manager. `state`
+   * picks a variant (platform-fixtures.js). */
+  if (surface === 'platform-manager') {
+    stub(useEdgeClusterStore(), platformfx.platform_clusters)
+    useAccessStore().check = navfx.USERS.root.check()
+    useAccessStore().start = async () => {}
+    const state = query.get('state') ?? ''
+    s.client = { Fetch: { fetch: opts => platformfx.platform_fetch(opts, { state }) } }
     return
   }
   /* The ISA-95 hierarchy surfaces write to an in-memory ConfigDB.

@@ -12,7 +12,7 @@ import path                 from "node:path";
 
 import { DepotError }       from "./errors.js";
 
-/* The gateways are amd64, and it is the one K3s binary we serve. */
+/* The gateways are amd64, and it is the one CPU we serve K3s for. */
 const ARCH = "amd64";
 /* The scripts that build the stick, so a new way of building it makes
  * the stick out of date. */

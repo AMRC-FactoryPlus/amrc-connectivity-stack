@@ -737,6 +737,16 @@ clusterManager:
     # -- The repository of the Clusters component
     repository: acs-cluster-manager
   verbosity: "ALL,!service,!token"
+  releases:
+    # -- The chart repository the Platform Manager checks for newer ACS
+    # releases, when ACS isn't deployed by a Flux HelmRelease. With
+    # Flux, it reads the HelmRepository Flux deploys ACS from.
+    url: https://amrc-factoryplus.github.io/amrc-connectivity-stack/build
+  # -- Where edge clusters pull the k3s upgrade, Flux CLI and kubectl
+  # images from, as a map from public registry to a mirror, for example
+  # `{"docker.io": "registry.example.com/dockerhub"}`. Registries not
+  # listed are pulled from directly.
+  platformRegistries: {}
 
 gatewayDepot:
   # -- Whether or not to enable the Gateway Depot, which provisions cell

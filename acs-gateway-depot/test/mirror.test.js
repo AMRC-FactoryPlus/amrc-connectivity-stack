@@ -86,7 +86,12 @@ function autoinstall (arch, mirror, settings = {}) {
     return build_autoinstall({
         box:        { id: "box1", password_hash: "$6$x", inventory: { arch } },
         settings:   { admin_user: "fplus", disk: "/dev/sda", ...settings },
-        payload:    { archive_sha: "a".repeat(64), k3s_for: () => ({ sha: "b".repeat(64) }) },
+        payload:    {
+            archive_sha:    "a".repeat(64),
+            versions:       { K3S_VERSION: "v1.35.10+k3s1" },
+            k3s_for:        () => ({ version: "v1.35.10+k3s1", sha: "b".repeat(64) }),
+            k3s_list:       () => [{ version: "v1.35.10+k3s1", sha: "b".repeat(64) }],
+        },
         public_url: "https://depot.example",
         mirror,
     }).autoinstall;

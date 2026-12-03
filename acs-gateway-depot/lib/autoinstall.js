@@ -97,10 +97,30 @@ function apt_config (mirror, arch, url, has_ca) {
     };
 }
 
+/* Fetch every K3s binary we carry for this CPU onto the gateway: the
+ * pin, which a new cluster gets, and the version before it, for joining
+ * a cluster that has not moved to the pin yet. The gateway then has
+ * what it needs when someone onboards it, and sh/k3s-setup.sh picks the
+ * binary by its checksum. */
+function k3s_commands (payload, arch, public_url, curl) {
+    const versions = payload.versions ?? {};
+    return payload.k3s_list(arch).flatMap(k3s => {
+        const name = k3s.version == versions.K3S_VERSION
+            ? `k3s-${arch}` : `k3s-${arch}-${k3s.version}`;
+        const file = `/target/opt/fplus-gw/payload/${name}`;
+        const url = `${public_url}/v1/payload/k3s/${encodeURIComponent(k3s.version)}/k3s-${arch}`;
+        return [
+            `${curl} -o '${file}' ${url}`,
+            `echo "${k3s.sha}  ${file}" | sha256sum -c`,
+        ];
+    });
+}
+
 export function build_autoinstall (opts) {
     const { box, settings, payload, public_url, progress_token, mirror } = opts;
     const arch = box.inventory.arch;
-    const k3s = payload.k3s_for(arch);
+    /* Fail now if we have no K3s for this CPU at the pin. */
+    payload.k3s_for(arch);
     const curl = "curl -fsS --retry 5 --retry-delay 3"
         + (settings.has_ca ? " --cacert /cdrom/fplus-gw/ca.pem" : "");
 
@@ -147,8 +167,7 @@ export function build_autoinstall (opts) {
                 `${curl} -o /tmp/gateway.tar.gz ${public_url}/v1/payload/gateway-${payload.archive_sha}.tar.gz`,
                 `echo "${payload.archive_sha}  /tmp/gateway.tar.gz" | sha256sum -c`,
                 "tar -xzf /tmp/gateway.tar.gz -C /target/opt/fplus-gw",
-                `${curl} -o /target/opt/fplus-gw/payload/k3s-${arch} ${public_url}/v1/payload/k3s-${arch}`,
-                `echo "${k3s.sha}  /target/opt/fplus-gw/payload/k3s-${arch}" | sha256sum -c`,
+                ...k3s_commands(payload, arch, public_url, curl),
                 write_file("/etc/fplus-gw/gateway.conf", gateway_conf(settings), 600),
                 "install -m 600 /run/fplus-gw/depot.json /target/etc/fplus-gw/depot.json",
                 "if [ -f /cdrom/fplus-gw/ca.pem ]; then install -m 644 /cdrom/fplus-gw/ca.pem /target/etc/fplus-gw/ca.pem; fi",

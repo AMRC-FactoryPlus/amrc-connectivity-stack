@@ -4,18 +4,31 @@
 #
 # Installs K3s and creates or joins the cluster. Sourced by configure.sh.
 #
-# The K3s version is pinned in versions.env. The binary comes from
+# The K3s versions are pinned in versions.env. A new cluster gets
+# K3S_VERSION. When the Gateway Depot onboards a gateway it sets
+# K3S_INSTALL_VERSION and K3S_INSTALL_SHA256, so a gateway joining a
+# cluster gets the version its control plane runs. The binary comes from
 # payload/ if the install media carried one (the shop floor network may
 # not reach GitHub), and is downloaded otherwise. Either way its checksum
-# must match versions.env.
+# must match.
 
 need_root
 # shellcheck disable=SC1091
 . "$GW_ROOT/versions.env"
 
 arch="$(machine_arch)"
-sha_var="K3S_SHA256_${arch}"
-k3s_sha="${!sha_var}"
+k3s_want="${K3S_INSTALL_VERSION:-$K3S_VERSION}"
+k3s_sha="${K3S_INSTALL_SHA256:-}"
+if [ -z "$k3s_sha" ]; then
+    case "$k3s_want" in
+        "$K3S_VERSION") sha_var="K3S_SHA256_${arch}" ;;
+        "${K3S_PREVIOUS:-}") sha_var="K3S_PREVIOUS_SHA256_${arch}" ;;
+        *) die "versions.env has no checksum for K3s $k3s_want." ;;
+    esac
+    k3s_sha="${!sha_var}"
+fi
+
+sha256_of () { sha256sum "$1" | awk '{print $1}'; }
 
 if [ -n "$REGISTRY_MIRROR" ]; then
     log "Pointing K3s at the container mirror $REGISTRY_MIRROR"
@@ -37,27 +50,37 @@ fi
 
 installed="$(/usr/local/bin/k3s --version 2>/dev/null | awk 'NR==1 {print $3}' || true)"
 
-if [ -n "$installed" ] && [ "$installed" != "$K3S_VERSION" ]; then
+if [ -n "$installed" ] && [ "$installed" != "$k3s_want" ]; then
     # Kubernetes only supports moving up one minor version at a time, so an
     # old gateway cannot jump straight to the pinned version.
-    warn "K3s $installed is already installed and this script pins $K3S_VERSION."
+    warn "K3s $installed is already installed and this gateway was asked for $k3s_want."
     warn "This script does not change K3s. Upgrade it one minor version at a time, or reinstall the gateway."
 elif [ -n "$installed" ] && systemctl is-active --quiet k3s k3s-agent 2>/dev/null; then
     log "K3s $installed is already installed and running"
 else
     k3s_tmp="$(mktemp)"
-    if [ -f "$GW_ROOT/payload/k3s-$arch" ]; then
-        log "Using the K3s $K3S_VERSION binary from the install media"
-        cp "$GW_ROOT/payload/k3s-$arch" "$k3s_tmp"
+    # The install media may carry more than one version. Take the one
+    # with the checksum we want.
+    k3s_found=
+    for file in "$GW_ROOT"/payload/k3s-"$arch"*; do
+        [ -f "$file" ] || continue
+        if [ "$(sha256_of "$file")" = "$k3s_sha" ]; then
+            k3s_found="$file"
+            break
+        fi
+    done
+    if [ -n "$k3s_found" ]; then
+        log "Using the K3s $k3s_want binary from the install media"
+        cp "$k3s_found" "$k3s_tmp"
     else
         asset=k3s
         [ "$arch" = arm64 ] && asset=k3s-arm64
-        log "Downloading K3s $K3S_VERSION"
+        log "Downloading K3s $k3s_want"
         curl -fsSL -o "$k3s_tmp" \
-            "https://github.com/k3s-io/k3s/releases/download/${K3S_VERSION//+/%2B}/$asset" \
+            "https://github.com/k3s-io/k3s/releases/download/${k3s_want//+/%2B}/$asset" \
             || die "Could not download K3s. If this network cannot reach GitHub, run stick/fetch.sh on a machine that can and copy payload/ here."
     fi
-    echo "$k3s_sha  $k3s_tmp" | sha256sum -c --quiet || die "The K3s binary does not match the checksum in versions.env."
+    echo "$k3s_sha  $k3s_tmp" | sha256sum -c --quiet || die "The K3s $k3s_want binary does not match its checksum."
     install -m 755 "$k3s_tmp" /usr/local/bin/k3s
     rm -f "$k3s_tmp"
 

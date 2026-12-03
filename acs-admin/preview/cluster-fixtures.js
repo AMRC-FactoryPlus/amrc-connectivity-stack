@@ -2,8 +2,12 @@
  * Copyright (c) University of Sheffield AMRC 2026.
  */
 
-/* An edge cluster with two hosts and two nodes, and a Cluster Manager
- * that answers the delete plan. Not part of the shipped application. */
+/* An edge cluster with two nodes, and a Cluster Manager that answers
+ * the delete plan and the platform routes. With `platform` the cluster
+ * takes the name and hosts of that Platform tab fixture
+ * (platform-fixtures.js). Not part of the shipped application. */
+
+import { platform_cluster, platform_fetch } from './platform-fixtures.js'
 
 export const CLUSTER = 'c0000000-0000-4000-8000-0000000000a1'
 
@@ -19,9 +23,9 @@ export const clusters = [{
   },
 }]
 
-const node = (uuid, name) => ({
+const node = (uuid, name, hostname = 'gateway-1') => ({
   uuid, name,
-  deployment: { cluster: CLUSTER, hostname: 'gateway-1', name },
+  deployment: { cluster: CLUSTER, hostname, name },
   sparkplugAddress: null,
 })
 
@@ -29,6 +33,21 @@ export const nodes = [
   node('n0000000-0000-4000-8000-0000000000a1', 'Press_Line'),
   node('n0000000-0000-4000-8000-0000000000a2', 'Energy_Meters'),
 ]
+
+/** The cluster list and nodes for the page, as the Platform tab
+ * fixture `platform` if there is one. */
+export function page_fixtures (platform) {
+  if (!platform) return { clusters, nodes }
+  const p = platform_cluster(platform)
+  const first = p.hosts[0].hostname
+  return {
+    clusters: [{ ...clusters[0], name: p.name, status: { hosts: p.hosts } }],
+    nodes: [
+      node('n0000000-0000-4000-8000-0000000000a1', 'Press_Line', first),
+      node('n0000000-0000-4000-8000-0000000000a2', 'Energy_Meters', first),
+    ],
+  }
+}
 
 /* `delete` is `offline` (may delete), `online` (may, but the cluster is
  * still running), `none` (no Delete clusters permission), `running` (a
@@ -44,7 +63,7 @@ const FAILED = { state: 'failed', step: 'Removing repository', error: 'The Git s
  * Directory has no monitor for it). */
 const MONITOR = 'm0000000-0000-4000-8000-0000000000a1'
 
-export function make_client (mode, reporting = 'yes') {
+export function make_client (mode, reporting = 'yes', platform = null, manage = true) {
   const plan = job => ({
     allowed: mode !== 'none',
     name: 'Cell 4 gateway',
@@ -69,7 +88,10 @@ export function make_client (mode, reporting = 'yes') {
   }
   return {
     Fetch: {
-      fetch: async ({ method }) => {
+      fetch: async opts => {
+        const { method } = opts
+        const reply = await platform_fetch(opts, { manage, key: platform })
+        if (reply) return reply
         if (method === 'DELETE') {
           script = [...after]
           return { status: 202, json: async () => null }

@@ -8,9 +8,15 @@ import yaml from "yaml";
 import { UUIDs, ServiceError, k8sname } from "@amrc-factoryplus/service-client";
 
 import { Checkout } from "./checkout.js";
+import { SHARED_FOLDER, flux_folder } from "./ladder.js";
+import { kustomization_folder } from "./platform-steps.js";
 import { Git, Edge } from "./uuids.js";
 
-const FLUX_VERSION = "2.7.5";
+/* The version of the repo layout we write. Changing it makes every
+ * cluster's repo be written again. It was the Flux version when every
+ * cluster ran the same Flux; Flux versions now move per cluster, and
+ * a rewrite keeps the Flux folder each cluster is on. */
+const REPO_LAYOUT = "2.7.5";
 
 const README = `
 This repo is managed by the Edge Deployment Operator.
@@ -92,7 +98,7 @@ export class Update extends Action {
         await this.address();
         await this.accounts();
         await this.repo();
-        this.update({ ready: true, fluxVersion: FLUX_VERSION });
+        this.update({ ready: true, fluxVersion: REPO_LAYOUT });
         this.log("Cluster %s is ready", this.name());
     }
 
@@ -116,7 +122,7 @@ export class Update extends Action {
     check_flux_version () {
         const { uuid, status } = this;
 
-        if (status.fluxVersion == FLUX_VERSION)
+        if (status.fluxVersion == REPO_LAYOUT)
             return;
 
         this.log("Flux for %s is out of date, updating", uuid);
@@ -183,10 +189,10 @@ export class Update extends Action {
         await this.cdb.put_config(Git.App.Config, uuid, { path });
         await this.cdb.class_add_member(group.uuid, uuid);
 
-        const flux = await this.flux();
-
         this.log("Checking out repo %s", uuid);
         const co = await Checkout.clone({ fplus: this.fplus, uuid });
+        const folder = await this.flux_folder(co);
+        const flux = await this.flux(folder);
         await co.mkdir("by-hand");
         await co.write_file("README.md", README);
 
@@ -201,7 +207,19 @@ export class Update extends Action {
         this.update({ self_link });
     }
 
-    async flux() {
+    /* The Flux folder the cluster's flux-system Kustomization applies.
+     * A cluster keeps the folder it is on, because the Cluster Manager
+     * moves Flux one version at a time with a migrate step between. A
+     * new cluster starts on this release's pinned Flux. */
+    async flux_folder (co) {
+        const have = kustomization_folder(
+            await co.read_file("edo", "cluster", "flux-system.yaml"));
+        if (have) return have;
+        const ladder = await this.op.platform?.load_ladder();
+        return ladder ? flux_folder(ladder.pin.flux) : SHARED_FOLDER;
+    }
+
+    async flux(folder) {
         const { uuid, spec } = this;
         const name = this.name();
         const git = this.fplus.Git;
@@ -240,6 +258,11 @@ export class Update extends Action {
 
         if (spec.bare)
             delete flux["flux-system.yaml"];
+        else if (folder) {
+            for (const doc of flux["flux-system.yaml"] ?? [])
+                if (doc.kind == "Kustomization")
+                    doc.spec.path = `./${folder}`;
+        }
 
         return flux;
     }

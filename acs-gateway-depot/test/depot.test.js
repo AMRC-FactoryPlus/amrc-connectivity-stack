@@ -57,13 +57,19 @@ class FakeClusters {
     async unenrol (uuid) { this.calls.push(["unenrol", uuid]); }
 }
 
+const PIN = "v1.35.10+k3s1";
+const PREVIOUS = "v1.34.13+k3s1";
+const SHA = { [PIN]: "b".repeat(64), [PREVIOUS]: "c".repeat(64) };
+
 const payload = {
-    versions:       { K3S_VERSION: "v1.34.13+k3s1" },
+    versions:       { K3S_VERSION: PIN, K3S_PREVIOUS: PREVIOUS },
     archive_sha:    "a".repeat(64),
-    k3s_for:        arch => {
-        if (arch != "amd64") throw new DepotError(409, "no binary");
-        return { sha: "b".repeat(64), file: "/nonexistent" };
+    k3s_for:        (arch, version = PIN) => {
+        if (arch != "amd64" || !SHA[version]) throw new DepotError(409, "no binary");
+        return { version, sha: SHA[version], file: "/nonexistent" };
     },
+    k3s_list:       arch => arch == "amd64"
+        ? [PIN, PREVIOUS].map(v => payload.k3s_for(arch, v)) : [],
 };
 
 const defaults = {
@@ -115,17 +121,18 @@ async function ready (depot, m, extra = {}) {
 }
 
 function report (m, phase, more = {}) {
+    const { k3s = "", ...rest } = more;
     return {
         secret: m.secret, phase,
         report: {
             hostname: `fpcgw-${m.inventory.serial.toLowerCase()}`,
-            north: "enp1s0", south: "enp2s0", k3s: "",
+            north: "enp1s0", south: "enp2s0", k3s,
             nics: [
                 { name: "enp1s0", mac: "00:00:00:00:00:01", link: true, ipv4: "10.9.0.7/24" },
                 { name: "enp2s0", mac: "00:00:00:00:00:02", link: true, ipv4: "192.168.1.200/24" },
             ],
         },
-        ...more,
+        ...rest,
     };
 }
 
@@ -320,6 +327,9 @@ test("onboarding creates a cluster, enrols it and hands the gateway a token once
     assert.equal(job.mode, "create");
     assert.equal(job.token, "token-for-cluster-Tapeline");
     assert.equal(job.bootstrap_url, "http://cm/cluster-Tapeline/bootstrap");
+    /* A new cluster is created at the release pin. */
+    assert.equal(job.k3s_version, PIN);
+    assert.equal(job.k3s_sha256, SHA[PIN]);
     /* It is handed over once. */
     assert.equal(collect(depot, m, { busy: true }), undefined);
 
@@ -384,7 +394,7 @@ test("joining asks the first gateway for a token and passes it on", async () => 
     await until(() => (token_job = depot.checkin(first.id, report(first, "onboarded"), "10.9.0.7").job));
     assert.equal(token_job.type, "join-token");
     depot.checkin(first.id, report(first, "onboarded",
-        { job_done: { id: token_job.id, ok: true, result: { token: "K10::join" } } }), "10.9.0.7");
+        { job_done: { id: token_job.id, ok: true, result: { token: "K10::join", version: PIN } } }), "10.9.0.7");
 
     let join_job;
     await until(() => (join_job = collect(depot, second)));
@@ -392,8 +402,178 @@ test("joining asks the first gateway for a token and passes it on", async () => 
     assert.equal(join_job.k3s_token, "K10::join");
     /* The first gateway's northbound address. */
     assert.equal(join_job.k3s_url, "https://10.9.0.7:6443");
+    assert.equal(join_job.k3s_version, PIN);
+    assert.equal(join_job.k3s_sha256, SHA[PIN]);
     /* Joining needs no enrolment token: the cluster is already enrolled. */
     assert.equal(clusters.calls.filter(c => c[0] == "enrol").length, 1);
+});
+
+/* Make `first` the onboarded first gateway of cluster Cell, reporting
+ * that it runs k3s `k3s`. */
+async function first_gateway (depot, clusters, first, k3s = "") {
+    await ready(depot, first);
+    await depot.onboard(first.id, { mode: "create", cluster_name: "Cell" }, "alice@R");
+    let job;
+    await until(() => (job = collect(depot, first)));
+    clusters.hosts.set("cluster-Cell", ["fpcgw-first"]);
+    depot.checkin(first.id, report(first, "onboarded",
+        { k3s, job_done: { id: job.id, ok: true } }), "10.9.0.7");
+    await until(() => depot.get(first.id).onboard.reported);
+}
+
+/* Join `second` to the cluster of `first`, which hands over a token and
+ * says its API server runs `version`. Resolves to the join job, or to
+ * undefined if the join failed. */
+async function join_first (depot, first, second, version, k3s = "") {
+    await depot.onboard(second.id, { mode: "join", server: first.id }, "alice@R");
+    let token_job;
+    await until(() => (token_job = depot.checkin(first.id,
+        report(first, "onboarded", { k3s }), "10.9.0.7").job));
+    depot.checkin(first.id, report(first, "onboarded", { k3s,
+        job_done: { id: token_job.id, ok: true, result: { token: "K10::join", version } } }),
+        "10.9.0.7");
+    let join_job;
+    await until(() => (join_job = collect(depot, second))
+        || depot.get(second.id).state == State.Failed);
+    return join_job;
+}
+
+test("a gateway joins a cluster still on the previous k3s at that version", async () => {
+    const { clusters, depot } = await setup();
+    const first = machine("FIRST"), second = machine("SECOND");
+    await first_gateway(depot, clusters, first, PREVIOUS);
+    await ready(depot, second);
+
+    const job = await join_first(depot, first, second, PREVIOUS, PREVIOUS);
+    assert.equal(job.k3s_version, PREVIOUS);
+    assert.equal(job.k3s_sha256, SHA[PREVIOUS]);
+});
+
+test("the API server's version wins over the version the first gateway reported", async () => {
+    const { clusters, depot } = await setup();
+    const first = machine("FIRST"), second = machine("SECOND");
+    /* Its binary is on the pin, and its API server has not restarted. */
+    await first_gateway(depot, clusters, first, PIN);
+    await ready(depot, second);
+
+    const job = await join_first(depot, first, second, PREVIOUS, PIN);
+    assert.equal(job.k3s_version, PREVIOUS);
+});
+
+test("an agent that does not say its API server's version is judged by its report", async () => {
+    const { clusters, depot } = await setup();
+    const first = machine("FIRST"), second = machine("SECOND");
+    await first_gateway(depot, clusters, first, PREVIOUS);
+    await ready(depot, second);
+
+    const job = await join_first(depot, first, second, undefined, PREVIOUS);
+    assert.equal(job.k3s_version, PREVIOUS);
+});
+
+test("a cluster on neither carried k3s is refused with 'Upgrade this cluster first'", async () => {
+    const { clusters, depot } = await setup();
+    const first = machine("FIRST"), second = machine("SECOND");
+    await first_gateway(depot, clusters, first);
+    await ready(depot, second);
+
+    /* The first gateway reported no version, so the form takes the
+     * join, and the token job's answer refuses it. */
+    const job = await join_first(depot, first, second, "v1.33.9+k3s1");
+    assert.equal(job, undefined);
+    const box = depot.get(second.id);
+    assert.equal(box.state, State.Failed);
+    assert.match(box.onboard.error, /^Upgrade this cluster first\./);
+    assert.match(box.onboard.error, /v1\.33\.9\+k3s1/);
+    assert.match(box.onboard.error, new RegExp(`${PIN.replace(/[.+]/g, "\\$&")} or ${PREVIOUS.replace(/[.+]/g, "\\$&")}`));
+});
+
+test("a join to a cluster on an old k3s is refused on the form", async () => {
+    const { clusters, depot } = await setup();
+    const first = machine("FIRST"), second = machine("SECOND");
+    await first_gateway(depot, clusters, first, "v1.33.9+k3s1");
+    await ready(depot, second);
+    /* Keep the first gateway's report current. */
+    depot.checkin(first.id, report(first, "onboarded", { k3s: "v1.33.9+k3s1" }), "10.9.0.7");
+
+    await assert.rejects(
+        depot.onboard(second.id, { mode: "join", server: first.id }, "alice@R"),
+        e => e instanceof DepotError && e.status == 409
+            && /^Upgrade this cluster first\. Its control plane runs k3s v1\.33\.9\+k3s1/.test(e.message));
+    /* Nothing was started. */
+    assert.equal(depot.get(second.id).state, State.Ready);
+    assert.equal(depot.checkin(first.id, report(first, "onboarded"), "10.9.0.7").job, undefined);
+});
+
+test("a join by address asks the cluster its k3s version first", async () => {
+    const { depot } = await setup();
+    const m = machine();
+    await ready(depot, m);
+    const body = { mode: "join", k3s_url: "https://cluster.example:6443", k3s_token: "K10abc::id.secret" };
+
+    await depot.onboard(m.id, body, "alice@R");
+    let probe;
+    await until(() => (probe = collect(depot, m)));
+    assert.equal(probe.type, "k3s-version");
+    assert.equal(probe.k3s_url, body.k3s_url);
+    assert.equal(probe.k3s_token, body.k3s_token);
+    depot.checkin(m.id, report(m, "ready",
+        { job_done: { id: probe.id, ok: true, result: { version: PREVIOUS } } }), "10.0.0.9");
+
+    let job;
+    await until(() => (job = collect(depot, m)));
+    assert.equal(job.type, "onboard");
+    assert.equal(job.mode, "join");
+    assert.equal(job.k3s_version, PREVIOUS);
+    assert.equal(job.k3s_sha256, SHA[PREVIOUS]);
+});
+
+test("a join by address is refused when the cluster will not say its version", async () => {
+    const { depot } = await setup();
+    const m = machine();
+    await ready(depot, m);
+
+    await depot.onboard(m.id,
+        { mode: "join", k3s_url: "https://cluster.example:6443", k3s_token: "K10abc::server:pw" },
+        "alice@R");
+    let probe;
+    await until(() => (probe = collect(depot, m)));
+    depot.checkin(m.id, report(m, "ready",
+        { job_done: { id: probe.id, ok: true, result: { version: "" } } }), "10.0.0.9");
+    await until(() => depot.get(m.id).state == State.Failed);
+    assert.match(depot.get(m.id).onboard.error, /could not find out which k3s version/);
+    assert.match(depot.get(m.id).onboard.error, /k3s token create/);
+    assert.equal(collect(depot, m), undefined);
+});
+
+test("a join by address to a newer cluster is refused", async () => {
+    const { depot } = await setup();
+    const m = machine();
+    await ready(depot, m);
+
+    await depot.onboard(m.id,
+        { mode: "join", k3s_url: "https://cluster.example:6443", k3s_token: "K10abc::id.secret" },
+        "alice@R");
+    let probe;
+    await until(() => (probe = collect(depot, m)));
+    depot.checkin(m.id, report(m, "ready",
+        { job_done: { id: probe.id, ok: true, result: { version: "v1.36.2+k3s1" } } }), "10.0.0.9");
+    await until(() => depot.get(m.id).state == State.Failed);
+    assert.match(depot.get(m.id).onboard.error, /newer than this Gateway Depot's k3s/);
+});
+
+test("the gateway is told to fetch every k3s binary the Depot carries", async () => {
+    const { depot } = await setup();
+    const m = machine();
+    depot.scout(m, "10.0.0.5");
+    await depot.approve(m.id, SETTINGS, "alice@R");
+    const late = depot.scout(m, "10.0.0.5").autoinstall.autoinstall["late-commands"];
+
+    assert.ok(late.some(c => c.endsWith(
+        `-o '/target/opt/fplus-gw/payload/k3s-amd64' https://depot.example/v1/payload/k3s/${encodeURIComponent(PIN)}/k3s-amd64`)));
+    assert.ok(late.includes(`echo "${SHA[PIN]}  /target/opt/fplus-gw/payload/k3s-amd64" | sha256sum -c`));
+    assert.ok(late.some(c => c.endsWith(
+        `-o '/target/opt/fplus-gw/payload/k3s-amd64-${PREVIOUS}' https://depot.example/v1/payload/k3s/${encodeURIComponent(PREVIOUS)}/k3s-amd64`)));
+    assert.ok(late.includes(`echo "${SHA[PREVIOUS]}  /target/opt/fplus-gw/payload/k3s-amd64-${PREVIOUS}" | sha256sum -c`));
 });
 
 test("a replacement keeps the hostname, takes over the cluster and retires the old gateway", async () => {

@@ -15,6 +15,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import NavRail from '../src/components/Nav/NavRail.vue'
 import NavPanel from '../src/components/Nav/NavPanel.vue'
 import { useLayoutStore } from '../src/store/layoutStore.js'
+import { usePlatformStore } from '../src/store/usePlatformStore.js'
 import EdgeNav from '../src/components/Nav/EdgeNav.vue'
 import PageGate from '../src/components/PageGate.vue'
 import { SidebarProvider } from '../src/components/ui/sidebar'
@@ -71,7 +72,7 @@ async function mount (render, check) {
   await router.isReady()
   app.mount(el)
   await nextTick()
-  return { el, access, layout: useLayoutStore(pinia) }
+  return { el, access, pinia, layout: useLayoutStore(pinia) }
 }
 
 const areas = el => [...el.querySelectorAll('nav button')].map(b => b.getAttribute('aria-label'))
@@ -149,8 +150,17 @@ describe('NavPanel', () => {
 
   it('holds the cluster tree in Edge', async () => {
     const { el } = await panel(make_checker({ status: Status.Ready, root: true }), 'edge')
-    expect(links(el)).toEqual(['Gateway Depot', 'Bridges', 'Cassettes'])
+    expect(links(el)).toEqual(['Gateway Depot', 'Bridges', 'Cassettes', 'Platform Manager'])
     expect(el.textContent).toContain('cluster tree')
+  })
+
+  it('counts blocked edge clusters on Platform Manager', async () => {
+    const { el, pinia } = await panel(make_checker({ status: Status.Ready, root: true }), 'edge')
+    usePlatformStore(pinia).estate = { clusters: [
+      { state: { status: 'blocked', reason: 'image-pull' } }, { state: { status: 'on-pin' } }] }
+    await nextTick()
+    const badge = el.querySelector('[aria-label="1 edge cluster blocked"]')
+    expect(badge?.textContent.trim()).toBe('1')
   })
 
   it('shows nothing for an area the user can not use, and nothing on Home', async () => {

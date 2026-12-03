@@ -10,7 +10,6 @@ import rx               from "rxjs";
 
 import * as rxx         from "@amrc-factoryplus/rx-util";
 
-import { Edge }             from "./uuids.js";
 
 const LABELS = {
     host:           "kubernetes.io/hostname",
@@ -24,8 +23,11 @@ export class Nodes {
         this.cluster = opts.cluster;
         this.kc = opts.kubeconfig;
         this.namespace = opts.namespace;
+        /* Whether this cluster runs system-upgrade-controller, so the
+         * Cluster Manager may write k3s upgrade Plans for it. */
+        this.upgrade_controller = !!opts.upgrade_controller;
+        this.status = opts.status;
 
-        this.cdb = this.fplus.ConfigDB;
         this.log = this.fplus.debug.log.bind(this.fplus.debug, "hosts");
 
         this.nodes = this.nodes_observable();
@@ -72,15 +74,14 @@ export class Nodes {
     }
 
     nodes_update (nodes) {
-        const cdb = this.fplus.ConfigDB;
-        const app = Edge.App.ClusterStatus;
-
         return rx.of(nodes.valueSeq().toArray()).pipe(
             rx.tap(hosts => 
                 this.log("Updating hosts for %s: %o", this.cluster, hosts)),
-            rx.map(hosts => ({ hosts })),
-            rx.mergeMap(data => 
-                cdb.patch_config(app, this.cluster, "merge", data)),
+            rx.map(hosts => ({
+                hosts,
+                upgrade_controller: this.upgrade_controller,
+            })),
+            rx.mergeMap(data => this.status.patch(data)),
             rxx.retry_backoff(5000,
                 e => this.log("Status update error: %s", e)),
         );

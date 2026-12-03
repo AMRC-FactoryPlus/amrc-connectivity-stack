@@ -10,13 +10,9 @@ import util from "util";
 import concat_stream from "concat-stream";
 import rx from "rxjs";
 
-import { ServiceError } from "@amrc-factoryplus/service-client";
-
-import { Edge } from "./uuids.js";
-
 export class Kubeseal {
     constructor (opts) {
-        this.cdb = opts.fplus.ConfigDB;
+        this.status = opts.status;
         this.log = opts.fplus.debug.log.bind(opts.fplus.debug, "kubeseal");
 
         this.cluster = opts.cluster;
@@ -67,15 +63,7 @@ export class Kubeseal {
     }
 
     push_kubeseal (cert) {
-        const app = Edge.App.ClusterStatus;
-        const data = { kubeseal_cert: cert };
-
-        return this.cdb.patch_config(app, this.cluster, "merge", data)
-            .catch(err => {
-                if (!(err instanceof ServiceError && err.status == 404))
-                    throw err;
-                return this.cdb.put_config(app, this.cluster, data);
-            })
+        return this.status.patch({ kubeseal_cert: cert })
             .then(() => this.log("Updated Kubeseal certificate"));
     }
 }

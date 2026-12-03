@@ -406,7 +406,11 @@ time, each to the limit, and merges them in time order, holding at most
 twice the limit. `I3X_HISTORY_MAX_RANGE_MS` (default 0, no cap) caps the
 range one request reads, from its start. A request either limit cuts
 short is answered with HTTP 206 and a top-level `responseDetail`, as
-i3X 1.0 requires of a server-imposed limit.
+i3X 1.0 requires of a server-imposed limit. `/info` gives the limits in
+`capabilities.query` (`historyMaxValues`, and `historyMaxRangeMs` when
+set), beside `maxDepthCap`, so a client that gets a 206 knows that an
+element with `historyMaxValues` values was cut and reads on from its
+last timestamp.
 
 ### subscriptions.ts
 

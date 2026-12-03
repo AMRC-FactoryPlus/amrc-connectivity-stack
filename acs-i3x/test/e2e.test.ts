@@ -718,6 +718,7 @@ describe("E2E Compliance Tests", () => {
             expect(res.body.result.capabilities.query).toEqual({
                 history: true,
                 maxDepthCap: 4,
+                historyMaxValues: 10_000,
             });
         });
     });

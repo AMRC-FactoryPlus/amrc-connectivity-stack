@@ -122,7 +122,7 @@ function mockSubscriptions() {
 const NS_NAME = "TestNamespace";
 const NS_URI = "urn:test:namespace";
 
-function createApp(opts: { maxDepthCap?: number; debug?: any } = {}) {
+function createApp(opts: { maxDepthCap?: number; historyMaxRangeMs?: number; debug?: any } = {}) {
     const objectTree = mockObjectTree();
     const valueCache = mockValueCache();
     const history = mockHistory(objectTree);
@@ -134,6 +134,7 @@ function createApp(opts: { maxDepthCap?: number; debug?: any } = {}) {
         history: history as any,
         subscriptions: subscriptions as any,
         maxDepthCap: opts.maxDepthCap,
+        historyMaxRangeMs: opts.historyMaxRangeMs,
         debug: opts.debug,
     });
 
@@ -233,7 +234,7 @@ describe("APIv1", () => {
                  * outside the release pipeline. */
                 serverVersion: "dev",
                 capabilities: {
-                    query: { history: true },
+                    query: { history: true, historyMaxValues: 10_000 },
                     update: { current: false, history: false },
                     subscribe: { stream: true },
                 },
@@ -248,7 +249,22 @@ describe("APIv1", () => {
             expect(res.body.result.capabilities.query).toEqual({
                 history: true,
                 maxDepthCap: 5,
+                historyMaxValues: 10_000,
             });
+        });
+
+        it("advertises the history limits, the range only when configured", async () => {
+            const { app } = createApp({ historyMaxRangeMs: 86_400_000 });
+            const res = await request(app).get("/info");
+
+            expect(res.body.result.capabilities.query).toEqual({
+                history: true,
+                historyMaxValues: 10_000,
+                historyMaxRangeMs: 86_400_000,
+            });
+            const { app: plain } = createApp();
+            const none = await request(plain).get("/info");
+            expect(none.body.result.capabilities.query).not.toHaveProperty("historyMaxRangeMs");
         });
 
         it("omits maxDepthCap when unconfigured (0)", async () => {

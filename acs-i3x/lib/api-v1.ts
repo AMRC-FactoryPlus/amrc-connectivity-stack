@@ -615,11 +615,20 @@ export class APIv1 {
 
     /**
      * GET /info — returns spec version, server name/version, and capability flags.
+     * Beside the flags i3X 1.0 defines, `query` gives the server's own
+     * limits, so a client that gets an HTTP 206 can tell what was cut:
+     * `maxDepthCap` when set, `historyMaxValues` always (a history
+     * element with that many values may have more) and
+     * `historyMaxRangeMs` when set.
      **/
     get_info(_req: Request, res: Response): void {
         const query: Record<string, any> = { history: true };
         if (this.maxDepthCap > 0) {
             query.maxDepthCap = this.maxDepthCap;
+        }
+        query.historyMaxValues = this.history.historyMaxValues;
+        if (this.historyMaxRangeMs > 0) {
+            query.historyMaxRangeMs = this.historyMaxRangeMs;
         }
         res.json({
             specVersion: I3X_SPEC_VERSION,

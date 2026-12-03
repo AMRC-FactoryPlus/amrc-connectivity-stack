@@ -221,6 +221,21 @@ that: 30 minutes idle and 10 hours in all by default, or the
 login page. Logout ends the Keycloak session, which also signs the
 person out of Grafana and the visualiser.
 
+For unattended displays the Admin takes the same Grafana-style URL
+login as the visualiser: `https://admin.<acs-base>/?auth_token=<JWT>#/activity`
+signs in with that token and takes it out of the address bar at once.
+The token can also sit in the route's own query
+(`#/activity?auth_token=<JWT>`). Polyptic's credential profiles put it
+before the `#`, refreshing it themselves from a service-account client.
+The Admin cannot renew such a token, so give the client a long
+`accessTokenLifespan`, and grant its principal what the page needs (i3X
+read for Live Activity). When the token expires or a service refuses
+it, the Admin goes to the Keycloak sign-in page.
+
+The Admin's page refuses to be framed (`frame-ancestors 'none'`), so a
+display that frames pages, such as Polyptic, opens it in a window
+instead.
+
 Without Keycloak the Admin keeps its own username and password form.
 
 ## How services validate the JWT

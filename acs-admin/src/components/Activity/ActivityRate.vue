@@ -63,6 +63,11 @@ const measured = computed(() => first.value >= 0)
 const span = computed(() => measured.value ? steps.value - 1 - first.value : 0)
 const ymax = computed(() => nice_max(Math.max(0, ...(tops.value.at(-1)?.top ?? []).filter(v => v != null))))
 
+const scale = computed(() => [
+  { top: '0%', text: short.format(ymax.value) },
+  { top: '50%', text: short.format(ymax.value / 2) },
+])
+
 const frac = i => span.value ? (i - first.value) / span.value : 0
 const y = v => (100 - v / ymax.value * 100).toFixed(2)
 const at = (i, v) => span.value ? [`${(frac(i) * 100).toFixed(2)},${y(v)}`] : [`0,${y(v)}`, `100,${y(v)}`]
@@ -129,16 +134,18 @@ const tip = computed(() => {
       </p>
     </div>
 
-    <div class="grid grid-cols-[2rem_minmax(0,1fr)] gap-1.5">
-      <div class="-my-1.5 flex h-32 flex-col justify-between text-right text-[10.5px] tabular-nums text-slate-500 dark:text-slate-400" aria-hidden="true">
-        <span>{{ short.format(ymax) }}</span><span>{{ short.format(ymax / 2) }}</span><span>0</span>
-      </div>
+    <!-- The scale sits on its lines inside the graph, so the graph has
+         the card's full width. The bottom line is 0. -->
+    <div class="mt-3">
       <div class="relative h-32" :class="measured ? 'cursor-crosshair' : ''" role="img"
           aria-label="Updates a minute for each site, stacked, over up to the last 10 minutes"
           @mousemove="move" @mouseleave="hover = -1">
         <div class="absolute inset-x-0 top-0 border-t border-slate-100 dark:border-slate-800"></div>
         <div class="absolute inset-x-0 top-1/2 border-t border-slate-100 dark:border-slate-800"></div>
         <div class="absolute inset-x-0 bottom-0 border-t border-slate-200 dark:border-slate-700"></div>
+        <span v-for="l in scale" :key="l.top" aria-hidden="true"
+            class="pointer-events-none absolute left-0 z-[1] -translate-y-full pb-0.5 text-[10.5px] leading-none tabular-nums text-slate-500 dark:text-slate-400"
+            :style="{ top: l.top }">{{ l.text }}</span>
         <svg v-if="measured" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"
             class="absolute inset-0 size-full overflow-visible">
           <g v-for="d in drawn" :key="d.key" class="transition-opacity" :class="d.faded ? 'opacity-25' : ''">
@@ -163,7 +170,7 @@ const tip = computed(() => {
         </template>
       </div>
     </div>
-    <div class="flex justify-between pl-[2.375rem] text-[11px] text-slate-500 dark:text-slate-400" aria-hidden="true">
+    <div class="flex justify-between text-[11px] text-slate-500 dark:text-slate-400" aria-hidden="true">
       <span v-for="(t, i) in axis" :key="i">{{ t }}</span>
     </div>
 

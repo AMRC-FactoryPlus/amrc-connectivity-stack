@@ -89,8 +89,9 @@ const text_param = v => typeof v === 'string' && v ? v : null
 const show_stream = ref((STREAMS.includes(route.query.stream) ? route.query.stream
   : localStorage.getItem(STREAM_KEY)) !== 'hidden')
 const place = ref(text_param(route.query.site) ?? 'all')
-/* Whether updates flash green, in the table, the cards and the stream.
- * On unless the address says flash=off. */
+/* Whether the stream's rows light up green as updates come in. On
+ * unless the address says flash=off. The table's edge flash and the
+ * cards' flash stay either way. */
 const flashes = ref(route.query.flash !== 'off')
 const order = shallowRef([])
 /* Each device's rate as last worked out, every SORT ms. A device that
@@ -142,7 +143,7 @@ const live = useI3xLive(items => {
   for (const [d, its] of by_device) {
     record(stats_of(d), t)
     events.push({ key: ++seq, t, uuid: d, items: its })
-    if (!paused.value && flashes.value) {
+    if (!paused.value) {
       const comp = view.value === 'cards' ? cards.value : table.value
       comp?.flash(d, ...FLASH[view.value])
     }

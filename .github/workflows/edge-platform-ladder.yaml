@@ -38,7 +38,7 @@ jobs:
 
       - name: Install dependencies
         working-directory: edge-helm-charts/test/platform
-        run: npm ci --no-audit --no-fund
+        run: npm install --no-audit --no-fund
 
       - name: Run the checks
         working-directory: edge-helm-charts/test/platform

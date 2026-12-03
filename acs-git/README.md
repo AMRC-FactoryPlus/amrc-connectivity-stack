@@ -1,4 +1,80 @@
-> **Note**
-> The AMRC Connectivity Stack is an open-source implementation of the AMRC's [Factory+ Framework](https://factoryplus.app.amrc.co.uk/).
+# ACS Git server
 
-The [COMPONENT] component of the AMRC Connectivity Stack.
+The Git server (`acs-git`) is the Factory+ service that hosts the Git repositories ACS uses to deploy to edge clusters, with sign-in and permissions from Factory+. This README is for contributors and for operators who need to know how the service runs. How to clone, mirror and grant access to the repositories is in [Git server](../docs/services/git-server.md).
+
+| | |
+|---|---|
+| Type | Central service |
+| Status | Stable |
+| Language | JavaScript (ES modules) |
+| Image | `ghcr.io/amrc-factoryplus/acs-git` |
+| Helm values key | `git` in `deploy/values.yaml` |
+| Factory+ service | `Git` (`7adf4db0-2e7b-4a68-ab9d-376f4c5ce14b`) |
+
+## What it does
+
+Edge clusters deploy with Flux, which reads what to run from Git repositories, and many edge clusters cannot reach the internet. So ACS runs its own Git server on the central cluster. It holds `shared/helm`, the edge Helm charts that service setup commits on every install and upgrade, and one `cluster/<name>` repository of Flux manifests for each edge cluster, which the Cluster Manager creates.
+
+The server runs Git's own `git-http-backend` as a CGI program behind an Express app, so any Git client can clone and push over HTTP. For each request:
+
+- A repository is a ConfigDB object of the Git repository class (`d25f2afc-1ab8-4d27-b51b-d02314624e3e`), with an entry in the Git repository configuration application (`38d62a93-b6b4-4f63-bad4-d433e3eaff29`). The entry's `path`, such as `shared/helm`, gives the repository its address.
+- A clone or fetch needs the `Pull` permission on the repository, and a push needs `Push`. Grants on a repository group (class `b03d4dfe-7e78-4252-8e62-af594cf316c9`) cover every repository in it.
+- A repository with a configuration entry and no storage yet is created, empty, on first access.
+
+The server does three more things:
+
+- **Mirroring.** A configuration entry's `pull` property names an external repository and branch to copy into a branch here, on an interval (one hour by default). Credentials for a private repository come from Kubernetes Secrets mounted at `/git-secrets` (`lib/auto-pull.js`).
+- **Hooks.** A configuration entry's `hooks` property names a hook to run when a branch moves. The one hook, `schemas`, loads the metric schemas in the branch into the ConfigDB (`lib/hooks/schemas.js`).
+- **Status.** It tracks the latest commit of every branch of every repository and publishes it in the birth of its Sparkplug node (`<acs.organisation>-Service-Core/Git`) and through change-notify, so a client can see when a branch moves.
+
+Repository data is kept on the `git-storage` PersistentVolumeClaim (2Gi). The claim has the `helm.sh/resource-policy: keep` annotation, so uninstalling the chart leaves it in place, and deleting a repository's configuration entry does not delete its storage.
+
+## Configuration
+
+| Helm value | Default | Meaning |
+|---|---|---|
+| `git.enabled` | `true` | Deploy the Git server. Edge deployments need it |
+| `git.image.repository` | `acs-git` | The image to run. The registry and tag follow the chart-wide `acs` settings unless you set `git.image.registry` or `git.image.tag` |
+| `git.verbosity` | `"ALL,!service,!token"` | Debug log tags, passed as `VERBOSE` |
+| `git.mqttWatchdogTimeout` | `300` | Exit, so Kubernetes restarts the pod, after this many seconds with no MQTT connection and no attempt to connect. `0` turns the check off |
+| `git.credentialsSecrets` | Not set | A list of Secret names to mount at `/git-secrets` for mirroring private repositories. It is not in `deploy/values.yaml`, and [Mirror a private repository](../docs/services/git-server.md#mirror-a-private-repository) shows how to use it |
+
+The size of the storage claim is fixed at 2Gi in `deploy/templates/git/git.yaml` and is not a value.
+
+The chart sets the service's environment in the same file. Besides the standard settings every ACS service reads (`REALM`, `HOSTNAME`, `SERVER_KEYTAB`, `PORT`, `DIRECTORY_URL`, `VERBOSE`), the Git server reads these:
+
+| Variable | Meaning |
+|---|---|
+| `DATA_DIR` | Where the storage claim is mounted. The repositories are in `repo/` under it, one directory per repository UUID |
+| `DATA_CHANGED_FIFO` | A named pipe that Git's `post-update` hook writes to after a push, so the server sees the change at once |
+| `GIT_EXEC_PATH` | Where the image's Git keeps `git-http-backend` |
+| `HTTP_API_URL` | The external URL, `git.<baseUrl>`, used in the Sparkplug birth |
+| `SECRETS_DIR` | Where the mirroring credentials are mounted |
+| `MQTT_WATCHDOG_TIMEOUT` | From `git.mqttWatchdogTimeout` |
+
+Three init containers run before the server starts: one waits for the KDC, `chown-storage` gives the storage to the server's user, and `init-data` creates the `repo/` directory and the named pipe.
+
+## Interfaces
+
+- **Git over HTTP.** `/git/<group>/<name>` addresses a repository by path and `/uuid/<UUID>` by its object UUID. The server accepts a Factory+ user name and password, a Kerberos ticket, or a Keycloak access token when Keycloak is on.
+- **HTTP, `/v1/status` and `/v1/status/<UUID>`.** The branches and commits of every repository, or of one.
+- **HTTP, `/v1/storage`.** `GET` lists the repository directories in storage and `DELETE /v1/storage/<UUID>` removes one for good. Both need the `Manage_Storage` permission with a wildcard target.
+- **WebSocket, `/notify/v2`.** Change notification for both `/v1/status` paths (`lib/notify.js`).
+- **MQTT.** A Sparkplug node whose birth lists every repository and the commit of each branch (`lib/sparkplug.js`). [MQTT interface](../docs/services/git-server.md#mqtt-interface) lists the metrics.
+- **ConfigDB.** It reads the Git repository configuration application and the repository classes, and the `schemas` hook writes metric schemas.
+- **Grants.** The permissions are in `lib/uuids.js` (`Git.Perm`): `Pull`, `Push` and `Manage_Storage`, which the server checks, and `Create` and `Delete`, which are defined but not checked. [Git server permissions](../docs/services/git-server.md#permissions) explains which one each action needs.
+
+## Develop
+
+[Develop ACS](../docs/development/README.md) covers the shared setup: Node.js, npm 11.6.0 and installing a service with `npm install --install-links`. The image builds from `Dockerfile` on the ACS base images, adds Git, and installs `hooks/post-update` as the hook every repository uses. `make` targets come from `mk/acs.js.mk`.
+
+## Test
+
+The Git server has no automated tests, and `npm test` only prints an error. Test a change by deploying it to a development install and cloning, pushing and mirroring a repository.
+
+## Related
+
+- [Git server](../docs/services/git-server.md)
+- [Manage edge deployments](../docs/guides/edge/manage-edge-deployments.md)
+- [Edge clusters](../docs/concepts/edge-clusters.md)
+- [Change-notify API (notify v2)](../docs/reference/notify-v2.md)

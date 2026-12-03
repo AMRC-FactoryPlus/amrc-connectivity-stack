@@ -1,100 +1,113 @@
-# ACS Edge RTDE Driver
+# RTDE driver (edge-rtde)
 
-> The [AMRC Connectivity Stack
-(ACS)](https://github.com/AMRC-FactoryPlus/amrc-connectivity-stack) is
-an open-source implementation of the AMRC's [Factory+
-Framework](https://factoryplus.app.amrc.co.uk).
+The RTDE driver reads the robot state stream from Universal Robots (UR) controllers, for operators who want joint, tool and safety data from a UR robot in ACS. Check it against your controller before you rely on it, for the reasons in [Known gaps](#known-gaps).
 
-This `edge-rtde` service is a driver for the ACS Edge Agent that enables
-communication with RTDE (Real-Time Data Exchange) devices, primarily Universal Robots (UR) controllers.
+| | |
+|---|---|
+| Type | Edge driver |
+| Status | Experimental |
+| Language | JavaScript, on [`lib/js-edge-driver`](../lib/js-edge-driver/README.md) |
+| Image | `ghcr.io/amrc-factoryplus/edge-rtde` |
+| Helm values key | None. The Admin adds the driver to an Edge Agent's deployment as a sidecar container when a connection uses it |
+| Name in the Admin | **RTDE** |
 
-## Overview
+## What it does
 
-The RTDE driver is built using the `@amrc-factoryplus/edge-driver`
-library and implements an asynchronous driver interface. It uses the
-[`ur-rtde`](https://www.npmjs.com/package/ur-rtde) npm package to parse RTDE protocol data streams and
-publishes data to the Edge Agent as it arrives from the robot.
+The driver opens a TCP connection to the controller's host and port and passes everything the controller sends to the parser in the [`ur-rtde`](https://www.npmjs.com/package/ur-rtde) package. Each time the parser decodes a robot state message, the driver publishes the whole state, and each section of it, to the Edge Agent as JSON. The driver never sends anything to the controller, so it only receives what the controller streams to any client that connects.
 
-## Features
-
-- **Real-time Streaming**: Receives robot data at ~125Hz directly from the RTDE interface
-- **Fixed Address Model**: Provides 9 predefined addresses for different data sections
-- **Automatic Reconnection**: Handles connection failures with automatic retry
-- **Flexible Data Access**: Access complete robot state or specific subsections (joints, cartesian, I/O, etc.)
+The driver is read-only. It never writes to the robot.
 
 ## Configuration
 
-The driver configuration is managed through the ACS Manager and passed
-to the Edge Agent, which then configures the driver.
+The driver reads the standard driver environment variables, which the edge-agent chart sets: `EDGE_MQTT`, `EDGE_USERNAME`, `EDGE_PASSWORD` and `VERBOSE` (see [Connection and authentication](../docs/reference/edge-driver-protocol.md#connection-and-authentication)).
 
-### Connection Details
+## Interfaces
 
-The driver requires `host` and `port` configuration values to connect to the robot's RTDE interface.
+- TCP to the controller, on the port set on the connection.
+- Edge Agent driver protocol over the Edge Agent's driver broker. The driver pushes values on `data` as they arrive, and ignores `poll`, `cmd` and `write`.
 
-| Property | Type   | Required | Default | Description                                    |
-|----------|--------|----------|---------|------------------------------------------------|
-| `host`   | string | Yes      | -       | IP address of the robot controller            |
-| `port`   | number | Yes      | -       | RTDE port (typically 30004 for UR robots)     |
+## Driver connection and addresses
+
+### Connection
+
+| Field in the Admin | Key | Default | Meaning |
+|---|---|---|---|
+| **Hostname/IP** | `host` | | The controller's IP address. Required. |
+| **Port** | `port` | 30001 | The controller port to connect to. Required. |
+
+Set the connection's **Payload Format** to **JSON**.
+
+The port description on the Admin's form does not match Universal Robots' own port numbers. On a UR controller, 30001 is the primary client interface, 30002 the secondary client interface, 30003 the real-time interface, 30004 the RTDE interface and 29999 the dashboard server. The section names the parser produces (`jointData`, `cartesianInfo`, `masterboardData` and the rest) are the sub-packages of the robot state message that the primary and secondary interfaces send, and the driver definition defaults to 30001. Do not use 30004: the RTDE interface only streams after the client sends a set-up handshake, and this driver sends nothing.
+
+The connection reports `UP` once the TCP connection is open, and `CONN` when the socket reports an error. After an error the driver tries again every 5 seconds.
 
 ### Addresses
 
-The RTDE driver provides fixed addresses for different sections of robot data. All addresses use the `json/` prefix to allow for future expansion to binary data formats without breaking existing deployments.
+The address is one of nine fixed names. Each one is a section of the parsed robot state, sent as JSON.
 
-**Note:** RTDE is a streaming protocol that delivers data at approximately 125Hz from the robot. All data is published as it arrives; the driver does not poll or throttle updates.
+| Address | What it holds |
+|---|---|
+| `json/state` | The whole robot state, every section below together |
+| `json/jointData` | An array of 6 joints, with positions, velocities, currents and temperatures |
+| `json/cartesianInfo` | The tool centre point position and orientation |
+| `json/robotModeData` | Robot mode, control mode, speeds and emergency stop status |
+| `json/toolData` | Tool I/O, voltage, current and temperature |
+| `json/masterboardData` | Master board I/O, safety mode, voltage and current |
+| `json/forceModeFrame` | Force mode data |
+| `json/additionalInfo` | Freedrive button status |
+| `json/toolCommunicationInfo` | Tool communication settings, such as baud rate and parity |
 
-| Address                        | Description                                                      | Data Structure |
-|--------------------------------|------------------------------------------------------------------|----------------|
-| `json/state`                   | Complete robot state (all data sections combined)               | Full urState object |
-| `json/jointData`               | Joint positions, velocities, currents, temperatures             | Array of 6 joint objects |
-| `json/cartesianInfo`           | TCP position (X, Y, Z) and orientation (Rx, Ry, Rz)            | Cartesian coordinates |
-| `json/robotModeData`           | Robot mode, control mode, speeds, emergency stop status         | Mode information |
-| `json/toolData`                | Tool I/O, voltage, current, temperature                         | Tool parameters |
-| `json/masterboardData`         | Master board I/O, safety mode, voltage/current                  | Board status |
-| `json/forceModeFrame`          | Force mode data (X, Y, Z, Rx, Ry, Rz, dexterity)              | Force information |
-| `json/additionalInfo`          | Freedrive button status                                         | Additional robot info |
-| `json/toolCommunicationInfo`   | Tool communication settings (baudrate, parity, etc.)            | Communication parameters |
+A section is only sent when the parsed state has it. Any other address is accepted but never gets a value.
 
-#### Address Examples
+Set each metric's path, in the field the Admin labels **JSON Path**, to a JSONPath into the section. The field names come from the `ur-rtde` parser, for example:
 
-When configuring metrics in ConfigDB, use these addresses with JSONPath expressions:
+| Address | Path | Meaning |
+|---|---|---|
+| `json/jointData` | `$[0].positionActual` | Joint 0 position |
+| `json/jointData` | `$[0].speedActual` | Joint 0 speed |
+| `json/cartesianInfo` | `$.toolVectorX` | Tool centre point X position |
+| `json/robotModeData` | `$.robotMode` | Robot mode |
+| `json/toolData` | `$.toolVoltage48V` | Tool voltage |
+| `json/additionalInfo` | `$.freedriveButtonPressed` | Freedrive button status |
 
-**Joint Data Examples:**
-- Address: `json/jointData`, Path: `$[0].positionActual` - Joint 0 position (radians)
-- Address: `json/jointData`, Path: `$[1].positionActual` - Joint 1 position (radians)
-- Address: `json/jointData`, Path: `$[0].velocityActual` - Joint 0 velocity (rad/s)
-- Address: `json/jointData`, Path: `$[0].currentActual` - Joint 0 current (A)
+### Edge Scout
 
-**Cartesian Position Examples:**
-- Address: `json/cartesianInfo`, Path: `$.toolVectorX` - TCP X position (mm)
-- Address: `json/cartesianInfo`, Path: `$.toolVectorY` - TCP Y position (mm)
-- Address: `json/cartesianInfo`, Path: `$.toolVectorZ` - TCP Z position (mm)
-- Address: `json/cartesianInfo`, Path: `$.toolVectorRx` - TCP rotation around X (radians)
+The driver cannot scan for addresses. A scan from the **Addresses** panel ends with the answer that the driver does not support it.
 
-**Robot Status Examples:**
-- Address: `json/robotModeData`, Path: `$.robotMode` - Current robot mode
-- Address: `json/robotModeData`, Path: `$.isEmergencyStopped` - Emergency stop status
-- Address: `json/toolData`, Path: `$.toolVoltage48V` - Tool voltage (V)
+## Known gaps
 
-### How It Works
+- **The port and the data rate are unconfirmed.** Which controller port gives data the `ur-rtde` parser decodes, and how often, has not been checked against a controller. Check a few values against the robot's own screens.
+- **A clean disconnect is not noticed.** The driver reconnects only when the socket reports an error. If the controller closes the connection cleanly, the connection stays `UP` and sends no data until the driver restarts.
+- **Data after a reconnect is not reliable.** Each connection attempt adds another data handler to the same socket and parser, so after a reconnect each chunk the controller sends is parsed more than once, and values may be repeated or wrong until the driver restarts.
 
-1. The driver establishes a TCP connection to the robot's RTDE interface
-2. The robot streams data packets at ~125Hz containing complete state information
-3. The `ur-rtde` parser decodes each packet into a structured JavaScript object
-4. The driver publishes the complete state to `json/state` and individual subsections to their respective addresses
-5. The Edge Agent extracts configured metrics using JSONPath expressions and publishes to Sparkplug
+## Develop
 
-### Testing
+The shared setup is in the [contributor tutorial](../docs/development/README.md). From this directory:
 
-Testing has been completed with:
-- Direct Node.js execution against a Universal Robots controller
-- Docker containerization
-- Local Edge Agent and Driver connected to F+ Instance
+```sh
+npm ci --install-links
+docker buildx build --build-context lib=../lib -t edge-rtde:dev --load .
+```
 
-A local test script is included in `./bin/test.rtde.js`.
+`bin/test.rtde.js` connects the handler to a controller without an Edge Agent and prints each decoded state. Set `conf.host` and `conf.port` in the file, then run `node bin/test.rtde.js`.
 
-## Dependencies
+## Test
 
-- `@amrc-factoryplus/edge-driver` - Factory+ Edge Driver framework
-- `ur-rtde` - Universal Robots RTDE protocol parser
-- `dotenv` - Environment variable management (Only for testing)
+The driver has no automated tests (`npm test` is a placeholder that fails), and no CI workflow runs it.
 
+## Troubleshooting
+
+The driver's log is in the `driver-<id>` container of the Edge Agent's pod, where `<id>` is the connection's driver id in lowercase. The driver id is the connection name when the name has only letters, digits and hyphens, ends in a letter or digit, and is at most 56 characters long. Otherwise it is the name in lowercase with a hyphen for each run of other characters and the first 8 hex digits of the connection's UUID on the end, such as `line-1-plc-1a2b3c4d` for a connection named `Line 1 PLC`. On the edge host, as root:
+
+```sh
+kubectl get pods -A | grep edge-agent
+kubectl logs -n <namespace> <pod> -c driver-<id>
+```
+
+If the connection is `UP` but no metric has a value, check that the **Payload Format** is **JSON**, then try another controller port.
+
+## Related
+
+- [Drivers](../docs/reference/drivers.md), the list of every driver
+- [Connect a device](../docs/guides/edge/connect-a-device.md)
+- [Edge Agent and drivers](../docs/concepts/edge-agent-and-drivers.md)

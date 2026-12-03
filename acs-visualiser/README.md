@@ -1,114 +1,78 @@
-# ACS Visualiser component
+# ACS Visualiser
 
-This visualiser displays live MQTT traffic across the network. It uses
-the Factory+ service system to identify devices according to the schema
-information they publish.
+The Visualiser (`acs-visualiser`) is a web page that draws the live Sparkplug traffic on the MQTT broker as a graph of nodes and devices, with an icon for each device's schema. This README is for contributors and for operators who run it on a wall display. To give a schema its own icon, see [Add a visualiser icon for a schema](../docs/guides/data/add-visualiser-icons.md).
 
-## Displaying data
+| | |
+|---|---|
+| Type | Central service |
+| Status | Stable |
+| Language | JavaScript (ES modules), built for the browser with webpack and Tailwind CSS |
+| Image | `ghcr.io/amrc-factoryplus/acs-visualiser` |
+| Helm values key | `visualiser` in `deploy/values.yaml` |
+| Factory+ service | None. The Visualiser is a client of the other services and does not register a service of its own |
 
-In a deployment of ACS the visualiser is served at the `visualiser`
-subdomain of your external base domain, so something like
-`https://visualiser.my-factoryplus.domain.com`.
+## What it does
 
-The initial login screen requires the URL of the Directory, which will
-normally be the `directory` subdomain of the same base domain. This will
-be filled in by default but can be changed if needed, or to visualise
-other Factory+ installations. The login also requires Factory+
-credentials, which need permission to read MQTT traffic and permission
-to read the 'Schema icon' ConfigDB Application.
+The Visualiser is served on its own at `visualiser.<baseUrl>`. The Admin's **Visualiser** page shows the same view inside the Admin, from its own copy of the drawing code in `acs-admin/src/lib/visualiser/`, so this standalone page is mainly for full-screen displays.
 
-## Configuring icons
+The page signs in, finds the MQTT broker through the Directory, connects over WebSocket and subscribes to `spBv1.0/#`. Each birth adds a node or device to the graph, and each message is drawn as a packet moving across it (`public/packet.js`). A device that has sent nothing for `visualiser.idleFade.after` seconds (120 by default) starts to fade. Edge Agents publish only when a value changes, so a faded device has been quiet and is not necessarily broken.
 
-The icons displayed for the schemas are pulled from the ConfigDB. They
-live under the 'Schema icon' Application, which has UUID
-`65c0ccba-151d-48d3-97b4-d0026a811900`. Creating an icon for a new
-schema requires these steps.
+For each schema it sees, the page asks the ConfigDB once for an icon from the **Schema icon** application (`65c0ccba-151d-48d3-97b4-d0026a811900`), and retries every 30 seconds if the ConfigDB cannot be reached. A schema with no icon is drawn as a plain circle.
 
-### Register the schema
+**Sign-in.** When the chart's Keycloak is on, the page signs in through the `visualiser` Keycloak client, a public client that service setup creates by default (`serviceSetup.config.openidClients.visualiser`). Otherwise the page shows its own form, which asks for the Directory URL and a Kerberos user name and password. The user needs grants to read the Sparkplug topics on the broker and to read the Schema icon application.
 
-Open the ConfigDB editor interface at `https://configdb.DOMAIN/editor`.
-Log in with suitable credentials. Under the Objects section, create a
-new object with Class UUID `83ee28d4-023e-4c2c-ab86-12c24e86372c`
-'Metric Schema' and Object UUID the uuid assigned to the schema. Give
-the object a suitable name.
+**Wall displays.** A display with nobody to sign in can open the page with a Keycloak access token in the address, `https://visualiser.acs.example.com/?auth_token=<token>`, and the page skips sign-in. Mint the token from a Keycloak service-account client with a long token lifetime, and grant that account's principal the reads above. The comments on `serviceSetup.config.openidClients` in `deploy/values.yaml` describe how to set up such a client.
 
-### Create the icon
+## Configuration
 
-The icon needs to be created as an SVG with the following restriction:
+| Helm value | Default | Meaning |
+|---|---|---|
+| `visualiser.enabled` | `true` | Deploy the standalone Visualiser. The Admin's Visualiser page does not need it |
+| `visualiser.image.repository` | `acs-visualiser` | The image to run. The registry and tag follow the chart-wide `acs` settings unless you set `visualiser.image.registry` or `visualiser.image.tag` |
+| `visualiser.idleFade.after` | `120` | Seconds a device can go without a birth or data message before it starts to fade |
+| `visualiser.idleFade.duration` | `600` | Seconds a device takes to fade fully once it has started |
+| `visualiser.idleFade.opacity` | `0.4` | The opacity of a fully faded device, from 0 to 1. `1` turns fading off |
+| `serviceSetup.config.openidClients.visualiser.enabled` | `true` | Create the `visualiser` Keycloak client |
 
-* The file contains exactly one path.
-* This path is filled and not stroked.
-* There are no transforms applied to the path.
+The server (`bin/server.js`) serves the files in `public/` and a `/config.json` that the page reads as it starts. The chart sets its environment in `deploy/templates/visualiser/visualiser.yaml`:
 
-Freely-avaiable icons are often in this form already. If you have an SVG
-which is not in this form it will need editing in a program like
-[Inkscape](https://inkscape.org). Removing transforms after editing a
-path can require going into Edit / XML Editor and removing the
-attributes manually. The document structure wants to be
+| Variable | Meaning |
+|---|---|
+| `PORT` | The port to listen on. The chart sets `8080`, and the default is `80` |
+| `DIRECTORY_EXTERNAL_URL` | The Directory URL the page uses, `directory.<baseUrl>` |
+| `OIDC_DISCOVERY_URL` | Where to find Keycloak. With it set the page signs in through Keycloak, and without it the page shows its own form |
+| `OIDC_CLIENT_ID` | The Keycloak client. Defaults to `visualiser` |
+| `IDLE_AFTER`, `IDLE_FADE`, `IDLE_OPACITY` | From `visualiser.idleFade` |
 
-```xml
-<svg:svg>
-    <svg:defs/>
-    <svg:path/>
-</svg>
-```
+## Interfaces
 
-with no other nodes. (Ignore `<sodipodi:>` nodes in Inkscape.) Save the
-SVG from Inkscape as 'Plain SVG' without compression.
+- **HTTP.** The page at `visualiser.<baseUrl>`, and `/config.json`.
+- **Services it calls.** From the browser, as the signed-in user: the Directory, the ConfigDB (Schema icon application) and the MQTT broker over WebSocket.
+- **Grants.** It needs no grants of its own, because it acts as the signed-in user.
 
-### Load into ConfigDB
+## Develop
 
-Open the SVG in a text editor. The document needs to look approximately
-like this:
+[Develop ACS](../docs/development/README.md) covers the shared setup. The browser code is in `public/`:
 
-```xml
-<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+| File | What it does |
+|---|---|
+| `index.js` | Starts the page: reads `/config.json`, signs in and connects |
+| `oidc.js` | Keycloak sign-in, and the `?auth_token=` bypass |
+| `mqttclient.js` | Subscribes to the Sparkplug traffic and builds the graph |
+| `vis.js`, `packet.js`, `style.js` | Draw the graph and the moving packets |
+| `icons.js` | Fetches schema icons from the ConfigDB |
 
-<svg viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg">
-  <path d="M64 32C28.7 32 0 60.7 0 96v64c0 35.3 28.7 64 64 64H448c35.3 0
-      64-28.7 64-64V96c0-35.3-28.7-64-64-64H64zm280 72a24 24 0 1 1 0 48
-      24 24 0 1 1 0-48zm48 24a24 24 0 1 1 48 0 24 24 0 1 1 -48 0zM64
-      288c-35.3 0-64 28.7-64 64v64c0 35.3 28.7 64 64 64H448c35.3 0
-      64-28.7 64-64V352c0-35.3-28.7-64-64-64H64zm280 72a24 24 0 1 1 0 48
-      24 24 0 1 1 0-48zm56 24a24 24 0 1 1 48 0 24 24 0 1 1 -48 0z"/>
-</svg>
-```
+`lib/webpack.js` is the entry point webpack bundles, with the Factory+ libraries, into `public/webpack-modules.js` (`webpack.config.cjs`), and `public/webpack.js` re-exports that bundle to the page's modules. The image (`Dockerfile`) runs `npx webpack` and the Tailwind build, then `npm start`. It builds on the unpinned `node:lts-alpine` image rather than the ACS base images.
 
-Extra attributes on `<svg>` are not important, nor are non-display
-elements like `<defs>`. Elements like `<g>` or attributes like
-`transform` which introduce a new transform will cause problems and mean
-the SVG needs tidying up.
+The Admin's copy of the drawing code is separate, so a change to how the graph is drawn usually needs making in both places.
 
-Open the ConfigDB editor interface and open up the 'Schema icon'
-Application. If it isn't there create it under Objects with a Class UUID of
-Application and an Object UUID of
-`65c0ccba-151d-48d3-97b4-d0026a811900`. Create a new config entry using
-the UUID of the schema as the Object UUID.
+## Test
 
-The format of the config entry is
+The Visualiser has no automated tests, and `npm test` only prints an error. Test a change by building the image and opening the page against a development install.
 
-```yaml
-bbox:
-  left: 0
-  top: 0
-  width: 512
-  height: 512
-path: |
-  M64 32C28.7 32 0 60.7 0 96v64c0 35.3 28.7 64 64 64H448c35.3 0
-  64-28.7 64-64V96c0-35.3-28.7-64-64-64H64zm280 72a24 24 0 1 1 0 48
-  24 24 0 1 1 0-48zm48 24a24 24 0 1 1 48 0 24 24 0 1 1 -48 0zM64
-  288c-35.3 0-64 28.7-64 64v64c0 35.3 28.7 64 64 64H448c35.3 0
-  64-28.7 64-64V352c0-35.3-28.7-64-64-64H64zm280 72a24 24 0 1 1 0 48
-  24 24 0 1 1 0-48zm56 24a24 24 0 1 1 48 0 24 24 0 1 1 -48 0z
-```
+## Related
 
-(This is given in YAML as supported by the ACS V3 ConfigDB. For ACS v2
-the equivalent JSON will be required.) The `bbox` information comes from
-the `viewBox` attribute on the `<svg>` element, and the `path` comes
-from the `d` attribute of the `<path>`.
-
-### Refresh the visualisation
-
-Once the ConfigDB entries have been created any running instances of the
-visualiser will need restarting to pick them up. If entries have been
-changed it may also be necessary to clear the browser's cache.
+- [Add a visualiser icon for a schema](../docs/guides/data/add-visualiser-icons.md)
+- [ACS Admin](../acs-admin/README.md)
+- [Authentication reference](../docs/reference/authentication.md)
+- [Hostnames and ports](../docs/reference/hostnames-and-ports.md)

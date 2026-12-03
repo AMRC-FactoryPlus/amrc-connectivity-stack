@@ -1,20 +1,22 @@
-# ConfigDB notify SEARCH bench
+# ConfigDB notify SEARCH benchmark
 
-This directory reproduces the ConfigDB CPU spiral seen on a dev cluster
-during a device import, and checks the notify/v2 streams against the
-real ConfigDB. It is not part of the image.
+This folder measures ConfigDB's CPU and memory while many devices are
+imported with an Admin session and an i3X-like client watching, and
+checks the notify v2 streams against the real ConfigDB. It is for
+contributors who change ConfigDB's notify SEARCH and WATCH code. It is
+not part of the image.
 
 - `server.js` runs the real ConfigDB code (`Model`, routes, `WebAPI`,
   `CDBNotify`, and the service-api `Notify`) against a local
   PostgreSQL. Kerberos, the Auth service and MQTT are stubbed. It
   exposes counters on `/bench/stats`: CPU time, SEARCH `full()` calls,
   notify messages and bytes, event-loop delay, and peak memory.
-- `drive.js` opens one admin UI session (the SEARCH and class WATCH
-  subscriptions a real admin session opens, from the dev cluster log)
+- `drive.js` opens one Admin session (the SEARCH and class WATCH
+  subscriptions the Admin opens when it loads)
   and i3X-like WATCHes on `Info` and `DeviceInformation` for 2,400
   devices. Then it onboards devices: `POST /v2/object`, `PUT Info`,
   `PUT DeviceInformation` (a real ~4 KB body from the dump). It can
-  close and reopen the admin session every K devices, as a page reload
+  close and reopen the Admin session every K devices, as a page reload
   does.
 - `verify.js` checks the exact message streams for SEARCH (with and
   without a filter), single-config WATCH, config list WATCH and class
@@ -26,12 +28,13 @@ real ConfigDB. It is not part of the image.
 
 ## Set up
 
-You need Docker, Node 18 or later, and a ConfigDB dump.
+You need Docker, Node 24 (the version the ConfigDB CI workflow uses),
+and a ConfigDB dump.
 
 ```sh
 cd acs-configdb
 npm install --omit=optional
-npm install --no-save immutable express   # imported but not declared
+npm install --no-save immutable express   # imported by ConfigDB but not in its package.json
 (cd bench/notify-search && npm install)
 
 docker run -d --name nfspiral-pg -e POSTGRES_HOST_AUTH_METHOD=trust \
@@ -41,8 +44,8 @@ docker exec -i nfspiral-pg psql -U postgres -d configdb_tpl < configdb.sql
 ```
 
 The dump must be at the current schema version (`version` table = 14,
-as `DB_Version` in `lib/model.js`). Take one from a cluster with
-`kubectl exec -i postgres-1-0 -- su postgres -c "pg_dump -d configdb"`.
+as `DB_Version` in `lib/model.js`). Take one from a test install with
+`kubectl -n <namespace> exec -i postgres-1-0 -- su postgres -c "pg_dump -d configdb" > configdb.sql`.
 Errors about missing roles during the restore are harmless.
 
 If `pg-native` fails to build, the bench uses the pure-JS `pg` driver.
@@ -79,7 +82,12 @@ Scenarios in `matrix.sh`:
 
 | Scenario | Load |
 |---|---|
-| `burst-reload` | 300 devices, 4 writers back to back, admin page reload every 50 devices |
-| `steady-reload` | 300 devices at 5 per second, admin page reload every 25 devices |
+| `burst-reload` | 300 devices, 4 writers back to back, Admin page reload every 50 devices |
+| `steady-reload` | 300 devices at 5 per second, Admin page reload every 25 devices |
 | `burst` | 300 devices, 4 writers, no reloads |
 | `steady` | 300 devices at 5 per second, no reloads |
+
+## Related
+
+- [ConfigDB notify benchmark and tests](../README.md): the write-load benchmark and the test set-up
+- [ConfigDB](../../README.md)

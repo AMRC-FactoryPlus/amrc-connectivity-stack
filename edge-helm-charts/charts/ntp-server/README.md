@@ -1,64 +1,54 @@
-# NTP Server Helm Chart
+# NTP server chart (`ntp-server`)
 
-## Overview
-
-The NTP Server chart runs a [chrony](https://chrony-project.org) NTP
-server on a specific edge host, using the
-[`cturra/ntp`](https://github.com/cturra/docker-ntp) image. It is
-intended for cell gateways that need to serve time to devices on their
-downstream networks, which often cannot reach an NTP server of their
-own.
+This chart runs a [chrony](https://chrony-project.org) NTP server on one edge host, using the [`cturra/ntp`](https://github.com/cturra/docker-ntp) image. It is for operators whose devices sit on a network with no NTP server of their own, such as the downstream network of a cell gateway.
 
 ## How it works
 
-- The pod uses the host's network, so the server listens on UDP 123 on
-  every address the host has. Clients point at the host's own IP on
-  their network; no Service or external IP is needed.
-- Because the server's address is the host's address, the deployment
-  must be pinned to a host. Deploying without a hostname fails.
-- chronyd runs with `-x`, so it never adjusts the host clock. The host
-  should keep syncing its own clock as before (e.g. with
-  `systemd-timesyncd`).
-- The server answers any client that can reach it. If it loses all its
-  upstream servers it keeps serving its own clock at stratum 10, so
-  clients on an isolated network stay consistent with each other.
+- The pod uses the host's network, so the server listens on UDP port 123 on every address the host has. Clients point at the host's own address on their network, and no Service or external IP is needed.
+- Because the server's address is the host's address, the deployment must be pinned to a host. A deployment with no host fails to render with `hostname is required`.
+- chronyd runs with `-x`, so it never changes the host's clock. Keep the host syncing its own clock as before, for example with `systemd-timesyncd`.
+- The server answers any client that can reach it. If it loses all its upstream servers it keeps serving its own clock at stratum 10, so clients on an isolated network stay consistent with each other.
 
-## Deployment
+## Deploy it
 
-### Via ACS Admin UI
+1. In the Admin, open the edge cluster's page, open the **Deployments** tab and select **New Edge Deployment**.
+2. In **Name**, type a name for the deployment.
+3. In **Host**, choose the host to serve NTP from. Do not leave it as **Floating**.
+4. In **Chart**, choose **NTP Server**.
+5. In **Values**, enter any of the values below that you want to change, or leave it empty to use the defaults.
+6. Select **Create Edge Deployment**.
 
-1. In `acs-admin`, navigate to an edge cluster
-2. Click "New Edge Deployment"
-3. Select "NTP Server" from the Chart dropdown
-4. Choose the host to serve NTP from
-5. Configure values (see below)
-6. Click "Create"
+[Manage edge deployments](../../../docs/guides/edge/manage-edge-deployments.md) explains how to change the values later.
 
-### Values
+## Values
 
-Override any of the defaults from `values.yaml`:
+| Value | Default | Meaning |
+|---|---|---|
+| `ntpServers` | `0.pool.ntp.org`, `1.pool.ntp.org`, `2.pool.ntp.org` | The upstream servers to take time from. |
+| `resources` | Requests `cpu: 10m`, `memory: 16Mi`. Limits `cpu: 100m`, `memory: 64Mi` | The container's resources. |
+| `tolerations.specific` | Tolerates the taint `factoryplus.app.amrc.co.uk/specialised` | The pod's tolerations. If you set this, include the default toleration as well, or the pod cannot run on a host with that taint. |
+
+For example, to take time from your own servers:
 
 ```yaml
-ntpServers:                            # Default: 0-2.pool.ntp.org
+ntpServers:
   - ntp1.example.com
   - ntp2.example.com
-resources:
-  limits:
-    cpu: "100m"                        # Default: "100m"
-    memory: "64Mi"                     # Default: "64Mi"
-tolerations:
-  specific: []                         # Host-specific tolerations
 ```
 
-## Checking it works
+`name`, `uuid` and `hostname` are filled in by ACS from the deployment.
+
+## Check it works
 
 On the host, `sudo ss -ulpn 'sport = :123'` should show `chronyd`.
 
-From a client, query the host's IP without changing the client's clock:
+From a client, query the host's address without changing the client's clock:
 
 ```sh
 # Windows
-w32tm /stripchart /computer:<host IP> /samples:3 /dataonly
+w32tm /stripchart /computer:192.0.2.10 /samples:3 /dataonly
 # Linux, with chrony installed
-sudo chronyd -Q 'server <host IP> iburst'
+sudo chronyd -Q 'server 192.0.2.10 iburst'
 ```
+
+Replace `192.0.2.10` with the host's address on the client's network.

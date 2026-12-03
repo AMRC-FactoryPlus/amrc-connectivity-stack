@@ -1,99 +1,58 @@
-# OpenSearch image (log4j patch)
+# ACS OpenSearch image
 
-OpenSearch is deployed as part of the `openmetadata-dependencies` Helm chart
-(see `/deploy/values.yaml`'s `openmetadata-dependencies.opensearch` block and
-[`acs-openmetadata/README.md`](../acs-openmetadata/README.md) for the wider
-OpenMetadata deployment). It isn't built by ACS - the chart just pulls the
-upstream `opensearchproject/opensearch` image directly.
+`acs-opensearch` builds the OpenSearch image that the optional OpenMetadata deployment uses, with its bundled log4j replaced by a fixed release. This README is for contributors who rebuild the image or move it to a new OpenSearch version. The [`acs-openmetadata` README](../acs-openmetadata/README.md) covers the rest of the OpenMetadata deployment.
 
-That upstream image bundles two independent, older copies of
-`log4j-core`/`log4j-api` - affected by known log4j2 CVEs - and this
-directory's `Dockerfile` patches both, the same way
-`acs-openmetadata/Dockerfile` patches PySpark's bundled log4j for the
-ingestion image:
+| | |
+|---|---|
+| Type | Support image |
+| Status | Stable |
+| Language | Dockerfile |
+| Image | `ghcr.io/amrc-factoryplus/opensearch:3.8.0-patched` |
+| Helm values key | `openmetadata-dependencies.opensearch.image` in `deploy/values.yaml` |
 
-- The main OpenSearch classpath under `/usr/share/opensearch/lib` (2.25.4).
-- The Performance Analyzer agent's own classpath under
-  `/usr/share/opensearch/performance-analyzer-rca/lib`. Performance Analyzer
-  runs as a separate JVM process and loads its dependencies from
-  `performance-analyzer-rca/lib` (set via
-  `OPENSEARCH_ADDITIONAL_CLASSPATH_DIRECTORIES` in the upstream
-  `performance-analyzer-agent-cli` script) rather than the main OpenSearch
-  classpath, so it bundles its own separate log4j copy that patching
-  `/usr/share/opensearch/lib` alone doesn't touch.
+## What it does
 
-There is no newer upstream OpenSearch release (3.8.0 is current at time of
-writing) that bundles a fixed log4j in either location, so both are patched
-in directly:
-
-```dockerfile
-FROM opensearchproject/opensearch:3.8.0
-
-ARG LOG4J_VERSION=2.26.1
-
-USER root
-RUN rm -f /usr/share/opensearch/lib/log4j-core-*.jar /usr/share/opensearch/lib/log4j-api-*.jar
-ADD --chown=opensearch:opensearch https://.../log4j-core-${LOG4J_VERSION}.jar /usr/share/opensearch/lib/log4j-core-${LOG4J_VERSION}.jar
-ADD --chown=opensearch:opensearch https://.../log4j-api-${LOG4J_VERSION}.jar  /usr/share/opensearch/lib/log4j-api-${LOG4J_VERSION}.jar
-
-RUN rm -f /usr/share/opensearch/performance-analyzer-rca/lib/log4j-core-*.jar /usr/share/opensearch/performance-analyzer-rca/lib/log4j-api-*.jar
-ADD --chown=opensearch:opensearch https://.../log4j-core-${LOG4J_VERSION}.jar /usr/share/opensearch/performance-analyzer-rca/lib/log4j-core-${LOG4J_VERSION}.jar
-ADD --chown=opensearch:opensearch https://.../log4j-api-${LOG4J_VERSION}.jar  /usr/share/opensearch/performance-analyzer-rca/lib/log4j-api-${LOG4J_VERSION}.jar
-USER opensearch
-```
-
-log4j2's public API is stable across patch versions, so this is a safe
-drop-in swap that doesn't require touching OpenSearch itself. `LOG4J_VERSION`
-is kept in sync with the version pinned in `acs-openmetadata/Dockerfile` -
-there's no reason to track two different patched log4j versions across the
-two images.
-
-`ADD`'s remote-URL support is used to fetch the jars (rather than `curl`/
-`wget`) because the upstream image is built on Amazon Linux 2023 and doesn't
-ship either tool. `USER root`/`USER opensearch` bracket the patch because the
-upstream image already drops privileges to the `opensearch` user, and that
-user doesn't own `/usr/share/opensearch/lib` by default.
-
-## Building and pushing the patched image
-
-Requires the [`crane`](https://github.com/google/go-containerregistry) CLI on
-`PATH` in addition to `docker buildx` - see below.
-
-```sh
-cd acs-opensearch
-make build
-```
-
-`make build` (via `mk/acs.docker.mk`) runs
-`docker buildx build --push --platform linux/amd64 -t <registry>/opensearch:3.8.0-patched .`,
-then flattens the pushed image with
-`crane flatten -t <registry>/opensearch:3.8.0-patched <registry>/opensearch:3.8.0-patched`.
-`rm`-ing a file in a Dockerfile only hides it behind a whiteout - the bytes
-are still present in the upstream base image's layer underneath, which
-file-level vulnerability scanners that walk a node's disk (rather than
-asking a registry to resolve the image) will still flag. Flattening merges
-the layers into one via the registry API so the removed jars are actually
-gone, not just masked; `crane` preserves the image's config
-(`ENV`/`ENTRYPOINT`/`CMD`/`USER`/etc.) unchanged - only the filesystem layers
-are affected. This is opted into via `flatten=1` in this directory's
-`Makefile` and is a no-op for every other ACS service's `make build`, since
-`mk/acs.docker.mk` only runs it when `flatten` is set.
-
-The `version` in the `Makefile` is pinned to `3.8.0` on purpose (not the
-usual `?=` override) - it tracks the upstream `opensearchproject/opensearch`
-version this Dockerfile patches, not ACS's own release version. The
-resulting tag is what `deploy/values.yaml` references:
+OpenSearch is the search index behind OpenMetadata, deployed by the `openmetadata-dependencies` chart when OpenMetadata is on. `deploy/values.yaml` points that chart at this image:
 
 ```yaml
 openmetadata-dependencies:
   opensearch:
     image:
-      repository: opensearch
+      repository: ghcr.io/amrc-factoryplus/opensearch
       tag: "3.8.0-patched"
 ```
 
-When upstream OpenSearch ships a new minor/patch release, bump the `FROM`
-tag here, rebuild, and update the tag in `values.yaml` to match. If a future
-upstream release already bundles a fixed log4j, this Dockerfile (and the
-custom image) can be dropped and `values.yaml` pointed back at the stock
-`opensearchproject/opensearch` image.
+The `Dockerfile` starts `FROM opensearchproject/opensearch:3.8.0`, which bundles `log4j-core` and `log4j-api` 2.25.4 in two places, and replaces both with 2.26.1 from Maven Central:
+
+- `/usr/share/opensearch/lib`, the main OpenSearch classpath
+- `/usr/share/opensearch/performance-analyzer-rca/lib`, the classpath of the Performance Analyzer agent, which runs as a separate JVM and loads its own copy of log4j (through `OPENSEARCH_ADDITIONAL_CLASSPATH_DIRECTORIES` in `performance-analyzer-agent-cli`), so patching the main classpath alone would leave it on the old version
+
+The log4j 2 API does not change between patch releases, so OpenSearch works unchanged. Keep `LOG4J_VERSION` the same as in [`acs-openmetadata/Dockerfile`](../acs-openmetadata/Dockerfile).
+
+The upstream image is built on Amazon Linux 2023, which has neither `curl` nor `wget`, so the `Dockerfile` downloads the jars with `ADD` and a URL. It switches to `root` for the change and back to `opensearch` afterwards, because the `opensearch` user does not own `/usr/share/opensearch/lib`.
+
+## Develop
+
+You need `docker buildx` and the [`crane`](https://github.com/google/go-containerregistry) command line tool. CI does not build this image, so build and push it by hand when it changes:
+
+```bash
+cd acs-opensearch
+make build
+```
+
+`make build` (from `mk/acs.docker.mk`) builds and pushes `<registry>/opensearch:3.8.0-patched` for `linux/amd64`, then runs `crane flatten` on it, so that the deleted jars are gone from the image rather than hidden behind a whiteout. The [`acs-openmetadata` README](../acs-openmetadata/README.md#build-the-ingestion-image) explains why. The `Makefile` sets `version=3.8.0` with `=` rather than `?=`, so the tag follows the upstream OpenSearch version, not the ACS release version.
+
+When OpenSearch has a new release:
+
+1. Change the `FROM` tag in the `Dockerfile` and `version` in the `Makefile`.
+2. Check which log4j the new image bundles in both folders. If both are already at a fixed version, remove this image and point `openmetadata-dependencies.opensearch.image` back at `opensearchproject/opensearch`.
+3. Otherwise build and push the image, and change `openmetadata-dependencies.opensearch.image.tag` to match.
+
+## Test
+
+There are no automated tests. After a change, check that the new image holds only the new log4j jars in both folders, then install it on a test cluster with OpenMetadata on and check that the OpenSearch pod becomes ready and that search works in OpenMetadata.
+
+## Related
+
+- [`acs-openmetadata`](../acs-openmetadata/README.md): the OpenMetadata deployment and its patched ingestion image
+- [OpenMetadata](../docs/services/openmetadata.md)

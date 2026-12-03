@@ -1,8 +1,8 @@
 # i3X Explorer (ACS copy)
 
 An in-tree copy of [i3X Explorer](https://github.com/ace-technologies-inc/i3X-Explorer),
-the official client for browsing i3X servers. The Manager UI's Explorer
-page shows it, signed in with the Manager UI's own session.
+the official client for browsing i3X servers. The Admin's Explorer
+page shows it, signed in with the Admin's own session.
 
 ## Where it came from
 
@@ -17,15 +17,15 @@ page shows it, signed in with the Manager UI's own session.
   `vite.config.js` and `vitest.config.js`.
 - Licence: MIT, in `LICENSE` beside this file. Keep it.
 
-## How the Manager UI uses it
+## How the Admin uses it
 
-The app is React and the Manager UI is Vue, so it is built on its own
+The app is React and the Admin is Vue, so it is built on its own
 and shown in a same-origin iframe:
 
-- `npm run build` in `acs-admin` builds the Manager UI, then this app
+- `npm run build` in `acs-admin` builds the Admin, then this app
   with `i3x-explorer/vite.config.js` into `dist/i3x-explorer/`. nginx
   serves that folder at `/i3x-explorer/` with its own
-  Content-Security-Policy, which lets the Manager UI frame it
+  Content-Security-Policy, which lets the Admin frame it
   (`.docker/nginx.conf`).
 - The iframe keeps the two apps' styles apart. Each has its own Tailwind
   build, and upstream's global styles (its preflight, scrollbars and
@@ -38,20 +38,20 @@ and shown in a same-origin iframe:
   connection dialog and no second sign-in. When i3X refuses the token
   the app asks the host for a new one, naming the refused token, and
   retries once.
-- The host also offers the Manager UI's own actions on the selected
+- The host also offers the Admin's own actions on the selected
   object, and the app shows them as buttons beside Subscribe: Manage
   access on a device or on an ISA-95 level whose names match the
   vocabulary, and Build dataset on a device. The app asks the host
   `actions({ object, ancestors })` for each object it shows and gets
   `[{ id, label }]` back, and a click calls `runAction(id, selection)`.
-  The Manager UI works the actions out again before running one, then
+  The Admin works the actions out again before running one, then
   opens its own access dialog or its dataset builder. Live values come
   from the app's own Subscribe.
-- The Manager UI's URL names the selected object and its detail tab,
+- The Admin's URL names the selected object and its detail tab,
   `/explorer?object=<elementId>&tab=history` (Overview is left out),
   so a copied link opens the same object on the same tab.
   `src/acs/hostLocation.ts` calls the host's `setLocation` whenever the
-  selection or tab changes, and the Manager UI writes it with
+  selection or tab changes, and the Admin writes it with
   `router.replace`, so it adds no browser history. At start-up the app
   asks the host's `location()` and, once the catalog holds the object,
   selects it under the hierarchy with the tree opened down to it. The
@@ -59,7 +59,7 @@ and shown in a same-origin iframe:
   changes while the page is open (a link followed from elsewhere in the
   console). An object the whole catalog does not hold is left, and the
   URL follows what is shown instead.
-- Opened on its own, without the Manager UI around it, the app is
+- Opened on its own, without the Admin around it, the app is
   upstream's web build with nothing changed.
 
 ## Changes to upstream files
@@ -67,11 +67,11 @@ and shown in a same-origin iframe:
 Every change is marked `ACS` in the source. Apart from these, the new
 `src/acs/` folder, the two config files and this file, the copy is
 unchanged from upstream. Changes 4 onwards are fixes worth offering
-upstream, so they are not tied to the Manager UI.
+upstream, so they are not tied to the Admin.
 
 1. **`src/main.tsx`**: after the runtime config loads, point the
    connection at the host's service (`configureForHost`), and after the
-   first render connect (`startHosted`) and keep the Manager UI's URL
+   first render connect (`startHosted`) and keep the Admin's URL
    naming the selection (`syncHostLocation`). All do nothing without a
    host.
 2. **`src/services/connection.ts`**, `authProviderFor`: with a host,
@@ -79,15 +79,15 @@ upstream, so they are not tied to the Manager UI.
    for typed-in or OAuth credentials.
 3. **`src/components/layout/Toolbar.tsx`**: with a host,
    - hide the server button (which opens the connection dialog) and
-     Disconnect, because the Manager UI chooses the server and signs in.
+     Disconnect, because the Admin chooses the server and signs in.
      Connect stays, and reconnects through the host after a failure.
-     The status bar still shows the server URL;
-   - start in the Manager UI's theme, not the operating system's. The
-     theme toggle still works;
-   - make New window open the Manager UI's Explorer page, not the bare
+     The status bar still shows the server URL.
+   - start in the Admin's theme, not the operating system's. The
+     theme toggle still works.
+   - make New window open the Admin's Explorer page, not the bare
      frame.
    - hide the "i3X Explorer" logo and name at the top left, because the
-     Manager UI has its own header. The logo was the way into the About
+     Admin has its own header. The logo was the way into the About
      dialog, so with a host About is the last entry in the settings
      menu, and its MIT licence and credit are unchanged. Tests in
      `src/acs/toolbarHosted.test.tsx` and `src/acs/toolbar.test.tsx`.
@@ -116,7 +116,7 @@ upstream, so they are not tied to the Manager UI.
    `ObjectDetailView.tsx`: name each monitored element by its full
    path, such as "Site / Line 1 / Spindle speed",
    instead of its name over its element id. The path runs from the top
-   of the hierarchy, as the Manager UI writes ISA-95 levels, and a long
+   of the hierarchy, as the Admin writes ISA-95 levels, and a long
    one loses its top levels first so the element's own name stays in
    view. The id is in the tooltip and behind a copy button. Subscribing
    records the path, so a row is named before the catalog holds the
@@ -128,7 +128,7 @@ upstream, so they are not tied to the Manager UI.
    `src/stores/explorer.ts`: the tree has two roots, Hierarchy and then
    Schemas. The flat Objects root, which listed every object in the
    catalog at the top level, is gone. The Schemas root is upstream's
-   Namespaces root, renamed and moved below Hierarchy; it still lists
+   Namespaces root, renamed and moved below Hierarchy, and it still lists
    the i3X namespaces with their object and relationship types, so
    nothing about the API or the data changes. An object that is not in
    the Hierarchy (a search result, Back and Forward, or "Reveal in
@@ -161,13 +161,13 @@ upstream, so they are not tied to the Manager UI.
 11. **`src/components/tree/TreeView.tsx`**, `Toolbar.tsx` and
     `src/components/search/SearchModal.tsx`: search starts from the
     tree. The Search button moves from the toolbar to the right of the
-    "Filter tree…" box. Typing still filters the tree; Enter in the box,
+    "Filter tree…" box. Typing still filters the tree, and Enter in the box,
     or the button, opens the search dialog with the typed text already in
     it (`SearchModal`'s new `initialQuery`). When the filter finds
     nothing among the rows the tree has loaded, a line under the box says
     "Nothing in the visible tree. Press Enter to search.", because search
     looks through the whole catalog. ⌘K still opens an empty search. The
-    toolbar still renders the dialog; whether it is open, and with what
+    toolbar still renders the dialog, and whether it is open, and with what
     text, is in `src/acs/searchDialog.ts` so the tree can open it. Tests
     in `src/acs/treeSearch.test.tsx`.
 
@@ -176,14 +176,14 @@ upstream, so they are not tied to the Manager UI.
    `graph/RelationshipList.tsx`, `graph/relationshipMenu.tsx`,
    `tree/treeMenu.tsx`, `stores/explorer.ts`), made shorter and quieter:
    - the description sits under the title line, and only when the object
-     has one. The Description card and the Object Data panel are gone;
+     has one. The Description card and the Object Data panel are gone.
    - Overview runs Current Value, then Relationships, then Identity. The
      Relationships tab is now that panel, on every object, and the
      Subtree tab is gone (`tabs/SubtreeTab.tsx` deleted), with their
      "Open Relationships" and "Open Subtree" menu items. A metric keeps
      History as a tab beside Overview. A container (a composition, or an
      object with children) has no History, so it has no tab bar, and a
-     History link onto one lands on Overview;
+     History link onto one lands on Overview.
    - the Current Value of a container lists its children one level down,
      each container among them opening in place to list its own, and a
      click on a name opens that element (`main/ChildValues.tsx`,
@@ -195,13 +195,13 @@ upstream, so they are not tied to the Manager UI.
      `POST /objects/value` at `maxDepth: 1` per level shown. A newer
      subscription update replaces a child's value. Refresh reads them
      again. Each value's timestamp shows as a Date column and a Time
-     column, so a value that is days old is visible at a glance;
+     column, so a value that is days old is visible at a glance.
    - the relationship list shows names in full and a UUID type id as its
      last 5 characters, in the muted mono of a readable type id such as
      `isa95-level`, with the full id in the tooltip. The "N direct ·
      right-click a row for more" line and the help line under the map
-     are gone, and the map opens on Rings;
-   - with a host, the Manager UI's actions (above) sit left of
+     are gone, and the map opens on Rings.
+   - with a host, the Admin's actions (above) sit left of
      Subscribe as outline buttons (`useHostActions` in `src/acs/host.ts`).
      Without a host there are none.
 
@@ -302,7 +302,7 @@ upstream, so they are not tied to the Manager UI.
     same subscription transport: there is no second connection or
     stream. The window gets copies of the frame's stylesheets and follows
     its theme. While it is out, the drawer is hidden and the status bar
-    says "popped out"; clicking that brings the window to the front, and
+    says "popped out". Clicking that brings the window to the front, and
     its Dock button, the window's own Dock button, or closing the window
     puts the panel back, with keyboard focus on the pop-out button. The
     window closes when the frame goes away. A blocked window leaves the
@@ -326,8 +326,8 @@ upstream, so they are not tied to the Manager UI.
     it is subscribed. The header's Subscribe moved out of
     `ObjectDetailView.tsx` into `useSubscribe.ts` unchanged, so every
     surface behaves the same: it creates a subscription if none is
-    active, registers the element (a composition at the whole-tree depth;
-    with no value read yet, `registerItem` reads it itself), starts the
+    active, registers the element (a composition at the whole-tree depth, and
+    if no value has been read yet, `registerItem` reads it itself), starts the
     stream unless it is running, opens the drawer, and deletes a
     subscription it created if registering fails. Subscribes now run one
     at a time, so quick clicks on several rows add to one subscription
@@ -376,7 +376,7 @@ upstream, so they are not tied to the Manager UI.
     Current value panel's Components list and the subscriptions table, and in the captions of a composition's
     component trends, and the History tab says "Values in" the unit above
     its chart or table. i3X 1.0 gives the unit as `metadata.engUnit`, a
-    UNECE code ("KWH"); ACS's server also gives
+    UNECE code ("KWH"), and ACS's server also gives
     `metadata.system.Eng_Unit`, the string the metric is configured with
     ("kWh"). The Explorer shows that string, with the code in the
     tooltip, and shows the code when a server sends only that. Upstream
@@ -416,12 +416,14 @@ rows in upstream's virtualized-list tests under jsdom.
 
 From `acs-admin`:
 
-- `npm run build`: the Manager UI and this app.
-- `npm test`: the Manager UI's tests, then upstream's tests and ours
-  (`src/acs/host.test.ts`) with `i3x-explorer/vitest.config.js`.
+- `npm run build`: the Admin and this app.
+- `npm test`: the Admin's tests, then upstream's tests and ours
+  (the `*.test.ts` and `*.test.tsx` files in `src/acs/`) with
+  `i3x-explorer/vitest.config.js`.
 - Development: run `npm run dev:i3x-explorer` (port 5174) beside
-  `npm run dev`. The Manager UI's dev server sends `/i3x-explorer/` on
-  to it.
+  `npm run dev`. The Admin's dev server sends `/i3x-explorer/` on
+  to it. If port 5174 is taken, run `npm run dev:i3x-explorer -- --port
+  <port>` and set `I3X_EXPLORER_PORT=<port>` for `npm run dev`.
 
 ## Refreshing from upstream
 

@@ -1,101 +1,126 @@
-# ACS dump files
+# Service setup dump files
 
-This directory contains service dump files loaded into the services by
-service-setup. This should be the normal way to load configuration into
-the services on ACS install. The Helm chart also supplies additional
-dumps via a ConfigMap.
+This folder holds the dump files that service setup loads into the ConfigDB, Auth service and Directory on every install and upgrade. This README is for contributors who add a class, a permission, a grant or a service registration to ACS, and need to know the file format and the load order.
 
-The files in this directory are YAML and each file can contain multiple
-dumps separated by `---` lines as usual in YAML. The YAML is converted
-to JSON by the code in `lib/dumps.js` and loaded into the services. Each
-document must be an object at the top level with at least the keys
-`service` and `version`; these identify the service to load the dump
-into and the version of the dump format used. Currently acceptable
-versions are:
+A dump is the normal way to put fixed configuration into the services when ACS is installed. Service setup runs as a Kubernetes Job called `service-setup-<random>`, which the chart starts again on every `helm upgrade`, so a dump must give the same result however many times it is loaded.
 
-* ConfigDB: 1 or 2. Version 1 cannot define higher-rank classes.
-* Auth: 2. Version 1 cannot be loaded into the current Auth service.
-* Directory: 1.
+## What it does
 
-The YAML loader implements certain features over and above plain
-translation to JSON in order to make it easier to maintain the dumps.
+Service setup reads every `.yaml` file in two places:
+
+- this folder, built into the `acs-service-setup` image
+- `/dumps` in the Job's pod (the `EXTRA_DUMPS` environment variable), where the chart mounts the `service-setup-dumps` ConfigMap from `deploy/templates/service-setup.yaml`
+
+The ConfigMap holds `service-urls.yaml`, which the chart writes from the enabled services when `directory.enabled` is on. It registers each service's URL with the Directory and is loaded before anything else, because service setup cannot find the other services until the Directory knows them.
+
+A file can hold several dumps, separated by `---` lines in the usual YAML way. The loader in `lib/dumps.js` turns each one into JSON and posts it to the `/load` endpoint of the service it names. Each dump is a YAML object with at least these keys:
+
+| Key | Meaning |
+|---|---|
+| `service` | The UUID of the service to load into, usually written as `!u UUIDs.Service.ConfigDB`, `!u UUIDs.Service.Authentication` or `!u UUIDs.Service.Directory` |
+| `version` | The dump format version |
+
+Each service accepts one version:
+
+| Service | Version |
+|---|---|
+| ConfigDB | 2 |
+| Auth | 2 |
+| Directory | 1 |
 
 ## YAML tags
 
-Tags are a YAML feature which allow new datatypes and new data
-representations to be defined. A tagged value begins with tag which
-starts with `!`. The loader makes use of tags to simplify the loading
-process and make the dumps more comprehensible.
+A YAML tag starts with `!` and changes how the loader reads the value after it. The loader adds two.
 
-### `!u`: Well-known UUIDs
+### `!u`: well-known UUIDs
 
-The tag `!u` access the list of well-known UUIDs. The tag must be
-followed by a a dot-separated string (like a JS object access), e.g.
+`!u` looks up a UUID by name. The name is a dot-separated path, like a JavaScript property lookup:
 
-    !u UUIDs.Service.ConfigDB
+```yaml
+service: !u UUIDs.Service.ConfigDB
+```
 
-The tag resolves to a JSON string containing a UUID and makes it
-possible to reference well-known UUIDs by name. There are three sources
-of UUIDs:
+The loader replaces it with the UUID as a string. Names come from three places:
 
-* Values under `UUIDs` come from `@amrc-factoryplus/service-client`.
-* Values under `Local` refer to locally-created objects; see below.
-* All other values come from `lib/uuids.js` in this service.
+| Name starts with | Comes from |
+|---|---|
+| `UUIDs.` | `@amrc-factoryplus/service-client` ([`lib/js-service-client`](../../lib/js-service-client)) |
+| `Local.` | UUIDs created on this install, which service setup makes before it loads the late dumps (see [Load order](#load-order)) |
+| Anything else | `lib/uuids.js` in `acs-service-setup` |
 
-An unknown UUID will raise an exception when the file is loaded.
+A name the loader cannot find stops the load with an error.
 
-### `!acs`: ACS config information
+### `!acs`: install settings
 
-The tag `!acs` accesses the information from the `ACS_CONFIG`
-environment variable passed to service-setup. The tag must be followed
-by a string; expressions of the form `${key}` within this string will be
-expanded from the properties in `ACS_CONFIG`. For example
+`!acs` takes a string and fills in each `${key}` from the `ACS_CONFIG` environment variable, which the chart sets on the Job:
 
-    !acs "http://directory.${namespace}.svc.${k8sdomain}"
+```yaml
+url: !acs "http://directory.${namespace}.svc.${k8sdomain}"
+```
 
-will give an internal URL for the Directory.
+That example gives the in-cluster URL of the Directory. The keys are:
 
-## Load ordering
+| Key | Value |
+|---|---|
+| `organisation` | `acs.organisation` |
+| `namespace` | The release namespace |
+| `domain` | `acs.baseUrl` |
+| `k8sdomain` | `cluster.local` |
+| `secure` | `s` when `acs.secure` is on, empty when it is off, for building `http${secure}://` URLs |
+| `realm` | `identity.realm` |
+| `directory` | The Directory's external URL |
 
-The loader understand certain keywords in YAML comments to indicate the
-order in which files should be loaded. ConfigDB version 2 dumps require
-the objects used as primary classes to exist before the dump is loaded
-so it can be necessary to control the order of loading. There are two
-phases of dump loading: the early phase is the first thing service-setup
-does and needs to register services with the Directory and create
-essential classes; the late phase happens after local UUID generation
-and ACS upgrade fixups.
+## Load order
 
-These comments will be recognised anywhere but should be kept at the top
-of the file for clarity. Keywords are all caps and are only recognised
-following `#-` at the start of a line to avoid false positives.
+A ConfigDB dump can only use a class as a primary class after that class exists, so the order in which files load matters. Service setup (`lib/service-setup.js`) runs in this order:
 
-### REQUIRE
+1. Wait for the Directory.
+2. Load the early dumps.
+3. Wait for the Auth service and the ConfigDB.
+4. Create the install's local UUIDs.
+5. Run the upgrade fixups.
+6. Load the late dumps, which is every file not marked early.
+7. Create the shared Git repositories and run the data migrations.
+8. Configure Keycloak, when it is enabled.
 
-This keyword indicates this file must be loaded after another file. The
-comment must look like this:
+Two keywords in YAML comments control where a file goes. A keyword is only recognised in capitals, at the start of a line, straight after `#-`. Put them at the top of the file.
 
-    #-REQUIRE: auth sparkplug
+### `REQUIRE`
 
-with a list of filenames after the keyword. Filenames are names of files
-in this directory without the `.yaml` extension.
+```yaml
+#-REQUIRE: auth sparkplug
+```
 
-### EARLY
+The file loads after the files named, which are file names in this folder without `.yaml`. Only the first `#-REQUIRE:` line in a file counts, so list every file on that one line.
 
-This keyword indicates this file should be run as part of the early
-phase. All dumps in this phase which are not for the Directory must have
-a `REQUIRE` keyword depending on `service-urls`, which registers the
-other services.
+### `EARLY`
 
-## Linting
+```yaml
+#-EARLY
+```
 
-There is a lint script in `bin/check-yaml.js`; this can be run with
-`make lint` or `node bin/check-yaml.js` from the acs-service-setup
-directory. If this fails you may need to run `make setup` or `npm
-install`.
+The file loads in the early phase. An early dump that is not for the Directory must `REQUIRE` `service-urls`, so that the other services are registered before it loads.
 
-This will check YAML syntax on all files and verify that the YAML tags
-are used correctly. Note that `Local` UUIDs cannot be validated as we
-don't know which UUIDs should exist. The lint step will also load
-compiled schemas for the dump files from the service source directories
-(`../acs-config` and so on) so it can validate the dump schema.
+## Develop
+
+To add configuration, add to the file for the area it belongs to, or add a new file with a header comment that says what it is for and a `#-REQUIRE:` line for anything it builds on. Use `!u` names rather than literal UUIDs, and add any new UUID to `lib/uuids.js` first.
+
+Remember that the Auth service treats a dump as the full list of grants for each principal it names, and removes that principal's grants that are not in the dump. Keep all the grants for one principal in one place, and read the comments in `user-admin.yaml` for an example.
+
+## Test
+
+Run the lint script from the `acs-service-setup` folder:
+
+```bash
+make lint
+```
+
+It runs ESLint over `bin` and `lib`, runs `npm install` so that the UUID names come from the current `lib/js-service-client`, then runs `node bin/check-yaml.js`. That script checks the YAML of every file in this folder, checks that each `!u` name exists, and checks each ConfigDB and Auth dump against the dump schemas in `acs-configdb/lib/dump-schema.js` and `acs-auth/lib/dump-schema.js`. It cannot check `Local.` names, because they only exist on an install, and it cannot check the dumps the chart supplies, which are only checked when they load.
+
+After the lint passes, install the chart on a test cluster and read the service setup Job's log, which names each file as it loads.
+
+## Related
+
+- [`acs-service-setup`](../README.md)
+- [ConfigDB object model](../../docs/concepts/configdb-object-model.md): classes, members and subclasses
+- [Access control](../../docs/concepts/access-control.md): permissions and grants

@@ -1,6 +1,6 @@
 # Edge Scout end-to-end tests
 
-`../e2e.test.ts` runs the Edge Agent as its own Node process with the real split drivers, and checks Edge Scout from the Sparkplug command to the stored snapshot. `.github/workflows/scout-e2e.yaml` runs it on pull requests.
+`../e2e.test.ts` runs the Edge Agent as its own Node process with the real split drivers, and checks Edge Scout from the Sparkplug command to the stored snapshot. `.github/workflows/scout-e2e.yaml` runs it on pull requests. This README is for contributors who change Edge Scout in the agent or in a driver.
 
 | File | |
 |---|---|

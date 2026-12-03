@@ -1,58 +1,68 @@
-# ACS Directory Service
+# ACS Directory
 
-> The [AMRC Connectivity Stack (ACS)](https://github.com/AMRC-FactoryPlus/amrc-connectivity-stack) is an open-source implementation of the AMRC's [Factory+ Framework](https://factoryplus.app.amrc.co.uk).
+The Directory is the Factory+ service that tells clients where every other service is and which Sparkplug devices are online. Every ACS service, the Admin and the Edge Agents start from the Directory's URL and ask it for the rest. This README is for contributors and for operators who need to know how the service runs.
 
-This `acs-directory` service satisfies the **Directory** component of the Factory+ framework and allows consuming applications to find what devices are currently online. It allows queries to be made asking which devices are publishing what types of data and it allows queries about a device's online/offline history.
+| | |
+|---|---|
+| Type | Central service |
+| Status | Stable |
+| Language | JavaScript (ES modules) |
+| Image | `ghcr.io/amrc-factoryplus/acs-directory` |
+| Helm values key | `directory` in `deploy/values.yaml` |
+| Factory+ service | `Directory` (`af4a1d66-e6f7-43c4-8a67-0fa3be2b1cf9`) |
 
-For more information about the Directory component of Factory+ see the [specification](https://factoryplus.app.amrc.co.uk) or for an example of how to deploy this service see the [AMRC Connectivity Stack repository](https://github.com/AMRC-FactoryPlus/amrc-connectivity-stack).
+## What it does
 
-There are three components to this service:
+The Directory runs as two processes from one image, each in its own Deployment, and both use the Directory's own PostgreSQL database (`directory`, on the chart's shared PostgreSQL server).
 
-- `database` is a PostgreSQL database keeping the record of device presence and device history
-- `webapi` is a node.js web service implementing the REST API. It exposes the REST API directly over HTTP on the assumption that it will be behind a webserver providing HTTPS, similar to how ACS routes requests via Traefik.
-- `mqtt` is a node.js MQTT client watching the network and recording device births and deaths to the database. It publishes a Sparkplug birth certificate so that it can participate in Factory+ command escalation, which includes a URL that clients can use to contact the REST API.
+- **`directory-mqtt`** (`bin/directory-mqtt.js`) watches the Sparkplug traffic on the MQTT broker. It records every node and device birth and death, so it knows which devices are online and keeps their online history, and it records the schemas each device publishes. It also picks out alert and link metrics from births, and service advertisements from nodes that publish the Service schema. It publishes its own Sparkplug node (`<acs.organisation>-Service-Core/Directory`), whose birth carries the Directory's external URL.
+- **`directory-webapi`** (`bin/directory-webapi.js`) serves the HTTP API that answers questions from that database: where a service is, which devices exist and where, what a device's history is, and which alerts and links are recorded.
 
-## Database
+**Service discovery.** A client asks `GET /v1/service/<service UUID>` and gets the URL of each provider of that service. Service setup registers the URLs of the central services by loading a dump on every install and upgrade (`deploy/templates/service-setup.yaml`), and other services can advertise themselves in their Sparkplug birth. Most of the URLs registered are in-cluster ones (Git, User Admin and OpenMetadata are registered with their external URLs). When a request comes through the ingress, the Directory rewrites each in-cluster URL to the matching external hostname and scheme, using the `X-Forwarded-Host` and `X-Forwarded-Proto` headers, so a client outside the cluster gets URLs it can reach.
 
-The `database` container is a standard PostgreSQL image. It requires a volume mounted at `/var/lib/postgresql/data` to back the database. On startup, if the volume is empty it will create the database using the environment variable `POSTGRES_PASSWORD` as the superuser password. On subsequent startups that variable will be ignored; the password can then only be changed by accessing the database.
+**Permissions.** Any authenticated client can read devices, addresses, schemas and services. Alerts and links are filtered by the caller's grants: `Read_Alert_Type` and `Read_Device_Alerts` for alerts, and `Read_Link_Relation` and `Read_Device_Links` for links. An alert or link the caller cannot read answers 404, as if it did not exist. Only the root principal can load a dump.
 
-Since this is a single-user database, currently the API connects as the database superuser. When the API first connects it queries the database for a `version` table; if this does not exist it executes DDL to create the database schema. If the version table indicates the database is running an older version of the schema the api executes code to upgrade the database.
+## Configuration
 
-## Web API
+| Helm value | Default | Meaning |
+|---|---|---|
+| `directory.enabled` | `true` | Deploy the Directory. Every other service needs it |
+| `directory.verbosity` | `"ALL,!query,!acl,!notify-msg"` | Debug log tags for both processes, passed as `VERBOSE` |
+| `directory.mqttWatchdogTimeout` | `300` | Exit `directory-mqtt`, so Kubernetes restarts it, after this many seconds with no MQTT connection and no attempt to connect. `0` turns the check off |
 
-The `webapi` component listens on port 80 by default. It can be configured with these environment variables (optional variables have defaults in square brackets):
+The chart sets the environment of both processes in `deploy/templates/directory/`. Besides the standard settings every ACS service reads (`REALM`, `HOSTNAME`, `SERVER_KEYTAB`, `PORT`, `ROOT_PRINCIPAL`, `AUTHN_URL`, `PGHOST`, `PGUSER`, `PGDATABASE`, `VERBOSE`), `directory-mqtt` reads these:
 
-| Variable          | Meaning                                        |
-|-------------------|------------------------------------------------|
-| PORT              | Port to listen to. [80]                        |
-| PGHOST            | Internal hostname of the database server.      |
-| PGUSER            | Username for the database server.              |
-| POSTGRES_PASSWORD | Password for the database server.              |
-| PGDATABASE        | Databse to use on the database server.         |
-| MQTT_BROKER       | MQTT broker URL, used for authentication only. |
+| Variable | Meaning |
+|---|---|
+| `SPARKPLUG_ADDRESS` | The Sparkplug address the Directory publishes as, in the form `GROUP/NODE` |
+| `DEVICE_UUID` | The UUID of the Directory's own Sparkplug node |
+| `HTTP_API_URL` | The URL published in the Directory's birth. The chart sets the external `directory.<baseUrl>` URL |
+| `MQTT_MONITOR_ONLY` | Set to any value to record births and deaths without publishing a node of its own. The chart does not set it |
 
-There are no ACLs currently. Any authenticated client has access to all data. This is subject to further specification.
+An init container, `db-init`, creates or migrates the database with `sql/migrate.sql` before either process starts. The versioned migrations are the `sql/v*.sql` files.
 
-## MQTT
+## Interfaces
 
-The `mqtt` component acts as an MQTT/Sparkplug client and records births and deaths in the database. It can be configured with these environment variables (all are required):
+- **HTTP, `/v1`.** Devices and Sparkplug addresses (`/search`, `/device`, `/address`), schemas (`/schema`), service discovery (`/service`), alerts (`/alert`) and links (`/link`). The routes are in `lib/api_v1.js`, and `api/openapi.yaml` describes them. Advertising a service over HTTP (`/service/<uuid>/advertisment`) is not supported, so services are registered by dump or by Sparkplug birth.
+- **HTTP, `/load`.** Loads a dump of service advertisements. Only the root principal may call it.
+- **MQTT.** `directory-mqtt` subscribes to the Sparkplug namespace, and publishes `Last_Changed` notices in its own node's data when a device, the use of a schema, a service, an alert type or a link relation changes, so clients know when to ask the HTTP API again.
+- **Grants.** The Directory checks the permissions in `lib/uuids.js` (`Perm`), which service setup defines in `acs-service-setup/dumps/`.
 
-| Variable          | Meaning                                        |
-|-------------------|------------------------------------------------|
-| PGHOST            | Internal hostname of the database server.      |
-| PGUSER            | Username for the database server.              |
-| POSTGRES_PASSWORD | Password for the database server.              |
-| PGDATABASE        | Database to use on the database server.        |
-| MQTT_BROKER       | URL of the MQTT broker.                        |
-| MQTT_USERNAME     | Username on the MQTT broker.                   |
-| MQTT_PASSWORD     | Password on the MQTT broker.                   |
-| SPARKPLUG_ADDRESS | Sparkplug node address to publish on.          |
-| HTTP_API_URL      | URL to publish for clients to contact the API. |
+## Develop
 
-`SPARKPLUG_ADDRESS` should be in the format `GROUP-ID/NODE-ID`, and should be set to a well-known address for the directory service.
+[Develop ACS](../docs/development/README.md) covers the shared setup: Node.js, npm 11.6.0 and installing a service with `npm install --install-links`. The image builds from `Dockerfile` on the ACS PostgreSQL base images, and `make` targets come from `mk/acs.js.mk`. `make deploy` restarts the `directory-webapi` Deployment by default.
 
-## Known issues
+## Test
 
-- There are no ACLs; all users are provided with all information. It is not clear what the right thing to do is, here.
-- There is no mechanism to expire devices that have been permanently removed from the network.
-- There is no provision to search starting with a Sparkplug address, beyond querying `/search` and grepping through the results.
+```sh
+cd acs-directory
+npm test
+```
+
+`npm test` runs `node --test test/`. The tests cover dump loading, the online-device tracking and the `Last_Changed` notices, and need no database. No CI workflow runs them, so run them yourself before you open a pull request.
+
+## Related
+
+- [How ACS works](../docs/concepts/how-acs-works.md)
+- [Hostnames and ports](../docs/reference/hostnames-and-ports.md)
+- [Call the ACS APIs](../docs/guides/access/call-the-apis.md)

@@ -1,4 +1,7 @@
-# Split-Driver Cluster Test
+# Split-driver cluster test
+
+> [!NOTE]
+> This runbook was written to test the version 7 split-driver upgrade on a development cluster before ACS v7.0.0 was released, and the steps that build from a branch refer to that time. Version 7 is now released, so read this page as the manual for the rig in this folder and as a record of how that test was run. To upgrade a site to version 7, follow [Upgrade to version 7](../../../docs/guides/operate/upgrade-to-v7.md) instead.
 
 This is the runbook for proving ACS version 7's split drivers on a dev
 cluster before any production cluster is upgraded. Version 7 moves the
@@ -9,10 +12,10 @@ loads Edge Agent connections that read them in their built-in form
 (the state a site is in today), records what the Edge Agents publish,
 upgrades to a test build of version 7, records again and compares.
 
-The tools are in [`acs-edge/tests/rig/`](../../acs-edge/tests/rig/).
-Everything that names a real site (the connection configs, the rig
-made from them and the recordings) stays in a private folder outside
-this repository.
+The tools are in this folder, `acs-edge/tests/rig/`, and its
+[README](README.md) lists them. Everything that names a real site (the
+connection configs, the rig made from them and the recordings) stays
+in a private folder outside this repository.
 
 Every command that changes the cluster is one you run. Nothing in the
 rig changes a cluster by itself: the loader and the remover print what
@@ -20,15 +23,15 @@ they would do until you add `--yes`.
 
 ## What the test must show
 
-From the epic's cluster test card (ACS-47):
+The test was planned to show:
 
-1. Upgrading from the current release to a build of
-   `feature/split-drivers`, with built-in REST, MQTT, OPC UA and UDP
+1. Upgrading from the current release to a test build of version 7,
+   with built-in REST, MQTT, OPC UA and UDP
    connections present and publishing, works.
 2. After the upgrade each connection has moved to its split driver, its
    sidecar is running, and its devices publish the same metrics as
    before, with no gap longer than one restart.
-3. There is no move back (decided 2026-11-17): a version 6
+3. There is no move back: a version 6
    `splitDrivers.<PROTO>: false` is refused with an `ERROR` line in the
    service-setup log, and the connections still move. `hold` holds a
    protocol's not-yet-moved connections on the built-in drivers, with
@@ -51,8 +54,8 @@ From the epic's cluster test card (ACS-47):
 | Part | Command | What it does |
 |---|---|---|
 | Generator | `rig make-rig` | Reads connection configs exported from a site (passwords redacted) and writes a rig: one Edge Agent per source Edge Agent, one connection per source connection, a mock port for each, made-up passwords, the Kubernetes manifests for the mocks, and a coverage report. |
-| Mocks | `rig run-mocks` | One pod per protocol. Each connection gets its own mock: an OPC UA server with the same node ids, data types, security mode, policy and login; an HTTP server answering the same paths with JSON or XML of the same shape; an MQTT broker of its own with a publisher sending the same topics and payload shapes. Values come from the driver fixture generator and change all the time. A UDP sender runs outside the cluster, as a real device would. |
-| Loader | `rig load` | Creates the rig's Edge Agents, connections and devices through ConfigDB with the writes the Manager makes, in their built-in form. |
+| Mocks | `rig run-mocks` | One pod per protocol. Each connection gets its own mock, which is an OPC UA server with the same node ids, data types, security mode, policy and login, an HTTP server answering the same paths with JSON or XML of the same shape, or an MQTT broker of its own with a publisher sending the same topics and payload shapes. Values come from the driver fixture generator and change all the time. A UDP sender runs outside the cluster, as a real device would. |
+| Loader | `rig load` | Creates the rig's Edge Agents, connections and devices through ConfigDB with the writes the Admin makes, in their built-in form. |
 | Checker | `rig check` | Records the rig's Sparkplug output and compares two recordings. Read-only. |
 | Writer | `rig write` | Sends one metric write through the Command Escalation service, for the OPC UA write check. |
 | Remover | `rig remove` | Deletes everything the loader made. |
@@ -68,8 +71,8 @@ formats, poll interval, OPC UA security mode and policy, and whether
 it logs in. The rig changes only:
 
 - the address it connects to (the mock), and its name, which gets the
-  rig's prefix (`Rig-`) in front so the rig's objects are easy to find;
-- passwords, which are made up when the rig is made;
+  rig's prefix (`Rig-`) in front so you can find the rig's objects by that prefix.
+- passwords, which are made up when the rig is made.
 - MQTT over TLS and HTTPS, which become plain MQTT and HTTP, because
   the Edge Agent would not trust a mock's certificate. The rig cannot
   test TLS. `coverage.md` lists every connection this applies to.
@@ -82,7 +85,7 @@ it logs in. The rig changes only:
 - Whether a real OPC UA server trusts the split driver's new client
   certificate. The mocks trust every certificate. The built-in already
   presented a new certificate from every new pod, so this is expected
-  to work (see ACS-27, PR 911).
+  to work (see PR #911).
 - MQTT brokers shared between connections. Each rig connection has a
   broker of its own.
 
@@ -90,13 +93,13 @@ it logs in. The rig changes only:
 
 You need:
 
-- the dev cluster's kubeconfig, and ACS admin credentials on it;
+- the dev cluster's kubeconfig, and ACS admin credentials on it.
 - Docker on your machine, and SSH with sudo to the dev cluster's node
-  (to load the mock image into k3s);
+  (to load the mock image into k3s).
 - the private folder with the connection configs and the rigs made
-  from them;
+  from them.
 - for the upgrade, permission to publish a pre-release of this
-  repository (see [Making a Release](./releasing.md)).
+  repository (see [Making a release](../../../docs/development/releasing.md)).
 
 Set these in every terminal you use. Replace the parts in angle
 brackets.
@@ -181,7 +184,7 @@ build.
 | 4 | Load the built-in connections | 10 min |
 | 5 | Record the before state | 20 min |
 | 6 | Make a test build | 60 min, unattended |
-| 7 | The ACS-35 change, then upgrade | 30 min, with a recording running across it |
+| 7 | The batched-payload change, then upgrade | 30 min, with a recording running across it |
 | 8 | Record the after state and compare | 20 min |
 | 9 | The specific checks | 45 min |
 | 10 | Check a version 6 `false` is refused | 15 min |
@@ -190,9 +193,8 @@ build.
 ### 1. Check the cluster
 
 1. Check nothing has committed to the edge Helm charts' `main`. Version
-   7 needs the edge clusters to get the new charts, see "Edge charts
-   and every split driver move" in
-   [Split Drivers](../architecture/edge-management/split-drivers.md).
+   7 needs the edge clusters to get the new charts, see "Edge charts"
+   in [Upgrade to version 7](../../../docs/guides/operate/upgrade-to-v7.md#edge-charts).
 
    ```sh
    git ls-remote http://git.$ACS_DOMAIN/git/shared/helm refs/heads/main refs/heads/acs
@@ -230,7 +232,7 @@ From the root of this repository, on the commit you are testing:
    docker build -f acs-edge/tests/rig/Dockerfile -t acs-rig-mocks:dev .
    ```
 
-2. Build it for the cluster's nodes (`amd64` here; the build runs under
+2. Build it for the cluster's nodes (`amd64` here, and the build runs under
    emulation on an Apple silicon Mac and takes about 10 minutes):
 
    ```sh
@@ -263,8 +265,8 @@ docker run --rm -v <private folder>:/p acs-rig-mocks:dev make-rig /p/rig/full /p
 ```
 
 For the subset, use `/p/rig/subset` and add `--subset /p/rig/subset.txt`.
-`--batched` names the config shaped like the busiest production agent
-(see "The ACS-35 change" in step 7): its `$.value` topics publish
+`--batched` names the config shaped like the site's busiest agent
+(see "The batched-payload change" in step 7): its `$.value` topics publish
 arrays, and its Edge Agent pins its image to `--pin-tag`, as the real
 one does.
 
@@ -333,7 +335,7 @@ was edited by hand: make it again.
    objects, rewrites the same values, and leaves alone anything the
    upgrade has moved.
 
-   Each device gets the origin map the Manager would have saved for it,
+   Each device gets the origin map the Admin would have saved for it,
    rebuilt from its tags. The upgrade's ISA-95 placement step places
    each device from the hierarchy in that map, so its
    `Device_Information/ISA95_Hierarchy` metrics are the same after.
@@ -422,7 +424,7 @@ for `Error reading secret` in that agent's log and restart it (step 4.3).
    ```
 
    `--rebirth` asks each rig Edge Agent to send its births again at the
-   start, as the Manager's Rebirth button does, so the checker learns
+   start, as the Admin's Rebirth button does, so the checker learns
    every metric's name. It is the only thing the checker sends. If the
    checker can't reach the broker, set `MQTT_URL` to the broker's
    address from your machine (for example `mqtt://mqtt.$ACS_DOMAIN`)
@@ -450,20 +452,20 @@ for `Error reading secret` in that agent's log and restart it (step 4.3).
 ### 6. Make a test build
 
 A test build is a pre-release of the branch, as
-[Making a Release](./releasing.md) describes under "Test builds of a
-branch". It builds every image and publishes the Helm chart at that
+[Making a release](../../../docs/development/releasing.md#test-builds-of-a-branch)
+describes under "Test builds of a branch". It builds every image and publishes the Helm chart at that
 version.
 
-1. Check every protocol's PRs are merged into `feature/split-drivers`
-   (see [Protocol checks](#protocol-checks)). A protocol whose move is
+1. Check every protocol's PRs are merged into the branch you build
+   from (see [Protocol checks](#protocol-checks)). A protocol whose move is
    not merged stays built in after the upgrade.
 
 2. Publish it, with the next free number in place of `N`:
 
    ```sh
    git fetch origin --tags
-   sha=$(git rev-parse origin/feature/split-drivers)
-   gh release create v7.0.0-dev.N --target "$sha" --prerelease --title "v7.0.0-dev.N" --notes "Test build of feature/split-drivers for the dev-cluster test. Not for production."
+   sha=$(git rev-parse origin/<branch>)
+   gh release create v7.0.0-dev.N --target "$sha" --prerelease --title "v7.0.0-dev.N" --notes "Test build of <branch> for the dev-cluster test. Not for production."
    ```
 
 3. Wait for the `Choose release type` run and the publish jobs it
@@ -491,8 +493,8 @@ tag.
    rig check record --rig /rig/rig.json --seconds 2700 --label upgrade --out /rig/upgrade.json
    ```
 
-2. Make the ACS-35 change on the connection shaped like the busiest
-   production one. See "The ACS-35 change" below for what this proves
+2. Make the batched-payload change on the connection shaped like the
+   site's busiest one. See "The batched-payload change" below for what this proves
    and what to expect.
 
    ```sh
@@ -553,17 +555,18 @@ tag.
    Every `driver-<id>` container should be `true`.
 
 6. If step 1.1 showed different hashes, merge `acs` into `main` of the
-   chart repository now, as the split drivers page says.
+   chart repository now, as "Edge charts" in
+   [Upgrade to version 7](../../../docs/guides/operate/upgrade-to-v7.md#edge-charts) says.
 
-#### The ACS-35 change
+#### The batched-payload change
 
-The busiest production Edge Agent (one MQTT connection, 7 devices,
-2,721 metrics) runs a hand-built image pinned in its Deployment, and
-must move to the standard image before version 7 (ACS-35). Its devices
+The busiest Edge Agent at the site this test was written for (one MQTT
+connection, 7 devices, 2,721 metrics) ran a hand-built image pinned in
+its Deployment, and had to move to the standard image before version 7. Its devices
 read two kinds of topic: some publish one JSON object per message,
 and others publish a JSON array of `{value, timestamp}` items. The
 hand-built image handles both under `JSON`. The standard image needs
-`JSON (Batched)` for the arrays, and from version 7 (ACS-13) it also
+`JSON (Batched)` for the arrays, and from version 7 (PR #894) it also
 reads a single object under `JSON (Batched)`. So the change is the
 payload format and the pin together, and the image pin also has to go
 before the version 7 upgrade, because a split driver sidecar takes its
@@ -583,14 +586,14 @@ step 8:
   array metrics start getting values, and the object metrics stop.
   Every version 6 release rejects a payload that isn't an array under
   `JSON (Batched)` ("payload must be an array" in the Edge Agent log).
-  On the rig this lasts until the upgrade. On production it would
-  last until production is upgraded, so the change must not be made
-  on production while it runs version 6. Two orders avoid that: upgrade
-  production to version 7 with `serviceSetup.config.splitDrivers.MQTT`
+  On the rig this lasts until the upgrade. On a live site it would
+  last until the site is upgraded, so the change must not be made
+  on a live site while it runs version 6. Two orders avoid that: upgrade
+  the site to version 7 with `serviceSetup.config.splitDrivers.MQTT`
   set to `hold`, so its MQTT connections stay built in and the pinned
   agent keeps its image, then make the change, then upgrade again with
-  `MQTT: true`; or release the version 7 reading of single objects as a
-  version 6 patch first.
+  `MQTT: true`. The other order is to release the version 7 reading of
+  single objects as a version 6 patch first.
 - **After the upgrade**, on the standard version 7 image and moved to
   the MQTT split driver: every object metric has values again, and the
   array metrics keep theirs. In step 8 the comparison with
@@ -631,10 +634,10 @@ the summary line names the connection on the line above it.
    It fails a device when:
 
    - a metric it was born with before is missing after, or a new one
-     appears, or a type changed;
-   - a read metric that got values before gets none after;
+     appears, or a type changed.
+   - a read metric that got values before gets none after.
    - its DDATA rate rose above 3 times (a split driver must not
-     multiply the broker's load, ACS-45);
+     multiply the broker's load, see PR #908).
    - its metric values per second fell below half. This counts values,
      not DDATA messages, because the Edge Agent groups values that
      arrive together: a REST device whose 8 addresses each sent a DDATA
@@ -646,12 +649,12 @@ the summary line names the connection on the line above it.
 
    - a device the built-in connection starved now publishing. On a
      multi-device OPC UA connection the built-in connection gave values
-     only to the last device;
-   - DateTime metrics getting values, where the built-in sent none;
+     only to the last device.
+   - DateTime metrics getting values, where the built-in sent none.
    - the UDP device publishing, because before the upgrade nothing
-     outside the cluster could reach the built-in UDP connection;
+     outside the cluster could reach the built-in UDP connection.
    - ISA-95 hierarchy metrics added to a device that had none. The
-     upgrade places such a device at the organisation;
+     upgrade places such a device at the organisation.
    - fewer values on the one device of a connection that got values
      before, when the built-in starved the connection's other devices
      and the connection's total values per second held up. The
@@ -680,13 +683,14 @@ the summary line names the connection on the line above it.
    recording, where a later 5-minute run saw it after 1.6 s. Its
    values still count from the start of the recording, because the
    recorder names them from that DBIRTH, but a delay that long is
-   worth noting on the card.
+   worth noting in the test results.
 
    What the local runs showed, so you know what to expect: REST, MQTT
    and UDP devices matched exactly, with the same metrics and the same
    DDATA rates. OPC UA devices send the same values in more DDATA
-   messages after the move: from 1.2 to 2.4 times as many with ACS-45's
-   grouping in, which ACS-45 expects and reports as a warning. On a
+   messages after the move: from 1.2 to 2.4 times as many with the
+   grouping from PR #908 in, which is expected and reported as a
+   warning. On a
    multi-device OPC UA connection the devices the built-in connection
    starved get values after the move, which shows as expected.
 
@@ -709,7 +713,7 @@ the summary line names the connection on the line above it.
 
    Compare each rig Edge Agent's `edge-agent` container with
    `top-before.txt`, and note each `driver-` container's CPU and
-   memory. Record the figures on the card.
+   memory. Record the figures with the test results.
 
 ### 9. The specific checks
 
@@ -776,7 +780,7 @@ whole poll round, so wait at least that long. Do it for one MQTT
 (`localhost:9002`) and one REST (`localhost:9003`) mock too.
 
 The built-in MQTT connection sends no DDEATH when its broker stops: its
-devices just go quiet and are born again when the broker returns. The
+devices go quiet and are born again when the broker returns. The
 split MQTT driver sends a DDEATH and a DBIRTH. So run this check after
 the upgrade, and expect the before state to differ.
 
@@ -837,66 +841,66 @@ REST (`localhost:9003`) mocks. UDP mocks have no clients to drop.
 
 ### Protocol checks
 
-These are the checks each protocol's PR or card asks for at the cluster
+These are the checks each protocol's PR asked for at the cluster
 test, collected on 2026-11-17.
 
-**REST (ACS-23, PR 903 merged):**
+**REST (PR #903):**
 
 - every REST connection's data continues with no gap longer than one
-  restart (steps 7 and 8);
+  restart (steps 7 and 8).
 - the new `WARNING: branch main of shared/helm has commits of its own`
-  line, if the chart repository has its own commits;
-- whether any Deployment pins its own image tag (step 1.2);
-- the sidecars' CPU and memory (step 8.4);
-- the Manager offers one REST driver, called "REST", for new
+  line, if the chart repository has its own commits.
+- whether any Deployment pins its own image tag (step 1.2).
+- the sidecars' CPU and memory (step 8.4).
+- the Admin offers one REST driver, called "REST", for new
   connections, and shows moved connections with it.
 
-**MQTT (ACS-25, PR 909 open):**
+**MQTT (PR #909):**
 
 - the upgrade itself, data continuity, and `kubectl top` of a moved
-  agent (steps 7 and 8);
+  agent (steps 7 and 8).
 - a connection with wildcard topics and TLS, and `ws` or `wss`
   brokers. The rig has no TLS or WebSockets (see above), so those need
-  a real broker;
-- the Manager offers one MQTT driver for new connections;
+  a real broker.
+- the Admin offers one MQTT driver for new connections.
 - the heaviest MQTT connection: compare the Edge Agent's and sidecar's
   CPU before and after (step 8.4), and check no messages are lost at
-  its peak rate (its DDATA rate in step 8.2);
+  its peak rate (its DDATA rate in step 8.2).
 - an Edge Agent whose Deployment sets `values.image.default` must
   have that removed before the upgrade, or its sidecar can't pull.
 
-**OPC UA (ACS-26 PR 905 merged, ACS-27 PR 911):**
+**OPC UA (PR #905 and PR #911):**
 
 - each security policy: the rig has None, Basic256, Basic256Sha256 and
-  Aes128_Sha256, with and without a login;
+  Aes128_Sha256, with and without a login.
 - metric paths cleared and payload formats rewritten from "Defined by
   Protocol" when the connection moves: check values and timestamps
-  after the move (step 8);
+  after the move (step 8).
 - multi-device connections: after the move every device gets values,
-  where the built-in connection gave them only to the last device;
-- paths stay gone after the Manager saves a moved device (its
-  DriverDef has `metricPaths: false`), and are gone from DBIRTH;
-- a DateTime metric shows a date, where the built-in published 0;
+  where the built-in connection gave them only to the last device.
+- paths stay gone after the Admin saves a moved device (its
+  DriverDef has `metricPaths: false`), and are gone from DBIRTH.
+- a DateTime metric shows a date, where the built-in published 0.
 - an OPC UA mock stopped mid-run marks its devices offline, and they
-  rebirth when it starts again;
+  rebirth when it starts again.
 - a value changed during a short network drop, and still after it, is
   reported after the driver reconnects (step 9, "A value that changes
-  while the connection is down");
-- DDATA rate after the move (ACS-45): the comparison warns above 1.5
+  while the connection is down").
+- DDATA rate after the move (PR #908): the comparison warns above 1.5
   times the built-in rate and fails above 3 times or below half. The
   golden harness measured about 2 times (2.1 DDATA/s against 1.0 for
-  113 metrics at 1 s), so expect the warning, not a failure;
-- `OPCUA: false` is refused (step 10) and data carries on;
+  113 metrics at 1 s), so expect the warning, not a failure.
+- `OPCUA: false` is refused (step 10) and data carries on.
 - whether each real server trusts the driver's certificate. The mocks
   can't show this. The built-in connection already presented a new
   self-signed certificate from every new pod (it is kept in an
   `emptyDir`), so a server that kept working across Edge Agent
   restarts should accept the driver's.
 
-**UDP (ACS-38 PR 907 and ACS-43 PR 904, both merged):**
+**UDP (PR #907 and PR #904):**
 
 1. The `split-drivers` summary line counts the UDP connection as moved,
-   the Manager shows its driver as "UDP", and the Edge Agent pod has a
+   the Admin shows its driver as "UDP", and the Edge Agent pod has a
    running `driver-<id>` container.
 2. The Deployment's values have `hostPorts` for the connection's port
    and the node has the portmap rule for it. Datagrams from outside the
@@ -909,7 +913,7 @@ test, collected on 2026-11-17.
    its data, the second has no `driver-` container and an `ERROR` line
    naming both connections and the port, and both Edge Agent pods start
    with their other connections working. Change the second's port in
-   the Manager and save it: its sidecar starts and it gets data. The rig
+   the Admin and save it: its sidecar starts and it gets data. The rig
    has one UDP connection, so this needs a second one made by hand.
 5. `UDP: false` is refused (step 10) and data carries on.
 6. The sidecar's CPU and memory at the device's rate.
@@ -917,11 +921,12 @@ test, collected on 2026-11-17.
    NetworkPolicy, and the receive buffer after raising
    `net.core.rmem_max` on the node.
 
-**Grouped DDATA (ACS-45, PR 908 merged):** the DDATA rate check in
+**Grouped DDATA (PR #908):** the DDATA rate check in
 step 8. PR 908 lists no cluster checks of its own. Its
 `DRIVER_DATA_WAIT_MS` setting was off by default then. It is 10 ms
 now, which gathers each OPC UA notification into one DDATA (see
-"Gathering data" in `acs-edge/docs/edge-split.md`), so the OPC UA
+[Gathering data](../../../docs/reference/edge-driver-protocol.md#gathering-data)
+in the Edge Agent driver protocol), so the OPC UA
 DDATA rate should match the built-in's.
 
 ### 10. Check a version 6 `false` is refused
@@ -987,8 +992,8 @@ drivers, all in one process with a local MQTT broker, and records the
 output as `rig check record` would. Every chosen connection needs its
 driver in `--split`, because the Edge Agent has no built-in connections
 since version 7. For a built-in run to compare with, build the rig
-image from a tree that still has them (the commit before ACS-30, or a
-version 6 tag) under another name, say `acs-rig-mocks:v6`. Build the
+image from a tree that still has them (a version 6 tag) under another
+name, say `acs-rig-mocks:v6`. Build the
 drivers as the golden harness README describes, then:
 
 ```sh

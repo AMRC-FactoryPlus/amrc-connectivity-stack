@@ -1,6 +1,6 @@
 # Driver fixtures
 
-A driver fixture is a saved Edge Agent connection plus the input its device sends over time, in a form a test can replay. The golden-output harness feeds the same fixture through a built-in connection and through the split driver that replaces it, and compares the Sparkplug output. The benchmark replays fixtures to measure Edge Agent CPU per message.
+A driver fixture is a saved Edge Agent connection plus the input its device sends over time, in a form a test can replay. This README is for contributors who add or change fixtures, or test a driver with them. The [golden-output harness](../../golden/README.md) feeds a fixture through a split driver and compares the Sparkplug output with a recording of the built-in connection the driver replaced, and the mocks of the [split-driver cluster rig](../../rig/README.md) replay fixtures as fake devices.
 
 This directory holds the format, a generator that builds fixtures from a real connection config, and a few small anonymised samples that CI checks. Fixtures built from real configs hold real hostnames, topics and device names, so they are kept outside this repository and must never be committed here.
 
@@ -8,7 +8,7 @@ This directory holds the format, a generator that builds fixtures from a real co
 
 One directory per fixture:
 
-```
+```text
 <fixture>/
   fixture.json      what the fixture is and what it exercises
   connection.json   the Edge Agent connection config
@@ -47,7 +47,7 @@ Each line is one event. `t` is milliseconds from the start of the fixture. Repla
 {"t": 10, "type": "mqtt", "topic": "sample/topic_03", "payload": "{\"set\":{\"datapoints\":[...]}}"}
 ```
 
-`payload` is UTF-8 text unless `"encoding": "base64"` is set. The built-in connection hands the agent `{[topic]: Buffer}`.
+`payload` is UTF-8 text unless `"encoding": "base64"` is set. The built-in connection handed the agent `{[topic]: Buffer}`.
 
 **REST**: the response a `GET` of `path` returns from `t` until the next event for the same path.
 
@@ -55,7 +55,7 @@ Each line is one event. `t` is milliseconds from the start of the fixture. Repla
 {"t": 0, "type": "http", "path": "/resource_01", "status": 200, "content_type": "application/xml", "body": "<?xml ...>"}
 ```
 
-`path` is the metric address exactly as configured, so the request URL is `baseURL + path`. A stub server answers each request with the latest event for that path at or before the current fixture time. The built-in connection hands the agent the body as axios gives it: a parsed object for a JSON content type and a string otherwise. `event_payload()` does the same.
+`path` is the metric address exactly as configured, so the request URL is `baseURL + path`. A stub server answers each request with the latest event for that path at or before the current fixture time. The built-in connection handed the agent the body as axios gives it: a parsed object for a JSON content type and a string otherwise. `event_payload()` does the same.
 
 **UDP**: a datagram sent to the connection's port at `t`.
 
@@ -63,7 +63,7 @@ Each line is one event. `t` is milliseconds from the start of the fixture. Repla
 {"t": 49, "type": "udp", "payload": "AAAC/xiAUUND...", "encoding": "base64"}
 ```
 
-`payload` is UTF-8 text unless `"encoding": "base64"` is set, as for MQTT. The built-in connection hands the agent every datagram as `{"": Buffer}`, so only metrics whose address is the empty string read it, and a datagram has no address of its own.
+`payload` is UTF-8 text unless `"encoding": "base64"` is set, as for MQTT. The built-in connection handed the agent every datagram as `{"": Buffer}`, so only metrics whose address is the empty string read it, and a datagram has no address of its own.
 
 **OPC UA**: node values that change at `t`.
 
@@ -71,7 +71,7 @@ Each line is one event. `t` is milliseconds from the start of the fixture. Repla
 {"t": 0, "type": "opcua", "values": {"ns=2;s=Sample/Node_01": {"dataType": "Double", "value": 131.15}}}
 ```
 
-The first event lists every node, so it also gives the node set and data types a test server needs. Later events list only nodes whose value changed, as a subscription reports them. `dataType` is the OPC UA type the Edge Agent maps the metric's Sparkplug type to (`OPCUADataType` in `typeHandler.ts`). A `DateTime` value is an ISO 8601 string. The built-in connection hands the agent `{[nodeId.toString()]: value}` without parsing.
+The first event lists every node, so it also gives the node set and data types a test server needs. Later events list only nodes whose value changed, as a subscription reports them. `dataType` is the OPC UA type the Edge Agent maps the metric's Sparkplug type to (`OPCUADataType` in `typeHandler.ts`). A `DateTime` value is an ISO 8601 string. The built-in connection handed the agent `{[nodeId.toString()]: value}` without parsing.
 
 ## The generator
 
@@ -81,7 +81,7 @@ The generator reads a connection config and writes a fixture. For every metric t
 - **XML**: absolute and `//` steps, `*`, `[@attr='v']`, `[Name='v']`, `[Name[contains(text(),'v')]]` and a final `text()`, `node()` or `@attr` are turned back into elements. An element only selected by `*` is named after its id attribute (`componentId` gives `<Component>`).
 - **Delimited string**: the payload is the value itself, or the fields joined by the delimiter when paths are field indexes.
 - **Buffer**: each path is a byte offset and the value is written there with the metric's endianness (`FloatBE`, `Int16LE`). A Boolean is `offset:bit`, and a String runs from its offset to the end, so it must come last. 64-bit integers are not synthesised, because the agent reads them as BigInt.
-- **UDP**: one datagram per `--mqtt-interval`, built for the metrics with the empty address. A metric with any other address is a finding, because the built-in connection never gives it a value.
+- **UDP**: one datagram per `--mqtt-interval`, built for the metrics with the empty address. A metric with any other address is a finding, because the built-in connection never gave it a value.
 - **OPC UA**: one node per node id, with the data type the agent maps the metric's type to.
 
 Values change over time: analogue values follow a sine wave with noise inside the metric's engineering range (if it has one), counts step up and down, booleans and strings change now and then. `Float` values are exact 32-bit floats so they survive Sparkplug encoding. MQTT topics publish every second by default, REST and OPC UA values change at the connection's poll interval.
@@ -120,7 +120,10 @@ node --no-warnings --es-module-specifier-resolution=node \
 No UDP connection was configured anywhere to sample from, so the three `udp-*` samples were made with `synth` from made-up configs, which are their `connection.json` files. To make them again:
 
 ```sh
-synth tests/fixtures/drivers/samples/udp-json/connection.json <out-dir> --duration 5000 --mqtt-interval 100
+node --no-warnings --es-module-specifier-resolution=node \
+    build/driver-fixtures/tests/fixtures/drivers/generate.js \
+    synth tests/fixtures/drivers/samples/udp-json/connection.json <out-dir> \
+    --duration 5000 --mqtt-interval 100
 ```
 
 ### Findings
@@ -140,6 +143,7 @@ The rest are limits of the generator (a JSONPath wildcard or an XPath function i
 | Sample | Exercises |
 |---|---|
 | `opcua` | OPC UA, `SignAndEncrypt` with credentials, several types and byte orders |
+| `opcua-types` | OPC UA with no security, 14 metrics across nine Sparkplug types, payload format "Defined by Protocol" |
 | `mqtt-json` | MQTT JSON, `$.value` and `[?(@.name=='...')]` filters, many metrics per topic |
 | `mqtt-delimited` | MQTT delimited string with no delimiter (the whole payload is the value), two devices reading one topic |
 | `mqtt-xml` | MQTT XML, `//*[@attr='v']` steps (made with `synth` from a made-up config) |
@@ -147,14 +151,17 @@ The rest are limits of the generator (a JSONPath wildcard or an XPath function i
 | `rest-json` | REST JSON, array indexes and filters |
 | `rest-xml` | REST XML in MTConnect style, `//*[@attr='v']` steps |
 | `rest-xml-contains` | REST XML with `[Name[contains(text(),'...')]]` predicates |
+| `udp-buffer` | UDP Buffer, both byte orders, bits and a string, two devices on one datagram (made with `synth`) |
+| `udp-delimited` | UDP delimited string with a comma delimiter, two devices on one datagram (made with `synth`) |
+| `udp-json` | UDP JSON with array indexes, two devices on one datagram (made with `synth`) |
 
 ## What synthetic input cannot prove
 
-A synthetic fixture shows that a driver turns the same input into the same Sparkplug output as the built-in connection. It cannot show:
+A synthetic fixture shows that a driver turns the same input into the same Sparkplug output as the built-in connection did. It cannot show:
 
 - **Real device timing**: bursts, slow or late responses, message order across topics, real MQTT rates and how often OPC UA values change. The intervals here are defaults.
-- **Real payloads**: fields the config doesn't read, real sizes, number formatting, odd characters, and endpoints that leave fields out. The carbon intensity API's regional endpoints, for example, return a forecast and no actual value, which only the recorded fixture shows.
+- **Real payloads**: fields the config doesn't read, real sizes, number formatting, odd characters, and endpoints that leave fields out, such as a public API that returns a forecast and no actual value for some of its endpoints. Only a fixture made with `record` from the real endpoint shows these.
 - **Server quirks**: what an OPC UA server really reports for a node's data type, status codes, browse names, session limits, reconnects, HTTP errors and redirects, and broker behaviour such as retained messages.
 - **Security**: OPC UA certificates and policies (`SignAndEncrypt`, Basic256Sha256, Aes128_Sha256), user credentials, MQTT over TLS and HTTP Basic auth. The fixtures record which of these a connection uses, so a driver test knows to cover it, but nothing here runs a handshake.
 
-Each of these still needs a check against a live device or server before a driver replaces a built-in connection on site.
+Each of these still needs a check against a live device or server before you rely on a driver on site.

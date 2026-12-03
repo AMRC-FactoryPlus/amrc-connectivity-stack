@@ -1,198 +1,113 @@
-# ACS Edge Helm Charts repository
+# Edge Helm charts (`edge-helm-charts`)
 
-This repository contains Helm Charts deployed automatically to edge
-clusters by ACS v3.
+This directory holds the Helm charts that ACS deploys to edge clusters, and the image that publishes them to the central Git server on every install and upgrade. This README is for contributors who change or add an edge chart, and for operators who want to know where the charts an edge cluster runs come from.
 
-Normally an installation of ACS will clone a copy of this repo into its
-internal on-prem Git server. From there the edge clusters will pull the
-Helm charts using Flux.
+| | |
+|---|---|
+| Type | Edge charts, and the image that publishes them |
+| Status | Stable |
+| Language | Helm templates, with a JavaScript publish script |
+| Image | `ghcr.io/amrc-factoryplus/edge-helm-charts` |
+| Helm values key | `edgeHelm` in `deploy/values.yaml` |
 
-Helm charts are made available from the Manager by creating
-_Helm chart template_ (`729fe070-5e67-4bc7-94b5-afd75cb42b03`) ConfigDB
-entries. It is possible for multiple config entries to reference the
-same chart with different configurations. There are several layers of
-templating involved.
+## What it does
 
-## Deployment process
+Edge clusters often cannot reach the internet, so they deploy from Git repositories on the ACS Git server on the central cluster, using Flux. These charts reach them in three steps.
 
-When a deployment is created in the Manager (or otherwise), this results
-in the creation of an _Edge deployment_
-(`f2b9417a-ef7f-421f-b387-bb8183a48cdb`) ConfigDB entry. This is what
-actually causes the deployment to be pushed to the edge.
+1. **Publish.** The `edge-helm-charts` image runs as an init container of the service-setup Job on every ACS install and upgrade. Its script, `bin/update.js`, commits the contents of `charts/` to the `acs` branch of the repository `shared/helm` (the `edgeHelm.repoPath` value). If nobody has committed to `main` by hand, it moves `main` to match `acs`. If `main` has commits of its own, it leaves `main` alone and logs a warning, so you then merge `acs` into `main` yourself.
+2. **Choose.** A **Helm chart template** entry in ConfigDB names a chart directory and the values to give it. An **Edge deployment** entry names a template, a cluster and optionally a host, and you create one with **Add Node** (for an Edge Agent) or **New Edge Deployment** (for the other charts) on an edge cluster's page in the Admin.
+3. **Deploy.** Edge Sync on each edge cluster turns the cluster's Edge deployment entries into Flux HelmReleases, and Flux installs the charts from `main` of `shared/helm`.
 
-These entries contain:
+When the image is built, the `edge-agent`, `edge-cluster` and `opcua-server` charts have the ACS image registry, tag and pull policy written into their `values.yaml`, so an edge cluster runs the images of the release whose charts are on `main`.
 
-* `charts`: A chart to deploy. This is a UUID referencing a
-  _Helm chart template_ entry.
-* `cluster`: The UUID of the cluster to deploy to.
-* `hostname`: (optional) The hostname of the machine to deploy to.
-* `name`: A string name for the deployment. For Edge Agents this becomes
-  the Node name.
-* `source`: (optional) The UUID of the Git repository containing the Helm charts.
-  If not specified, the default "helm-charts" repository is used.
+[Edge clusters](../docs/concepts/edge-clusters.md) explains how the central cluster drives the edge, [Manage edge deployments](../docs/guides/edge/manage-edge-deployments.md) shows how to add a deployment or your own chart, and the [Edge management reference](../docs/reference/edge-management.md#helm-chart-template) lists the fields of the ConfigDB entries.
 
-No other configuration is currently possible at this level (this is not
-ideal). These values, along with the UUID of the deployment itself, are
-then used to expand `{{templates}}` inside string values in the
-referenced _Helm chart template_ entry. The result needs to be an object
-with these properties:
+### The charts
 
-* `chart`: The name of the directory in this repo holding the chart to
-  deploy.
-* `source`: The UUID of the Git repository containing the Helm chart. If not specified,
-  the default "helm-charts" repository is used.
-* `values`: The Helm `values.yaml` to use for the deployment.
+| Chart | What it deploys | Offered in the Admin as | README |
+|---|---|---|---|
+| `edge-agent` | One Edge Agent and its driver sidecars. | **Add Node** (template **Edge Agent**) | [edge-agent](charts/edge-agent/README.md) |
+| `edge-cluster` | The services every edge cluster runs: Edge Sync, the Kerberos keys operator, the edge monitor, sealed-secrets, the Kerberos configuration and the account Flux uses to read the Git server. | Not offered. Flux installs it from the cluster's own repository after bootstrap (template **Edge cluster**) | None |
+| `uns-bridge` | A Mosquitto bridge that forwards UNS topics to a remote MQTT broker. | The **Bridges** page (template **UNS Bridge**) | [uns-bridge](charts/uns-bridge/README.md) |
+| `opcua-server` | An OPC UA server that serves selected UNS topics as OPC UA variables. | **New Edge Deployment**, chart **OPC UA Server** | [opcua-server](charts/opcua-server/README.md) |
+| `ntp-server` | A chrony NTP server on one host. | **New Edge Deployment**, chart **NTP Server** | [ntp-server](charts/ntp-server/README.md) |
+| `mqtt-broker` | A Mosquitto MQTT broker at the edge. | **New Edge Deployment**, chart **Edge MQTT broker** | None |
+| `modbus-rest` | A Modbus to REST adapter, from the image `edge-modbus-rest`, which nothing in this repository builds. | **New Edge Deployment**, chart **Modbus-REST adapter** | None |
+| `node-red` | Node-RED, with an optional Mosquitto sidecar. | Not offered. No Helm chart template names it. | None |
 
-The contents of the `values` object are then used used by Helm to expand
-the templates within the chart manifests. Note that the Helm template
-language, although superficially similar to the simple `{{template}}`
-expansion above, is rather more complicated.
+`charts/flux-system` is not a Helm chart. It holds the Flux install manifest that edge clusters use to install and upgrade Flux, as [its README](charts/flux-system/README.md) explains.
 
-## Creating a new chart template
+## Configuration
 
-To deploy an existing chart with different values, start by creating a
-new ConfigDB object in the _Helm chart_
-(`f9be0334-0ff7-43d3-9d8a-188d3e4d472b`) class. This UUID is what you
-will use in the `charts` array of your deployment.
+| Value in `deploy/values.yaml` | Default | Meaning |
+|---|---|---|
+| `edgeHelm.image.repository` | `edge-helm-charts` | The image the service-setup Job runs to publish the charts. Its registry and tag follow the other ACS images. |
+| `edgeHelm.repoPath` | `shared/helm` | The repository on the ACS Git server that the charts are committed to. |
 
-Create a _Helm chart template_ config entry for your new object.
-Reference the chart directory with `chart`, and fill in appropriate
-default `values`. When looking for a value Helm will default to the
-values from the `values.yaml` in the chart directory, and the values in
-the chart temlate config entry override those.
+The publish script reads `DIRECTORY_URL`, `SERVICE_USERNAME`, `SERVICE_PASSWORD`, `VERBOSE` and `GIT_REPO_PATH`, which the service-setup Job sets. It signs in as the `admin` account.
 
-You will need to create template strings to explicitly pass through the
-values from the deployment into appropriate places in the `values`
-entry. Look at the existing entries to see how this works.
+## Write a chart
 
-## Creating a new chart
+Charts live in `charts/<chart name>/`, each a standard Helm chart with `Chart.yaml`, `values.yaml` and `templates/` (see the [Helm chart documentation](https://helm.sh/docs/topics/charts/)). Pick a chart name that does not clash with an ACS service. The existing charts follow these conventions, so follow them in a new chart.
 
-Pick a name for the new chart. This needs to be unique and meaningful.
-Ideally it doesn't want to conflict with any existing ACS service or
-application. This description will use `new-app`.
+- Put every object in `{{ .Release.Namespace }}`, which is the edge cluster's namespace.
+- Name objects after the chart and the deployment's `name` or `uuid`, so that two deployments of one chart do not clash.
+- Label objects with `factory-plus.app` (the chart name), `factory-plus.name` (the deployment name) and the deployment UUID. The `edge-agent`, `modbus-rest` and `node-red` charts use the label `factory-plus.nodeUuid` for the UUID, and `mqtt-broker`, `opcua-server`, `uns-bridge` and `ntp-server` use `factory-plus.uuid`.
+- Pin a pod to its host when `hostname` is set, and give it the tolerations for that case. Some hosts, such as cell gateways, carry the taint `factoryplus.app.amrc.co.uk/specialised` to keep other pods off them, so a pinned pod must tolerate it.
 
-### Create the chart directory
+  ```yaml
+  {{- if .Values.hostname }}
+        nodeSelector:
+          kubernetes.io/hostname: {{ .Values.hostname | quote }}
+        tolerations: {{ .Values.tolerations.specific | toYaml | nindent 8 }}
+  {{- else }}
+        tolerations: {{ .Values.tolerations.floating | toYaml | nindent 8 }}
+  {{- end }}
+  ```
 
-Create a new directory at the top of this repo named after your chart
-name. This directory contains the chart; see [the Helm
-documentation](https://helm.sh/docs/topics/charts/) for the format. The
-minumum necessary is:
+  with these defaults in `values.yaml`:
 
-* `Chart.yaml`: A YAML file describing the chart. A minimal example
-  would be
+  ```yaml
+  tolerations:
+    specific:
+      - key: factoryplus.app.amrc.co.uk/specialised
+        operator: Exists
+    floating: []
+  ```
 
-```yaml
-    apiVersion: v2
-    name: new-app
-    version: "0.0.1"
-    description: "ACS New App deployment"
+- Give a Service that only local clients need `internalTrafficPolicy: Local`, so it only answers on the host the pod runs on.
+- A chart that needs a Factory+ account makes it with a `KerberosKey` resource, as `edge-agent`, `opcua-server` and `uns-bridge` do, and takes the Auth group from its Helm chart template.
+
+The values a chart receives come from three places, merged with the last one winning: Edge Sync's own (`cluster`, `realm`, `directory_url`), the Helm chart template's `values` with `{{name}}`, `{{uuid}}` and `{{hostname}}` filled in, and the Edge deployment entry's `values`.
+
+A new chart in this directory reaches edge clusters with the next ACS release. To make it selectable in the Admin, add a Helm chart template for it to `acs-service-setup/dumps/helm.yaml`, in the **Helm chart** class to offer it in **New Edge Deployment**, or the **System Helm chart** class to hide it there. If the chart's `values.yaml` uses the `%%REGISTRY%%`, `%%TAG%%` and `%%PULLPOLICY%%` placeholders, add it to the `sed` command in the `Dockerfile`.
+
+To run a chart of your own without changing ACS, put it in a separate shared repository on the ACS Git server, as [Deploy your own Helm chart](../docs/guides/edge/manage-edge-deployments.md#deploy-your-own-helm-chart) explains. Do not commit to `main` of `shared/helm`, because upgrades then stop moving `main` and your edge clusters keep the old ACS charts.
+
+## Develop
+
+To see what a chart renders, run `helm template` on it with a values file that sets the values ACS would set, for example from the repository root:
+
+```sh
+helm template t edge-helm-charts/charts/edge-agent -n edge \
+    -f edge-helm-charts/test/edge-agent/cases/drivers.yaml
 ```
 
-* `values.yaml`: The defaults for the `values` supplied on deployment.
-  The structure here is entirely up to you; values in this file, as
-  overridden on deployment, are accessible from the `{{ .Values }}`
-  variable within the templates.
+The image build needs the `lib` directory as a named build context, so build it with `make build` in this directory, which pushes the image to the registry in your `config.mk`. `edge.pull_policy` in `config.mk` sets the pull policy written into the charts. [The Makefile reference](../mk/README.md) lists the other settings.
 
-* `templates`: A directory containing YAML files, with Helm templating,
-  which deploy the correct Kubernetes objects.
+## Test
 
-### Writing the templates
+Only the `edge-agent` chart has tests:
 
-Writing the templates requires some knowledge of the Helm template
-language. A certain amount can be picked up by looking at the existing
-charts. `helm template .` is a useful command to see what the templates
-render to and whether there are templating errors. See the Helm
-documentation for how to change the values used for rendering.
+```sh
+edge-helm-charts/test/edge-agent/run.sh
+```
 
-The existing charts follow some conventions:
+It renders the chart for each values file in `test/edge-agent/cases/` and compares the output with the matching `.out.yaml` file, or checks that a case with an `.error` file fails with that message. `.github/workflows/edge-agent-chart.yaml` runs it on pull requests that change the chart. `npm test` in this directory is a placeholder that fails.
 
-* All objects are explicitly deployed into the `{{ .Release.Namespace
-  }}` namespace. This will be the namespace the edge cluster was
-  deployed to.
+## Related
 
-* All objects are given names starting with the chart name and the
-  deployment UUID. This avoids conflicts. Often no other name is needed.
-
-* Objects are labelled as follows:
-
-Label|Value
----|---
-`factory-plus.app`|Chart name
-`factory-plus.nodeUuid`|Deployment UUID
-`factory-plus.name`|Name supplied to the deployment
-
-* Pods (including pod templates inside Deployments) need to make sure
-  they are deployed to the correct host.
-
-* Where a Service is needed to provide access to a deployed container,
-  this should normally have `internalTrafficPolicy: Local`. This will
-  only make the Service available on the host the container is running
-  on. While this is not a robust security measure it helps.
-
-### Deploying to the correct host
-
-Deploying Pods to the correct host requires two things:
-
-* Setting `nodeSelector`.
-* Setting tolerations so that the Pod will deploy to tainted hosts.
-
-Taints are set on certain hosts to avoid floating and infrastructure
-pods being deployed there. For example, a Pi might be tainted, or a cell
-gateway that is frequently turned off without warning. Deployments
-pushed to a specific host need to tolerate these taints or Kubernetes
-will refuse to schedule the pod.
-
-Pod templates within Deployments should contain this section:
-
-    {{ if .Values.hostname }}
-          nodeSelector:
-            kubernetes.io/hostname: {{ .Values.hostname | quote }}
-          tolerations:
-            - key: factoryplus.app.amrc.co.uk/specialised
-              operator: Exists
-    {{ end }}
-
-This only sets the toleration for host-specific deployments. This will
-require
-
-    values:
-      hostname: "{{hostname}}"
-
-in the _Helm chart template_ to pass the hostname through the values
-file.
-
-### Deploying the chart to the edge
-
-Once the chart is written, there are several ways to get it deployed to your edge clusters:
-
-* Changes that are accepted into an ACS release will be pushed to all
-  installations which are using the default settings. Untested charts
-  are unlikely to be accepted into a release.
-
-* Use the multiple chart sources feature to deploy charts from your own Git repository:
-  1. Create a Git repository configuration entry in the ConfigDB for your repository
-  2. When creating an Edge deployment, specify the `source` field with the UUID of your Git repository
-  This approach allows you to maintain your charts separately while still benefiting from
-  updates to the core ACS charts.
-
-* Push to a branch on this repo, a clone on public Github, or a clone
-  created on your own infrastructure. Change the service-setup config of
-  your ACS installation to pull from your new branch/repo. This will
-  require adjusting your ACS `values.yaml` and redeploying.
-
-* Clone the edge helm charts repo in your internal ACS git server and
-  push to `main` directly. This will stop your internal mirror from
-  updating from Github when you upgrade ACS.
-
-To use the last option, clone the repo
-`https://git.BASE/git/shared/helm` where `BASE` is your ACS `baseUrl`.
-(Use `http` if you have an insecure deployment). Any commit pushed to
-`main` on this repo will be deployed to the edge clusters.
-
-When ACS is upgraded the automatic pull performed by service-setup will
-update the `acs` branch. If `main` has moved away from `acs` then
-service-setup won't update `main`, you will need to merge the changes
-manually.
-
-Now create a _Helm chart template_ (see the previous section) so you can
-deploy your new chart.
+- [Edge clusters](../docs/concepts/edge-clusters.md), how the central cluster drives the edge.
+- [Manage edge deployments](../docs/guides/edge/manage-edge-deployments.md), adding deployments and your own charts.
+- [Edge management reference](../docs/reference/edge-management.md), the ConfigDB entries and Kubernetes objects.
+- [Git server](../docs/services/git-server.md), the `shared/helm` repository and how to clone it.

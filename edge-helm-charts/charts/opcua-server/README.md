@@ -1,97 +1,70 @@
-# OPC UA Server Helm Chart
+# OPC UA server chart (`opcua-server`)
 
-## Overview
+This chart deploys an OPC UA server on an edge cluster that serves selected UNS (Unified Namespace) topics as OPC UA variables, so that SCADA systems, HMIs and other OPC UA clients can read them. This README is the chart reference for operators and contributors. For the steps to deploy it and connect a client, follow [Serve UNS data over OPC UA](../../../docs/guides/edge/serve-uns-over-opc-ua.md).
 
-The OPC UA Server chart deploys a lightweight OPC UA server that exposes
-select UNS (Unified Namespace) topics as OPC UA tags. This enables
-integration with OPC UA clients such as SCADA systems, historians, and
-other industrial software.
+## How it works
 
-## Architecture
+The server is the `acs-opcua-server-edge` image. It signs in to the ACS MQTT broker, which it finds through the Directory, with its own account `opcua1/<cluster>/<name>`, and subscribes to the topic filters in `topics`. Each topic becomes a variable, in folders that follow the topic's levels. The server keeps the last value of each topic on a persistent volume, so its variables keep their values over a restart. Clients sign in with a username and a generated password, and every variable is read-only.
 
-The server runs a Node.js application that:
-- Connects to the local ACS MQTT broker and subscribes to configured
-  UNS topics
-- Maintains the latest value for each topic in memory, with a
-  persistent cache on a PVC so values survive pod restarts
-- Serves values via an OPC UA server on port 4840 (configurable)
-- Uses the UNS topic path directly as the OPC UA node hierarchy
+## What it deploys
 
-## Deployment
+`<name>` below is the deployment name in lowercase, with each run of characters other than letters, digits and hyphens replaced by a hyphen.
 
-### Via ACS Admin UI
+| Object | Name | Purpose |
+|---|---|---|
+| Deployment | `opcua-server-<name>` | The server, with one replica. |
+| Service | `opcua-server-<name>` | A NodePort Service for the OPC UA port, so clients outside the cluster can reach it. |
+| ConfigMap | `opcua-server-<name>` | The server's port and topic list. |
+| PersistentVolumeClaim | `opcua-server-data-<name>` | The last-value cache. |
+| KerberosKey | `opcua-server.<name>` | Makes the account `opcua1/<cluster>/<name>@<realm>` in the `authGroup.unsReader` group, with its password in the Secret `opcua-server-mqtt-secrets.<name>`. |
+| Secret | `opcua-server-opcua-username.<name>` | The OPC UA username, from `opcua.username`. |
+| LocalSecret | `opcua-server-opcua-password.<name>.password` | Makes a random OPC UA password in the Secret `opcua-server-opcua-password.<name>`, key `password`. |
 
-1. In `acs-admin`, navigate to an edge cluster
-2. Click "New Edge Deployment"
-3. Select "OPC UA Server" from the Chart dropdown
-4. Configure values (see below)
-5. Click "Create"
+## Values
 
-### Required Values
+### Values you set
 
-Provide these in the deployment dialog:
+| Value | Default | Meaning |
+|---|---|---|
+| `topics` | `{}` | Set this, or the server serves nothing. An object whose keys are MQTT topic filters, such as `"UNS/v1/my-org/Site A/#": {}`. The values are not used yet, so give each one `{}`. |
+| `nodePort` | Not set (Kubernetes picks one) | A fixed NodePort for clients to connect to. |
+| `opcua.port` | `4840` | The port the server listens on inside the pod. |
+| `opcua.username` | `opcua` | The username clients sign in with. |
+| `persistence.size` | `64Mi` | The size of the last-value cache volume. |
+| `persistence.storageClass` | Not set (the cluster's default) | The storage class of that volume. |
+| `limits.cpu` | `100m` | The container's CPU request. The chart sets no CPU limit. |
+| `limits.memory` | `128Mi` | The container's memory request and limit. |
+| `tolerations.specific` | Tolerates the taint `factoryplus.app.amrc.co.uk/specialised` | Tolerations when the deployment is pinned to a host. |
+| `tolerations.floating` | `[]` | Tolerations for a Floating deployment. |
+
+For example:
 
 ```yaml
 topics:
-  "UNS/v1/AMRC/#": {}                        # Topic patterns to subscribe to
+  "UNS/v1/my-org/Site A/Machining/#": {}
+  "UNS/v1/my-org/Site A/Assembly/Cell 2/#": {}
+nodePort: 30484
 ```
 
-### Optional Values
+### Values ACS sets
 
-Override any of the defaults from `values.yaml`:
+| Value | Set by |
+|---|---|
+| `name`, `uuid`, `hostname` | The **OPC UA Server** Helm chart template, from the deployment. |
+| `authGroup.edgeService`, `authGroup.unsReader` | The Helm chart template. `unsReader` is the **OPC UA Server** role, which can read the UNS. |
+| `cluster`, `realm`, `directory_url` | Edge Sync on the edge cluster. |
+| `image.default.registry`, `image.default.tag`, `image.default.pullPolicy` | The `edge-helm-charts` image build. |
 
-```yaml
-local:
-  host: "mqtt.namespace.svc.cluster.local"
-  port: 1883                          # Default: 1883
-topics:
-  "UNS/v1/AMRC/#": {}
-  "UNS/v1/Utilities/#": {}             # Multiple topic patterns supported
-opcua:
-  port: 4840                           # Default: 4840
-  username: "customuser"               # Default: "opcua"
-nodePort: 30484                        # Optional: fixed NodePort (else random)
-limits:
-  cpu: "150m"                          # Default: "100m"
-  memory: "256Mi"                      # Default: "128Mi"
-tolerations:
-  specific: []                         # Host-specific tolerations
-  floating: []                         # Floating pod tolerations
-```
+Edge Sync merges the values in this order, the last one winning: its own values, the Helm chart template's values, then the values you gave the deployment.
 
-### Automatic Values
+## Limits
 
-These are populated automatically by the ACS deployment system:
+- A variable has no value until the server receives a message on its topic, or loads one from its cache.
+- Clients sign in with a username and password only. The chart does not allow anonymous clients.
+- The server reads its topic list when it starts, so after you change `topics`, restart the Deployment.
 
-- `name` — deployment name (from dialog)
-- `uuid` — deployment UUID (generated by ConfigDB)
-- `hostname` — target Kubernetes node (from dialog, optional)
-- `realm` — Kerberos realm (from cluster config)
-- `cluster` — cluster name (from edge-sync environment)
-- `authGroup.edgeService` — edge service account class
-- `authGroup.unsReader` — OPC UA Server edge role (grants UNS read permissions)
+## Related
 
-### Value Merge Behavior
-
-Values are merged in this order (last wins):
-1. Cluster base values (realm, cluster, directory_url)
-2. HelmTemplate defaults (name, uuid, hostname, authGroup)
-3. Your provided values (local, topics, opcua, etc.)
-
-## Current Status
-
-✅ **Working Features:**
-- KerberosKey creation with proper account setup
-- Authentication to local ACS MQTT broker with optional TLS
-- Subscription to configured UNS topics (wildcards supported)
-- Dynamic OPC UA node creation as new topics arrive
-- Sub-millisecond value update propagation (event-driven, not polling)
-- OPC UA server with username/password authentication
-- Auto-generated OPC UA client password stored in a Secret
-- Persistent last-value cache across pod restarts
-- NodePort Service for external OPC UA client access
-- Configurable topic filters (MQTT wildcard patterns)
-
-⚠️ **Known Limitations:**
-- Tags report `null` until a UNS message is received for that topic
-- OPC UA client authentication is username/password only (no certificates)
+- [Serve UNS data over OPC UA](../../../docs/guides/edge/serve-uns-over-opc-ua.md), the operator guide.
+- [Data and the UNS](../../../docs/concepts/data-and-the-uns.md), the UNS topics this server reads.
+- [Edge Helm charts](../../README.md), how edge charts reach an edge cluster.

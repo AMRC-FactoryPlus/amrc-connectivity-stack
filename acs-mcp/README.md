@@ -1,172 +1,93 @@
-# @amrc-factoryplus/mcp
+# ACS MCP server
 
-An [MCP (Model Context Protocol)](https://modelcontextprotocol.io/) server for the AMRC Connectivity Stack (ACS). Enables AI agents (Claude, Cursor, etc.) to interact with Factory+ services including ConfigDB, Auth, and Directory.
+`acs-mcp` is a [Model Context Protocol](https://modelcontextprotocol.io/) server that lets an AI assistant read from an ACS install's ConfigDB, Auth service, Directory and InfluxDB. This README is for anyone who wants to run it or take over its upkeep. It is not maintained, and the maintainers call the [Factory+ HTTP APIs](../docs/guides/access/call-the-apis.md) directly instead.
 
-## Installation
+| | |
+|---|---|
+| Type | Tool |
+| Status | Unmaintained |
+| Language | TypeScript (Node.js 18 or later) |
+| Image | None. Published once to npm as `@amrc-factoryplus/mcp` 1.0.0 |
+| Helm values key | None |
 
-The package is published to npm and can be run via `npx`:
+## What it does
 
-```bash
-npx -y @amrc-factoryplus/mcp
-```
+The server runs on your own computer, started by an MCP client such as Claude Desktop or Cursor, and talks to the client over standard input and output. It signs in to ACS with a username and password, finds the services through the Directory, and offers the client the read-only tools listed under [Interfaces](#interfaces).
+
+It is not part of the ACS chart or the ACS release. The root `Makefile` and the CI workflows do not build it, and it uses the npm release of `@amrc-factoryplus/service-client` (`^1.6.0`), not the copy in `lib/js-service-client`, so it does not pick up library changes made in this repository.
 
 ## Configuration
 
-Set the following environment variables:
+| Variable | Required | Meaning |
+|---|---|---|
+| `DIRECTORY_URL` | Yes | The Directory URL, for example `https://directory.acs.example.com`. The server exits if it is not set |
+| `SERVICE_USERNAME` | Yes, for a password sign-in | The Kerberos principal to sign in as |
+| `SERVICE_PASSWORD` | Yes, for a password sign-in | Its password |
+| `INFLUX_URL` | For the InfluxDB tools | The InfluxDB URL |
+| `INFLUX_TOKEN` | For the InfluxDB tools | An InfluxDB API token |
+| `INFLUX_ORG` | For the InfluxDB tools | The InfluxDB organisation |
+| `INFLUX_BUCKET` | No | The bucket the InfluxDB tools use when none is given. Default `default` |
 
-| Variable           | Required | Description                                 |
-|--------------------|----------|---------------------------------------------|
-| `DIRECTORY_URL`    | Yes      | URL of the ACS Directory service            |
-| `SERVICE_USERNAME` | Yes      | Service account username                    |
-| `SERVICE_PASSWORD` | Yes      | Service account password                    |
-| `INFLUX_URL`       | No       | InfluxDB URL (e.g. `http://localhost:8086`) |
-| `INFLUX_TOKEN`     | No       | InfluxDB authentication token               |
-| `INFLUX_ORG`       | No       | InfluxDB organisation name                  |
-| `INFLUX_BUCKET`    | No       | Default bucket name (default: `default`)    |
+Without `INFLUX_URL`, `INFLUX_TOKEN` and `INFLUX_ORG`, the InfluxDB tools answer with a message that InfluxDB is not configured.
 
+> [!WARNING]
+> An MCP client keeps these values in plain text in its configuration file. Use an account that can only read what the assistant needs, never `admin`, and keep the InfluxDB token read-only.
 
-## Usage with MCP Clients
+### Add it to an MCP client
 
-MCP clients run commands with minimal environments, so you must provide:
-1. **Full path** to `npx` as the command
-2. **PATH** environment variable so the package can find `node`
-
-First, find your Node.js paths:
-
-```bash
-which npx   # e.g. /opt/homebrew/bin/npx
-which node  # e.g. /opt/homebrew/bin/node (use the directory, not the file)
-```
-
-### MCP Clients
-
-You may need to use the full path to npx and include PATH:
-
-```json
-{
-  "acs": {
-    "command": "/opt/homebrew/bin/npx",
-    "args": ["-y", "@amrc-factoryplus/mcp"],
-    "env": {
-      "PATH": "/opt/homebrew/bin:/usr/bin:/bin",
-      "DIRECTORY_URL": "https://directory.your-acs.example.com",
-      "SERVICE_USERNAME": "your-service-account",
-      "SERVICE_PASSWORD": "your-password"
-    }
-  }
-}
-```
-
-> **Note:** Replace `/opt/homebrew/bin` with your actual Node.js bin directory (from `which npx`).
-
-## Available Tools
-
-### ConfigDB Tools
-
-| Tool                   | Description                                     |
-|------------------------|-------------------------------------------------|
-| `list_apps`            | List all registered applications                |
-| `get_config`           | Fetch config by app UUID and object UUID        |
-| `list_configs`         | List all objects with config for an application |
-| `search_configs`       | Search configs with JSONPath query              |
-| `get_class_members`    | List all members of a class (recursive)         |
-| `get_class_subclasses` | List all subclasses of a class (recursive)      |
-| `get_object_info`      | Get registration and general info for an object |
-
-### Auth Tools
-
-| Tool              | Description                                       |
-|-------------------|---------------------------------------------------|
-| `list_principals` | List all principal UUIDs                          |
-| `find_principal`  | Find info by Kerberos/UUID/Sparkplug ID           |
-| `check_acl`       | Check if a principal has a permission on a target |
-| `list_grants`     | List all permission grant UUIDs                   |
-| `get_grant`       | Get details of a specific grant                   |
-| `find_grants`     | Search grants by principal/permission/target      |
-| `whoami`          | Get current authenticated identity                |
-
-### Directory Tools
-
-| Tool                 | Description                                          |
-|----------------------|------------------------------------------------------|
-| `get_device_info`    | Get device details (address, schemas, online status) |
-| `get_device_address` | Get Sparkplug address for a device UUID              |
-| `get_service_info`   | Get full service registration (URL + device)         |
-| `get_service_url`    | Get HTTP endpoint URL for a service UUID             |
-
-### Documentation Tools
-
-| Tool               | Description                          |
-|--------------------|--------------------------------------|
-| `search_docs`      | Search ACS documentation on GitHub   |
-| `list_docs`        | List available documentation files   |
-| `read_doc`         | Read a specific documentation file   |
-| `search_portal`    | Search Factory+ documentation portal |
-| `read_portal_page` | Read a Factory+ portal page          |
-
-### InfluxDB Tools (optional — requires `INFLUX_*` env vars)
-
-| Tool                       | Description                                                        |
-|----------------------------|--------------------------------------------------------------------|
-| `influx_query`             | Execute a raw Flux query                                           |
-| `influx_list_buckets`      | List available InfluxDB buckets                                    |
-| `influx_list_measurements` | List measurements in a bucket (with optional ACS tag filters)      |
-| `influx_get_latest`        | Get latest value(s) filtered by ACS tags (device, schema, ISA-95)  |
-| `influx_get_history`       | Get historical data with time range, aggregation, and tag filters  |
-| `influx_list_tag_values`   | List unique values for any ACS tag (groups, devices, schemas, etc) |
-
-All InfluxDB tools understand ACS conventions: Sparkplug addressing (`group`/`node`/`device`), Schema and Instance UUIDs, ISA-95 hierarchy tags, and the `metricName:typeSuffix` measurement naming pattern.
-
-## Development
-
-```bash
-# Clone and install
-cd acs-mcp
-npm install
-
-# Build TypeScript
-npm run build
-
-# Run locally
-npm run start
-```
-
-### Using a Local Build with MCP Clients
-
-To point your MCP client at your local build instead of the published npm package, use `node` directly with the built entry point instead of `npx`:
+MCP clients start the server with a minimal environment, so give the full path to `npx` and a `PATH` that contains your Node.js `bin` folder. `which npx` shows the path.
 
 ```json
 {
     "mcpServers": {
-        "acs-configdb": {
-            "command": "/path/to/node",
-            "args": [
-                "/path/to/amrc-connectivity-stack/acs-mcp/dist/index.js"
-            ],
+        "acs": {
+            "command": "/usr/local/bin/npx",
+            "args": ["-y", "@amrc-factoryplus/mcp"],
             "env": {
-                "PATH": "/path/to/node/bin:/usr/bin:/bin",
-                "DIRECTORY_URL": "http://directory.your-acs.example.com",
-                "SERVICE_USERNAME": "your-service-account",
-                "SERVICE_PASSWORD": "your-password",
-                "INFLUX_URL": "http://influxdb.your-acs.example.com",
-                "INFLUX_TOKEN": "your-influx-token",
-                "INFLUX_ORG": "default",
-                "INFLUX_BUCKET": "default"
+                "PATH": "/usr/local/bin:/usr/bin:/bin",
+                "DIRECTORY_URL": "https://directory.acs.example.com",
+                "SERVICE_USERNAME": "my-read-only-account",
+                "SERVICE_PASSWORD": "<password>"
             }
         }
     }
 }
 ```
 
-> **Note:** Remember to run `npm run build` after making changes — the MCP client runs the compiled `dist/index.js`, not the TypeScript source.
+To run a local build instead, set `command` to your `node` and `args` to the full path of `acs-mcp/dist/index.js`.
 
-## Publishing
+## Interfaces
+
+The ConfigDB, Auth and Directory tools only read. `influx_query` runs whatever Flux query it is given, so the InfluxDB token decides what it can do.
+
+| Group | Tools |
+|---|---|
+| ConfigDB | `list_apps`, `get_config`, `list_configs`, `search_configs`, `get_class_members`, `get_class_subclasses`, `get_object_info` |
+| Auth | `list_principals`, `find_principal`, `check_acl`, `list_grants`, `get_grant`, `find_grants`, `whoami` |
+| Directory | `get_device_info`, `get_device_address`, `get_service_info`, `get_service_url` |
+| Documentation | `search_docs`, `list_docs`, `read_doc`, `search_portal`, `read_portal_page` |
+| InfluxDB | `influx_query`, `influx_list_buckets`, `influx_list_measurements`, `influx_get_latest`, `influx_get_history`, `influx_list_tag_values` |
+
+The documentation tools read the `docs` folder of this repository's `main` branch through the GitHub API, and the Factory+ framework site at `factoryplus.app.amrc.co.uk`. The InfluxDB tools expect the tags and measurement names that the ACS historian writes, which [Data and the UNS](../docs/concepts/data-and-the-uns.md) describes.
+
+## Develop
+
+The entry point is `src/index.ts`, and each tool group is a file in `src/tools/`.
 
 ```bash
-npm run build
-npm publish --access public
+cd acs-mcp
+npm install
+npm run build    # compiles to dist/
+npm run start    # runs dist/index.js
 ```
 
-## License
+The MCP client runs the compiled `dist/index.js`, so build again after every change.
 
-MIT - see [LICENSE](../LICENSE)
+## Test
+
+There are no automated tests. To check a change, point an MCP client at your local build and call each tool you changed against a test install.
+
+## Related
+
+- [Call the APIs](../docs/guides/access/call-the-apis.md): read the same data with `curl` and a Kerberos ticket
+- [Components](../docs/reference/components.md): the status of every component

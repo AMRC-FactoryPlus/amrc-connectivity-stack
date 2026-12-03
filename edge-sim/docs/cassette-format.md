@@ -1,29 +1,14 @@
 # Cassette format (v1)
 
-A cassette is a recording of a device's behaviour that the simulator
-driver (`edge-sim`) can replay into ACS as if the device were really
-running. It is a single JSON document, normally stored in the ConfigDB
-under the *Cassette* Application
-(`844c9d80-97ab-4ffc-918c-f4e529411108`) and loaded into the driver by
-UUID with the `player:load` command.
+This page describes the cassette file that the [Simulator driver](../README.md) (`edge-sim`) replays, and the `player:` addresses that control playback. It is for anyone who records or generates a cassette, or sets up a simulated device.
+
+A cassette is a recording of a device's behaviour that the driver can replay into ACS as if the device were really running. It is a single JSON document, normally stored in ConfigDB under the **Cassette recording** application (`844c9d80-97ab-4ffc-918c-f4e529411108`) and loaded into the driver by UUID with the `player:load` command.
 
 ## Design rules
 
-- **Offsets, never absolute times.** A cassette stores each sample's
-  offset in milliseconds from the start of the recording. It never
-  stores wall-clock timestamps. This makes playback repeatable: the
-  same cassette can be played today, tomorrow, or on a timeline in the
-  future, and always produces the same shape of data.
-- **Stamps come from the Play command.** At playback, every sample is
-  stamped `start_time + offset`, where `start_time` is an optional
-  parameter of Play, defaulting to the moment Play is received. The
-  playback rate (1x to 100x) changes how quickly samples are *emitted*,
-  never how they are *stamped*, so data recorded at speed is
-  indistinguishable from a real-time run.
-- **Sparse by design.** A sample only appears when a value changes (or
-  when the recording wants to assert it). Channels that never change
-  can be recorded once at offset 0. This is the same
-  report-by-exception behaviour as Sparkplug itself.
+- **Offsets, never absolute times.** A cassette stores each sample's offset in milliseconds from the start of the recording. It never stores wall-clock timestamps. This makes playback repeatable: the same cassette can be played today, tomorrow, or on a timeline in the future, and always produces the same shape of data.
+- **Stamps come from the Play command.** At playback, every sample is stamped `start_time + offset`, where `start_time` is an optional parameter of Play that defaults to the moment Play is received. The playback rate (up to 100x) changes how quickly samples are sent, never how they are stamped, so data played at speed looks the same as a real-time run.
+- **Sparse by design.** A sample only appears when a value changes (or when the recording wants to state it again). Channels that never change can be recorded once at offset 0. This is the same report-by-exception behaviour as Sparkplug itself.
 
 ## Document structure
 
@@ -57,103 +42,66 @@ UUID with the `player:load` command.
 
 | Field | Required | Meaning |
 |---|---|---|
-| `name` | yes | Human-readable identifier. |
+| `name` | yes | A name for people to read. |
 | `version` | yes | Format version. Always `1`. |
 | `description` | no | Free text. |
-| `deviceSchema` | no | The Factory+ schema the channel paths follow (informational; the edge agent's origin map does the real typing). |
-| `duration_ms` | no | Total length. Defaults to the last sample's offset. Playback ends when the position reaches this. |
-| `source` | no | Where the recording came from (`generated`, `recorded`, ...). |
-| `uuid` | no | Filled in automatically from the ConfigDB object UUID at load. |
+| `deviceSchema` | no | The Factory+ schema the channel paths follow. It is for information only, because the device's origin map sets the real types. |
+| `duration_ms` | no | Total length. Defaults to the last sample's offset. Playback ends when the position reaches it. |
+| `source` | no | Where the recording came from (`generated`, `recorded` and so on). |
+| `uuid` | no | Filled in from the ConfigDB object UUID when the cassette is loaded. |
 
 ### `channels`
 
-Each channel maps a small integer `id` (used in `samples` to keep the
-file compact) to a `path`. The path is the driver *address* the edge
-agent subscribes to for the matching metric, and by convention is the
-metric's tag path from the device's origin map, e.g.
-`Axes/X/Base_Axis/Load`. `type` and `engUnit` are informational.
+Each channel maps a small integer `id` (used in `samples` to keep the file compact) to a `path`. The path is the driver address that the Edge Agent subscribes to for the matching metric, and by convention it is the metric's tag path from the device's schema, such as `Axes/X/Base_Axis/Load`. `type` and `engUnit` are for information, and Edge Scout shows them when it lists the channels.
 
 ### `samples`
 
-An array of `[offset_ms, channel_id, value]` triples, **sorted by
-offset ascending**. Values are plain JSON values (number, string,
-boolean). Multiple channels may share an offset. The driver publishes
-each sample to the edge agent as a JSON payload:
+An array of `[offset_ms, channel_id, value]` triples, **sorted by offset, smallest first**. Values are plain JSON values (number, string or boolean). Several channels may share an offset. The driver sends each sample to the Edge Agent as a JSON payload:
 
 ```json
-{ "value": 12.001, "timestamp": 1755518400000 }
+{ "value": 12.001, "timestamp": 1755518400000, "simulated": true, "run_id": "…" }
 ```
 
-where `timestamp` is the virtual stamp `start_time + offset_ms`. The
-edge agent's existing JSON payload handling extracts the timestamp, so
-the stamped data flows through Sparkplug, the historian and datasets
-exactly as live data would, with no edge agent changes.
+`timestamp` is the stamp `start_time + offset_ms`. `simulated` marks every payload from this driver, and `run_id` is a UUID made at each Play, so the data from one run can be found and removed. The Edge Agent reads the timestamp from the payload, so the stamped data flows through Sparkplug, the historian and datasets as live data would.
 
 ## Transport control
 
-The player is driven entirely through writable metrics on the device,
-so every transport action is an authorised Factory+ command (NCMD to
-the Command Escalation service, DCMD to the edge agent, forwarded to
-the driver). The device-side metrics come from the `Player_Controls`
-schema mounted in the device schema, giving full metric names
-`Player_Controls/Load` and so on (these are what the command
-definition registers); each maps to one of the driver addresses
-below. Control addresses contain no slashes because the edge agent
-forwards a write on the MQTT topic `cmd/<address>` and only the first
-segment survives.
+The player is driven through writable metrics on the device, so every transport action is an authorised Factory+ command: an NCMD to the Command Escalation service, which sends a DCMD to the Edge Agent, which passes it to the driver. The Admin's **Edge > Cassettes** page sends these commands for you.
+
+The command definition that service-setup registers for the **Control simulator player** permission names the metrics `Player_Controls/Load`, `Player_Controls/Eject`, `Player_Controls/Play`, `Player_Controls/Pause`, `Player_Controls/Stop`, `Player_Controls/Seek` and `Player_Controls/Rate`. So give the device's schema a `Player_Controls` folder with those metrics, and map each to one of the driver addresses below. The control addresses all start with `player:`, so they never clash with a channel path.
 
 | Address | Write payload | Action |
 |---|---|---|
 | `player:load` | cassette UUID (string) | Fetch and load the cassette. |
 | `player:eject` | anything | Unload. |
-| `player:play` | empty, or `{"start_time": <ISO-8601 or ms>, "rate": <0-100>, "loop": true}` | Start or resume. `start_time` defaults to now; `rate` keeps its current value (initially 1). With `loop`, the cassette replays end to end and the stamp anchor advances by the duration each pass, so stamps stay monotonic. |
-| `player:pause` | anything | Halt emission, keep position. |
-| `player:stop` | anything | Halt and rewind to 0. |
-| `player:seek` | position in ms, or `{"position_ms": n}` | Jump the position. Stamps stay `start_time + offset`, so seeking backwards re-emits earlier stamps (the historian overwrites same-series same-timestamp points). |
-| `player:rate` | number 0 to 100 | Change pacing mid-play. 0 pauses. |
+| `player:play` | empty, or `{"start_time": <ISO-8601 or ms>, "rate": <0-100>, "loop": true}` | Start or resume. `start_time` defaults to now. `rate` keeps its current value (initially 1). With `loop`, the cassette replays end to end and the stamp start moves on by the duration each pass, so stamps always increase. |
+| `player:pause` | anything | Stop sending, and keep the position. |
+| `player:stop` | anything | Stop sending, and rewind to 0. |
+| `player:seek` | position in ms, or `{"position_ms": n}` | Jump to the position. Stamps stay `start_time + offset`, so seeking backwards sends earlier stamps again (the historian overwrites a point with the same series and timestamp). |
+| `player:rate` | number 0 to 100 | Change the pace during play. 0 pauses. |
 
-Read-only state addresses, published on change: `player:status`
-(`EMPTY`, `LOADED`, `PLAYING`, `PAUSED`, `ENDED`), `player:cassette`,
-`player:position` (ms, refreshed every second while playing),
-`player:rate_actual`, `player:error` (last command error; the
-Factory+ alert route is the planned upgrade).
+The driver reads a write's payload as JSON if it parses, or as a plain string if not. A command that fails is reported on `player:error`.
+
+Read-only state addresses, published when they change:
+
+| Address | Value |
+|---|---|
+| `player:status` | `EMPTY`, `LOADED`, `PLAYING`, `PAUSED` or `ENDED` |
+| `player:cassette` | The loaded cassette's UUID, or empty |
+| `player:position` | The position in ms, refreshed every second while playing |
+| `player:rate_actual` | The rate, or 0 when not playing |
+| `player:error` | The last command error |
 
 ## Storage and loading
 
-Cassettes live in the ConfigDB as entries of the Cassette Application
-against objects of the Cassette class
-(`64139528-3dbf-4b34-afb5-3a71fc1c4f3b`), both registered by
-`acs-service-setup`. The ConfigDB is the source of record and
-`player:load` is the only way a cassette reaches the player: switching
-cassettes by command is the point of this driver, so there is
-deliberately no inline-config route.
+Cassettes live in ConfigDB as entries of the **Cassette recording** application against objects of the **Cassette** class (`64139528-3dbf-4b34-afb5-3a71fc1c4f3b`), both registered by service-setup. The **Upload cassette** dialog under **Edge > Cassettes** in the Admin creates both from a `.json` file. ConfigDB is where cassettes are kept, and `player:load` is the only way a cassette reaches the player, so switching cassettes is always a command and there is no way to put a cassette in the connection's configuration.
 
-The driver itself holds no credentials. It asks the edge agent to
-fetch on its behalf over the local driver-protocol connection: the
-driver publishes the UUID on `req/cassette`, and the agent, which
-holds the pod's Factory+ identity, reads the Cassette entry from the
-ConfigDB and replies on `rsp/cassette` with either
-`{ uuid, cassette }` or `{ uuid, error }`. The agent only proxies the
-Cassette application, its role is granted read on exactly that app by
-service-setup, and the broker's per-driver ACL admits only the
-`req`/`rsp` topics, so this does not open general ConfigDB access to
-drivers. Nothing needs provisioning per deployment.
+The driver itself holds no credentials. It asks the Edge Agent to fetch a cassette for it over the driver protocol: the driver publishes the UUID on `req/cassette`, and the agent, which has the pod's Factory+ identity, reads the entry from ConfigDB and replies on `rsp/cassette` with either `{ uuid, cassette }` or `{ uuid, error }`. The agent only fetches from the Cassette recording application, its role is granted read on that application alone by service-setup, and the driver broker only lets a driver use the `req` and `rsp` topics for this, so drivers get no general ConfigDB access. Nothing needs to be set up per deployment.
 
-Cassettes are big for config entries (the demo CNC cassette is
-~830 KB) and the ConfigDB's request body limit defaults to 100 KB, so
-an ACS installation that stores cassettes needs `configdb.bodyLimit`
-raised (e.g. `2mb`) in its install values or the PUT returns 413.
+Cassettes are large for ConfigDB entries, and ConfigDB's request body limit, `configdb.bodyLimit` in the ACS chart, is `100kb` by default. An installation that stores cassettes needs it raised (for example to `2mb`) in its install values, or the upload fails with HTTP 413.
 
-For development only, `CASSETTE_DIR` serves `<uuid>.json` files from a
-local directory so the driver can run without a cluster or an agent.
-It is checked before the agent when set.
+For development only, the `CASSETTE_DIR` environment variable names a local directory of `<uuid>.json` files, so the driver can run without a cluster or an Edge Agent. When it is set, the driver looks there before it asks the agent.
 
-## Timeline orchestration
+## Timelines across several cassettes
 
-A cassette knows nothing about other cassettes. Coordinated timelines
-(machine 2 starts after machine 1 finishes, at any playback rate) are
-the orchestrator's job: it computes each playback's `start_time` so the
-stamps line up, and stamps its own business objects with the same
-virtual times. Consistency comes from a single planner, not from a
-shared runtime clock. Virtual time runs ahead of the wall clock at
-rates above 1x; this is accepted and dashboards must cater for it.
+A cassette knows nothing about other cassettes. To play coordinated timelines (machine 2 starts after machine 1 finishes, at any playback rate), whatever plans the run works out each playback's `start_time` so that the stamps line up, and stamps its own records with the same times. The stamps agree because one planner sets them all, not because the players share a clock. At rates above 1x the stamps run ahead of the wall clock, so dashboards that show such a run must allow for data stamped in the future.

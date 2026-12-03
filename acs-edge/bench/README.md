@@ -1,14 +1,16 @@
 # Edge Agent CPU benchmark
 
 This benchmark measures how much CPU time the Edge Agent spends on each
-message a connection delivers, for each payload format. It runs on a
-laptop with no broker and no cluster, and a full run takes about 100
-seconds. Use `--rounds 5` for a quicker run.
+message a connection delivers, for each payload format. It is for
+contributors who change the agent's parsing, metric handling or
+Sparkplug encoding. It runs on a laptop with no broker and no
+cluster, and a full run takes about 100 seconds. Use `--rounds 5` for
+a quicker run.
 
 It drives the real Edge Agent code: `Device._handleData` parses the
 payload, `SparkplugNode` builds the DDATA, and the service client's
 `BasicSparkplugNode` protobuf-encodes it. Only the MQTT connection to
-the Factory+ broker is fake, and it just counts the DDATA it is given.
+the Factory+ broker is fake, and it only counts the DDATA it is given.
 So a change to parsing, metric handling or Sparkplug encoding shows up
 here.
 
@@ -16,7 +18,7 @@ here.
 
 ```sh
 cd acs-edge
-npm install
+npm install --save=false --install-links
 npm run bench
 ```
 
@@ -54,9 +56,10 @@ Options:
 
 ## The two modes
 
-- **inproc** hands each payload to the connection's `data` event, as a
-  built-in connection such as MQTT does. This is the cost of parsing
-  and publishing alone.
+- **inproc** hands each payload straight to the connection's `data`
+  event, with no driver and no broker, as the built-in connections of
+  older Edge Agents did. This is the cost of parsing and publishing
+  alone.
 - **driver** sends each payload from a stub split driver
   (`driver-stub.mjs`) running in a child process, through the agent's
   in-process Aedes broker (`DriverBroker`) and `DriverConnection`, as a
@@ -150,7 +153,8 @@ npm run bench:rate -- --values 100,1000 --hz 10 --seconds 10
 
 One device has one metric per value, each on its own address with no
 path. In `built-in` mode every change is one `data` event holding all
-the values, as the built-in OPC UA connection emits a notification. In
+the values, as the OPC UA connection built into older Edge Agents
+delivered a notification. In
 `split` mode a stub driver (`rate-stub.mjs`, in a child process)
 publishes one `{"value", "timestamp"}` message per value, back to back,
 as edge-opcua does. The CPU figure is the agent's process only, as a

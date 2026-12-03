@@ -1,298 +1,156 @@
-# ACS Admin Developer Guide
+# ACS Admin developer guide
 
-> The [AMRC Connectivity Stack (ACS)](https://github.com/AMRC-FactoryPlus/amrc-connectivity-stack) is an open-source implementation of the AMRC's [Factory+ Framework](https://factoryplus.app.amrc.co.uk).
+This guide is for contributors who change the ACS Admin web console (`acs-admin`). It shows you how to run the Admin on your own machine, how the code is laid out, how a page is gated by the user's grants, and how to test and build your change. What the Admin does for its users is in the [Admin README](../README.md), and the setup shared by every part of ACS is in [Develop ACS](../../docs/development/README.md).
 
-This guide provides comprehensive documentation for developers working with the ACS Admin interface, which serves as the web-based management console for the AMRC Connectivity Stack.
+## What you need
 
-## Table of Contents
+- **Node.js 24**, which is what CI runs the Admin's tests on (`.github/workflows/acs-admin-tests.yaml`). The image build uses Bun 1.2.23 instead (`Dockerfile`), and `bun run dev` and `bun run build` work the same as the npm scripts below.
+- A clone of the repository. The Admin depends on the shared libraries in `lib/` through `file:` paths, so it must sit in its place in the monorepo.
 
-1. [Architecture Overview](#architecture-overview)
-2. [Technology Stack](#technology-stack)
-3. [Project Structure](#project-structure)
-4. [Store System](#store-system)
-5. [UI Components](#ui-components)
-6. [Authentication & Authorization](#authentication--authorization)
-7. [Factory+ Integration](#factory-integration)
-8. [Adding New Features](#adding-new-features)
-9. [Testing](#testing)
-10. [Deployment](#deployment)
+## Set up
 
-## Architecture Overview
+The linked libraries (`lib/js-service-client`, `lib/js-rx-client`, `lib/js-rx-util` and `lib/js-sparkplug-app`) are `file:` dependencies, which npm links rather than copies, so each library finds its own dependencies in its own folder. Install those first, then the Admin, from the repository root:
 
-ACS Admin is a Vue.js-based web application that provides a management interface for the AMRC Connectivity Stack. It communicates with various Factory+ services through the Factory+ service client libraries and provides a reactive UI that updates in real-time as changes occur in the system.
-
-The application follows a component-based architecture with reactive stores for data management. It uses Vue Router for navigation and Pinia for state management.
-
-### Key Architectural Concepts
-
-- **Reactive Stores**: Data is managed through reactive stores that automatically update when the underlying Factory+ objects change
-- **Component-Based UI**: The UI is built using reusable components
-- **Service Integration**: The application integrates with Factory+ services through client libraries
-
-## Technology Stack
-
-ACS Admin is built using the following technologies:
-
-- **Frontend Framework**: [Vue.js 3](https://vuejs.org/) with Composition API
-- **Build Tool**: [Vite](https://vitejs.dev/) with [Bun](https://bun.sh/) as the JavaScript runtime
-- **State Management**: [Pinia](https://pinia.vuejs.org/) with persistence support
-- **Routing**: [Vue Router](https://router.vuejs.org/)
-- **UI Components**: Custom components built with [Tailwind CSS](https://tailwindcss.com/) and [shadcn/ui](https://www.shadcn-vue.com/)
-- **Reactive Programming**: [RxJS](https://rxjs.dev/) for reactive data handling
-- **API Integration**: Custom Factory+ service client libraries
-
-## Project Structure
-
-The ACS Admin project follows a standard Vue.js project structure with some additional directories for Factory+ specific functionality:
-
-```
-acs-admin/
-├── docs/                  # Documentation
-├── public/                # Static assets
-├── src/
-│   ├── assets/            # CSS and other assets
-│   ├── components/        # Reusable Vue components
-│   │   ├── ui/            # UI component library
-│   │   └── ...            # Feature-specific components
-│   ├── lib/               # Utility functions
-│   ├── pages/             # Page components
-│   ├── store/             # Pinia stores and Factory+ stores
-│   ├── App.vue            # Root component
-│   └── main.js            # Application entry point
-├── index.html             # HTML template
-├── package.json           # Dependencies and scripts
-└── tailwind.config.js     # Tailwind CSS configuration
+```sh
+for lib in js-service-client js-rx-client js-rx-util js-sparkplug-app
+do
+    (cd "lib/$lib" && npm install --omit=optional)
+done
+cd acs-admin
+npm ci
 ```
 
-## Store System
+`--omit=optional` leaves out the native GSSAPI module, which needs the Kerberos development headers and which the browser build does not use. This is the same sequence CI runs.
 
-The store system is a core part of ACS Admin, providing reactive data management for Factory+ objects. It's built on top of Pinia and RxJS, with automatic binding resolution for related data.
+**Check:** `npm ci` finishes without errors and `node_modules/@amrc-factoryplus/service-client` is a symbolic link to the repository's `lib/js-service-client` folder.
 
-### useStore Utility
+## Run it against a cluster
 
-The `useStore` utility creates reactive stores for Factory+ objects with automatic binding resolution. It supports both eager (immediate) and lazy (on-demand) binding of related data.
+You need an ACS install you can reach from your machine, and a user on it.
 
-For detailed documentation on the store system, see [useStore](useStore.md).
+1. Copy the example settings and fill them in:
 
-### Key Store Concepts
+   ```sh
+   cp .env.example .env
+   ```
 
-- **Factory+ Objects**: Each store manages a collection of Factory+ objects of a specific class
-- **Eager Binding**: Related data that is always loaded when the store starts
-- **Lazy Binding**: Related data that is loaded on-demand when needed
-- **Store Lifecycle**: Stores have start, stop, and synchronize methods to manage their lifecycle
+   Set `SCHEME` to `http` or `https` and `BASEURL` to the install's `acs.baseUrl`, for example `acs.example.com`. The Admin finds the Directory at `<SCHEME>://directory.<BASEURL>` and every other service through it. Leave `OPENID_URL`, `OPENID_REALM` and `OPENID_CLIENT` empty. The [Admin README](../README.md#configuration) lists every variable.
 
-### Available Stores
+2. Start the development server:
 
-ACS Admin includes several pre-configured stores for common Factory+ objects:
+   ```sh
+   npm run dev
+   ```
 
-- `useDeviceStore`: Manages Factory+ devices
-- `useNodeStore`: Manages edge agent nodes
-- `useConnectionStore`: Manages edge agent connections
-- `useDriverStore`: Manages edge agent drivers
-- `useClusterStore`: Manages edge clusters
-- `useSchemaStore`: Manages schemas
-- `useApplicationStore`: Manages applications
-- `useObjectStore`: Base store for all Factory+ objects
-- `useServiceClientStore`: Manages the Factory+ service client
+3. Open `http://localhost:5173/` and sign in with your Kerberos user name and password.
 
-## UI Components
+**Check:** the Home page shows, with the menu entries your grants allow.
 
-ACS Admin uses a component-based UI architecture with a custom component library built on top of Tailwind CSS and shadcn/ui.
+With no `OPENID_URL` the Admin shows its own sign-in form, which checks the user name and password against the install's KDC through the services. Keycloak sign-in is not used here because the install's `admin` Keycloak client accepts sign-ins only from `admin.<baseUrl>` and the bare `<baseUrl>` (`acs-service-setup/lib/openid.js`), not from `localhost`.
 
-### Component Library
+The Explorer page frames the i3X Explorer, which has its own development server. To work on it, run `npm run dev:i3x-explorer` (port 5174) in a second terminal. The Admin's development server sends `/i3x-explorer/` on to it. If port 5174 is taken, run `npm run dev:i3x-explorer -- --port <port>` and set `I3X_EXPLORER_PORT=<port>` for `npm run dev`.
 
-The component library is located in `src/components/ui/` and includes common UI components such as:
+## Run it without a cluster
 
-- Buttons, inputs, and form controls
-- Cards and containers
-- Dialogs and modals
-- Navigation components
-- Data tables and lists
+The [design preview](../preview/README.md) renders single screens, such as the schema editor, the ISA-95 page, the Edge Scout panel and the navigation for different users, against fixture data with no sign-in and no services. With a `.env` in place (copied from `.env.example` as above), run `npm run dev` and open `http://localhost:5173/preview/index.html`. Use it to check a layout change, and add a surface to it when you build a new screen.
 
-### Using Components
+## How the code is laid out
 
-Components can be imported and used in Vue components:
+| Path | What is there |
+|---|---|
+| `src/main.js` | The entry point. It defines the routes, the sign-in guard and the Pinia store setup |
+| `src/App.vue` | The page frame: the navigation rail and panel, and the `PageGate` around each page |
+| `src/pages/` | One folder or file per page, such as `Datasets/`, `EdgeManager/`, `Schemas/` and `Home.vue` |
+| `src/components/` | Components shared between pages, grouped by area |
+| `src/components/ui/` | The base component library, generated with shadcn-vue on Reka UI and Tailwind CSS (`components.json`) |
+| `src/store/` | Pinia stores. Most are made with `useStore` (see [useStore](useStore.md)) |
+| `src/composables/` | Vue composables, such as the i3X client and live stream (`useI3xClient.js`, `useI3xLive.js`) |
+| `src/lib/` | Plain modules with no Vue in them, such as sign-in (`oidc.js`), access rules (`access/`), schema logic (`schema/`) and Edge Scout (`scout/`) |
+| `src/utils/` | Helper modules, mostly for the edge pages, such as `edgeAgentConfigUpdater.js` and `moveHost.js` |
+| `test/` | The Vitest suites for the Admin |
+| `preview/` | The design preview harness. Not part of the built application |
+| `i3x-explorer/` | The in-tree copy of the i3X Explorer, a React app. [FORK.md](../i3x-explorer/FORK.md) records what was changed from upstream |
+| `public/env.js` | The placeholder the container fills with the deployment's settings at start |
+| `.docker/nginx.conf` | The nginx configuration of the image, including the Content-Security-Policy |
 
-```vue
-<script setup>
-import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-</script>
+The Admin is built with Vue 3, Vite 5, Pinia, Vue Router (hash history), Tailwind CSS 3, RxJS, ECharts and the Monaco editor. The i3X Explorer adds React 18. Most of the Vue code in `acs-admin` uses 2-space indentation, single quotes and no semicolons, which differs from the core services ([code style](../../docs/development/code-style.md)), while some modules in `src/lib/`, such as `oidc.js`, follow the core services' style. Match the file you are editing.
 
-<template>
-  <Card>
-    <CardHeader>
-      <CardTitle>Example Card</CardTitle>
-    </CardHeader>
-    <CardContent>
-      <p>Card content goes here</p>
-      <Button>Click Me</Button>
-    </CardContent>
-  </Card>
-</template>
-```
+## How it talks to the services
 
-## Authentication & Authorization
+Sign-in leaves a service client in the `service-client` Pinia store (`src/store/serviceClientStore.js`). It is an `RxClient` from `@amrc-factoryplus/rx-client`, which finds each service through the Directory and adds the user's credentials to every request.
 
-ACS Admin uses the Factory+ authentication system for user authentication and authorization. The authentication flow is managed by the `useServiceClientStore`.
+- With Keycloak, `src/lib/oidc.js` runs the Authorization Code flow with PKCE and keeps the tokens in memory only, renewing the access token a minute before it expires. A reload or a new tab goes back to Keycloak, which signs the user in again from its own session cookie without showing a form.
+- With the Admin's own form, the client sends the user name and password, and the sign-in details are kept for the browser tab so a reload stays signed in (`src/lib/saved-login.js`).
 
-### Authentication Flow
-
-1. User enters credentials on the login page
-2. Credentials are passed to the Factory+ service client
-3. If authentication is successful, the service client is stored in the `useServiceClientStore`
-4. The user is redirected to the requested page
-5. If authentication fails, an error is displayed
-
-### Authorization
-
-Authorization is handled by the Factory+ authentication service. The UI adapts based on the user's permissions, hiding or disabling features that the user doesn't have access to.
-
-## Factory+ Integration
-
-ACS Admin integrates with Factory+ services through the Factory+ service client libraries. The main integration points are:
-
-### Service Client
-
-The `useServiceClientStore` provides access to the Factory+ service client, which is used to communicate with Factory+ services:
+To call a service from a component or store:
 
 ```javascript
 import { useServiceClientStore } from '@/store/serviceClientStore.js'
 
-// In a component or store
-const serviceClientStore = useServiceClientStore()
-const client = serviceClientStore.client
-
-// Example: Get a configuration from ConfigDB
+const client = useServiceClientStore().client
 const config = await client.ConfigDB.get_config(appUuid, objectUuid)
 ```
 
-### Factory+ UUIDs
+Well-known UUIDs, such as `UUIDs.Class.Device` and `UUIDs.App.DeviceInformation`, come from `@amrc-factoryplus/service-client`. Permission UUIDs that the Admin checks are in `src/lib/access/perms.js`, and each one must match the permission the service itself checks.
 
-Factory+ uses UUIDs to identify objects, classes, and services. These UUIDs are defined in the `UUIDs` object from the service client library:
+Most lists of ConfigDB objects come from stores made with `useStore`, which watches the members of a class and joins in the config entries of the applications you name, updating as the ConfigDB changes. [useStore](useStore.md) explains it.
 
-```javascript
-import { UUIDs } from '@amrc-factoryplus/service-client'
+## How pages are gated
 
-// Example: Get the UUID for the Device class
-const deviceClassUuid = UUIDs.Class.Device
-```
+A page whose data the user cannot read would never finish loading, because a refused ConfigDB watch sends nothing. So the Admin decides before it loads a page whether the user can read it.
 
-## Adding New Features
+- Each route in `src/main.js` names its section in `meta.section`.
+- `Sections` in `src/lib/access/sections.js` has one entry per section, with the menu group, title, path, icon, the noun the "no access" message uses, the blurb the Home page shows, and a `can` rule that checks the user's grants.
+- `PageGate` (`src/components/PageGate.vue`) shows the page, a loading state or the "no access" message, from that rule.
+- The menu lists only the sections the user can read, in the order of `Sections`, inside the groups in `NavGroups`.
 
-When adding new features to ACS Admin, follow these guidelines:
+A route with no `meta.section`, or a section key that is not in `Sections`, is not gated.
 
-### 1. Create a Store (if needed)
+## Add a page
 
-If your feature needs to manage Factory+ objects, create a store using the `useStore` utility:
+1. Add the page component under `src/pages/`.
+2. Add a route to `routes` in `src/main.js` with `meta.section` set to a new key, and `meta.name` and `meta.icon`.
+3. Add an entry with that key to `Sections` in `src/lib/access/sections.js`, with a `group` from `NavGroups`, and a `can` rule that asks for the same reads the page makes. Leave `group` out and set `nav: false` for a page that is reached from another page rather than from the menu.
+4. If the page lists ConfigDB objects, make its store with `useStore` and start it when the page mounts.
+5. Add a test under `test/`, and a surface to the design preview if the page has states worth seeing.
 
-```javascript
-// src/store/useMyFeatureStore.js
-import { UUIDs } from '@amrc-factoryplus/service-client'
-import { useStore } from '@store/useStore.ts'
+**Check:** the page shows in the menu for a user who has the grants, and a user without them sees the "no access" message instead.
 
-export const useMyFeatureStore = () => useStore(
-  'my-feature',
-  UUIDs.Class.MyFeatureClass,
-  {
-    // Eager bindings
-    someBinding: UUIDs.App.SomeApp
-  }
-)()
-```
-
-### 2. Create Components
-
-Create the necessary components for your feature:
-
-```vue
-<!-- src/components/MyFeature/MyFeatureComponent.vue -->
-<script setup>
-import { useMyFeatureStore } from '@/store/useMyFeatureStore.js'
-import { storeReady } from '@/store/useStoreReady.js'
-import { Button } from '@/components/ui/button'
-
-const store = useMyFeatureStore()
-
-// Wait for the store to be ready
-await storeReady(store)
-</script>
-
-<template>
-  <div>
-    <h1>My Feature</h1>
-    <ul>
-      <li v-for="item in store.data" :key="item.uuid">
-        {{ item.name }}
-      </li>
-    </ul>
-    <Button @click="store.synchronise">Refresh</Button>
-  </div>
-</template>
-```
-
-### 3. Add Routes
-
-Add routes for your feature in `src/main.js`:
-
-```javascript
-const routes = [
-  // ... existing routes
-  {
-    path: '/my-feature',
-    component: MyFeaturePage,
-    meta: {
-      name: 'My Feature',
-      icon: 'feature-icon'
-    }
-  }
-]
-```
-
-## Testing
-
-ACS Admin doesn't currently have automated tests. Manual testing should be performed to ensure that new features work correctly.
-
-## Deployment
-
-ACS Admin is deployed as a Docker container as part of the ACS Helm chart. The build process is defined in the `Dockerfile` in the root of the project.
-
-### Building for Development
-
-First off, install the dependencies:
+## Test
 
 ```sh
+npm test
+```
+
+This runs `vitest run ./test` for the Admin, then the i3X Explorer's suites with `i3x-explorer/vitest.config.js`. The Admin's tests use `vitest.config.js`, which runs them in Node and leaves out the plugin that needs a filled-in `.env`, so they need no `.env` and no cluster. Component tests mount Vue components in jsdom.
+
+CI runs the same command on every pull request to `dev`, `main` or a `feature/**` branch that touches `acs-admin/`, `lib/js-*/` or `lib/edge-scout-schemas/` (`.github/workflows/acs-admin-tests.yaml`).
+
+## Build
+
+```sh
+npm run build
+```
+
+This builds the Admin into `dist/` and then the i3X Explorer into `dist/i3x-explorer/`.
+
+The image (`Dockerfile`) builds with Bun from `bun.lock`, then copies `dist/` into an `nginx:alpine` image that listens on port 8080. The release's version tag goes into `src/lib/version.js` at build time, and the page header shows it. At container start, `import-meta-env` writes the deployment's settings from the mounted `/.env` into `env.js`, which is a separate file so that the Content-Security-Policy needs no `unsafe-inline`.
+
+## Change a dependency
+
+The Admin has two lockfiles. CI installs from `package-lock.json` with `npm ci`, and the image build installs from `bun.lock` with `bun install --frozen-lockfile`, which fails if `bun.lock` does not match `package.json`. When you add, remove or upgrade a dependency, update both:
+
+```sh
+npm install <package>
 bun install
 ```
 
-Then, run the development server:
+Commit `package.json`, `package-lock.json` and `bun.lock` together.
 
-```sh
-bun dev
-```
+## Where to go next
 
-### Building for Production
-
-To build the application for production:
-
-```sh
-bun build
-```
-
-This will create a production build in the `dist` directory, which can be served by any static file server.
-
-### Docker Build
-
-The Docker build process is defined in the `Dockerfile`:
-
-1. Build the application using Bun
-2. Copy the built files to an Nginx container
-3. Configure Nginx to serve the application
-
-## Further Reading
-
-- [useStore Documentation](useStore.md)
-- [Factory+ Framework Documentation](https://factoryplus.app.amrc.co.uk)
-- [Vue.js Documentation](https://vuejs.org/)
-- [Pinia Documentation](https://pinia.vuejs.org/)
-- [Tailwind CSS Documentation](https://tailwindcss.com/)
+- [useStore](useStore.md), for the store factory most pages use
+- [Design preview](../preview/README.md), for the screens and states you can open without a cluster
+- [i3X Explorer fork record](../i3x-explorer/FORK.md), before you change anything under `i3x-explorer/`
+- [Custom driver UIs](../../docs/development/driver-custom-ui.md), for the sandboxed frames the device page hosts
+- [Testing ACS](../../docs/development/testing.md), for the tests in the rest of the repository

@@ -1,18 +1,20 @@
 # Golden-output harness
 
-This harness proves that a split driver makes the Edge Agent publish exactly the same Sparkplug output as the built-in connection it replaced. It takes a driver fixture (see `../fixtures/drivers/README.md`), replays the fixture's device input from a fake device, runs the real Edge Agent code with the split driver against it, and compares what the agent publishes with what it published when the built-in connection ran the same fixture.
+This harness proves that a split driver makes the Edge Agent publish exactly the same Sparkplug output as the built-in connection it replaced. It is for contributors who change the Edge Agent or one of the drivers that replaced a built-in connection (`edge-rest`, `edge-mqtt`, `edge-opcua` and `edge-udp`). A new driver for another protocol has no recording to compare with, so it does not need this harness.
+
+The harness takes a driver fixture (see the [driver fixtures README](../fixtures/drivers/README.md)), replays the fixture's device input from a fake device, runs the real Edge Agent code with the split driver against it, and compares what the agent publishes with what it published when the built-in connection ran the same fixture.
 
 ACS 7 removed the built-in REST, MQTT, OPC UA and UDP connections from the Edge Agent, so the built-in side is no longer run. Each built-in run was recorded once, before the code was removed, and is committed in `recorded/`. A split driver is compared with those recordings by the same rules as it was compared with a live built-in run. See "Recorded runs" for what a recording holds and what to do without the built-in code.
 
 ## Running it
 
-From `acs-edge`, after `npm install` there and `npm ci` in `lib/js-edge-driver`:
+From `acs-edge`, after `npm install --save=false --install-links` there and `npm ci` in `lib/js-edge-driver`:
 
 ```sh
 npx jest tests/golden
 ```
 
-On the committed samples this runs. They are the generated samples in `../fixtures/drivers/samples` and the hand-made ones in `samples/` here: `mqtt-batched` has JSON (Batched) payloads, which the generator can't make, with arrays and single objects on one device and wildcard addresses (`samples/mqtt-batched/make.mjs` writes it). Without `GOLDEN_DRIVER` the driver under test is the reference REST driver, so only the REST cases run.
+This runs the committed samples. They are the generated samples in `../fixtures/drivers/samples` and the hand-made ones in `samples/` here: `mqtt-batched` has JSON (Batched) payloads, which the generator can't make, with arrays and single objects on one device and wildcard addresses (`samples/mqtt-batched/make.mjs` writes it). Without `GOLDEN_DRIVER` the driver under test is the reference REST driver, so only the REST cases run.
 
 | Test | What it shows |
 |---|---|
@@ -63,7 +65,7 @@ The built-in connections' output depends on the replay speed, because the number
 - **A deliberate change to what the agent publishes**, in the agent or in a driver. The recording stays as the built-in's behaviour. Either add a test that pins the difference, as `split driver DateTime` does for the built-in OPC UA connection's DateTime of 0, or edit the recording's JSON by hand in a commit that says what changed and why. Never overwrite a recording with a split driver's run: it would then compare the driver with itself.
 - **Private fixtures.** Their recordings were made the same way, from their first 60,000 ms, and are kept with the fixtures, outside the repository.
 
-**Correction to `sample/opcua` and `opcua-move/cell.opcua` (ACS-27).** The recorder removed every metric path from a built-in run whose format was "Defined by Protocol", because the built-in never read them for a value. But the Edge Agent then kept one metric per address and path, so `Metric_02` (path `mm`) and `Metric_07` (no path), which read the same node, collapsed into one, and `Metric_02` was recorded with no values. On a real site the built-in published both, and once the move removed the paths the split driver's agent published only one, which a cluster test found. A fresh built-in run with the paths kept, at the recorder's commit, gave `Metric_02` the same values as `Metric_07` within 0.03 ms, so `Metric_02`'s values were added to both recordings as a copy of `Metric_07`'s. The recordings' `source` says so.
+**`Metric_02` in `sample/opcua` and `opcua-move/cell.opcua`.** In these two recordings, `Metric_02` (path `mm`) and `Metric_07` (no path) read the same OPC UA node, and `Metric_02`'s values are a copy of `Metric_07`'s. The recorder removed every metric path from a built-in run whose payload format was "Defined by Protocol", because the built-in connection never used them, and that merged the two metrics into one and left `Metric_02` with no values. A built-in run with the paths kept, at the recorder's commit, gave `Metric_02` the same values as `Metric_07` to within 0.03 ms, so the copy matches what the built-in connection published on a real site. Each recording's `source` field notes this.
 
 ## Plugging in a real driver
 
@@ -124,7 +126,7 @@ To add a kind, write a class implementing `FakeDevice` in `devices/device.ts` an
 
 - **NBIRTH and each device's DBIRTH**: the same metrics by name, with the same types, values and properties, sent the same number of times.
   In both runs alike (the recording keeps them apart), a DBIRTH that straight away repeats the same device's DBIRTH, with the same metrics, is left out before counting, because it tells a consumer nothing new. The built-in MQTT connection sent one such repeat per device at startup: the agent's `DeviceConnection.open()` emitted `open` at once, and the MQTT client emitted it again when it connected. A split driver only reports `UP` once it is connected, so it sends one.
-- **DDATA**: for each device and metric, the same sequence of values, with the same types and properties. How values are grouped into DDATA messages is not compared, because it depends on which response arrives first. Each run's DDATA message count per device is reported. A split driver may make the agent send fewer DDATA messages than the built-in connection, because the agent gathers the values a driver sends together (see "Gathering data" in `docs/edge-split.md`). If it sends more for a device the report prints a warning, and with `GOLDEN_STRICT_DDATA=1` the run fails. It is only a warning for now because the Rust drivers' MQTT client writes each message to the socket on its own, so the agent can read the first value of an OPC UA notification before the rest arrive, and the notification comes out as two DDATA in about one run in three.
+- **DDATA**: for each device and metric, the same sequence of values, with the same types and properties. How values are grouped into DDATA messages is not compared, because it depends on which response arrives first. Each run's DDATA message count per device is reported. A split driver may make the agent send fewer DDATA messages than the built-in connection, because the agent gathers the values a driver sends together (see [Gathering data](../../../docs/reference/edge-driver-protocol.md#gathering-data) in the driver protocol). If it sends more for a device the report prints a warning, and with `GOLDEN_STRICT_DDATA=1` the run fails. It is only a warning for now because the Rust drivers' MQTT client writes each message to the socket on its own, so the agent can read the first value of an OPC UA notification before the rest arrive, and the notification comes out as two DDATA in about one run in three.
 - **DDEATH**: the same number per device. A death mid-run means the device went away.
 
 **Timing allowance.** A DDATA metric's timestamp is when the agent handled the value, which can never match to the millisecond between two runs, recorded or not. Each timestamp is taken as an offset from the moment the fake device first delivered input in that run, and the two offsets may differ by at most the allowance. The allowance is `GOLDEN_TIME_ALLOWANCE_MS` (100 ms) plus the agent's CPU time per input message in the slower run (for the recording, as measured when it was made), because the agent stamps each metric as it works through a message, so one message's metrics are spread over the time it takes to handle it. On the samples that adds 1 to 20 ms, and matching runs differ by under 40 ms. A large XML document read by a hundred metrics costs the agent about 200 ms a poll, which raises the allowance to about 300 ms. Birth timestamps are not compared, because they record when a driver finished starting, not anything about the data. Nothing else has any allowance. Each run prints the allowance it used.
@@ -133,7 +135,7 @@ If the agent uses most of a CPU during a run it cannot keep up at the sped-up ra
 
 A failure prints one entry per difference, naming the message, device and metric, with the values side by side and the differing rows marked:
 
-```
+```text
 DDATA Device_1/Metric_04 (Float): values differ
     #    recorded built-in                        split (edge-rest)
     0    242.02642822265625 @ +0.9 ms             249.02642822265625 @ +1.2 ms             <-- value

@@ -1,118 +1,73 @@
 # Gateway Depot
 
-The Gateway Depot turns a blank PC into a Factory+ cell gateway without
-anyone typing on the gateway. It covers the steps the [edge bootstrap
-process](../architecture/edge-management/edge-bootstrap.md) leaves to the
-site: installing an operating system, setting up the network and
-firewall, installing Kubernetes, and running the bootstrap.
+This page is the reference for the Gateway Depot, for operators who run it and for developers who integrate with it. It covers how the depot works, its trust model, its HTTP API, its ConfigDB and Auth objects, its Helm values and how the install media is built. For the step-by-step procedure to provision a gateway, see [Provision a cell gateway](../guides/edge/provision-a-cell-gateway.md).
+
+The Gateway Depot turns a blank PC into a Factory+ cell gateway without anyone typing on the gateway. It covers the steps the [edge cluster bootstrap](../guides/edge/add-an-edge-cluster.md) leaves to the site, which are installing an operating system, setting up the network and firewall, installing Kubernetes, and running the bootstrap.
+
+The chart runs the Gateway Depot by default (`gatewayDepot.enabled: true`). In the Admin it is the **Gateway Depot** page under **Edge**.
 
 ## Objectives
 
-* A person with a browser and the right permission can provision a
-  gateway. They do not need a terminal on the gateway, a Kerberos
-  administrator's password, or knowledge of Kubernetes.
+* A person with a browser and the right permission can provision a gateway. They do not need a terminal on the gateway, a Kerberos administrator's password, or knowledge of Kubernetes.
 * Nothing is written to a machine until someone has approved it.
-* The install media carries no settings and no secrets, so one USB stick
-  serves every gateway.
+* The install media carries no settings and no secrets, so one USB stick serves every gateway.
 * Every gateway is on record in the ConfigDB.
 
-## How it works
+## How provisioning works
 
-A cell gateway is a small PC with two wired network ports. The
-*northbound* port connects to the site network. The *southbound* port
-connects to the machine's own network. The gateway never routes between
-them.
+A cell gateway is a small PC with two wired network ports. The *northbound* port connects to the site network. The *southbound* port connects to the machine's own network. The gateway never routes between them.
 
-1. Boot the blank PC from the depot stick with a network cable in. The
-   stick is a stock Ubuntu Server installer with one addition: before the
-   installer does anything, a *scout* reports the machine's serial number,
-   network ports and disks to the Gateway Depot service, and waits.
-2. The gateway appears in the Admin UI under Gateway Depot. Someone
-   checks the serial number against the label, chooses the northbound and
-   southbound ports, the southbound address and the disk, and approves it.
-3. The scout collects the installer settings and the install runs
-   unattended. The gateway downloads the setup scripts and K3s from the
-   service, so the stick does not go out of date, and it installs Ubuntu's
-   packages from the service too, which keeps the stick small. It then
-   powers off.
-4. Install the gateway at the edge and power it on. On first boot it sets
-   its hostname, network and firewall, and an *agent* starts calling the
-   service. K3s is not set up yet, because a cluster records the address
-   it was created on.
-5. Onboard the gateway from the Admin UI. The service creates an edge
-   cluster, asks the Cluster Manager for an [enrolment
-   token](../architecture/edge-management/edge-bootstrap.md#enrolment-tokens),
-   and hands the gateway a job. The gateway installs K3s and runs the
-   bootstrap script with the token.
+A gateway goes through these stages.
 
-A further gateway can *join* the cluster of one that is already
-onboarded. The first gateway makes a short-lived K3s join token when the
-service asks for one.
+1. **Scout.** The blank PC boots from the depot stick with a network cable in. The stick is a stock Ubuntu Server installer with one addition. Before the installer does anything, a *scout* reports the machine's serial number, network ports and disks to the Gateway Depot service, and waits.
+2. **Approve.** The gateway appears on the Admin's Gateway Depot page. Someone checks the serial number against the label, chooses the northbound and southbound ports, the southbound address and the disk, and approves it.
+3. **Install.** The scout collects the installer settings and the install runs unattended. The gateway downloads the setup scripts and K3s from the service, so the stick does not go out of date, and it installs Ubuntu's packages from the service too, which keeps the stick small. It then powers off.
+4. **First boot.** Someone installs the gateway at the edge and powers it on. On first boot it sets its hostname, network and firewall, and an *agent* starts calling the service. K3s is not set up yet, because a cluster records the address it was created on.
+5. **Onboard.** Someone onboards the gateway from the Admin. The service creates an edge cluster, asks the Cluster Manager for an [enrolment token](../guides/edge/add-an-edge-cluster.md#enrolment-tokens), and hands the gateway a job. The gateway installs K3s and runs the bootstrap script with the token.
 
-A new gateway can *replace* one whose hardware has died. It takes over
-the old gateway's edge cluster, and by default its hostname, so the
-deployments pinned to that hostname start on the new machine.
+A further gateway can *join* the cluster of one that is already onboarded. The first gateway makes a short-lived K3s join token when the service asks for one.
+
+A new gateway can *replace* one whose hardware has died. It takes over the old gateway's edge cluster, and by default its hostname, so the deployments pinned to that hostname start on the new machine.
+
+The gateway's hostname is `fpcgw-` followed by its serial number in lower case, with anything other than letters and digits removed. Some boards report a placeholder instead of a serial number, and then the gateway uses its northbound MAC address instead (`acs-gateway-depot/gateway/sh/network.sh`).
 
 ## Architecture
 
-The service is a normal central ACS service. It authenticates callers
-with the shared HTTP authentication, keeps its records in the ConfigDB,
-and checks permissions with the Auth service.
+The service is a normal central ACS service. It authenticates callers with the shared HTTP authentication, keeps its records in the ConfigDB, and checks permissions with the Auth service.
 
-The gateway side is a set of shell scripts and one Python script. They
-live in `acs-gateway-depot/gateway` and are built into the service's
-image, which serves them to a gateway while it installs.
+The gateway side is a set of shell scripts and one Python script. They live in `acs-gateway-depot/gateway` and are built into the service's image, which serves them to a gateway while it installs.
 
 | Part | Runs | Does |
 | --- | --- | --- |
-| Scout (`agent.py scout`) | In the Ubuntu installer, before the install | Reports hardware, waits for approval, writes the installer settings |
+| Scout (`agent/agent.py scout`) | In the Ubuntu installer, before the install | Reports hardware, waits for approval, writes the installer settings |
 | Setup scripts (`sh/`) | On first boot, and again at onboarding | Hostname, network, firewall, package updates, K3s |
-| Agent (`agent.py agent`) | On the installed gateway | Calls the service, runs the jobs it is given |
+| Agent (`agent/agent.py agent`) | On the installed gateway | Calls the service, runs the jobs it is given |
 
 The agent only ever calls out. Nothing connects in to the gateway.
 
+The K3s and Ubuntu versions are pinned in `acs-gateway-depot/gateway/versions.env`. In v7.12.0 they are K3s `v1.34.13+k3s1` and Ubuntu Server `24.04.5`.
+
 ### Package updates
 
-Each gateway installs Ubuntu updates by itself every night. It downloads
-them at 03:30, installs them at 04:00 and reboots if an update needs it.
-It takes both security fixes and bug fixes, which Ubuntu publishes as
-the `-security` and `-updates` suites.
+Each gateway installs Ubuntu updates by itself every night. It downloads them at 03:30, installs them at 04:00 and reboots if an update needs it. It takes both security fixes and bug fixes, which Ubuntu publishes as the `-security` and `-updates` suites.
 
-With an apt mirror set, the gateway uses the release suite and whichever
-of the `-updates` and `-security` suites the mirror carries. A mirror
-that carries only the release still works, but its gateways get no
-updates, and setup prints a warning for each missing suite.
+With an apt mirror set, the gateway uses the release suite and whichever of the `-updates` and `-security` suites the mirror carries. A mirror that carries only the release still works, but its gateways get no updates, and setup prints a warning for each missing suite.
 
-The gateway needs the mirror's signing key. If the mirror publishes it as
-`keyring.gpg`, set `aptMirrorKeySha256` and the gateway fetches and checks
-it. If the mirror does not publish its key, put the key itself in
-`aptMirrorKey`, so it reaches the gateway with its settings.
+The gateway needs the mirror's signing key. If the mirror publishes it as `keyring.gpg`, set `aptMirrorKeySha256` and the gateway fetches and checks it. If the mirror does not publish its key, put the key itself in `aptMirrorKey`, so it reaches the gateway with its settings.
 
-Automatic updates only install packages from sources they are told to
-trust. With `aptMirrorOrigin` set they trust that origin. Without it they
-trust the mirror's host name, which works for a mirror whose Release
-files have no Origin line, as some private mirrors do.
+Automatic updates only install packages from sources they are told to trust. With `aptMirrorOrigin` set they trust that origin. Without it they trust the mirror's host name, which works for a mirror whose Release files have no Origin line, as some private mirrors do.
 
 ### Trust
 
-A gateway proves who it is with a secret it makes up when its scout
-first calls. The service keeps a hash of the secret. Until a person
-approves the gateway, the service holds it in memory only: an unknown
-machine on the network cannot create ConfigDB objects by calling in.
+A gateway proves who it is with a secret it makes up when its scout first calls. The service keeps a hash of the secret. Until a person approves the gateway, the service holds it in memory only, so an unknown machine on the network cannot create ConfigDB objects by calling in.
 
-The installer settings contain the hash of the gateway's admin password,
-and the service only gives them to the gateway that was approved. The
-password itself is shown once, to the person who approved the gateway,
-and is not stored.
+The installer settings contain the hash of the gateway's admin password, and the service only gives them to the gateway that was approved. The password itself is shown once, to the person who approved the gateway, and is not stored.
 
-An onboarding job carries an enrolment token. The service holds jobs in
-memory and hands each one over once.
+An onboarding job carries an enrolment token. The service holds jobs in memory and hands each one over once.
 
 ## HTTP API
 
-The service's URL is found through the Directory. All paths below are
-under `/v1`. Errors have a JSON body `{ "error": "..." }` with a message
-written for the person using the Admin UI.
+The service's URL is found through the Directory. Its external address is `gateway-depot.<acs.baseUrl>`. All paths below are under `/v1`. Errors have a JSON body `{ "error": "..." }` with a message written for the person using the Admin.
 
 ### For people
 
@@ -122,44 +77,41 @@ These need the **Provision gateways** permission with a wildcard target.
 | --- | --- | --- |
 | `GET` | `gateway` | Lists the gateways, newest first |
 | `GET` | `settings` | Returns `{ defaults: { admin_user }, k3s_version }` |
-| `GET` | `stick` | Says whether the depot stick is built: `{ state }`, where `state` is `ready`, `building` or `none`. A ready stick also has `{ url, size, ubuntu, built_at, current }`. `current` is false when the stick was built for an older release |
+| `GET` | `stick` | Says whether the depot stick is built: `{ state }`, where `state` is `ready`, `building` or `none`. A ready stick also has `{ url, name, arch, size, ubuntu, built_at, building, current }`. `current` is false when the stick was built from another service address, scout, build script, CA certificate or Ubuntu version than the service has now |
 | `GET` | `cluster` | Lists edge clusters: `{ uuid, name, reported, hosts, gateway }`, where `gateway` is the id of the cluster's first gateway if the depot built it |
 | `POST` | `gateway/:id/approve` | Approves a gateway that is waiting. Returns `{ gateway, admin_user, password }`. This is the only time the password is available |
-| `POST` | `gateway/:id/onboard` | Starts onboarding. Returns `{ gateway }` at once; progress follows in the gateway's state |
+| `POST` | `gateway/:id/onboard` | Starts onboarding. Returns `{ gateway }` at once, and progress follows in the gateway's state |
 | `DELETE` | `gateway/:id` | Removes the record. Does not change the gateway |
 
-`approve` takes:
+`approve` takes a body like this.
 
 ```json
 {
-  "north_mac": "00:e0:4c:68:01:a1",
-  "south_mac": "00:e0:4c:68:01:a2",
+  "north_mac": "02:00:00:00:00:01",
+  "south_mac": "02:00:00:00:00:02",
   "south_addr": "192.168.1.200/24",
   "disk": "/dev/nvme0n1",
-  "admin_user": "fplus",
-  "label": "tapeline",
+  "admin_user": "fplusadmin",
+  "label": "line-1",
   "ssh_keys": "ssh-ed25519 AAAA... one per line",
   "replaces": "id of the gateway this one replaces",
   "keep_hostname": true
 }
 ```
 
-`south_mac` may be empty for a gateway with one network. `south_addr` is
-an address with a prefix length, or `dhcp`. `replaces` and
-`keep_hostname` are optional.
+`south_mac` may be empty for a gateway with one network. `south_addr` is an address with a prefix length, or `dhcp`. `replaces` and `keep_hostname` are optional.
 
-`onboard` takes one of:
+`onboard` takes one of these bodies.
 
 ```json
-{ "mode": "create", "cluster_name": "Tapeline" }
+{ "mode": "create", "cluster_name": "Line 1" }
 { "mode": "join", "server": "id of the first gateway of the cluster" }
 { "mode": "join", "k3s_url": "https://host:6443", "k3s_token": "..." }
 ```
 
-A replacement gateway takes `{ "mode": "create" }` with no cluster name,
-because it takes over the cluster of the gateway it replaces.
+A replacement gateway takes `{ "mode": "create" }` with no cluster name, because it takes over the cluster of the gateway it replaces.
 
-A gateway looks like this. Fields appear as it progresses.
+A gateway record looks like this. Fields appear as the gateway progresses. All the values are examples.
 
 ```json
 {
@@ -169,45 +121,44 @@ A gateway looks like this. Fields appear as it progresses.
   "online": true,
   "first_seen": 1795082353418,
   "last_seen": 1795082356436,
-  "remote_ip": "10.31.4.57",
-  "approved_by": "alice@REALM",
+  "remote_ip": "192.0.2.10",
+  "approved_by": "alice@ACS.EXAMPLE.COM",
   "approved_at": 1795082400000,
   "install_started_at": 1795082410000,
+  "install_step": "the latest step the installer reported",
   "installed_at": 1795083300000,
   "ready_at": 1795086000000,
   "onboarded_at": 1795086400000,
   "install_failed": false,
+  "install_journal": "the end of the installer's journal, only after a failed install",
   "replaces": "id",
   "replaced_by": "id",
   "inventory": {
-    "serial": "PF550F40", "vendor": "LENOVO", "model": "ThinkEdge SE30",
+    "serial": "ABC12345", "vendor": "Example", "model": "Edge PC",
     "arch": "amd64", "memory": 8589934592, "cpus": 4,
-    "nics": [ { "name": "enp1s0", "mac": "00:e0:4c:68:01:a1", "link": true, "speed": "1000", "driver": "igc", "ipv4": "10.31.4.57/24" } ],
-    "disks": [ { "path": "/dev/nvme0n1", "size": 256060514304, "model": "SAMSUNG MZVLB256", "serial": "S4X", "transport": "nvme" } ]
+    "nics": [ { "name": "enp1s0", "mac": "02:00:00:00:00:01", "link": true, "speed": "1000", "driver": "igc", "ipv4": "192.0.2.10/24" } ],
+    "disks": [ { "path": "/dev/nvme0n1", "size": 256060514304, "model": "Example NVMe", "serial": "S0000", "transport": "nvme" } ]
   },
-  "settings": { "north_mac": "...", "south_mac": "...", "south_addr": "...", "disk": "...", "admin_user": "fplus", "label": "tapeline", "hostname": "only for a replacement that keeps a hostname" },
-  "report": { "hostname": "fpcgw-pf550f40", "north": "enp1s0", "south": "enp2s0", "k3s": "v1.34.13+k3s1", "nics": [] },
+  "settings": { "north_mac": "...", "south_mac": "...", "south_addr": "...", "disk": "...", "admin_user": "fplusadmin", "label": "line-1", "hostname": "only for a replacement that keeps a hostname" },
+  "report": { "hostname": "fpcgw-abc12345", "north": "enp1s0", "south": "enp2s0", "k3s": "v1.34.13+k3s1", "nics": [] },
   "onboard": {
-    "mode": "create", "by": "alice@REALM", "started": 1795084865618,
+    "mode": "create", "by": "alice@ACS.EXAMPLE.COM", "started": 1795084865618,
     "step": "The gateway is creating its cluster and joining Factory+",
     "error": "only when state is failed",
     "server": "id, when it joined another gateway's cluster",
-    "cluster": { "uuid": "...", "name": "Tapeline", "name_given": "Tapeline" },
+    "cluster": { "uuid": "...", "name": "Line 1", "name_given": "Line 1" },
     "reported": true
   },
   "log": "the last 16000 characters of the gateway's setup log"
 }
 ```
 
-`id` is the gateway's own identifier and is what the API paths use.
-`uuid` is its ConfigDB object and is absent until the gateway is
-approved. `online` means the gateway called in within the last 90
-seconds.
+`id` is the gateway's own identifier and is what the API paths use. `uuid` is its ConfigDB object and is absent until the gateway is approved. `online` means the gateway called in within the last 90 seconds.
 
 | State | Meaning |
 | --- | --- |
 | `pending` | The scout is running and waiting for approval |
-| `approved` | Approved; the scout has not collected its settings yet |
+| `approved` | Approved, but the scout has not collected its settings yet |
 | `installing` | Ubuntu is installing. The gateway is not in contact |
 | `installed` | Installed and powered off |
 | `ready` | Booted at the edge and configured, with no cluster yet |
@@ -218,15 +169,14 @@ seconds.
 
 ### For gateways
 
-These need no Factory+ credentials. The scout and the agent send the
-gateway's secret in the request body.
+These need no Factory+ credentials. The scout and the agent send the gateway's secret in the request body.
 
 | Method | Path | Does |
 | --- | --- | --- |
 | `POST` | `box/scout` | Registers a waiting machine, or collects its installer settings once it is approved |
 | `POST` | `box/:id/checkin` | Reports what an installed gateway is doing, and collects a job |
 | `POST` | `box/:id/progress/:token` | The Ubuntu installer's webhook. Each event goes into the gateway's log, and the latest step becomes `install_step`. The token comes with the installer settings, lives only in memory and only works while the gateway installs |
-| `POST` | `box/:id/install-journal/:token` | When the install fails, the installer's first error command sends the last 400 lines of its journal here as plain text, with the same token as the progress webhook, before it reports the failure. The depot keeps the end of it in memory as `install_journal`, with password hashes and the token removed, and the Admin UI shows it under the failed install. Taken only while the gateway installs or after it reports a failed install |
+| `POST` | `box/:id/install-journal/:token` | When the install fails, the installer's first error command sends the last 400 lines of its journal here as plain text, with the same token as the progress webhook, before it reports the failure. The depot keeps the end of it in memory as `install_journal`, with password hashes and the token removed, and the Admin shows it under the failed install. Taken only while the gateway installs or after it reports a failed install |
 | `GET` | `payload/gateway-:sha.tar.gz` | The setup scripts |
 | `GET` | `payload/k3s-:arch` | The K3s binary |
 | `GET` | `payload/depot-stick-amd64.iso` | The depot stick, for a browser to download. It holds no settings and no secrets |
@@ -234,16 +184,14 @@ gateway's secret in the request body.
 
 ## ConfigDB
 
-Each approved gateway is an object of class *Cell gateway*
-(`e763cbcd-157c-40d5-8e54-87c0647d9e07`).
+Each approved gateway is an object of class *Cell gateway* (`e763cbcd-157c-40d5-8e54-87c0647d9e07`).
 
 | Application | UUID | Holds |
 | --- | --- | --- |
 | Cell gateway provisioning | `a67ed556-80e0-43d2-bd6e-3d25122b9a80` | The gateway's record: hardware, settings, state and history |
 | Cell gateway provisioning private state | `90b6d8ce-d5e3-4c9e-afde-624f93d893b4` | Hashes of the gateway's secret and of its admin password |
 
-What changes every few seconds is not written to the ConfigDB: when the
-gateway last called, whether a cable is in, and its log.
+What changes every few seconds is not written to the ConfigDB. That is when the gateway last called, whether a cable is in, and its log.
 
 ## Auth
 
@@ -251,18 +199,15 @@ gateway last called, whether a cable is in, and its log.
 | --- | --- | --- |
 | Provision gateways | `f8a2ad0a-6a2f-4b1a-b8fe-958e7b01fd94` | Using the Gateway Depot. Grant it with a wildcard target |
 
-Administrators hold it by default. The service's own account,
-`sv1gatewaydepot`, may keep its records, create and name edge clusters,
-ask the Cluster Manager for enrolment tokens, and read who holds
-Provision gateways.
+Administrators hold it by default. The service's own account, `sv1gatewaydepot`, may keep its records, create and name edge clusters, ask the Cluster Manager for enrolment tokens, and read who holds Provision gateways.
 
-## Settings
+## Helm values
 
 Set these under `gatewayDepot` in the ACS Helm values.
 
 | Value | Default | Meaning |
 | --- | --- | --- |
-| `enabled` | `true` | Deploy the service. It adds the host `gateway-depot.<acs.baseUrl>`, which must resolve |
+| `enabled` | `true` | Deploy the service. It adds the host `gateway-depot.<acs.baseUrl>`, which must resolve. With Let's Encrypt, a host with no DNS record stops the whole certificate from renewing |
 | `gateway.registryMirror` | empty | A container mirror for K3s on the gateways. Empty means none |
 | `gateway.aptMirror` | empty | An apt mirror for the gateways. Empty means the Ubuntu archive |
 | `gateway.aptMirrorKey` | empty | The mirror's OpenPGP signing key, armored or binary. Empty means fetch `<aptMirror>/keyring.gpg` |
@@ -272,41 +217,26 @@ Set these under `gatewayDepot` in the ACS Helm values.
 | `gateway.locale` | `en_GB.UTF-8` | The gateway's locale |
 | `gateway.keyboard` | `gb` | The gateway's keyboard layout |
 | `gateway.timezone` | `Europe/London` | The gateway's timezone |
-| `gateway.privateCASecret` | empty | A Secret whose `ca.crt` is the CA certificate, if ACS uses a private CA. The depot stick then carries it |
-| `stick.enabled` | `true` | Build the depot stick in the cluster, for download from the Admin UI |
+| `gateway.privateCA` | `false` | Set `true` if you built the depot stick by hand with a CA certificate (`stick/build-stick.sh -C`) because ACS uses a private CA |
+| `gateway.privateCASecret` | empty | A Secret in the release namespace whose `ca.crt` is the CA certificate, if ACS uses a private CA. The depot stick the chart builds then carries it, and `privateCA` is taken as `true` |
+| `stick.enabled` | `true` | Build the depot stick in the cluster, for download from the Admin |
 | `stick.storage` | `10Gi` | Space for the Ubuntu image and the stick. The service also serves Ubuntu's packages from the image, so it stays on the volume |
 | `stick.storageClass` | empty | The storage class for that volume. Empty means the default |
 | `stick.ubuntuIsoUrl` | empty | Where to download the Ubuntu Server image from, if not `releases.ubuntu.com` |
 
+The locale, keyboard and timezone defaults suit the United Kingdom. Change them for sites elsewhere.
+
 ## The depot stick
 
-Download the depot stick from the Gateway Depot page of the Admin UI and
-write it to a USB stick. With no gateways yet, the page shows a download
-button. Once there are gateways, the download is in the menu beside
-View. A machine booted from it does not touch its disk until someone
-approves it.
+People download the depot stick from the Gateway Depot page of the Admin and write it to a USB stick. [Provision a cell gateway](../guides/edge/provision-a-cell-gateway.md) shows where the download is. A machine booted from the stick does not touch its disk until someone approves it.
 
-The chart builds the stick. A Job runs `stick/bake.sh` on every install
-and upgrade. It downloads the Ubuntu Server image, checks it against a
-pinned checksum, adds the scout and the service's address, and writes
-the result to a volume the service serves it from. The Job does nothing
-when the stick on the volume was already built from the same address,
-scout, build script and Ubuntu version, so most upgrades leave it alone.
+The chart builds the stick. A Job runs `stick/bake.sh` on every install and upgrade. It downloads the Ubuntu Server image, checks it against a pinned checksum, adds the scout and the service's address, and writes the result to a volume the service serves it from. The Job does nothing when the stick on the volume was already built from the same address, scout, build script and Ubuntu version, so most upgrades leave it alone.
 
-The stick is about 1.5 GB, so a 2 GB USB stick holds it. The Ubuntu
-image is about 4 GB, and most of that is a pool of packages for
-installing without a network, and a second kernel. The stick leaves out
-both. A gateway installs Ubuntu's packages from the service instead,
-which reads them out of the Ubuntu image on the volume, so the gateway
-gets exactly the packages a stock install from the image would give it.
-After the install, the gateway's package sources are Ubuntu's own, or
-the site's apt mirror if `gateway.aptMirror` is set.
+The depot stick image fits on a 2 GB USB stick. Most of the Ubuntu image is a pool of packages for installing without a network, and a second kernel, and the depot stick leaves out both. A gateway installs Ubuntu's packages from the service instead, which reads them out of the Ubuntu image on the volume, so the gateway gets exactly the packages a stock install from the image would give it. After the install, the gateway's package sources are Ubuntu's own, or the site's apt mirror if `gateway.aptMirror` is set.
 
-The Job needs to reach `releases.ubuntu.com`, or the address in
-`stick.ubuntuIsoUrl`. The volume attaches to one node, so the Job runs
-on the node the service runs on.
+The Job needs to reach `releases.ubuntu.com`, or the address in `stick.ubuntuIsoUrl`. The volume attaches to one node, so the Job runs on the node the service runs on.
 
-To build a stick by hand, for example with `stick.enabled` off:
+To build a stick by hand, for example with `stick.enabled` off, run these from a checkout of this repository.
 
 ```sh
 cd acs-gateway-depot
@@ -314,14 +244,14 @@ stick/fetch.sh
 stick/build-stick.sh -u https://gateway-depot.<acs.baseUrl>
 ```
 
-Add `-C ca.pem` if the service's certificate comes from a private CA. A
-stick built this way keeps Ubuntu's package pool, because a service with
-`stick.enabled` off has no Ubuntu image to serve packages from. It is
-about 3.7 GB. Add `-l` to leave the pool out when the service does build
-its own stick, as `stick/bake.sh` does.
+Add `-C ca.pem` if the service's certificate comes from a private CA, and set `gateway.privateCA: true`. A stick built this way keeps Ubuntu's package pool, because a service with `stick.enabled` off has no Ubuntu image to serve packages from, so it needs a USB stick larger than 2 GB. Add `-l` to leave the pool out when the service does build its own stick, as `stick/bake.sh` does.
 
 ## Testing
 
-`acs-gateway-depot/test/vm.sh` runs a depot stick in a QEMU virtual
-machine with a northbound and a southbound port. See the comment at the
-top of the script.
+`acs-gateway-depot/test/vm.sh` runs a depot stick in a QEMU virtual machine with a northbound and a southbound port. See the comment at the top of the script.
+
+## Related
+
+* [Provision a cell gateway](../guides/edge/provision-a-cell-gateway.md), the operator steps.
+* [Add an edge cluster](../guides/edge/add-an-edge-cluster.md), the bootstrap the depot runs for you.
+* [Edge clusters](../concepts/edge-clusters.md), how central ACS manages edge clusters.

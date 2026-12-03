@@ -21,14 +21,13 @@ import { Button } from '@components/ui/button'
 import ActivityCards from '@components/Activity/ActivityCards.vue'
 import ActivityTable from '@components/Activity/ActivityTable.vue'
 import ActivityStream from '@components/Activity/ActivityStream.vue'
-import StatusDot from '@components/Activity/StatusDot.vue'
 import { useI3xClient, REL } from '@/composables/useI3xClient.js'
 import { useI3xLive } from '@/composables/useI3xLive.js'
 import { serviceClientReady } from '@store/useServiceClientReady.js'
 import { devices_from_tree, path_label, HAS_CHILDREN, ISA95_LEVEL_TYPE, NO_PATH } from '@/lib/datasets/i3x-devices.js'
 import { apply_items, device_points, device_status, format_value, leaf_owners } from '@/lib/home/device-data.js'
 import {
-  Status, STATUS_LABEL, ago, buckets, clock, compact, new_stats, prune, rate, record, seen_at, status_of,
+  ago, buckets, clock, compact, new_stats, prune, rate, record, seen_at, status_of,
 } from '@/lib/activity.js'
 
 const VIEWS = [
@@ -185,18 +184,6 @@ const shown = computed(() => {
     ...r,
     bars: bars[i].map(v => v ? `${Math.max(10, v / max * 100)}%` : '3%'),
   }))
-})
-
-const summary = computed(() => {
-  const n = s => heard.value.filter(r => r.status === s).length
-  return {
-    total: heard.value.length,
-    silent: rows.value.length - heard.value.length,
-    parts: [Status.Live, Status.Quiet, Status.Stale, Status.Offline]
-      .map(s => ({ status: s, n: n(s), label: STATUS_LABEL[s].toLowerCase() }))
-      .filter(p => p.n || p.status === Status.Live),
-    rate: compact(heard.value.reduce((t, r) => t + r.rate, 0)),
-  }
 })
 
 const picked = computed(() => rows.value.find(r => r.uuid === selected.value) ?? null)
@@ -360,27 +347,13 @@ onBeforeUnmount(() => {
   <div class="flex flex-col flex-1">
     <div v-if="devices" class="flex flex-col gap-4 p-4 lg:p-0">
       <div class="flex flex-wrap items-center justify-between gap-3">
-        <div class="flex flex-wrap items-center gap-x-5 gap-y-2">
-          <div role="group" aria-label="View" class="inline-flex gap-0.5 rounded-lg border bg-slate-50 p-0.5">
-            <button v-for="v in VIEWS" :key="v.key" type="button" :aria-pressed="view === v.key"
-                class="inline-flex h-8 items-center gap-2 rounded-md px-3 text-sm font-medium transition-colors"
-                :class="view === v.key ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'"
-                @click="set_view(v.key)">
-              <i :class="`fa-solid fa-${v.icon} text-xs`" aria-hidden="true"></i>{{ v.label }}
-            </button>
-          </div>
-          <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-slate-600">
-            <span><strong class="text-slate-900 tabular-nums">{{ summary.total }}</strong> sending</span>
-            <span v-for="p in summary.parts" :key="p.status" class="inline-flex items-center gap-1.5">
-              <StatusDot :status="p.status" still hide_label/>
-              <strong class="text-slate-900 tabular-nums">{{ p.n }}</strong> {{ p.label }}
-            </span>
-            <span><strong class="text-slate-900 tabular-nums">{{ summary.rate }}</strong> updates a minute</span>
-            <span v-if="summary.silent" class="text-slate-500"
-                title="Devices that have sent nothing since you opened this page are left out">
-              {{ summary.silent }} silent, hidden
-            </span>
-          </div>
+        <div role="group" aria-label="View" class="inline-flex gap-0.5 rounded-lg border bg-slate-50 p-0.5">
+          <button v-for="v in VIEWS" :key="v.key" type="button" :aria-pressed="view === v.key"
+              class="inline-flex h-8 items-center gap-2 rounded-md px-3 text-sm font-medium transition-colors"
+              :class="view === v.key ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'"
+              @click="set_view(v.key)">
+            <i :class="`fa-solid fa-${v.icon} text-xs`" aria-hidden="true"></i>{{ v.label }}
+          </button>
         </div>
         <div class="flex items-center gap-2">
           <Button v-if="view === 'table'" variant="outline" size="sm" class="h-9 gap-2" :aria-pressed="show_stream"
@@ -432,9 +405,9 @@ onBeforeUnmount(() => {
             @select="selected = $event"/>
       </div>
     </div>
-    <div v-else class="flex flex-col gap-2 items-center justify-center flex-1 animate-pulse" role="status">
-      <div class="text-2xl font-semibold leading-none tracking-tight">Loading...</div>
-      <div class="text-sm text-slate-500 dark:text-slate-400">Reading your devices from i3X</div>
+    <div v-else role="status"
+        class="flex min-h-[calc(100vh-8rem)] flex-1 items-center justify-center animate-pulse text-sm text-slate-500">
+      Reading devices...
     </div>
   </div>
 </template>

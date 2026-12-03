@@ -28,7 +28,7 @@
             :class="BAR[row.status]" :style="{ height: h }"></span>
       </div>
       <div class="flex justify-between gap-2 border-t border-slate-100 pt-2.5 text-xs text-slate-500">
-        <span class="tabular-nums">{{ row.count_text }} since opened</span>
+        <span class="tabular-nums">{{ row.count_text }} {{ row.count === 1 ? 'update' : 'updates' }}</span>
         <span class="tabular-nums whitespace-nowrap">{{ row.ago }}</span>
       </div>
     </article>

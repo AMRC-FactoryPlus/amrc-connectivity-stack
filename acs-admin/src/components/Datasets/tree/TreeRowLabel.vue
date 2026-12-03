@@ -6,8 +6,9 @@
      draws a tree row (TreeNode.tsx and index.css there): indent guides,
      chevron, an icon for the ISA-95 level, device, component or metric,
      name and count pill, 28 px high.
-     Hovering shows Pin (metrics), Manage access (levels and devices)
-     and Copy element ID. A metric row also shows its latest value. -->
+     Hovering shows Manage access (levels and devices) and Copy element
+     ID left of the value or count. The pin is last on every row, so the
+     pins line up in one column. A metric row also shows its latest value. -->
 <template>
   <div class="sticky left-0 z-10 flex shrink-0 items-center border-r border-[#dcdcdc] bg-white px-1"
        :style="{ width: `${labelWidth}px`, height: `${ROW_H}px` }">
@@ -36,14 +37,9 @@
       <TreeIcon :name="icon" class="shrink-0" :style="{ color: iconColour }"/>
       <span class="min-w-0 flex-1 truncate text-sm" :class="component && !selected && 'text-[#6d28d9]'">{{ row.name }}</span>
 
+      <!-- Hover actions sit left of the value or count, so nothing to
+           their right moves when they appear. -->
       <template v-if="!held">
-        <button v-if="pinnable" type="button" data-no-drag
-                class="size-5 shrink-0 place-items-center rounded hover:bg-[rgba(51,51,51,0.08)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3b82f6]"
-                :class="pinned || partPinned ? 'grid text-[#3b82f6]' : 'hidden text-[#6b7280] group-hover:grid'"
-                :title="pinTitle" :aria-label="pinTitle" :aria-pressed="pinned ? true : partPinned ? 'mixed' : false"
-                @click.stop="emit('pin', row)">
-          <TreeIcon name="pin" :size="13" :filled="pinned"/>
-        </button>
         <button v-if="access" type="button" data-no-drag
                 class="hidden size-5 shrink-0 place-items-center rounded text-[#6b7280] hover:bg-[rgba(51,51,51,0.08)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3b82f6] group-hover:grid"
                 :title="`Manage access to ${row.name}`" :aria-label="`Manage access to ${row.name}`"
@@ -56,14 +52,24 @@
                 @click.stop="emit('copy', row)">
           <TreeIcon name="copy" :size="13"/>
         </button>
-        <span v-if="row.kind === 'metric'" class="w-[92px] max-w-[45%] shrink-0 truncate text-right text-[13px] tabular-nums"
-              :class="selected ? 'text-[#3b82f6]' : 'text-[#333]'" :title="latest ? `Latest: ${latest}${unit ? ` ${unit}` : ''}` : undefined">
-          {{ latest }}<span v-if="latest && unit" class="ml-1 text-[11px] text-[#6b7280]">{{ unit }}</span>
-        </span>
       </template>
-      <span v-if="row.count && row.kind !== 'metric'"
+      <span v-if="row.kind === 'metric'" class="w-[92px] max-w-[45%] shrink-0 truncate text-right text-[13px] tabular-nums"
+            :class="selected ? 'text-[#3b82f6]' : 'text-[#333]'" :title="latest ? `Latest: ${latest}${unit ? ` ${unit}` : ''}` : undefined">
+        {{ latest }}<span v-if="latest && unit" class="ml-1 text-[11px] text-[#6b7280]">{{ unit }}</span>
+      </span>
+      <span v-else-if="row.count"
             class="shrink-0 rounded-full px-1.5 text-[11px] leading-[1.15rem] tabular-nums"
             :class="component ? 'bg-[rgba(109,40,217,0.15)] text-[#6d28d9]' : 'bg-[rgba(51,51,51,0.07)] text-[#6b7280]'">{{ row.count }}</span>
+      <!-- The pin: last on every row, in one column at the right edge. -->
+      <span class="grid size-5 shrink-0 place-items-center">
+        <button v-if="pinnable && !held" type="button" data-no-drag
+                class="grid size-5 place-items-center rounded hover:bg-[rgba(51,51,51,0.08)] focus-visible:visible focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3b82f6]"
+                :class="pinned || partPinned ? 'text-[#3b82f6]' : 'invisible text-[#6b7280] group-hover:visible'"
+                :title="pinTitle" :aria-label="pinTitle" :aria-pressed="pinned ? true : partPinned ? 'mixed' : false"
+                @click.stop="emit('pin', row)">
+          <TreeIcon name="pin" :size="13" :filled="pinned"/>
+        </button>
+      </span>
     </div>
   </div>
 </template>

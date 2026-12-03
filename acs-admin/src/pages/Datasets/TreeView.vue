@@ -59,7 +59,7 @@
                     @click="openSearch(filterText)">
               <TreeIcon name="search" :size="13"/>
             </button>
-            <span class="ml-1 w-[60px] shrink-0 text-right text-xs">Latest</span>
+            <span class="ml-1 mr-7 w-[60px] shrink-0 text-right text-xs">Latest</span>
             <div role="separator" aria-orientation="vertical" tabindex="0"
                  aria-label="Width of the names column"
                  title="Drag to change the width of the names column. Double-click to reset it."

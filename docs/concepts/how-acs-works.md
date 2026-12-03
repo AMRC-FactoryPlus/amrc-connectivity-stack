@@ -42,7 +42,6 @@ flowchart LR
         UI["Admin, Grafana and Visualiser"]
     end
 
-
     DEV -->|"device protocol"| EAP
     EAP -->|"Sparkplug B"| MQTT
     EAP -.->|"config and service lookups"| CORE

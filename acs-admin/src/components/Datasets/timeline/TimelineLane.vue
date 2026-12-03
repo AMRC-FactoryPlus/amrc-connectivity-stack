@@ -60,6 +60,7 @@ import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
 import { fmt_window } from '@/lib/datasets/model.js'
 import { LABEL_W } from '@/lib/datasets/timeline.js'
+import { useTheme } from '@/composables/useTheme.js'
 
 const props = defineProps({
   row: { type: Object, required: true },
@@ -73,7 +74,10 @@ const props = defineProps({
 })
 const emit = defineEmits(['toggle'])
 
-const HATCH = 'repeating-linear-gradient(135deg, #f8fafc 0 6px, #f1f5f9 6px 12px)'
+const theme = useTheme()
+const HATCH = computed(() => theme.resolvedTheme.value === 'dark'
+    ? 'repeating-linear-gradient(135deg, #0a0a0a 0 6px, #141414 6px 12px)'
+    : 'repeating-linear-gradient(135deg, #f8fafc 0 6px, #f1f5f9 6px 12px)')
 
 // Recording block styles, from the design.
 const BLOCK_CLASS = {

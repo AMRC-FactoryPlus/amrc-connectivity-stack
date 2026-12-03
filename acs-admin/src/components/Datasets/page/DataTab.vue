@@ -193,6 +193,7 @@ import { useChartSeries } from './useChartSeries.js'
 import TimelineToolbar from '../timeline/TimelineToolbar.vue'
 import { go_view, step_view, zoom_view, pan_view, view_labels, fmt_view_range, inside_x, at_now, clamp_view, zoom_span, nearest_zoom, fmt_span, CHART_ZOOMS } from '@/lib/datasets/chart-view.js'
 import SeriesChart from './SeriesChart.vue'
+import { useTheme } from '@/composables/useTheme.js'
 
 const props = defineProps({
   record: { type: Object, required: true },
@@ -379,7 +380,10 @@ const heading = computed(() => {
 })
 
 // Same hatch as the timeline uses for time still to come.
-const FUTURE_HATCH = 'repeating-linear-gradient(135deg, rgba(241,245,249,0.7) 0 6px, rgba(248,250,252,0.7) 6px 12px)'
+const theme = useTheme()
+const FUTURE_HATCH = computed(() => theme.resolvedTheme.value === 'dark'
+    ? 'repeating-linear-gradient(135deg, rgba(10,10,10,0.7) 0 6px, rgba(20,20,20,0.7) 6px 12px)'
+    : 'repeating-linear-gradient(135deg, rgba(241,245,249,0.7) 0 6px, rgba(248,250,252,0.7) 6px 12px)')
 // Where now falls on the axis, when the view runs past now.
 const future = computed(() => {
   const now = nowMs.value, { from, to } = current.value

@@ -29,6 +29,7 @@
 import { computed } from 'vue'
 import { lane_range, lane_ticks, lane_blocks, lane_pct } from '@/lib/datasets/kiosk.js'
 import { bucket_end, density_colour } from '@/lib/datasets/series.js'
+import { useTheme } from '@/composables/useTheme.js'
 
 const props = defineProps({
   runs: { type: Array, default: () => [] },
@@ -47,6 +48,7 @@ const STYLE = {
   live:   'border border-success bg-success/10 text-success',
 }
 
+const theme = useTheme()
 const range = computed(() => lane_range(props.now))
 const ticks = computed(() => lane_ticks(range.value))
 const blocks = computed(() => lane_blocks({
@@ -63,7 +65,7 @@ const cells = computed(() => {
     const left = lane_pct(t, r)
     const width = lane_pct(bucket_end(t, d.every), r) - left
     if (width <= 0) continue
-    out.push({ key: t, left, width: Math.max(0.1, width * 0.85), colour: density_colour(n, max) })
+    out.push({ key: t, left, width: Math.max(0.1, width * 0.85), colour: density_colour(n, max, theme.resolvedTheme.value === 'dark') })
   }
   return out
 })

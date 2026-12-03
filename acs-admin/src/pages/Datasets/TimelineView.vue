@@ -157,16 +157,20 @@ import TimelineLegend from '@/components/Datasets/timeline/TimelineLegend.vue'
 import { useTimelineData } from '@/components/Datasets/timeline/useTimelineData.js'
 import { device_status, quiet_note } from '@/lib/datasets/series.js'
 import { useAccessStore } from '@store/useAccessStore.js'
+import { useTheme } from '@/composables/useTheme.js'
 import { dataset_access } from '@/lib/datasets/access.js'
 
 const ds = useDatasetsStore()
 const router = useRouter()
+const theme = useTheme()
 
 /* Hide what the user's ACL can't do. */
 const access = useAccessStore()
 const may = computed(() => dataset_access(access.check))
 
-const FUTURE_HATCH = 'repeating-linear-gradient(135deg, rgba(241,245,249,0.7) 0 6px, rgba(248,250,252,0.7) 6px 12px)'
+const FUTURE_HATCH = computed(() => theme.resolvedTheme.value === 'dark'
+    ? 'repeating-linear-gradient(135deg, rgba(10,10,10,0.7) 0 6px, rgba(20,20,20,0.7) 6px 12px)'
+    : 'repeating-linear-gradient(135deg, rgba(241,245,249,0.7) 0 6px, rgba(248,250,252,0.7) 6px 12px)')
 const MIN_SELECTION_MS = 5 * 60 * 1000
 
 /* ------------------------------------------------------------------

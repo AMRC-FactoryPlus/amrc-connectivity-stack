@@ -830,16 +830,18 @@ export class SeriesCache {
  * Data strips
  * ------------------------------------------------------------------ */
 
-/** Cell colour from count and the busiest bucket, 0.45 to 0.85 slate. */
+/** Cell opacity from count and the busiest bucket, 0.45 to 0.85. */
 export function density_alpha (n, max) {
     if (!(n > 0)) return 0
     if (!(max > 1) || n >= max) return 0.85
     return 0.45 + 0.4 * (Math.log(n) / Math.log(max))
 }
 
-export function density_colour (n, max) {
+/** Cell colour at that opacity: slate-900 ink in light, slate-100 in dark. */
+export function density_colour (n, max, dark = false) {
     const a = density_alpha(n, max)
-    return a ? `rgba(15,23,42,${a.toFixed(2)})` : null
+    if (!a) return null
+    return dark ? `rgba(241,245,249,${a.toFixed(2)})` : `rgba(15,23,42,${a.toFixed(2)})`
 }
 
 /**
@@ -847,7 +849,7 @@ export function density_colour (n, max) {
  * track. `range` is the track (start, px_per_ms). Only cells inside
  * [x0, x1] are returned. Each: { x, w, n, colour }.
  */
-export function bucket_cells (counts, { range, every, x0 = -Infinity, x1 = Infinity, gap = 1, max = null }) {
+export function bucket_cells (counts, { range, every, x0 = -Infinity, x1 = Infinity, gap = 1, max = null, dark = false }) {
     const top = max ?? counts.reduce((m, [, n]) => Math.max(m, n), 0)
     const out = []
     for (const [t, n] of counts) {
@@ -855,7 +857,7 @@ export function bucket_cells (counts, { range, every, x0 = -Infinity, x1 = Infin
         const x = (t - range.start) * range.px_per_ms
         const w = (bucket_end(t, every) - t) * range.px_per_ms - gap
         if (x + w < x0 || x > x1) continue
-        out.push({ x, w: Math.max(1, w), n, colour: density_colour(n, top) })
+        out.push({ x, w: Math.max(1, w), n, colour: density_colour(n, top, dark) })
     }
     return out
 }
@@ -877,7 +879,7 @@ export function bin_counts (counts, from, to, bins) {
  * Cells are `cell` px with a 1px gap. Each: { x, w, n, colour }.
  * `gaps` counts runs of empty cells between cells with data.
  */
-export function window_strip (counts, { from, to, width = 240, cell = 4 }) {
+export function window_strip (counts, { from, to, width = 240, cell = 4, dark = false }) {
     const bins = Math.max(1, Math.floor(width / cell))
     const sums = bin_counts(counts, from, to, bins)
     const max = Math.max(0, ...sums)
@@ -888,7 +890,7 @@ export function window_strip (counts, { from, to, width = 240, cell = 4 }) {
             if (seen && empty) gaps++
             seen = true
             empty = false
-            cells.push({ x: i * cell, w: cell - 1, n, colour: density_colour(n, max) })
+            cells.push({ x: i * cell, w: cell - 1, n, colour: density_colour(n, max, dark) })
         }
         else if (seen) empty = true
     })

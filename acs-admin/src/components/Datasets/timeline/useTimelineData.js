@@ -5,6 +5,7 @@
 import { computed, onBeforeUnmount, ref, toValue, watch } from 'vue'
 import { useDocumentVisibility } from '@vueuse/core'
 import { useServiceClientStore } from '@store/serviceClientStore.js'
+import { useTheme } from '@/composables/useTheme.js'
 import { fetch_series } from '@/lib/datasets/api.js'
 import {
   LIMITS, LAST_LOOKBACK, STEP_MS, COVERAGE_NOTE, StripCache, series_request, chunk,
@@ -46,6 +47,7 @@ const LAST_MAX_AGE_MS = 3 * 60 * 1000
  */
 export function useTimelineData ({ zoom, range, xWindow, rows, eqDevices }) {
   const sc = useServiceClientStore()
+  const theme = useTheme()
   const visibility = useDocumentVisibility()
   const caches = new Map()
   const cacheFor = every => {
@@ -227,7 +229,7 @@ export function useTimelineData ({ zoom, range, xWindow, rows, eqDevices }) {
     const cache = cacheFor(e)
     const r = toValue(range), w = toValue(xWindow)
     return bucket_cells(cache.get(device, span.value.from - STEP_MS[e], span.value.to), {
-      range: r, every: e, x0: w.x0, x1: w.x1, max: cache.max(device),
+      range: r, every: e, x0: w.x0, x1: w.x1, max: cache.max(device), dark: theme.resolvedTheme.value === 'dark',
     })
   }
 
@@ -239,7 +241,7 @@ export function useTimelineData ({ zoom, range, xWindow, rows, eqDevices }) {
     const cache = cacheFor(e)
     const r = toValue(range), w = toValue(xWindow)
     const lists = (toValue(eqDevices)[uuid] ?? []).map(x => cache.get(x.device, span.value.from - STEP_MS[e], span.value.to))
-    return bucket_cells(sum_counts(lists), { range: r, every: e, x0: w.x0, x1: w.x1 })
+    return bucket_cells(sum_counts(lists), { range: r, every: e, x0: w.x0, x1: w.x1, dark: theme.resolvedTheme.value === 'dark' })
   }
 
   /** Load counts for these devices over [from, to), at Hours zoom. */

@@ -79,6 +79,7 @@ import { ref, computed, watch, onBeforeUnmount } from 'vue'
 import { useNow } from '@vueuse/core'
 import { useDatasetsStore } from '@store/useDatasetsStore.js'
 import { useServiceClientStore } from '@store/serviceClientStore.js'
+import { useTheme } from '@/composables/useTheme.js'
 import { fetch_series } from '@/lib/datasets/api.js'
 import {
   series_request, window_strip, device_status, fmt_since, count_too_long,
@@ -117,6 +118,7 @@ const hidden = computed(() => covered.value.unknown.length)
 /* Data strips and "quiet since", fetched after the items or the window
  * stop changing. */
 const sc = useServiceClientStore()
+const theme = useTheme()
 const nowDate = useNow({ interval: 30 * 1000 })
 const counts = ref(null)
 const lasts = ref({})
@@ -232,7 +234,7 @@ const preview = computed(() => shown.value.map(u => {
   const d = ds.deviceIndexByUuid[u]
   const s = counts.value
   const g = gaps.value?.devices[u]
-  const strip = s ? window_strip(s.devices[u]?.count ?? [], { from: span.value.from, to: span.value.to, width: STRIP_W, cell: 4 }) : { cells: [] }
+  const strip = s ? window_strip(s.devices[u]?.count ?? [], { from: span.value.from, to: span.value.to, width: STRIP_W, cell: 4, dark: theme.resolvedTheme.value === 'dark' }) : { cells: [] }
   let note = ''
   if (g?.grid.length) note = !g.points ? 'No data' : gap_note(g.gaps)
   return { uuid: u, name: d?.name ?? u.slice(0, 8), cells: strip.cells, note }

@@ -41,11 +41,11 @@
           <div class="truncate text-xs text-muted-foreground">{{ e.deviceName }}</div>
         </div>
         <!-- Drawn in a W by H box and stretched to fill the row. -->
-        <svg :viewBox="`0 0 ${W} ${H}`" preserveAspectRatio="none" class="min-w-[240px] flex-1" :style="{ height: `${H}px` }" aria-hidden="true">
+        <svg :viewBox="`0 0 ${W} ${H}`" preserveAspectRatio="none" class="min-w-[240px] flex-1 text-foreground" :style="{ height: `${H}px` }" aria-hidden="true">
           <title>{{ e.path }}</title>
-          <path v-if="e.joins_d" :d="e.joins_d" fill="none" stroke="#0f172a" stroke-opacity="0.35" stroke-dasharray="3 3" stroke-width="1.25" vector-effect="non-scaling-stroke"/>
-          <path v-if="e.path_d" :d="e.path_d" fill="none" stroke="#0f172a" stroke-width="1.25" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
-          <line v-else-if="series" x1="0" :y1="H / 2" :x2="W" :y2="H / 2" stroke="#e2e8f0" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>
+          <path v-if="e.joins_d" :d="e.joins_d" fill="none" stroke="currentColor" stroke-opacity="0.35" stroke-dasharray="3 3" stroke-width="1.25" vector-effect="non-scaling-stroke"/>
+          <path v-if="e.path_d" :d="e.path_d" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
+          <line v-else-if="series" x1="0" :y1="H / 2" :x2="W" :y2="H / 2" stroke="currentColor" class="text-border" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>
         </svg>
         <div class="w-24 shrink-0 text-right text-[13px] tabular-nums">
           <template v-if="e.latest != null">

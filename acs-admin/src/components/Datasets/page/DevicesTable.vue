@@ -84,6 +84,7 @@ import { Card } from '@/components/ui/card'
 import { useDatasetsStore } from '@store/useDatasetsStore.js'
 import { device_status, window_strip } from '@/lib/datasets/series.js'
 import { gap_note, data_rate, fmt_rate } from '@/lib/datasets/gaps.js'
+import { useTheme } from '@/composables/useTheme.js'
 
 const props = defineProps({
   record: { type: Object, required: true },
@@ -105,6 +106,7 @@ const STRIP_W = 240
 const NO_STRIP = { cells: [], gaps: 0, any: false }
 
 const ds = useDatasetsStore()
+const theme = useTheme()
 const now = useNow({ interval: 30 * 1000 })
 const unknown = computed(() => props.resolved.unknown.filter(u => u !== props.record.uuid || props.record.structure))
 // Data Access gives the structure of a dataset only to those who can
@@ -128,7 +130,7 @@ const rows = computed(() => props.resolved.device_datasets.map(dd => {
   const data = props.series?.devices[dev_uuid]
   const counts = props.strips?.devices[dev_uuid]?.count
   const strip = props.strips && props.from != null && props.to != null
-    ? window_strip(counts ?? [], { from: props.from, to: props.to, width: STRIP_W, cell: 4 })
+    ? window_strip(counts ?? [], { from: props.from, to: props.to, width: STRIP_W, cell: 4, dark: theme.resolvedTheme.value === 'dark' })
     : NO_STRIP
   const g = props.gaps?.devices[dev_uuid] ?? null
   return {

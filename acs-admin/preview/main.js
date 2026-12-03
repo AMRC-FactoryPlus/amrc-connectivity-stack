@@ -7,7 +7,9 @@
  * client is required. Not part of the shipped application. */
 
 import '../src/assets/main.css'
-// First, so the pins store reads the seeded pins when it loads.
+// First: the preview keeps its own browser storage, apart from the real Admin's.
+import './storage.js'
+// Then, so the pins store reads the seeded pins when it loads.
 import './datasets-seed.js'
 
 import { createApp } from 'vue'
@@ -229,8 +231,9 @@ const seed = () => {
     return
   }
 
-  /* The Datasets Tree view (`datasets-tree`) and the pinned Data view
-   * (`datasets-pinned`), on datasets-fixtures.js. The tree opens down
+  /* The Data Explorer's Tree view (`datasets-tree`), on
+   * datasets-fixtures.js. Open in Data view shows the pinned metrics in
+   * a sheet. The tree opens down
    * to CNC-05's spindle with three metrics pinned; `fresh=1` starts
    * with nothing open and nothing pinned. */
   if (surface.startsWith('datasets')) {

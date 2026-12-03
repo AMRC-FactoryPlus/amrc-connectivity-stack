@@ -272,13 +272,27 @@ describe('the chart cache', () => {
         const c = new SeriesCache('10s')
         const chunk = 250 * 10 * SEC
         const now = T0 + 10 * chunk
-        const need = c.missing(T0, T0 + chunk, now)
-        expect(need).toEqual({ devices: ['*'], from: T0 - (T0 % chunk), to: T0 - (T0 % chunk) + 2 * chunk })
+        const need = c.missing(T0, T0 + chunk, now, [key])
+        expect(need).toEqual({ devices: [key], from: T0 - (T0 % chunk), to: T0 - (T0 % chunk) + 2 * chunk })
         c.put(need.from, need.to, answer(need.from, need.to, now), { keys: [key], counted: true })
-        expect(c.missing(T0, T0 + chunk, now)).toBe(null)
+        expect(c.missing(T0, T0 + chunk, now, [key])).toBe(null)
         expect(c.view(need.from, need.to, [key]).metrics[key].points).toEqual([[need.from, 1, 5]])
         expect(c.active(D1, need.from)).toBe(true)
         expect(c.has_counts(need.from, need.to)).toBe(true)
+    })
+
+    it('fetches a key added later without fetching the others again', () => {
+        const c = new SeriesCache('10s')
+        const chunk = 250 * 10 * SEC
+        const now = T0 + 10 * chunk
+        const need = c.missing(T0, T0 + chunk, now, [key])
+        c.put(need.from, need.to, answer(need.from, need.to, now), { keys: [key], counted: true })
+        const other = series_key(D1, 'B')
+        expect(c.missing(T0, T0 + chunk, now, [key, other])).toEqual({ devices: [other], from: need.from, to: need.to })
+        // What the first key had stays, so its line draws at once.
+        expect(c.view(need.from, need.to, [key, other]).metrics[key].points).toEqual([[need.from, 1, 5]])
+        expect(c.newest_before(key, need.from + SEC)).toEqual([need.from, 1])
+        expect(c.newest_before(key, need.from)).toBe(null)
     })
 
     it('refreshes the newest buckets without marking them loaded', () => {

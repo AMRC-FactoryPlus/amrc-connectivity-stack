@@ -20,7 +20,7 @@ const LEAD_BUCKETS = 60
 // Wait this long after a bucket closes, so late points have landed.
 const SETTLE_MS = 3 * 1000
 const MIN_TAIL_MS = 10 * 1000
-const LOAD_DEBOUNCE_MS = 300
+const LOAD_DEBOUNCE_MS = 150
 
 /**
  * Pinned metrics over a range, for the Data tab charts, the Overview
@@ -80,39 +80,43 @@ export function useChartSeries (record, entries, { view = null, width = 600, str
   const means = computed(() => charted.value.map(e => mean_entry(e.device, { path: e.path, type: e.type })))
   const meansKey = computed(() => JSON.stringify(means.value))
   const keys = computed(() => charted.value.map(e => e.key))
-  const devices = computed(() => [...new Set(charted.value.map(e => e.device))].sort())
   // What the cache is for: the dataset, or (without one) the devices.
   const source = computed(() => toValue(record)?.uuid ?? 'devices')
   const byElement = computed(() => new Map(charted.value.filter(e => e.elementId).map(e => [e.elementId, e])))
 
-  /* The cache: one per bucket size, all cleared when the pins change. */
+  /* The cache: one per bucket size, kept per metric, so a metric that
+   * scrolls away and back, or is unpinned and pinned again, draws at
+   * once from what was fetched before. Cleared only when the source
+   * (dataset or devices) changes. */
   let caches = new Map()
   let cachedFor = null
   const tick = ref(0)
   function cacheFor (e) {
-    if (cachedFor !== `${source.value}|${meansKey.value}`) {
+    if (cachedFor !== source.value) {
       caches = new Map()
-      cachedFor = `${source.value}|${meansKey.value}`
+      cachedFor = source.value
+      priors.value = new Map()
       tails.value = { asOf: -Infinity, every: e, devices: {}, metrics: {} }
     }
     if (!caches.has(e)) caches.set(e, new SeriesCache(e))
     return caches.get(e)
   }
 
-  // Each metric's newest point before the loaded range, by key, so a
-  // line starts at its left edge with the value that held there.
+  // Each metric's newest point before the chunk the loaded range
+  // starts in, by key, as { at: `${every}|${chunk}`, value }, so a line
+  // starts at its left edge with the value that held there.
   const priors = shallowRef(new Map())
-  let priorFor = null
 
   // Raw live values, per metric, in the shape append_live_items takes.
   const tails = shallowRef({ asOf: -Infinity, every: '10s', devices: {}, metrics: {} })
 
-  function request (from, to, e, extra = {}) {
+  // `list`: the entries to ask for, all of them by default.
+  function request (from, to, e, extra = {}, list = charted.value) {
     const uuid = toValue(record)?.uuid
     return series_request({
-      ...(uuid ? { dataset: uuid } : { devices: devices.value, store: DEVICE_STORE }),
+      ...(uuid ? { dataset: uuid } : { devices: [...new Set(list.map(x => x.device))], store: DEVICE_STORE }),
       from, to, every: e,
-      mean: means.value,
+      mean: list.map(x => mean_entry(x.device, { path: x.path, type: x.type })),
       // Counts tell when a device sent anything, for values sent on change.
       count: !count_too_long(from, to),
       ...extra,
@@ -133,33 +137,47 @@ export function useChartSeries (record, entries, { view = null, width = 600, str
     const s = STEP_MS[e]
     const from = range.value.from - LEAD_BUCKETS * s
     const n = Date.now()
-    const need = cache.missing(from, Math.min(range.value.to, n + s), n)
+    // Only the metrics this cache has not got for the range.
+    const need = cache.missing(from, Math.min(range.value.to, n + s), n, keys.value)
+    const fetch = need ? charted.value.filter(x => need.devices.includes(x.key)) : []
     // The newest edge, if it went stale while another bucket size was in view.
     const gap = cache.stale(range.value.to, n)
     // Device requests only: a dataset's windows decide what it may read.
-    const priorKey = rec.uuid ? null : `${meansKey.value}|${e}|${from}`
-    const needPrior = priorKey != null && priorKey !== priorFor
-    if (!need && !gap && !needPrior) { plan(); return }
+    const chunk = cache.chunk_start(from)
+    const at = `${e}|${chunk}`
+    const noPrior = rec.uuid ? [] : charted.value.filter(x => priors.value.get(x.key)?.at !== at)
+    if (!fetch.length && !gap && !noPrior.length) { plan(); return }
     loading.value = true
     try {
-      if (needPrior) {
-        const ans = await fetch_series(sc.client, request(from, from + s, e, { prior: true, count: false }))
-        if (my !== gen) return
-        priors.value = new Map(keys.value.map((k, i) => [k, ans?.metrics?.[i]?.prior ?? null]))
-        priorFor = priorKey
-      }
+      /* Answers are kept even when the view has moved on meanwhile:
+       * they are right for their metrics and range, and the cache is
+       * per metric. A newer load only stops this one going further. */
+      // The values before the window go at the same time as the means.
+      const leads = noPrior.length
+        ? fetch_series(sc.client, request(chunk, chunk + s, e, { prior: true, count: false }, noPrior)).then(ans => {
+            if (cachedFor !== source.value) return
+            const next = new Map(priors.value)
+            noPrior.forEach((x, i) => next.set(x.key, { at, value: ans?.metrics?.[i]?.prior ?? null }))
+            priors.value = next
+          }, err => err)
+        : null
       for (const p of need ? cache.pieces(need.from, need.to) : []) {
-        const ans = await fetch_series(sc.client, request(p.from, p.to, e))
-        if (my !== gen) return
-        cache.put(p.from, p.to, ans, { keys: keys.value, counted: !count_too_long(p.from, p.to) })
+        const ans = await fetch_series(sc.client, request(p.from, p.to, e, {}, fetch))
+        if (cache !== caches.get(e)) return
+        cache.put(p.from, p.to, ans, { keys: fetch.map(x => x.key), counted: !count_too_long(p.from, p.to) })
         tick.value++
+        if (my !== gen) return
       }
+      const failed = await leads
+      if (failed instanceof Error) throw failed
+      if (my !== gen) return
       const edge = cache.stale(range.value.to, Date.now())
       for (const p of edge ? cache.pieces(edge.from, edge.to) : []) {
         const ans = await fetch_series(sc.client, request(p.from, p.to, e))
-        if (my !== gen) return
+        if (cache !== caches.get(e)) return
         cache.put(p.from, p.to, ans, { keys: keys.value, final: false, counted: !count_too_long(p.from, p.to) })
         tick.value++
+        if (my !== gen) return
       }
       error.value = null
     }
@@ -269,7 +287,7 @@ export function useChartSeries (record, entries, { view = null, width = 600, str
     void tick.value
     const e = every.value
     const cache = caches.get(e)
-    if (!cache || cachedFor !== `${source.value}|${meansKey.value}`) return null
+    if (!cache || cachedFor !== source.value) return null
     const s = cache.view(range.value.from - LEAD_BUCKETS * step.value, range.value.to, keys.value)
     for (const [k, m] of Object.entries(s.metrics)) {
       const t = tails.value.metrics[k]?.tail
@@ -277,6 +295,16 @@ export function useChartSeries (record, entries, { view = null, width = 600, str
     }
     return s
   })
+
+  /* The value that held at `from`: the newest cached mean before it,
+   * else the prior fetched for the chunk `from` is in (the cache holds
+   * that chunk from its start, so nothing is missed between them). */
+  function leadOf (cache, key, from) {
+    const cached = cache?.newest_before(key, from)
+    if (cached) return cached
+    const p = priors.value.get(key)
+    return cache && p?.at === `${cache.every}|${cache.chunk_start(from)}` ? p.value : null
+  }
 
   /** { rows, step } for one pinned metric. */
   function display (key) {
@@ -300,7 +328,7 @@ export function useChartSeries (record, entries, { view = null, width = 600, str
       ? t => cache.active(m.device, t)
       : t => newest != null && t < newest
     const from = range.value.from - LEAD_BUCKETS * step.value
-    return display_rows(m, s.every, { active, until, prior: priors.value.get(key), from })
+    return display_rows(m, s.every, { active, until, prior: leadOf(cache, key, from), from })
   }
 
   return {

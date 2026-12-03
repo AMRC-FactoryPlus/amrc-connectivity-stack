@@ -718,10 +718,15 @@ function confirmPin () {
 
 const entryOf = row => ({ key: keyOf(row), device: row.device, path: row.path, type: row.node.type, unit: row.node.unit, elementId: row.id })
 const SOURCE = {}
-const laneEntries = computed(() => onScreen.value
-  .filter(r => charts(r) && !isPinned(r))
-  .slice(0, LIMITS.mean)
-  .map(entryOf))
+// The rows on screen, then the ten either side, so a short scroll finds
+// its lines already fetched. The cache keeps every line it has had.
+const laneEntries = computed(() => {
+  const near = new Set(onScreen.value)
+  return [...onScreen.value, ...shownRows.value.filter(r => !near.has(r))]
+    .filter(r => charts(r) && !isPinned(r))
+    .slice(0, LIMITS.mean)
+    .map(entryOf)
+})
 const pinEntries = computed(() => pinned_entries(pins.keys.value, ds.deviceByUuid, null, { text: true }))
 
 /* Pins for devices that are not in the tree any more (or never were:

@@ -751,9 +751,28 @@ export class SeriesCache {
         return { from: bucket_start(this.through, this.every), to: bucket_end(bucket_start(end, this.every), this.every) }
     }
 
-    /** The range to fetch to show [from, to), or null. */
-    missing (from, to, now = Date.now()) {
-        return this.book.missing(['*'], from, to, now)
+    /**
+     * What to fetch to show [from, to) for these metric keys: one range
+     * and the keys (as `devices`) that need anything in it, or null.
+     * Each key is booked on its own, so a key added later is fetched
+     * without fetching the others again.
+     */
+    missing (from, to, now = Date.now(), keys = ['*']) {
+        return this.book.missing(keys, from, to, now)
+    }
+
+    /** The start of the chunk `t` is cached in. */
+    chunk_start (t) {
+        return this.book.chunk_start(t)
+    }
+
+    /** A key's newest cached [t, mean] before `t`, or null. */
+    newest_before (key, t) {
+        let best = null
+        for (const [b, [mean]] of this.metrics.get(key) ?? []) {
+            if (b < t && mean != null && (best == null || b > best[0])) best = [b, mean]
+        }
+        return best
     }
 
     pieces (from, to, max = LIMITS.buckets - 1) {
@@ -787,7 +806,7 @@ export class SeriesCache {
             }
             this.counted.push([from, to])
         }
-        if (final) this.book.put(['*'], from, to, s)
+        if (final) this.book.put(keys.length ? keys : ['*'], from, to, s)
         if (Number.isFinite(s.asOf)) {
             this.asOf = Math.max(this.asOf, s.asOf)
             // An answer that reaches its asOf moves the edge on, if it

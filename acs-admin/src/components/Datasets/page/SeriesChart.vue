@@ -82,7 +82,7 @@ const option = computed(() => ({
   // Fitted to the points in view, not to everything cached.
   yAxis: props.axes
     // Round bounds, so the labels are round numbers too.
-    ? { type: 'value', scale: true, axisLabel: { ...AXIS, formatter: v => num(v) }, splitLine: { lineStyle: { color: '#f1f5f9' } } }
+    ? { type: 'value', scale: true, boundaryGap: ['8%', '8%'], axisLabel: { ...AXIS, formatter: v => num(v) }, splitLine: { lineStyle: { color: '#f1f5f9' } } }
     : { type: 'value', scale: true, show: false, ...(y_range(props.rows, props.from, props.to) ?? {}) },
   tooltip: {
     trigger: 'axis',

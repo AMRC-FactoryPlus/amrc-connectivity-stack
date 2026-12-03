@@ -36,7 +36,10 @@
         <TreeIcon v-if="row.expandable" name="chevron" class="transition-transform duration-150" :class="row.open && 'rotate-90'"/>
       </span>
       <TreeIcon :name="icon" class="shrink-0" :style="{ color: iconColour }"/>
-      <span class="min-w-0 flex-1 truncate text-sm" :class="component && !selected && 'text-[#6d28d9]'">{{ row.name }}</span>
+      <!-- The name opens the row in the Data view, as the eye button does. -->
+      <span class="min-w-0 flex-1 truncate text-sm" :class="component && !selected && 'text-[#6d28d9]'"><a
+            v-if="viewable && !held" href="#" tabindex="-1" class="underline-offset-2 hover:underline"
+            @click.prevent.stop="emit('view', row)">{{ row.name }}</a><template v-else>{{ row.name }}</template></span>
 
       <!-- Hover actions sit left of the value or count, so nothing to
            their right moves when they appear. -->

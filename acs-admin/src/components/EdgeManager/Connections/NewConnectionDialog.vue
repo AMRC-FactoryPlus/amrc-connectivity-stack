@@ -225,6 +225,11 @@ import { can_delete_connection, can_edit_connection, can_new_connection } from '
 import { driverByUuid, driverChoices, driverLabel } from '@utils/driverChoices.js'
 import { connection_name_hint, connection_name_problem } from '@/lib/edge-names.js'
 
+/* The format a new connection starts with. Most drivers send JSON, and
+ * the Edge Agent has no parser for "Defined by Protocol", so a
+ * connection left on it shows no data. */
+const NEW_PAYLOAD_FORMAT = "JSON";
+
 const PAYLOAD_FORMATS = [
   "Defined by Protocol",
   "Delimited String",
@@ -417,7 +422,7 @@ export default {
     if (!this.formData) {
       debug_log('Initializing formData')
       this.formData = {
-        payloadFormat: "Defined by Protocol"
+        payloadFormat: NEW_PAYLOAD_FORMAT
       }
     }
 
@@ -562,7 +567,7 @@ export default {
 
       // Initialize with default payload format
       this.formData = {
-        payloadFormat: "Defined by Protocol"
+        payloadFormat: NEW_PAYLOAD_FORMAT
       }
 
       if (!this.selectedDriver?.definition?.schema?.properties) return
@@ -622,7 +627,7 @@ export default {
       this.name = null
       this.pollInt = 1000 // Reset to default 1000ms
       this.formData = {
-        payloadFormat: "Defined by Protocol"
+        payloadFormat: NEW_PAYLOAD_FORMAT
       }
       this.hostPaths = []
       this.showHostPaths = false
@@ -848,7 +853,7 @@ export default {
       showHostPaths: false,
       pollInt: 1000, // Default to 1000ms (1 second)
       formData: {
-        payloadFormat: "Defined by Protocol"
+        payloadFormat: NEW_PAYLOAD_FORMAT
       },
       PAYLOAD_FORMATS,
       isSubmitting: false,

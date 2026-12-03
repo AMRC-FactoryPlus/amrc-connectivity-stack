@@ -177,8 +177,8 @@ describe('menu groups and the rail', () => {
 
   it('leaves out a group the user can open nothing in', () => {
     expect(nav_groups(ready(DEVICE_DATA)).map(g => [g.key, g.items.map(i => i.key)])).toEqual([
-      ['monitor', ['explorer']],
-      ['data', ['datasets', 'units']],
+      ['data', ['explorer', 'datasets']],
+      ['config', ['units']],
     ])
   })
 
@@ -187,7 +187,7 @@ describe('menu groups and the rail', () => {
   })
 
   it('shows Home, and the areas with something in them, on the rail', () => {
-    expect(rail_areas(ready(DEVICE_DATA)).map(a => a.key)).toEqual(['home', 'monitor', 'data'])
+    expect(rail_areas(ready(DEVICE_DATA)).map(a => a.key)).toEqual(['home', 'data', 'config'])
     expect(rail_areas(ready([])).map(a => a.key)).toEqual(['home'])
     expect(rail_areas(make_checker({ status: Status.Loading })).map(a => a.key)).toEqual(['home'])
   })
@@ -209,7 +209,7 @@ describe('menu groups and the rail', () => {
 
   it('places each page in its area', () => {
     expect(area_of({ path: '/' })).toBe('home')
-    expect(area_of({ path: '/visualiser', meta: { section: 'visualiser' } })).toBe('monitor')
+    expect(area_of({ path: '/visualiser', meta: { section: 'visualiser' } })).toBe('data')
     expect(area_of({ path: '/datasets/123', meta: { section: 'datasets' } })).toBe('data')
     expect(area_of({ path: '/datasets', meta: {} })).toBe('data')
     expect(area_of({ path: '/edge-clusters/a/nodes/b/devices/c', meta: {} })).toBe('edge')

@@ -92,21 +92,21 @@ describe('NavRail', () => {
     expect(placeholders(el)).toBe(0)
   })
 
-  it('shows Monitor and Data for Device data on one device', async () => {
+  it('shows Data alone for Device data on one device', async () => {
     const { el } = await mount(() => h(NavRail), make_checker({ status: Status.Ready, acl: DEVICE_DATA }))
-    expect(areas(el)).toEqual(['Home', 'Monitor', 'Data'])
+    expect(areas(el)).toEqual(['Home', 'Data'])
   })
 
   it('shows every area to root', async () => {
     const { el } = await mount(() => h(NavRail), make_checker({ status: Status.Ready, root: true }))
-    expect(areas(el)).toEqual(['Home', 'Monitor', 'Data', 'Edge', 'Platform'])
+    expect(areas(el)).toEqual(['Home', 'Data', 'Configuration', 'Edge', 'Platform'])
   })
 
   it('adds areas when a grant arrives, without a reload', async () => {
     const { el, access } = await mount(() => h(NavRail), make_checker({ status: Status.Ready, acl: [] }))
     access.check = make_checker({ status: Status.Ready, acl: DEVICE_DATA })
     await nextTick()
-    expect(areas(el)).toEqual(['Home', 'Monitor', 'Data'])
+    expect(areas(el)).toEqual(['Home', 'Data'])
   })
 })
 
@@ -138,13 +138,13 @@ describe('NavPanel', () => {
   }
 
   it('lists only the pages in its area the user can open', async () => {
-    const { el } = await panel(make_checker({ status: Status.Ready, acl: DEVICE_DATA }), 'monitor')
-    expect(links(el)).toEqual(['Explorer'])
+    const { el } = await panel(make_checker({ status: Status.Ready, acl: DEVICE_DATA }), 'data')
+    expect(links(el)).toEqual(['Explorer', 'Datasets'])
   })
 
   it('lists every page in its area to root', async () => {
-    const { el } = await panel(make_checker({ status: Status.Ready, root: true }), 'monitor')
-    expect(links(el)).toEqual(['Explorer', 'Visualiser', 'Live Activity', 'Alerts'])
+    const { el } = await panel(make_checker({ status: Status.Ready, root: true }), 'data')
+    expect(links(el)).toEqual(['Explorer', 'Datasets', 'Visualiser', 'Live Activity', 'Alerts'])
   })
 
   it('holds the cluster tree in Edge', async () => {

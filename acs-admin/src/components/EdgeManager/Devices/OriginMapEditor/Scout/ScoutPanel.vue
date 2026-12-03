@@ -21,21 +21,21 @@
     <!-- Header -->
     <div class="flex items-start justify-between gap-2">
       <div class="min-w-0">
-        <div class="flex items-center gap-2 text-gray-500 dark:text-slate-400">
+        <div class="flex items-center gap-2 text-muted-foreground">
           <i class="fa-solid fa-sitemap text-xs"></i>
           <div class="text-xs font-bold uppercase tracking-wide">Addresses</div>
         </div>
-        <div v-if="subtitle" class="text-xs text-gray-500 dark:text-slate-400 mt-0.5 truncate" :title="subtitle">{{ subtitle }}</div>
+        <div v-if="subtitle" class="text-xs text-muted-foreground mt-0.5 truncate" :title="subtitle">{{ subtitle }}</div>
       </div>
       <div class="flex shrink-0 items-center gap-0.5">
-        <Button variant="ghost" size="plain" class="size-7 text-gray-500 dark:text-slate-400"
+        <Button variant="ghost" size="plain" class="size-7 text-muted-foreground"
             :title="poppedOut ? 'Return the panel to the side' : 'Pop out into a large view'"
             :aria-label="poppedOut ? 'Return the panel to the side' : 'Pop out into a large view'"
             :aria-pressed="poppedOut"
             @click="$emit('pop-out', !poppedOut)">
           <i class="fa-solid" :class="poppedOut ? 'fa-down-left-and-up-right-to-center' : 'fa-up-right-and-down-left-from-center'"></i>
         </Button>
-        <Button variant="ghost" size="plain" class="size-7 text-gray-500 dark:text-slate-400"
+        <Button variant="ghost" size="plain" class="size-7 text-muted-foreground"
             title="Close the Addresses panel" aria-label="Close the Addresses panel"
             @click="$emit('close')">
           <i class="fa-solid fa-xmark"></i>
@@ -44,7 +44,7 @@
     </div>
 
     <!-- Pick mode -->
-    <div v-if="pickFor" class="flex items-center justify-between gap-2 rounded-md border border-gray-800 dark:border-slate-200 bg-gray-800 dark:bg-slate-200 px-3 py-2 text-xs text-white dark:text-slate-900">
+    <div v-if="pickFor" class="flex items-center justify-between gap-2 rounded-md border border-primary bg-primary px-3 py-2 text-xs text-primary-foreground">
       <span>Choose the address for <span class="font-semibold">{{ pickFor }}</span>.</span>
       <button type="button" class="underline" @click="$emit('cancel-pick')">Cancel</button>
     </div>
@@ -52,15 +52,15 @@
     <!-- Not scanned yet: what a scan does, and the Scan button under it -->
     <div v-if="layout === 'empty'" class="flex flex-col items-center gap-3 px-4 py-8 text-center"
         :class="showOptions ? '' : 'flex-1 justify-center'">
-      <i class="fa-solid fa-sitemap text-2xl text-gray-300 dark:text-slate-700" aria-hidden="true"></i>
-      <div class="font-medium text-gray-700 dark:text-slate-200">Not scanned yet</div>
-      <p class="max-w-sm text-xs text-gray-500 dark:text-slate-400">{{ banner.text }}</p>
+      <i class="fa-solid fa-sitemap text-2xl text-muted-foreground" aria-hidden="true"></i>
+      <div class="font-medium text-foreground">Not scanned yet</div>
+      <p class="max-w-sm text-xs text-muted-foreground">{{ banner.text }}</p>
       <div class="flex items-center gap-2">
         <Button size="sm" class="gap-1.5" :disabled="!startable" :title="scanTitle" @click="start()">
           <i class="fa-solid fa-magnifying-glass text-xs"></i>
           Scan
         </Button>
-        <Button v-if="optionFields.length" size="plain" variant="outline" class="size-8 text-gray-600 dark:text-slate-300"
+        <Button v-if="optionFields.length" size="plain" variant="outline" class="size-8 text-muted-foreground"
             title="Scan options" aria-label="Scan options"
             :aria-expanded="showOptions" @click="showOptions = !showOptions">
           <i class="fa-solid fa-sliders text-xs"></i>
@@ -121,21 +121,21 @@
     <div v-if="sendError" class="rounded-md border px-3 py-2 text-xs" :class="tone_class('error')">{{ sendError }}</div>
 
     <!-- Scan options, from the DriverDef's scout.options schema -->
-    <div v-if="showOptions && optionFields.length" class="grid gap-2 rounded-md border border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-800 p-2">
+    <div v-if="showOptions && optionFields.length" class="grid gap-2 rounded-md border border-border bg-muted p-2">
       <label v-for="f in optionFields" :key="f.key" class="grid gap-1 text-xs">
-        <span class="font-medium text-gray-700 dark:text-slate-200">{{ f.title }}</span>
-        <input v-if="f.kind === 'boolean'" type="checkbox" class="size-4 accent-gray-800"
+        <span class="font-medium text-foreground">{{ f.title }}</span>
+        <input v-if="f.kind === 'boolean'" type="checkbox" class="size-4 accent-primary"
             :checked="!!options[f.key]" @change="options[f.key] = $event.target.checked"/>
         <input v-else-if="f.kind === 'number'" type="number"
-            class="h-8 rounded border border-gray-300 dark:border-slate-700 px-2"
+            class="h-8 rounded border border-input px-2"
             :value="options[f.key]"
             @input="set_number(f.key, $event.target.value)"/>
         <input v-else
-            class="h-8 rounded border border-gray-300 dark:border-slate-700 px-2"
+            class="h-8 rounded border border-input px-2"
             :value="f.kind === 'list' ? (options[f.key] ?? []).join(', ') : options[f.key]"
             :placeholder="f.kind === 'list' ? 'Separate values with commas' : ''"
             @input="set_text(f, $event.target.value)"/>
-        <span v-if="f.description" class="text-gray-500 dark:text-slate-400">{{ f.description }}</span>
+        <span v-if="f.description" class="text-muted-foreground">{{ f.description }}</span>
       </label>
     </div>
 
@@ -157,13 +157,13 @@
       <!-- Search and filters -->
       <div class="flex flex-col gap-1.5">
         <input v-model="query" type="search"
-            class="h-8 w-full rounded-md border border-gray-300 dark:border-slate-700 px-2 text-xs"
+            class="h-8 w-full rounded-md border border-input px-2 text-xs"
             placeholder="Search names, addresses, descriptions and units"
             aria-label="Search the scan"/>
         <div class="flex flex-wrap items-center gap-1.5 text-xs">
           <button v-for="f in FILTERS" :key="f.key" type="button"
               class="rounded-full border px-2 py-0.5"
-              :class="filters[f.key] ? 'border-gray-800 dark:border-slate-200 bg-gray-800 dark:bg-slate-200 text-white dark:text-slate-900' : 'border-gray-300 dark:border-slate-700 text-gray-600 dark:text-slate-300 hover:border-gray-400 dark:hover:border-slate-600'"
+              :class="filters[f.key] ? 'border-primary bg-primary text-primary-foreground' : 'border-input text-muted-foreground hover:border-foreground/40'"
               :aria-pressed="filters[f.key]"
               :disabled="f.key === 'new' && !changes"
               @click="filters[f.key] = !filters[f.key]">{{ f.label }}</button>
@@ -172,7 +172,7 @@
             <DropdownMenuTrigger as-child>
               <button type="button"
                   class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5"
-                  :class="typeFilter ? 'border-gray-800 dark:border-slate-200 bg-gray-800 dark:bg-slate-200 text-white dark:text-slate-900' : 'border-gray-300 dark:border-slate-700 text-gray-600 dark:text-slate-300 hover:border-gray-400 dark:hover:border-slate-600'"
+                  :class="typeFilter ? 'border-primary bg-primary text-primary-foreground' : 'border-input text-muted-foreground hover:border-foreground/40'"
                   :aria-label="typeFilter ? `Type: ${typeFilter}` : 'Type: any'">
                 {{ typeFilter || 'Any type' }}
                 <i class="fa-solid fa-chevron-down text-[8px]" aria-hidden="true"></i>
@@ -186,7 +186,7 @@
               </DropdownMenuRadioGroup>
             </DropdownMenuContent>
           </DropdownMenu>
-          <span v-if="searchActive" class="ml-auto text-gray-500 dark:text-slate-400">{{ matchText }}</span>
+          <span v-if="searchActive" class="ml-auto text-muted-foreground">{{ matchText }}</span>
         </div>
       </div>
 
@@ -196,13 +196,13 @@
           <Switch :model-value="live" :disabled="!live && !!liveBlocked"
               aria-label="Live values"
               @update:model-value="set_live"/>
-          <span :class="!live && liveBlocked ? 'text-gray-400 dark:text-slate-500' : 'text-gray-700 dark:text-slate-200'">Live values</span>
+          <span :class="!live && liveBlocked ? 'text-muted-foreground' : 'text-foreground'">Live values</span>
         </span>
-        <span v-if="live" class="min-w-0 flex-1 text-gray-500 dark:text-slate-400" role="status">{{ liveStatus }}</span>
+        <span v-if="live" class="min-w-0 flex-1 text-muted-foreground" role="status">{{ liveStatus }}</span>
       </div>
       <div v-if="liveError" class="rounded-md border px-3 py-2 text-xs" :class="tone_class('error')" role="status">{{ liveError }}</div>
 
-      <ScoutTree ref="tree" class="border border-gray-200 dark:border-slate-800 bg-white dark:bg-slate-900"
+      <ScoutTree ref="tree" class="border border-border bg-background"
           :index="index" :rows="rows" :usage="usageMap" :changes="changes"
           :checked="checked" :highlight="highlight" :focus="focus"
           selectable
@@ -216,12 +216,12 @@
           @visible="items => scout.set_live_items(items)"
           @toggle="toggle" @check="check" @focus="id => focus = id"
           @select="on_select" @use="use" @branch="branch"/>
-      <p class="text-[11px] text-gray-400 dark:text-slate-500">
+      <p class="text-[11px] text-muted-foreground">
         <template v-if="poppedOut">Press Enter or Use to use an address for the selected metric.</template>
         <template v-else>Drag an address onto a metric in the schema tree, or press Enter to use it for the selected metric.</template>
       </p>
     </template>
-    <div v-else-if="loading" class="flex items-center gap-2 text-xs text-gray-500 dark:text-slate-400 py-4">
+    <div v-else-if="loading" class="flex items-center gap-2 text-xs text-muted-foreground py-4">
       <i class="fa-solid fa-circle-notch fa-spin"></i> Loading the scan
     </div>
   </div>
@@ -547,11 +547,11 @@ export default {
   methods: {
     tone_class (tone) {
       return {
-        info: 'border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-800 text-gray-700 dark:text-slate-200',
-        busy: 'border-blue-200 dark:border-blue-900 bg-blue-50 dark:bg-blue-950 text-blue-900 dark:text-blue-200',
-        warn: 'border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950 text-amber-900 dark:text-amber-200',
-        error: 'border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950 text-red-800 dark:text-red-200',
-      }[tone] ?? 'border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-800 text-gray-700 dark:text-slate-200'
+        info: 'border-border bg-muted text-muted-foreground',
+        busy: 'border-info/30 bg-info/10 text-info',
+        warn: 'border-warning/30 bg-warning/10 text-warning',
+        error: 'border-destructive/30 bg-destructive/10 text-destructive',
+      }[tone] ?? 'border-border bg-muted text-muted-foreground'
     },
 
     reset_options () {

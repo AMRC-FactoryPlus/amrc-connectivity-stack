@@ -11,9 +11,9 @@
      ports and disks on show without touching a choice or a cursor. -->
 <template>
   <form class="flex flex-col gap-5" novalidate autocomplete="off" ref="form" @submit.prevent="submit">
-    <div class="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-lg bg-slate-100 dark:bg-slate-800 p-4">
+    <div class="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-lg bg-muted p-4">
       <div>
-        <div class="text-xs text-slate-500 dark:text-slate-400">Serial number</div>
+        <div class="text-xs text-muted-foreground">Serial number</div>
         <div v-if="serial" class="select-all break-all font-mono text-3xl font-semibold tracking-wider">{{ serial }}</div>
         <div v-else class="text-xl font-semibold">Not reported</div>
       </div>
@@ -22,7 +22,7 @@
           : 'This gateway did not report a usable serial number, so identify it by the MAC addresses of its ports below.' }}
       </p>
     </div>
-    <p class="text-xs text-slate-500 dark:text-slate-400">{{ facts }}</p>
+    <p class="text-xs text-muted-foreground">{{ facts }}</p>
 
     <FormField v-if="candidates.length" label="Does this gateway replace one that has died?" class="max-w-2xl">
       <Select :model-value="F.replaces || NEW_GATEWAY" @update:model-value="choose_replaces">
@@ -39,7 +39,7 @@
         </SelectContent>
       </Select>
       <template #after>
-        <div v-if="old" class="mt-1 flex flex-col gap-2 rounded-lg bg-slate-100 dark:bg-slate-800 p-4 text-sm">
+        <div v-if="old" class="mt-1 flex flex-col gap-2 rounded-lg bg-muted p-4 text-sm">
           <p>This gateway takes over the edge cluster {{ cluster_name(old) }} from {{ label_for(old) }}.</p>
           <label class="flex min-h-9 cursor-pointer items-center gap-2">
             <Checkbox :model-value="F.keepName" @update:model-value="v => F.keepName = !!v"/>
@@ -50,7 +50,7 @@
               : 'This gateway gets a new hostname from its serial number, so you must move each deployment to it by hand in another tool.' }}
           </p>
           <p>Connection secrets entered for the old gateway, such as a driver’s password, do not carry over, so enter them again in the Factory+ admin tool once this gateway is in service.</p>
-          <p class="text-xs text-slate-500 dark:text-slate-400">The form now starts from the old gateway’s settings, so check the ports before you approve.</p>
+          <p class="text-xs text-muted-foreground">The form now starts from the old gateway’s settings, so check the ports before you approve.</p>
         </div>
       </template>
     </FormField>
@@ -59,7 +59,7 @@
       <div class="flex min-w-0 flex-col gap-5">
         <h3 class="text-sm font-semibold">Network ports</h3>
         <div>
-          <p class="mb-2 text-sm text-slate-500 dark:text-slate-400">To find a port, plug or unplug a cable and watch which one changes.</p>
+          <p class="mb-2 text-sm text-muted-foreground">To find a port, plug or unplug a cable and watch which one changes.</p>
           <PortTiles :gateway-id="gateway.id" :nics="view.nics" :role="tile_role"/>
         </div>
         <OptionList legend="Northbound port" info="Connects the gateway to the site network."
@@ -94,7 +94,7 @@
         <FormField label="SSH public keys" optional info="One key per line, for the admin user." :error="message('keys')">
           <textarea v-model="F.keys" rows="3" placeholder="ssh-ed25519 AAAA..." autocomplete="off" autocapitalize="none" spellcheck="false"
               class="flex min-h-20 w-full rounded-md border border-input bg-background px-3 py-2 font-mono text-base ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 lg:text-[0.8125rem]"
-              :class="v$.keys.$error ? 'border-red-500 dark:border-red-400' : ''"></textarea>
+              :class="v$.keys.$error ? 'border-destructive' : ''"></textarea>
         </FormField>
       </div>
     </div>
@@ -103,8 +103,8 @@
       <AlertDescription>{{ failure }}</AlertDescription>
     </Alert>
 
-    <div class="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-lg border border-red-200 dark:border-red-900 p-4">
-      <p class="min-w-0 flex-1 basis-72 break-words text-sm font-medium text-red-600 dark:text-red-400">
+    <div class="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-lg border border-destructive/30 p-4">
+      <p class="min-w-0 flex-1 basis-72 break-words text-sm font-medium text-destructive">
         {{ chosen_disk ? 'Approving erases ' + disk_line(chosen_disk) + '. This cannot be undone.'
           : 'Approving erases the disk you choose. This cannot be undone.' }}
       </p>
@@ -119,7 +119,7 @@
         <DialogHeader>
           <DialogTitle>Erase this disk and install?</DialogTitle>
           <DialogDescription as="div" class="flex flex-col gap-1.5 break-words text-left">
-            <p v-for="(l, i) in lines" :key="i" :class="l.strong ? 'font-medium text-slate-950 dark:text-slate-50' : ''">{{ l.text }}</p>
+            <p v-for="(l, i) in lines" :key="i" :class="l.strong ? 'font-medium text-foreground' : ''">{{ l.text }}</p>
           </DialogDescription>
         </DialogHeader>
         <DialogFooter class="gap-2">

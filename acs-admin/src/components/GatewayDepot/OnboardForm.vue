@@ -24,7 +24,7 @@
       <p v-if="!replacing" class="text-sm">Correct the details below and try again.</p>
     </template>
 
-    <div class="flex flex-col gap-2 rounded-lg bg-slate-100 dark:bg-slate-800 p-4 text-sm">
+    <div class="flex flex-col gap-2 rounded-lg bg-muted p-4 text-sm">
       <h3 class="font-semibold">Install the gateway at the edge first</h3>
       <p>The cluster permanently records this gateway’s northbound address when you onboard it, so only onboard it once it is at the edge.</p>
     </div>
@@ -34,7 +34,7 @@
       <PortTiles :gateway-id="gateway.id" :nics="ports.nics" :role="ports.role" copy/>
     </div>
 
-    <div v-if="replacing" class="flex flex-col gap-2 rounded-lg bg-slate-100 dark:bg-slate-800 p-4 text-sm">
+    <div v-if="replacing" class="flex flex-col gap-2 rounded-lg bg-muted p-4 text-sm">
       <h3 class="font-semibold">This gateway replaces another</h3>
       <p>{{ takeover }}</p>
     </div>
@@ -55,7 +55,7 @@
         <Input :model-value="F.cluster" input-class="text-base lg:text-sm" :v="v$.cluster"
             @update:model-value="v => { F.cluster = v; F.touchedCluster = true }"/>
         <template #after>
-          <p v-if="name_taken" class="text-xs font-medium text-amber-700 dark:text-amber-300">
+          <p v-if="name_taken" class="text-xs font-medium text-warning">
             Factory+ already has a cluster with this name. Choose another name unless you mean that cluster.
           </p>
         </template>
@@ -75,7 +75,7 @@
             <SecretInput v-model="token" :invalid="v$.token.$error"/>
             <template #after>
               <div class="flex flex-wrap items-center gap-2">
-                <code class="min-w-0 flex-1 basis-52 select-all break-all rounded-md bg-slate-100 dark:bg-slate-800 px-3 py-2 font-mono text-[0.8125rem]">{{ TOKEN_COMMAND }}</code>
+                <code class="min-w-0 flex-1 basis-52 select-all break-all rounded-md bg-muted px-3 py-2 font-mono text-[0.8125rem]">{{ TOKEN_COMMAND }}</code>
                 <Button type="button" variant="outline" size="sm" class="gap-2" aria-label="Copy the command" @click="copy_text(TOKEN_COMMAND, 'Command')">
                   <i class="fa-solid fa-copy"></i>Copy
                 </Button>

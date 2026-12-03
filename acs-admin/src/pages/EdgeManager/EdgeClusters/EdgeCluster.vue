@@ -148,7 +148,7 @@
             <div class="font-semibold text-xl">{{cluster.name}}</div>
           </div>
           <Button v-if="bootstrapped && can.bootstrap" title="Re-Bootstrap" size="xs" class="flex items-center justify-center gap-2 mr-1" @click="copyBootstrap" variant="ghost">
-            <i class="fa-solid fa-refresh text-gray-400 dark:text-slate-500" :class="copyingBootstrap ? 'animate-spin' : ''"></i>
+            <i class="fa-solid fa-refresh text-muted-foreground" :class="copyingBootstrap ? 'animate-spin' : ''"></i>
           </Button>
         </div>
         <div class="space-y-4 p-4">
@@ -176,7 +176,7 @@
             <i :class="deleting ? 'fa-solid fa-circle-notch fa-spin' : 'fa-solid fa-trash'"></i>
             Delete cluster
           </Button>
-          <p v-if="deletePlan.online.length" class="text-sm text-gray-500 dark:text-slate-400">{{ onlineMessage }}</p>
+          <p v-if="deletePlan.online.length" class="text-sm text-muted-foreground">{{ onlineMessage }}</p>
         </div>
       </div>
     </div>

@@ -16,7 +16,7 @@
 <template>
   <div class="flex flex-col gap-2">
     <div class="flex items-center justify-between gap-2">
-      <div class="flex items-center gap-2 text-gray-500 dark:text-slate-400">
+      <div class="flex items-center gap-2 text-muted-foreground">
         <i class="fa-solid fa-puzzle-piece text-xs"></i>
         <div class="text-xs font-bold uppercase tracking-wide">
           Supplied by the driver
@@ -24,7 +24,7 @@
       </div>
       <Button
           variant="outline" size="plain"
-          class="px-2 text-gray-500 dark:text-slate-400 text-sm"
+          class="px-2 text-muted-foreground text-sm"
           @click="$emit('use-standard')"
       >
         Use standard fields
@@ -32,7 +32,7 @@
     </div>
 
     <div v-if="problems.length"
-        class="rounded border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950 p-3 text-sm text-red-800 dark:text-red-200"
+        class="rounded border border-destructive/50 bg-destructive/10 p-3 text-sm text-destructive"
     >
       <div class="font-semibold mb-1">The driver's interface proposed something invalid</div>
       <ul class="list-disc pl-5">
@@ -45,7 +45,7 @@
         :src="hostPage"
         sandbox="allow-scripts"
         :style="{ height: `${height}px` }"
-        class="w-full rounded border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+        class="w-full rounded border border-input bg-background"
         title="Driver-supplied metric configuration"
     ></iframe>
   </div>

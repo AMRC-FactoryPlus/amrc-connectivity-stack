@@ -71,7 +71,7 @@ export const deviceColumns: ColumnDef<Device>[] = [
             if (!p) return null
             if (p.state === 'placed') {
                 const path = p.path.join(' / ')
-                return h('div', {class: 'max-w-[300px] truncate text-gray-500', title: path}, path)
+                return h('div', {class: 'max-w-[300px] truncate text-muted-foreground', title: path}, path)
             }
             return h(PlacementPill, {state: p.state, error: p.error ?? null, tooltip: true})
         },

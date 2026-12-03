@@ -28,7 +28,7 @@ export const hostColumns: ColumnDef<Host>[] = [
         cell: ({row}) => {
             return h('div', {class: 'max-w-[500px] truncate'}, [
                 h('div', {class: 'max-w-[500px] truncate font-medium'}, row.getValue('hostname')),
-                row.original.control_plane ? h('div', {class: 'max-w-[500px] truncate text-gray-400'}, "Control Plane") : null
+                row.original.control_plane ? h('div', {class: 'max-w-[500px] truncate text-muted-foreground'}, "Control Plane") : null
             ])
         },
         filterFn: (row, id, value) => {

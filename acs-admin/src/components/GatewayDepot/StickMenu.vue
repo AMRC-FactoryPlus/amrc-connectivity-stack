@@ -20,7 +20,7 @@
       </DropdownMenuItem>
       <DropdownMenuItem v-else disabled class="flex-col items-start gap-0">
         <span class="flex items-center gap-2"><i class="fa-solid fa-fw fa-download text-xs"></i>Download depot stick</span>
-        <span class="pl-6 text-xs text-slate-500 dark:text-slate-400">{{ reason }}</span>
+        <span class="pl-6 text-xs text-muted-foreground">{{ reason }}</span>
       </DropdownMenuItem>
     </DropdownMenuContent>
   </DropdownMenu>

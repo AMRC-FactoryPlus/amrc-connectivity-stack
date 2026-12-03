@@ -35,7 +35,7 @@ export const deploymentColumns: ColumnDef<Host>[] = [
         cell: ({row}) => {
             return h('div', {class: 'max-w-[500px] truncate'}, [
                 h('div', {class: 'max-w-[500px] truncate font-medium'}, row.getValue('name')),
-                h('div', {class: 'max-w-[500px] truncate text-gray-400'}, row.original.uuid)
+                h('div', {class: 'max-w-[500px] truncate text-muted-foreground'}, row.original.uuid)
             ])
         },
         filterFn: (row, id, value) => {
@@ -71,7 +71,7 @@ export const deploymentColumns: ColumnDef<Host>[] = [
             const hostname = row.getValue('hostname') as string
             const floating = hostname == null || hostname === 'Floating'
             return h('div', {class: 'flex items-center gap-2 max-w-[500px]'}, [
-                h('div', {class: `truncate font-mono ${floating ? 'text-gray-400' : ''}`}, hostname ?? "Floating"),
+                h('div', {class: `truncate font-mono ${floating ? 'text-muted-foreground' : ''}`}, hostname ?? "Floating"),
                 row.original._hostStale ? h(StaleHostPill, {tooltip: true}) : null,
             ])
         },

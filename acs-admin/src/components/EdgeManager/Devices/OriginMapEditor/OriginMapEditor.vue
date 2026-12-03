@@ -31,7 +31,7 @@
         <DialogContent class="sm:max-w-[425px]">
           <DialogHeader>
             <DialogTitle class="flex items-center gap-2">
-              <TriangleAlert class="size-5 text-amber-500 dark:text-amber-300" />
+              <TriangleAlert class="size-5 text-warning" />
               Import CSV
             </DialogTitle>
             <DialogDescription>
@@ -49,7 +49,7 @@
         </DialogContent>
       </Dialog>
       <!-- Sidebar with fixed height and independent scrolling -->
-      <Sidebar collapsible="none" class="flex flex-col ml-3 my-3 bg-gray-100 dark:bg-slate-800/50 border rounded-lg">
+      <Sidebar collapsible="none" class="flex flex-col ml-3 my-3 bg-muted/50 border rounded-lg">
         <SidebarContent class="flex flex-col h-auto">
           <!-- Schema tree with independent scrolling -->
           <SidebarGroup class="h-auto overflow-hidden flex-1">
@@ -132,7 +132,7 @@
               </BreadcrumbList>
             </Breadcrumb>
             <p v-if="selectedMetric?.model.Documentation"
-                class="mt-1 text-xs text-gray-400 dark:text-slate-500 line-clamp-2"
+                class="mt-1 text-xs text-muted-foreground line-clamp-2"
                 :title="selectedMetric.model.Documentation">{{selectedMetric.model.Documentation}}</p>
           </div>
           <div class="flex shrink-0 items-center gap-2">
@@ -145,7 +145,7 @@
                 @click="toggleScout()">
               <i class="fa-solid fa-sitemap text-sm"></i>
               <span class="hidden @3xl/pane:inline">Addresses</span>
-              <span v-if="scoutCount != null" class="rounded-full bg-gray-100 dark:bg-slate-800 px-1.5 text-xs text-gray-600 dark:text-slate-300">
+              <span v-if="scoutCount != null" class="rounded-full bg-muted px-1.5 text-xs text-muted-foreground">
                 {{ scoutCount.toLocaleString('en-GB') }}
               </span>
             </Button>
@@ -156,11 +156,11 @@
         <div v-if="selectedMetric">
           <!-- What the last scan says about this metric's address -->
           <div v-if="selectedScanStatus?.status === 'missing'"
-              class="mb-3 rounded-md border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950 px-3 py-2 text-xs text-red-800 dark:text-red-200">
+              class="mb-3 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
             Not found in the scan of {{ scanWhen }}.
           </div>
           <div v-else-if="selectedScanStatus?.conflict"
-              class="mb-3 rounded-md border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950 px-3 py-2 text-xs text-amber-900 dark:text-amber-200">
+              class="mb-3 rounded-md border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning">
             The scan found this address as {{ selectedScanStatus.item.type }}, but the metric's type is
             {{ selectedMetric.model.Sparkplug_Type }}.
           </div>
@@ -176,9 +176,9 @@
         </div>
         <div v-else class="flex items-center justify-center h-full">
           <div class="text-center">
-            <i class="fas fa-tag fa-2x text-gray-500 dark:text-slate-400"></i>
-            <h3 class="mt-2 text-sm font-medium text-gray-700 dark:text-slate-200">No Metric Selected</h3>
-            <p class="mt-1 text-sm text-gray-400 dark:text-slate-500">Click on a metric on the left to configure it.</p>
+            <i class="fas fa-tag fa-2x text-muted-foreground"></i>
+            <h3 class="mt-2 text-sm font-medium text-foreground">No Metric Selected</h3>
+            <p class="mt-1 text-sm text-muted-foreground">Click on a metric on the left to configure it.</p>
           </div>
         </div>
       </div>
@@ -202,13 +202,13 @@
         :aria-modal="scoutExpanded ? 'true' : null"
         aria-label="Addresses"
         @keydown.esc="scoutExpanded = false">
-      <div v-if="!scoutExpanded" class="hidden lg:block w-1.5 shrink-0 cursor-col-resize hover:bg-gray-300 dark:hover:bg-slate-700 rounded"
+      <div v-if="!scoutExpanded" class="hidden lg:block w-1.5 shrink-0 cursor-col-resize hover:bg-accent rounded"
           role="separator" aria-orientation="vertical" aria-label="Resize the Addresses panel"
           tabindex="0"
           @mousedown.prevent="startResize"
           @keydown.left.prevent="resizeBy(24)" @keydown.right.prevent="resizeBy(-24)"></div>
       <div class="flex-1 min-w-0 flex flex-col border rounded-lg p-3"
-          :class="scoutExpanded ? 'bg-white dark:bg-slate-900' : 'bg-white dark:bg-slate-900 lg:bg-gray-50 dark:lg:bg-slate-900'">
+          :class="scoutExpanded ? 'bg-background' : 'bg-background lg:bg-muted'">
         <ScoutPanel ref="scoutPanel"
             :scout="scout" :driver="driverDef" :driver-name="driverName" :kind="scoutKind"
             :model="model" :devices="scoutDevices" :selected-metric="selectedMetric"

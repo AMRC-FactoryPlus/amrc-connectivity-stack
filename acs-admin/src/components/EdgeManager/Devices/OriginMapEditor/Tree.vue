@@ -7,7 +7,7 @@
   <SidebarMenuButton
       v-if="item.type === 'metric'"
       :is-active="false"
-      class="h-7 pl-6 border-l rounded-none -ml-2 hover:bg-gray-100 dark:hover:bg-slate-800"
+      class="h-7 pl-6 border-l rounded-none -ml-2 hover:bg-accent"
       @click="handleSelect"
   >
     {{item.name}}
@@ -25,7 +25,7 @@
         <ChevronRight class="size-4 shrink-0 text-muted-foreground transition-transform duration-200"/>
         <span>{{item.name}}</span>
         <div class="ml-auto size-6 flex items-center justify-center">
-          <i class="fa-solid fa-folder text-gray-200 dark:text-slate-700 fa-fw"></i>
+          <i class="fa-solid fa-folder text-muted-foreground fa-fw"></i>
         </div>
       </CollapsibleTrigger>
       <CollapsibleContent>
@@ -52,14 +52,14 @@
       >
         <ChevronRight class="h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200"/>
         <span class="ml-1">{{item.name}}</span>
-        <Button variant="outline" size="plain" class="ml-auto h-5 pl-1 pr-1.5 flex items-center justify-center gap-0.5 text-gray-500 dark:text-slate-400 border-gray-400 dark:border-slate-600 text-xs hover:!bg-gray-900 dark:hover:!bg-slate-700 hover:!border-gray-900 dark:hover:!border-slate-700 hover:!text-white" @click.stop="showNewItemDialog = true">
+        <Button variant="outline" size="plain" class="ml-auto h-5 pl-1 pr-1.5 flex items-center justify-center gap-0.5 text-muted-foreground border-muted-foreground text-xs hover:!bg-primary hover:!border-primary hover:!text-primary-foreground" @click.stop="showNewItemDialog = true">
           <i class="fa-solid fa-plus fa-fw" style="font-size: 10px"></i>
           <div>New</div>
         </Button>
       </CollapsibleTrigger>
       <CollapsibleContent>
         <div class="ml-4">
-          <div v-if="dynamicItems.length === 0" class="text-sm text-gray-500 dark:text-slate-400 py-2">
+          <div v-if="dynamicItems.length === 0" class="text-sm text-muted-foreground py-2">
             No items added
           </div>
           <Tree

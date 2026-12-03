@@ -11,7 +11,7 @@
         autocomplete="one-time-code" autocapitalize="none" autocorrect="off" spellcheck="false"
         data-1p-ignore="true" data-lpignore="true" data-bwignore="true" data-form-type="other"
         class="flex h-10 w-full min-w-0 flex-1 rounded-md border border-input bg-background px-3 py-2 text-base ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 lg:text-sm"
-        :class="invalid ? 'border-red-500 dark:border-red-400' : ''"
+        :class="invalid ? 'border-destructive' : ''"
         @input="$emit('update:modelValue', $event.target.value)">
     <Button type="button" variant="outline" :aria-pressed="shown" @click="shown = !shown">{{ shown ? 'Hide' : 'Show' }}</Button>
   </div>

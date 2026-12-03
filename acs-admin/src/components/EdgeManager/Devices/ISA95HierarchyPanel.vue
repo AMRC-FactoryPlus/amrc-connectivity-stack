@@ -15,32 +15,32 @@
         class="flex items-center justify-center gap-2"
         @click="confirm_clear"
     >
-      <i class="fa-solid fa-trash text-sm text-red-400 dark:text-red-200"></i>
+      <i class="fa-solid fa-trash text-sm text-destructive"></i>
     </Button>
   </div>
   <div class="space-y-4 p-4">
-    <div v-if="!canRead" class="text-sm text-gray-500 dark:text-slate-400">
+    <div v-if="!canRead" class="text-sm text-muted-foreground">
       You don't have access to the ISA-95 hierarchy.
     </div>
-    <div v-else-if="!isa95.ready" class="text-sm text-gray-500 dark:text-slate-400">
+    <div v-else-if="!isa95.ready" class="text-sm text-muted-foreground">
       Loading the ISA-95 vocabulary...
     </div>
-    <div v-else-if="isa95.enterprises.length === 0" class="text-sm text-gray-500 dark:text-slate-400">
+    <div v-else-if="isa95.enterprises.length === 0" class="text-sm text-muted-foreground">
       There is no ISA-95 vocabulary yet. Create one on the
-      <RouterLink to="/isa95" class="underline hover:text-gray-900 dark:hover:text-slate-200">ISA-95 page</RouterLink>,
+      <RouterLink to="/isa95" class="underline hover:text-foreground">ISA-95 page</RouterLink>,
       then place this device.
     </div>
     <template v-else>
       <div v-if="status.state === 'placed'" class="flex items-start gap-2 text-sm">
-        <i class="fa-solid fa-circle-check text-green-500 dark:text-green-300 mt-1"></i>
+        <i class="fa-solid fa-circle-check text-success mt-1"></i>
         <div class="min-w-0">
           <div class="font-medium">On the UNS</div>
-          <div class="text-gray-500 dark:text-slate-400 break-words">{{ status.path.join(' / ') }}</div>
+          <div class="text-muted-foreground break-words">{{ status.path.join(' / ') }}</div>
         </div>
       </div>
       <div v-else class="flex flex-col items-start gap-1.5">
         <PlacementPill :state="status.state" :error="status.error"/>
-        <p class="text-xs text-gray-500 dark:text-slate-400">{{ explanation }}</p>
+        <p class="text-xs text-muted-foreground">{{ explanation }}</p>
       </div>
       <ISA95PlacementPicker
           :model-value="shown"

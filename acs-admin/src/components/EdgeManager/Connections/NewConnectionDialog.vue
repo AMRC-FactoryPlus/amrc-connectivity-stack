@@ -12,7 +12,7 @@
       <div class="flex flex-col justify-center gap-3 overflow-auto flex-1 fix-inset">
         <!-- Connection Name -->
         <div class="flex flex-col gap-1">
-          <label class="text-sm font-medium">Connection Name <span class="text-red-500 dark:text-red-300">*</span></label>
+          <label class="text-sm font-medium">Connection Name <span class="text-destructive">*</span></label>
           <Input
               placeholder="e.g. Machine Connection"
               v-model="v$.name.$model"
@@ -23,11 +23,11 @@
         </div>
         <!-- Driver Selection -->
         <div class="flex flex-col gap-1">
-          <label class="text-sm font-medium" for="host">Driver <span class="text-red-500 dark:text-red-300">*</span></label>
+          <label class="text-sm font-medium" for="host">Driver <span class="text-destructive">*</span></label>
           <!-- Chosen by UUID: a retired built-in driver has the same
              - name as the split driver that replaces it. -->
           <Select :disabled="existingConnection" name="host" v-model="v$.selectedDriverId.$model">
-            <SelectTrigger :class="{'border-red-500 dark:border-red-400': v$.selectedDriverId.$error}">
+            <SelectTrigger :class="{'border-destructive': v$.selectedDriverId.$error}">
               <SelectValue>
                 {{selectedDriver ? driverLabel(selectedDriver) : 'Select a Driver...'}}
               </SelectValue>
@@ -37,8 +37,8 @@
                 <SelectItem v-for="driver in sortedDrivers" :value="driver.uuid" :key="driver.uuid">
                   <div class="flex items-center justify-between gap-2">
                     <div class="font-medium">{{driverLabel(driver)}}</div>
-                    <div v-if="driver.definition?.hidden" class="text-gray-400 dark:text-slate-500">Retired</div>
-                    <div v-else-if="driver.definition?.image" class="flex items-center justify-center gap-1.5 text-gray-400 dark:text-slate-500">
+                    <div v-if="driver.definition?.hidden" class="text-muted-foreground">Retired</div>
+                    <div v-else-if="driver.definition?.image" class="flex items-center justify-center gap-1.5 text-muted-foreground">
                       <i class="fa-solid fa-cube text-sm"></i>
                       <div>Split</div>
                     </div>
@@ -47,7 +47,7 @@
               </SelectGroup>
             </SelectContent>
           </Select>
-          <div v-if="v$.selectedDriverId.$error" class="text-sm text-red-500 dark:text-red-300 mt-1">
+          <div v-if="v$.selectedDriverId.$error" class="text-sm text-destructive mt-1">
             Please select a driver
           </div>
         </div>
@@ -55,9 +55,9 @@
         <!-- Password fields are sealed into the cluster's secret as they
            - lose focus, so say so up front when that will be refused. -->
         <div v-if="secretsBlocked && hasPasswordFields"
-            class="flex gap-2.5 rounded-md bg-amber-50 dark:bg-amber-950 ring-1 ring-inset ring-amber-200 dark:ring-amber-900 p-3">
-          <i class="fa-solid fa-lock text-xs text-amber-700 dark:text-amber-300 mt-0.5"></i>
-          <div class="text-xs leading-relaxed text-amber-800 dark:text-amber-200">
+            class="flex gap-2.5 rounded-md bg-warning/10 ring-1 ring-inset ring-warning/30 p-3">
+          <i class="fa-solid fa-lock text-xs text-warning mt-0.5"></i>
+          <div class="text-xs leading-relaxed text-warning">
             You can't save passwords on this cluster, so the password fields are turned off.
             Ask an administrator for the Create secrets permission on this cluster.
           </div>
@@ -101,7 +101,7 @@
 
         <!-- Poll Interval (in milliseconds) - only for polled drivers -->
         <div v-if="selectedDriver?.definition?.polled === true" class="flex flex-col gap-1">
-          <label class="text-sm font-medium" for="pollInt">Poll Interval (ms) <span class="text-red-500 dark:text-red-300">*</span></label>
+          <label class="text-sm font-medium" for="pollInt">Poll Interval (ms) <span class="text-destructive">*</span></label>
           <Input
             type="number"
             info="The interval in milliseconds between device polls"
@@ -119,7 +119,7 @@
         <div v-if="selectedDriver?.definition?.image" class="flex flex-col gap-2.5">
           <button
             type="button"
-            class="self-start flex items-center gap-1.5 text-xs text-gray-400 dark:text-slate-500 hover:text-gray-600 dark:hover:text-slate-300"
+            class="self-start flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"
             :aria-expanded="showHostPaths"
             @click="showHostPaths = !showHostPaths"
           >
@@ -127,7 +127,7 @@
             Host paths<span v-if="hostPaths.length"> ({{hostPaths.length}})</span>
           </button>
           <div v-if="showHostPaths" class="flex flex-col gap-2.5">
-            <p class="text-xs leading-relaxed text-gray-500 dark:text-slate-400">
+            <p class="text-xs leading-relaxed text-muted-foreground">
               Hardware on the host machine passed through to the driver, such as a serial port.
               This applies to whichever host runs this node.
             </p>

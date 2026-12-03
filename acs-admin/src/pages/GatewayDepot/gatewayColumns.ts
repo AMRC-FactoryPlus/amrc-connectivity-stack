@@ -46,7 +46,7 @@ const nameColumn: ColumnDef<GatewayRow> = {
                 }, () => r.name),
                 r.password ? h('span', {class: 'rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-900'}, 'Password') : null,
             ]),
-            r.second ? h('div', {class: `break-all text-gray-400 ${r.second_mono ? 'font-mono text-xs' : ''}`}, r.second) : null,
+            r.second ? h('div', {class: `break-all text-muted-foreground ${r.second_mono ? 'font-mono text-xs' : ''}`}, r.second) : null,
         ])
     },
 }

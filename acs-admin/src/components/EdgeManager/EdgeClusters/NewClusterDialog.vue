@@ -20,12 +20,12 @@
         />
         <Collapsible class="px-2">
           <div class="flex items-center justify-between">
-            <div class="text-sm text-gray-600 dark:text-slate-300">
+            <div class="text-sm text-muted-foreground">
               Show advanced options
             </div>
             <CollapsibleTrigger as-child>
               <Button variant="ghost" size="sm" class="w-9 p-0">
-                <i class="fa-solid fa-chevron-down text-gray-600 dark:text-slate-300"></i>
+                <i class="fa-solid fa-chevron-down text-muted-foreground"></i>
                 <span class="sr-only">Toggle</span>
               </Button>
             </CollapsibleTrigger>
@@ -35,7 +35,7 @@
               <Checkbox v-model="bare" id="bare"/>
               <label for="bare" class="flex flex-col gap-1">
                 <div class="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">Bare Deployment</div>
-                <div class="text-xs leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 text-gray-600 dark:text-slate-300">Flux and Sealed Secrets are already deployed to this cluster</div>
+                <div class="text-xs leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 text-muted-foreground">Flux and Sealed Secrets are already deployed to this cluster</div>
               </label>
             </div>
           </CollapsibleContent>

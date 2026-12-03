@@ -9,7 +9,7 @@
       v-if="allowed && labelled"
       size="xs"
       variant="outline"
-      class="flex items-center justify-center gap-1.5 hover:bg-gray-800 hover:text-white dark:hover:bg-slate-200 dark:hover:text-slate-900"
+      class="flex items-center justify-center gap-1.5 hover:bg-primary hover:text-primary-foreground"
       title="Move this node to another host"
       @click.stop="move"
   >
@@ -22,7 +22,7 @@
         <Button
           size="xs"
           variant="outline"
-          class="w-8 px-0 flex items-center justify-center hover:bg-gray-800 hover:text-white dark:hover:bg-slate-200 dark:hover:text-slate-900"
+          class="w-8 px-0 flex items-center justify-center hover:bg-primary hover:text-primary-foreground"
           @click.stop="move"
         >
           <i class="fa-solid fa-right-left text-xs"></i>

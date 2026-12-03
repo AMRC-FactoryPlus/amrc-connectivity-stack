@@ -10,14 +10,14 @@
     <ul v-if="tiles.length" class="flex flex-wrap gap-2 sm:gap-3">
       <li v-for="t in tiles" :key="t.key"
           class="flex min-h-36 min-w-0 flex-1 basis-32 flex-col items-start gap-0.5 break-all rounded-lg border p-3 text-sm sm:max-w-64 sm:basis-40"
-          :class="t.event ? 'border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950' : 'border-slate-200 dark:border-slate-800'">
-        <i class="fa-solid fa-ethernet mb-1 text-2xl" :class="t.link ? 'text-green-600 dark:text-green-400' : 'text-slate-300 dark:text-slate-600'"></i>
+          :class="t.event ? 'border-warning/50 bg-warning/10' : 'border-border'">
+        <i class="fa-solid fa-ethernet mb-1 text-2xl" :class="t.link ? 'text-success' : 'text-muted-foreground'"></i>
         <span class="font-semibold">{{ t.name }}</span>
         <Badge v-if="t.role" variant="outline">{{ t.role }}</Badge>
-        <span :class="t.link ? 'font-medium text-green-700 dark:text-green-300' : 'text-slate-500 dark:text-slate-400'">{{ t.cable }}</span>
+        <span :class="t.link ? 'font-medium text-success' : 'text-muted-foreground'">{{ t.cable }}</span>
         <span class="font-mono text-xs">{{ t.ip }}</span>
-        <span class="font-mono text-xs text-slate-500 dark:text-slate-400">{{ t.mac }}</span>
-        <span class="min-h-4 text-xs font-medium text-amber-800 dark:text-amber-200" aria-live="polite">{{ t.event }}</span>
+        <span class="font-mono text-xs text-muted-foreground">{{ t.mac }}</span>
+        <span class="min-h-4 text-xs font-medium text-warning" aria-live="polite">{{ t.event }}</span>
         <Button v-if="copy && t.mac" variant="outline" size="xs" class="mt-auto gap-1.5"
             :aria-label="'Copy the MAC address of ' + t.name + (t.role ? ', ' + t.role.toLowerCase() : '')"
             @click="copy_text(t.mac, 'MAC address')">
@@ -25,7 +25,7 @@
         </Button>
       </li>
     </ul>
-    <p v-else class="text-sm text-slate-500 dark:text-slate-400">This gateway has not reported any network ports.</p>
+    <p v-else class="text-sm text-muted-foreground">This gateway has not reported any network ports.</p>
   </div>
 </template>
 

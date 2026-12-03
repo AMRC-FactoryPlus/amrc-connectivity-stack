@@ -9,11 +9,11 @@
   <div>
     <div v-show="text" class="relative">
       <pre ref="pre" tabindex="0" role="region" aria-label="Gateway log"
-          class="m-0 h-80 overflow-auto whitespace-pre-wrap break-all rounded-md border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800 p-3 font-mono text-xs leading-[1.125rem]"
+          class="m-0 h-80 overflow-auto whitespace-pre-wrap break-all rounded-md border border-border bg-muted p-3 font-mono text-xs leading-[1.125rem]"
           @scroll="on_scroll"></pre>
       <Button v-if="more" variant="outline" size="sm" class="absolute bottom-3 right-4 shadow-lg" @click="to_end">New lines below</Button>
     </div>
-    <p v-if="!text" class="text-sm text-slate-500 dark:text-slate-400">The gateway has not sent any log lines yet.</p>
+    <p v-if="!text" class="text-sm text-muted-foreground">The gateway has not sent any log lines yet.</p>
   </div>
 </template>
 

@@ -813,8 +813,15 @@ function statesOf (row) {
 const sheetOpen = ref(false)
 const sheetView = ref(null)
 function openSheet () {
-  const t = trackView.value
-  sheetView.value = { zoom: zoom.value, centre: viewCentre.value, follow: now.value >= t.from && now.value <= t.to }
+  // Before the first scroll lands (or while the view is held at a
+  // time) the scroll position is not yet where the view is meant to be.
+  const held = pending ?? anchored?.t
+  if (held != null) {
+    sheetView.value = { zoom: zoom.value, centre: held, follow: anchorFor(held) === NOW_AT }
+  } else {
+    const t = trackView.value
+    sheetView.value = { zoom: zoom.value, centre: viewCentre.value, follow: now.value >= t.from && now.value <= t.to }
+  }
   sheetOpen.value = true
 }
 

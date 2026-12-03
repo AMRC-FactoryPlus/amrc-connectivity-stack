@@ -104,7 +104,7 @@ In releases after 7.12.0 the page lists every device you may read as a card name
 
 ## Step 8: Browse the data in the Explorer
 
-Open **Monitor > Explorer** (**Data > Explorer** in releases after 7.12.0). The Explorer reads the ISA-95 hierarchy, current values and history through the i3X API, signed in as you.
+Open **Monitor > Explorer** (**Data > Data Explorer** in releases after 7.12.0). The Explorer reads the ISA-95 hierarchy, current values and history through the i3X API, signed in as you.
 
 Check: expand `my-org` until you reach the `Sine Wave` device and select its `Value`. The value is a number between -50 and 50 that changes as the wave moves.
 

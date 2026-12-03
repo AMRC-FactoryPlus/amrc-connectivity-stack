@@ -26,8 +26,7 @@ The menu has the pages below, and shows each person only the pages their grants 
 | Page | Path | Purpose |
 |---|---|---|
 | Home | `/` | A start page that adapts to what the user can read |
-| Explorer | `/explorer` | Browse the hierarchy, current values and history, through the embedded [i3X Explorer](i3x-explorer/FORK.md) |
-| Datasets | `/datasets` | Build, share and download sets of historical data ([Data Access](../docs/services/data-access.md)) |
+| Data Explorer | `/data-explorer` | Browse the hierarchy with each row's data on a timeline, chart metrics live, and build, share and download datasets ([Data Access](../docs/services/data-access.md)) |
 | Visualiser | `/visualiser` | Watch Sparkplug traffic move across the network as a graph |
 | Live Activity | `/activity` | How each device is sending, as cards or a table with a live stream |
 | Alerts | `/alerts` | Active device and configuration alerts from the Directory |
@@ -64,7 +63,7 @@ The Admin reads its settings when the container starts, not when the image is bu
 
 ## Interfaces
 
-- Served paths: nginx listens on port 8080 and serves the Admin at `/` and the i3X Explorer at `/i3x-explorer/`, each with its own Content-Security-Policy (`.docker/nginx.conf`). The Admin uses hash routing, so a page address looks like `admin.<baseUrl>/#/explorer`.
+- Served paths: nginx listens on port 8080 and serves the Admin at `/` and the i3X Explorer at `/i3x-explorer/`, each with its own Content-Security-Policy (`.docker/nginx.conf`). The Admin uses hash routing, so a page address looks like `admin.<baseUrl>/#/data-explorer`. No Admin page frames the [i3X Explorer](i3x-explorer/FORK.md), so `/i3x-explorer/` opens upstream's web build on its own.
 - Services the Admin calls: the Directory, ConfigDB, Auth, Command Escalation, Cluster Manager, Data Access, i3X, Files, Gateway Depot and User Admin over HTTP, with the user's token or password. The Admin also connects to the MQTT broker over WebSocket.
 - ConfigDB and grants: the Admin writes the ConfigDB applications behind the pages it edits, such as edge cluster, node, connection and device configuration, schemas and ISA-95 placements. The Admin needs no grants of its own, because it acts as the signed-in user. [Manage users and permissions](../docs/guides/access/manage-users-and-permissions.md) explains which grants a user needs to see each part of the Admin.
 

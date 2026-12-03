@@ -27,9 +27,9 @@ Administrators have full access to every dataset already.
 
 ## Make a dataset
 
-1. In the Admin, open **Data > Datasets**.
+1. In the Admin, open **Data > Datasets** (**Data > Data Explorer** after v7.12.0).
 
-   Check: the Datasets page opens on the **Timeline** view, and **List** shows the same datasets as a table. If **Datasets** is missing from the menu, you have no dataset or device access yet.
+   Check: the Datasets page opens on the **Timeline** view, and **List** shows the same datasets as a table. If **Datasets** is missing from the menu, you have no dataset or device access yet. After v7.12.0 the page opens on the **Hierarchy** view, with **New dataset** beside the view tabs.
 
 2. Select **New dataset**.
 
@@ -62,7 +62,7 @@ You own every dataset you make, so you can edit, duplicate and delete it from th
 
 You do not need to make a dataset for a single device. Every device with an ISA-95 placement has a default dataset with the same name as the device, and anyone with **Device data** access to the device can read it and use it in their own datasets.
 
-To open a device's default dataset, select the device in **Monitor > Explorer** (**Data > Explorer** after v7.12.0) and choose **Show dataset**. **Build dataset** in the same place starts a new dataset with that device already added.
+To open a device's default dataset, select the device in **Monitor > Explorer** and choose **Show dataset**. **Build dataset** in the same place starts a new dataset with that device already added. After v7.12.0, open **Data > Data Explorer**, select **Datasets** and select the device's name instead. In those releases **Build dataset** is on the device's page under **Edge**.
 
 Nobody can rename, edit or delete a default dataset, because ACS keeps it in step with its device. A default dataset stays after its device is deleted, so its history can still be read. The Datasets page then stops listing the dataset, and the dataset's page says **Device deleted**.
 
@@ -98,7 +98,7 @@ Sharing adds a permission grant in the Auth service, so you need the right to ma
 
 An administrator gives people access to a device's data so that they can build datasets from the device.
 
-1. Find the device in **Monitor > Explorer**, or an ISA-95 level in **Data > ISA-95**. After v7.12.0 these pages are **Data > Explorer** and **Configuration > ISA-95**. The device list of a node under **Edge** has the same control.
+1. Find the device in **Monitor > Explorer**, or an ISA-95 level in **Data > ISA-95**. After v7.12.0 these pages are **Data > Data Explorer** and **Configuration > ISA-95**, and in the Data Explorer **Manage access** shows when you hover over the device's row. The device list of a node under **Edge** has the same control.
 2. Select **Manage access**, then **Give access**.
 3. Choose who gets access. Under **Allow**, tick **Browse in i3X** and **Build datasets from it**.
 4. Confirm.

@@ -21,7 +21,7 @@ The **ISA-95 Placement** panel shows on every device page, with the device's pat
 
 On the node page, the device table shows each device's placement and has a **UNS** filter. A device that is not on the UNS has a **Not placed** or **Broken placement** badge.
 
-Check: after you place a device, the device's badge on the node page no longer says **Not placed**. Once the device has published, the device appears under its Enterprise in the Admin's Explorer (**Data > Explorer**) for anyone allowed to read it.
+Check: after you place a device, the device's badge on the node page no longer says **Not placed**. Once the device has published, the device appears under its Enterprise in the Admin's **Data > Data Explorer** for anyone allowed to read it.
 
 ### Import placements
 

@@ -58,11 +58,32 @@ An i3X history request no longer makes InfluxDB hold the whole range in memory. 
 
 ### The Admin menu groups its pages into Data and Configuration
 
-The **Data** group in the Admin menu now holds every page for looking at data: **Explorer**, **Datasets**, **Visualiser**, **Live Activity** and **Alerts**. A new **Configuration** group holds **Schemas**, **ISA-95** and **Units**. Before, Explorer, Visualiser, Live Activity and Alerts were in a **Monitor** group, and Datasets sat beside Schemas, ISA-95 and Units in the Data group. The regrouping does not change who can open each page (the next entry covers the one page whose access changes), and a group appears only when you can open a page in it.
+The **Data** group in the Admin menu now holds every page for looking at data: **Data Explorer**, **Visualiser**, **Live Activity** and **Alerts**. A new **Configuration** group holds **Schemas**, **ISA-95** and **Units**. Before, Explorer, Visualiser, Live Activity and Alerts were in a **Monitor** group, and Datasets sat beside Schemas, ISA-95 and Units in the Data group. The regrouping does not change who can open each page, apart from the Data Explorer and Live Activity, which the next two entries cover. A group appears only when you can open a page in it.
+
+### The Explorer and Datasets pages are one Data Explorer
+
+The Admin's **Explorer** and **Datasets** pages are now one page, **Data > Data Explorer**, which anyone who could open either page can open. The page opens on the **Hierarchy** view, which lists the ISA-95 levels, devices, components and metrics as the Explorer did. Beside each row, a timeline shows when data arrived, numeric metrics draw a line, and text metrics draw a coloured band for each value. The **Datasets** view is the timeline of datasets, equipment and devices that the Datasets page opened on, and the dataset pages work as before.
+
+- Select a row's name to open the row in the Data view. Each metric there can be opened large, with its live value and its history, which the Admin reads at full resolution from i3X when the view holds at most 200,000 values.
+- Tick a row's checkbox to pin the metrics under it. Pinned metrics chart in full detail and then live from i3X, and **Open in Data view** shows them in a sheet over the tree.
+- Drag across the timeline of some rows to make a dataset of their devices over that time.
+- Press ⌘K (Ctrl K on Windows and Linux), or select the search box in the top bar, to search the hierarchy from any page.
+
+Old `/explorer` and `/datasets` links open the matching place in the Data Explorer. A device's default dataset opens from the device's name in the **Datasets** view, and **Build dataset** is on the device's page under **Edge**.
+
+Kiosk mode is removed, with its page, the **Kiosk** button on the Datasets page, and the kiosk link and QR code on an equipment dataset's page. The Admin can no longer start a recording on equipment, and an equipment dataset's page lists only past recordings. The **List** view of datasets, the search box above the Datasets timeline and the "No data since" notes on device lanes are also removed.
 
 ### Live Activity reads from i3X, as cards or a table
 
-**Live Activity** now reads devices and their values from i3X, so it shows each person only the devices they may read. The page appears for anyone who can open the Explorer. Before, it showed one tile per Sparkplug topic and needed permission to read the whole Sparkplug namespace. A toggle at the top switches between two views. **Cards** gives each device a card with its status, its rate and a ten-minute sparkline, and **Table** gives each device a row, with a live stream of updates beside the table. i3X holds only devices that have an ISA-95 placement, and only their device data, so node data and BIRTH, DEATH and CMD messages no longer appear on the page.
+**Live Activity** now reads devices and their values from i3X, so it shows each person only the devices they may read. The page appears for anyone who may read a device in i3X. Before, it showed one tile per Sparkplug topic and needed permission to read the whole Sparkplug namespace. A toggle at the top switches between two views. **Cards** gives each device a card with its status, its rate and a ten-minute sparkline, and **Table** gives each device a row, with a live stream of updates beside the table. i3X holds only devices that have an ISA-95 placement, and only their device data, so node data and BIRTH, DEATH and CMD messages no longer appear on the page.
+
+### Data Access can return the value before a series window
+
+`POST v1/series` accepts `"prior": true` on a device request. Data Access then also returns, on each metric with a mean, the newest raw point from up to 30 days before `from`, as `prior: [time, value]`, or `null` when there is none. A dataset request with `prior` is refused, because the dataset's windows decide what the request may read. The Admin's charts use `prior` to start each line at the window's left edge. Against an older Data Access, which ignores the field, the lines start at the first point in the window.
+
+### A fresh install no longer fails in service setup
+
+Service setup no longer stops at the step that seeds the engineering unit vocabulary on a new install. Since v7.5.0 the step read the schemas before the Schema application existed, and the service client failed on the missing application. `get_all_configs` in `@amrc-factoryplus/service-client` now returns `undefined` for an application that does not exist, as `list_configs` does.
 
 ### The Admin no longer stops on an old sign-in reply
 

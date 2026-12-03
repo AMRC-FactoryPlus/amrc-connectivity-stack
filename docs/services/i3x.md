@@ -35,7 +35,7 @@ In the object tree:
 - A device's `elementId` is its ConfigDB UUID. Objects inside it use their `Instance_UUID`.
 - The namespace is named after `acs.organisation`, with the URI `https://<acs.baseUrl>/i3x` unless you set `i3x.namespaceUri`.
 
-The Admin's **Data > Explorer** and **Data > Live Activity** pages are i3X clients, and the dataset builder lists devices from i3X.
+The Admin's **Data > Data Explorer** and **Data > Live Activity** pages are i3X clients, and the dataset builder lists devices from i3X. The Data Explorer reads the ISA-95 levels, live values and raw history from i3X.
 
 ## Endpoints
 
@@ -126,7 +126,7 @@ By default only administrators and members of the Dataset manager role can read 
 - The Dataset manager role holds `Read i3X objects` on every device.
 - The `admin` principal (`ROOT_PRINCIPAL`) sees everything.
 
-To give someone access, use **Manage access** on a device in **Data > Explorer** or on a level in **Configuration > ISA-95**, and tick **Browse in i3X**. If you also tick **Build datasets from it**, the person gets the **Device data** permission and can [build datasets from those devices](../guides/data/use-datasets.md#give-someone-access-to-a-devices-data).
+To give someone access, use **Manage access** on a device or level in **Data > Data Explorer**, where the button shows when you hover over the row, or on a level in **Configuration > ISA-95**. Then tick **Browse in i3X**. If you also tick **Build datasets from it**, the person gets the **Device data** permission and can [build datasets from those devices](../guides/data/use-datasets.md#give-someone-access-to-a-devices-data).
 
 Subscriptions follow the owner's access as the access changes, so a revoked grant stops delivery at once. If the Auth service cannot be reached, i3X answers `503` and never treats the failure as a grant.
 

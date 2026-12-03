@@ -48,7 +48,7 @@ Check: the Home page shows, with the menu entries your grants allow.
 
 With no `OPENID_URL` the Admin shows its own sign-in form, which checks the user name and password against the install's KDC through the services. Keycloak sign-in is not used here because the install's `admin` Keycloak client accepts sign-ins only from `admin.<baseUrl>` and the bare `<baseUrl>` (`acs-service-setup/lib/openid.js`), not from `localhost`.
 
-The Explorer page frames the i3X Explorer, which has its own development server. To work on the i3X Explorer, run `npm run dev:i3x-explorer` (port 5174) in a second terminal. The Admin's development server sends `/i3x-explorer/` on to the i3X Explorer's server. If port 5174 is taken, run `npm run dev:i3x-explorer -- --port <port>` and set `I3X_EXPLORER_PORT=<port>` for `npm run dev`.
+The Admin also builds and serves the in-tree i3X Explorer at `/i3x-explorer/`, although no Admin page frames it. The i3X Explorer has its own development server. To work on the i3X Explorer, run `npm run dev:i3x-explorer` (port 5174) in a second terminal. The Admin's development server sends `/i3x-explorer/` on to the i3X Explorer's server. If port 5174 is taken, run `npm run dev:i3x-explorer -- --port <port>` and set `I3X_EXPLORER_PORT=<port>` for `npm run dev`.
 
 ## Run the Admin without a cluster
 
@@ -60,7 +60,7 @@ The [design preview](../preview/README.md) renders single screens, such as the s
 |---|---|
 | `src/main.js` | The entry point. It defines the routes, the sign-in guard and the Pinia store setup |
 | `src/App.vue` | The page frame: the navigation rail and panel, and the `PageGate` around each page |
-| `src/pages/` | One folder or file per page, such as `Datasets/`, `EdgeManager/`, `Schemas/` and `Home.vue` |
+| `src/pages/` | One folder or file per page, such as `Datasets/` (the Data Explorer and the dataset pages), `EdgeManager/`, `Schemas/` and `Home.vue` |
 | `src/components/` | Components shared between pages, grouped by area |
 | `src/components/ui/` | The base component library, generated with shadcn-vue on Reka UI and Tailwind CSS (`components.json`) |
 | `src/store/` | Pinia stores. Most are made with `useStore` (see [useStore](useStore.md)) |

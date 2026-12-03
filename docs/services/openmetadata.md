@@ -8,7 +8,7 @@ OpenMetadata records what data assets exist (databases, files, pipelines), what 
 
 OpenMetadata runs as a standalone catalogue inside the ACS release. Nothing in ACS sends metadata to OpenMetadata, and OpenMetadata is not connected to Factory+ identities, ConfigDB or Auth. You add the data sources you want catalogued from OpenMetadata's own web interface, using its connectors.
 
-Turn on OpenMetadata if your site wants a catalogue of data held outside ACS, such as databases and file shares, and you want the catalogue deployed and upgraded with the rest of ACS. If you only need to find and share ACS data, use the Admin's Explorer and Datasets pages instead.
+Turn on OpenMetadata if your site wants a catalogue of data held outside ACS, such as databases and file shares, and you want the catalogue deployed and upgraded with the rest of ACS. If you only need to find and share ACS data, use the Admin's Data Explorer instead.
 
 OpenMetadata needs its own database, search index and job scheduler, so it adds several pods and volumes to the release.
 

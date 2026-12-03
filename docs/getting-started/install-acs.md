@@ -173,7 +173,7 @@ Use a browser window at least 1024 pixels wide for the [getting-started path](RE
 
 A user sees only the areas and pages they have permission to use, and `admin` sees them all.
 
-Releases after 7.12.0 group these pages differently. Their **Data** area holds **Explorer**, **Datasets**, **Visualiser**, **Live Activity** and **Alerts**, and a **Configuration** area holds **Schemas**, **ISA-95** and **Units**. Where a page moves, this guide gives the 7.12.0 place first and the newer place in brackets.
+Releases after 7.12.0 group these pages differently. Their **Data** area holds **Data Explorer**, **Visualiser**, **Live Activity** and **Alerts**, and a **Configuration** area holds **Schemas**, **ISA-95** and **Units**. The **Data Explorer** replaces both **Explorer** and **Datasets**. Where a page moves, this guide gives the 7.12.0 place first and the newer place in brackets.
 
 **Data > ISA-95** means the **ISA-95** page in the **Data** area, and every other place in the Admin follows the same **Area > Page** form.
 

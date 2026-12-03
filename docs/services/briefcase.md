@@ -29,11 +29,11 @@ The chart does not run the exporter by default (`briefcase.enabled: false`).
 
 3. If you want briefcases delivered to a sharing platform, follow [Turn on delivery](#turn-on-delivery) as well.
 
-**Check:** in the Admin, open **Data > Datasets**, open a dataset, and you see a **Release** tab.
+**Check:** in the Admin, open **Data > Data Explorer**, select **Datasets**, open a dataset, and you see a **Release** tab.
 
 ## Release and withdraw a dataset
 
-You release and withdraw a dataset on the **Release** tab of its dataset page. To open the tab, go to **Data > Datasets**, open the dataset and select **Release**. The exporter builds a briefcase only for a dataset that has a start and end time and a release policy.
+You release and withdraw a dataset on the **Release** tab of its dataset page. To open the tab, go to **Data > Data Explorer**, select **Datasets**, open the dataset on the timeline and select **Release**. The exporter builds a briefcase only for a dataset that has a start and end time and a release policy.
 
 1. Give the dataset a release policy. Under **Release policy**, select **Add a policy** and fill it in. [ConfigDB objects](#configdb-objects) describes the fields.
 2. Select **Release** to add the dataset to the `Published dataset` class. Membership of that class is the release decision.

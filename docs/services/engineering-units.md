@@ -112,7 +112,7 @@ An i3X object's metadata (`includeMetadata=true`) has these fields for a leaf me
 
 A metric known only from the UNS takes the `Unit` property of its messages. i3X follows the vocabulary as it changes, and a listing with metadata gets a new ETag when the vocabulary changes.
 
-The Admin's Explorer (**Data > Explorer**) shows a metric's unit after its values: in the current value, in the tables of child values and subscriptions, and above its history. The Explorer shows `system.Eng_Unit`, with the UNECE code in the tooltip.
+The Admin's **Data > Data Explorer** shows a metric's `Eng_Unit` string after its latest value on the metric's row. When you open one metric large in the Data view, the unit also shows under its name, after its latest, mean, lowest and highest values, and in the chart's tooltip. The Data Explorer does not show the UNECE code.
 
 ## Related
 

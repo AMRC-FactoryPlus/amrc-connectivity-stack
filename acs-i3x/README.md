@@ -73,7 +73,7 @@ The service signs in as `sv1i3x`. The service role reads ConfigDB and the Direct
 - MQTT: the service subscribes to the UNS for current values.
 - InfluxDB: the service reads the `uns` bucket.
 - Auth: the service reads each caller's ACL for the `i3X permission` group, which holds `Read i3X objects`.
-- The Admin: **Data > Explorer** and **Data > Live Activity** are i3X clients, and the dataset builder lists devices from i3X.
+- The Admin: **Data > Data Explorer** and **Data > Live Activity** are i3X clients, and the dataset builder lists devices from i3X.
 
 ## Develop
 

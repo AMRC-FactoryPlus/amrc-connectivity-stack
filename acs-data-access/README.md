@@ -1,6 +1,6 @@
 # Data Access
 
-The Data Access service defines, finds and downloads datasets of device history for the Admin's Datasets pages and other API callers. To use datasets or call the API, start at the [Data Access reference](../docs/services/data-access.md) and the [Use datasets](../docs/guides/data/use-datasets.md) guide.
+The Data Access service defines, finds and downloads datasets of device history for the Admin's Data Explorer and other API callers. To use datasets or call the API, start at the [Data Access reference](../docs/services/data-access.md) and the [Use datasets](../docs/guides/data/use-datasets.md) guide.
 
 | | |
 |---|---|

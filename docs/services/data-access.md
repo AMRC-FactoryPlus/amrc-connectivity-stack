@@ -1,6 +1,6 @@
 # Data Access
 
-The Data Access service (`acs-data-access`) lets people define, find and download **datasets**, which are named selections of device history, without querying InfluxDB themselves. Data Access has no user interface of its own, and the **Data > Datasets** pages in the Admin are its main client. A dataset's definition and metadata live in ConfigDB and its data lives in InfluxDB, so the service holds no permanent state.
+The Data Access service (`acs-data-access`) lets people define, find and download **datasets**, which are named selections of device history, without querying InfluxDB themselves. Data Access has no user interface of its own, and the Admin's **Data > Data Explorer** is its main client. A dataset's definition and metadata live in ConfigDB and its data lives in InfluxDB, so the service holds no permanent state.
 
 Operators configure the service through Helm values, and developers call its [HTTP API](#http-api-v1). To make, share or download a dataset in the Admin, start with [Use datasets](../guides/data/use-datasets.md). Contributors who change the service should also read [the Data Access README](../../acs-data-access/README.md), which covers how the service works inside.
 
@@ -69,7 +69,7 @@ When Data Access reads the dataset, it looks up each `instance` in the device's 
 
 In the `uns` bucket the `path` tag starts with the device's Sparkplug device ID, for example `Press_1/Axes/X/Position`. Data Access matches the tag with a regular expression that accepts any first segment followed by the metric's folder (`^[^/]+/Axes/X/Position$`), beside the `topLevelInstance` test that picks the device. Because the expression accepts any first segment, a change of Sparkplug device ID does not lose data. ISA-95 moves do not change `path` at all.
 
-The Admin's Datasets pages do not create or edit `UNS device metrics` datasets, so use the API for them.
+The Admin's Data Explorer does not create or edit `UNS device metrics` datasets, so use the API for them.
 
 ### Sparkplug source and Sub-device
 

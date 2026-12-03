@@ -116,7 +116,7 @@ With one of those drivers, select **Addresses** in the origin map editor to scan
 
    Check: a card for the device appears and its update count rises. The page lists a device only after it sends an update, so wait for the next change or poll.
 
-2. Open **Monitor > Explorer** (**Data > Explorer** after v7.12.0) and expand the ISA-95 hierarchy down to the device.
+2. Open **Monitor > Explorer** (**Data > Data Explorer** after v7.12.0) and expand the ISA-95 hierarchy down to the device.
 
    Check: each metric shows a current value that matches the machine.
 

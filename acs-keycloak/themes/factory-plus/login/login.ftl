@@ -110,7 +110,7 @@
                                  font, so the markup would only ever be an
                                  empty box; dropped in favour of the name
                                  alone. -->
-                            <a id="social-${p.alias}" href="${p.loginUrl}" class="acs-btn acs-btn-block" style="border: 1px solid var(--slate-200); background: #fff; color: var(--slate-900);">
+                            <a id="social-${p.alias}" href="${p.loginUrl}" class="acs-btn acs-btn-block" style="border: 1px solid var(--slate-200); background: var(--card-bg); color: var(--slate-900);">
                                 <span>${p.displayName!}</span>
                             </a>
                         </li>

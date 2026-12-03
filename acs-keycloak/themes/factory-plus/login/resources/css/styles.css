@@ -4,6 +4,16 @@
  * lg radius, sm shadow, slate-900 button. Tokens follow Tailwind/shadcn
  * names so anyone editing acs-admin and porting back here can match
  * values one-to-one.
+ *
+ * Dark mode follows prefers-color-scheme, not a page toggle: this page is
+ * cross-origin from acs-admin (a separate Keycloak host), so it can't read
+ * the console's own light/dark/system choice. That's the same signal
+ * acs-admin's own "system" theme option resolves from, so a browser/OS set
+ * to dark sees a matching dark login page even before signing in.
+ * Values are overrides of the light-mode variables below (see the
+ * `@media (prefers-color-scheme: dark)` block at the end of this file),
+ * not a parallel set, so every rule that reads a variable already follows
+ * the theme with no further changes needed.
  */
 
 :root {
@@ -36,6 +46,16 @@
     --muted: var(--slate-500);
     --primary: var(--slate-900);
     --primary-text: var(--slate-50);
+
+    /* The offset "gap" colour in a focus ring's two-shadow trick, and the
+     * ring colour itself. acs-admin's Input.vue asks for `ring-ring`,
+     * which (now that tailwind.config.js gives borderColor/ringColor a
+     * DEFAULT - see acs-admin's main.css) really is the near-black token
+     * below, not a leftover Tailwind default blue. */
+    --ring-offset: #ffffff;
+    --input-ring: var(--slate-950);
+    --hover-ring: rgb(156 163 175 / 0.3);
+    --btn-hover-bg: rgb(15 23 42 / 0.9);
 
     /* Custom easing curves - the built-in CSS keywords are too soft for
        UI animations, per Emil Kowalski's design engineering principles. */
@@ -121,7 +141,7 @@ a:hover {
     .acs-card:hover {
         box-shadow:
             0 0 0 2px var(--gray-100),
-            0 0 0 5px rgb(156 163 175 / 0.3),
+            0 0 0 5px var(--hover-ring),
             var(--card-shadow);
     }
 }
@@ -175,16 +195,6 @@ a:hover {
 
 /* Inputs.
  *
- * The border is gray-200 and the focus ring is blue, not slate, and that
- * is deliberate - do not "fix" it. acs-admin's Input.vue asks for
- * `border-input`, `bg-background`, `ring-ring` and `ring-offset-background`,
- * but its tailwind.config.js has `colors: {}` and its main.css defines only
- * `--radius`, so none of those shadcn colour tokens exist. Those classes
- * are no-ops there and the admin input actually renders with Tailwind's
- * defaults: borderColor.DEFAULT (#e5e7eb, gray-200), the default ring
- * colour (blue-500 at 50%), and preflight's gray-400 placeholder. We match
- * what admin renders today, not what its source appears to intend.
- *
  * Specific transition targets (not `all`) so the focus ring snaps in
  * without re-rendering the rest of the input. */
 .acs-input {
@@ -192,7 +202,7 @@ a:hover {
     height: 2.5rem;
     width: 100%;
     border: 1px solid var(--gray-200);
-    background: #ffffff;
+    background: var(--card-bg);
     color: var(--text);
     border-radius: var(--radius-md);
     padding: 0.5rem 0.75rem;
@@ -216,7 +226,7 @@ a:hover {
 }
 
 .acs-input:focus-visible {
-    box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px rgb(59 130 246 / 0.5);
+    box-shadow: 0 0 0 2px var(--ring-offset), 0 0 0 4px var(--input-ring);
 }
 
 .acs-input:disabled {
@@ -292,7 +302,7 @@ a:hover {
 
 .acs-btn:focus-visible {
     outline: none;
-    box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px var(--slate-950);
+    box-shadow: 0 0 0 2px var(--ring-offset), 0 0 0 4px var(--slate-950);
 }
 
 .acs-btn:active {
@@ -306,7 +316,7 @@ a:hover {
 
 @media (hover: hover) and (pointer: fine) {
     .acs-btn-primary:hover {
-        background: rgb(15 23 42 / 0.9);
+        background: var(--btn-hover-bg);
     }
 }
 
@@ -419,6 +429,62 @@ a:hover {
 /* Hide upstream Keycloak chrome elements that leak through when we
  * #nested into sections we don't want to render. */
 #kc-locale, #kc-content-wrapper > div.subtitle { display: none; }
+
+/* Dark theme. Overrides the light-mode variables above in place (not a
+ * parallel set) - see the file header. acs-admin's own dark palette is
+ * true black/white (main.css's .dark block), not a VSCode-style dark
+ * grey, so these follow suit. The alert colours have no acs-admin
+ * equivalent to match (its own alerts are a later addition, styled
+ * bg-X/10 text-X - the same opacity-tinted approach used here). */
+@media (prefers-color-scheme: dark) {
+    :root {
+        --slate-50:  #000000;  /* page background */
+        --slate-100: #111111;  /* password-toggle hover */
+        --slate-200: #333333;  /* card border, cascades via --card-border */
+        --slate-500: #888888;  /* muted text */
+        --slate-900: #ffffff;  /* primary button, links */
+        --slate-950: #ffffff;  /* main text, button focus ring */
+
+        --gray-100: #0a0a0a;   /* card-hover ring's inner gap */
+        --gray-200: #333333;   /* input border */
+        --gray-400: #888888;   /* input placeholder */
+
+        --red-500: #f87171;
+        --red-600: #f87171;
+
+        --card-bg: #0a0a0a;
+        --card-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.3);
+
+        --ring-offset: #000000;
+        --input-ring: #d6d6d6;
+        --hover-ring: rgb(100 100 100 / 0.4);
+        --btn-hover-bg: rgb(255 255 255 / 0.9);
+    }
+
+    .acs-alert-error {
+        border-color: rgb(239 68 68 / 0.3);
+        background: rgb(239 68 68 / 0.1);
+        color: #f87171;
+    }
+
+    .acs-alert-success {
+        border-color: rgb(34 197 94 / 0.3);
+        background: rgb(34 197 94 / 0.1);
+        color: #4ade80;
+    }
+
+    .acs-alert-warning {
+        border-color: rgb(234 179 8 / 0.3);
+        background: rgb(234 179 8 / 0.1);
+        color: #facc15;
+    }
+
+    .acs-alert-info {
+        border-color: rgb(59 130 246 / 0.3);
+        background: rgb(59 130 246 / 0.1);
+        color: #60a5fa;
+    }
+}
 
 /* Reduced motion: drop entrance and press scale, keep colour and
  * opacity transitions that aid comprehension. */

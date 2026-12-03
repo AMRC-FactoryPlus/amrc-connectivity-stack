@@ -288,8 +288,10 @@ function createPreloadedMocks() {
                 }
                 return out;
             }),
-        /* The routes stream history; this serves whatever queryHistory
-         * is set up to return, as one batch. */
+        /* The routes plan, then stream history; this serves whatever
+         * queryHistory is set up to return, as one batch. */
+        historyMaxValues: 10_000,
+        planHistory: jest.fn(async () => null),
         streamHistory: jest.fn(async function* (id: string, start: string, end: string) {
             const values = await history.queryHistory(id, start, end);
             if (values.length) yield values;

@@ -4,7 +4,7 @@
 
 <template>
   <div class="flex flex-col h-[calc(100vh-64px)] -m-4">
-    <div class="flex justify-between bg-white sticky top-[-1rem] border-b z-10">
+    <div class="flex justify-between bg-background sticky top-[-1rem] border-b z-10">
       <ConfigDBBreadcrumbs/>
       <slot name="header"></slot>
     </div>

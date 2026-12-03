@@ -21,7 +21,8 @@ class PolledDriver(Driver):
             edge_username: Username to connect to edge MQTT
             edge_mqtt: Edge MQTT host
             edge_password: Password to connect to edge MQTT
-            reconnect_delay: Delay in reconnecting to the southbound device
+            reconnect_delay: Seconds to wait before reconnecting to the
+                southbound device
             serial: Whether to use serial polling (queue-based) or parallel
         """
         super().__init__(**opts)

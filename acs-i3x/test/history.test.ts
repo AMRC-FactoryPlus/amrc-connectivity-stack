@@ -6,7 +6,7 @@ import { jest } from "@jest/globals";
 import { History } from "../lib/history.js";
 import type { ObjectTree } from "../lib/object-tree.js";
 import type { I3xVqt } from "../lib/types/i3x.js";
-import { csvTransport } from "./helpers/influx-csv.js";
+import { countQueryApi, csvTransport } from "./helpers/influx-csv.js";
 
 /*
  * Mock QueryApi: collectRows returns whatever we configure.
@@ -91,8 +91,9 @@ function makeHistory(opts?: {
     });
 
     // Inject the mock queryApi for testing. History is streamed
-    // through the transport, which answers from the same mock.
-    (history as any).queryApi = queryApi;
+    // through the transport, which answers from the same mock, and
+    // planned with a count of what the mock gives the data query.
+    (history as any).queryApi = countQueryApi(q => queryApi.collectRows(q));
     (history as any).streamTransport = csvTransport(q => queryApi.collectRows(q));
 
     return { history, queryApi, objectTree };
@@ -124,7 +125,10 @@ describe("History", () => {
             expect(query).toContain(`r["topLevelInstance"] == "aaaa-1111-2222-3333"`);
             expect(query).toContain(`r["path"] == "${SEGMENT}/Phases/1"`);
             expect(query).toContain(`r["_field"] == "value"`);
-            expect(query).toContain("sort(columns: [\"_time\"])");
+            /* No blocking sort: InfluxDB sends each series in time
+             * order, and the read stops at the cap. */
+            expect(query).not.toContain("sort(");
+            expect(query!.split("\n").at(-1)).toBe("  |> limit(n: 10000)");
         });
 
         it("for a top-level metric matches the device segment alone, exactly", () => {
@@ -330,11 +334,14 @@ describe("History", () => {
             const start = "2024-03-01T00:00:00Z";
             const end = "2024-03-02T00:00:00Z";
 
+            mockQueryApi.collectRows.mockResolvedValue([{ _value: 1, _time: start }]);
             await history.queryHistory(elementId, start, end);
 
-            expect(mockQueryApi.collectRows).toHaveBeenCalledTimes(1);
-            const calledQuery = mockQueryApi.collectRows.mock.calls[0][0];
-            expect(calledQuery).toBe(history.buildFluxQuery(elementId, start, end));
+            /* The count that plans the read, then the read. */
+            expect(mockQueryApi.collectRows.mock.calls.map(c => c[0])).toEqual([
+                history.buildCountQuery(elementId, start, end),
+                history.buildFluxQuery(elementId, start, end),
+            ]);
         });
 
         it("returns [] and issues no query for an elementId with no MetricMeta", async () => {

@@ -59,3 +59,26 @@ export function csvTransport(
         },
     };
 }
+
+/**
+ * A stand-in for the QueryApi that History plans history reads with:
+ * collectRows answers a count() query with one row per series. By
+ * default a query has one series holding the rows `rows(query)` gives,
+ * or none if that is empty; `series(query)` gives other series, as
+ * their tags and counts.
+ */
+export function countQueryApi(
+    rows: (query: string) => HistoryRow[] | Promise<HistoryRow[]>,
+    series?: (query: string) => Array<Record<string, unknown>> | undefined,
+) {
+    return {
+        async collectRows(query: string): Promise<Array<Record<string, unknown>>> {
+            if (!query.includes("|> count()"))
+                throw new Error(`Not a count query: ${query}`);
+            const given = series?.(query);
+            if (given) return given;
+            const n = (await rows(query)).length;
+            return n ? [{ result: "_result", table: 0, _value: n }] : [];
+        },
+    };
+}

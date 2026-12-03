@@ -101,7 +101,7 @@ async function save () {
     toast.success(`${kind.value === 'part' ? 'Part' : 'Process'} saved`)
     open_.value = false
     emit('saved', uuid)
-    router.push(`/datasets/${uuid}`)
+    router.push(`/data-explorer/datasets/${uuid}`)
   }
   catch (err) {
     error.value = { message: err.message ?? 'Not saved.', detail: err.detail ?? null }

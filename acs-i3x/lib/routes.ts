@@ -13,6 +13,7 @@ export function routes(opts: {
     history: History;
     subscriptions: SubscriptionManager;
     maxDepthCap?: number;
+    historyMaxRangeMs?: number;
     debug?: any;
 }) {
     const api = new APIv1(opts);

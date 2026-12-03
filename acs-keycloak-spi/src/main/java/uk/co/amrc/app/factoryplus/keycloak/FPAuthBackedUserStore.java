@@ -2,11 +2,9 @@
  * HTTP-backed FactoryPlusUserStore implementation.
  *
  * Uses bare java.net.http.HttpClient against the Factory+ auth service
- * over its existing v2 identity API. No Kerberos here - that's Phase 4,
- * which will swap this out (or extend it) to use lib/java-service-client's
- * FPGssClientKeytab for SPNEGO authentication. The interface seam
- * (FactoryPlusUserStore) absorbs that change without touching the
- * provider.
+ * over its existing v2 identity API. When a KerberosAuthenticator is
+ * configured, each request carries a SPNEGO token from
+ * lib/java-service-client's FPGssClientKeytab.
  *
  * JSON parsing uses Jackson (which Keycloak ships in its runtime
  * classpath) rather than org.json so we don't have to bundle a JSON
@@ -34,8 +32,8 @@
  *       target UUID. Creates the local principal if absent.
  *
  * findByUsername therefore costs two HTTP calls (identity lookup, then
- * principal lookup). Login is rare; Phase 5 adds caching to fold both
- * into a single warm path.
+ * principal lookup). Login is rare, and CachingFactoryPlusUserStore
+ * folds both into a single warm path.
  *
  * findByEmail always returns Optional.empty() because F+ has no email
  * field. Reserving the FactoryPlusUser.email DTO field for future use

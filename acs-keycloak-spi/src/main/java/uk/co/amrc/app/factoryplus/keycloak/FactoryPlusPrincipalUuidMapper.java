@@ -3,9 +3,9 @@
  * (access token, id token, userinfo) under the claim name
  * 'fp_principal_uuid'.
  *
- * Phase 7's first claim. Phase 9 (or later) adds fp_groups and
- * fp_classes once F+ exposes the underlying data; the claim names are
- * documented as public API in the pitch.
+ * FactoryPlusPermissionsMapper adds the other claim, fp_permissions.
+ * fp_groups and fp_classes may follow once F+ exposes the underlying
+ * data.
  *
  * Only fires for users sourced from this federation - a Keycloak local
  * user or one from another federation has no fp UUID, so the claim is

@@ -88,7 +88,7 @@ describe('mk_host', () => {
 
     await host.runAction('dataset', selection)
     expect(run).toHaveBeenLastCalledWith(
-      expect.objectContaining({ id: 'dataset', route: { path: '/datasets/new', query: { devices: 'd' } } }),
+      expect.objectContaining({ id: 'dataset', route: { path: '/data-explorer/datasets/new', query: { devices: 'd' } } }),
       selection)
 
     await host.runAction('access', selection)
@@ -110,11 +110,11 @@ describe('explorer_actions', () => {
     const actions = explorer_actions(classify_selection({ object: device, ancestors: [enterprise, site] }), VOCAB)
     expect(actions.map(a => a.id)).toEqual(['access', 'show-dataset', 'dataset'])
     // The device's own dataset, which Data Access keeps under a UUID made from the device's.
-    expect(actions[1].route).toEqual({ path: `/datasets/${default_dataset_uuid('d')}` })
+    expect(actions[1].route).toEqual({ path: `/data-explorer/datasets/${default_dataset_uuid('d')}` })
     expect(actions[0].access).toEqual({
       target: 'd', device: true, via: VOCAB, noun: 'device', name: 'Lathe 1', path: 'Example Co / North Site',
     })
-    expect(actions[2].route).toEqual({ path: '/datasets/new', query: { devices: 'd' } })
+    expect(actions[2].route).toEqual({ path: '/data-explorer/datasets/new', query: { devices: 'd' } })
   })
 
   it('offers access on a level whose names match the vocabulary, granted on its node', () => {

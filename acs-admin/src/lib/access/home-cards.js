@@ -9,6 +9,7 @@
  * rather than shown empty or loading for ever.
  */
 
+import { READ_OBJECT } from './i3x-access.js'
 import { Status } from './acl.js'
 import { can_read_clusters, can_see, nav_reach, rail_areas } from './sections.js'
 
@@ -28,7 +29,7 @@ export function home_blocks (c) {
     loading,
     clusters: !loading && can_read_clusters(c),
     alerts: !loading && can_see(c, 'alerts'),
-    devices: !loading && can_see(c, 'explorer'),
+    devices: !loading && c.can_any(READ_OBJECT),
     access: !loading && can_see(c, 'access'),
     areas: rail_areas(c).filter(a => a.key !== 'home' && a.items.length),
     reach: nav_reach(c),

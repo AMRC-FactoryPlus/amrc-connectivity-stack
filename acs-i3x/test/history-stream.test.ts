@@ -21,7 +21,7 @@ import { History } from "../lib/history.js";
 import { routes } from "../lib/routes.js";
 import type { ObjectTree } from "../lib/object-tree.js";
 import type { I3xVqt } from "../lib/types/i3x.js";
-import { annotatedCsv, csvTransport } from "./helpers/influx-csv.js";
+import { annotatedCsv, countQueryApi, csvTransport } from "./helpers/influx-csv.js";
 
 const T0 = Date.parse("2026-11-01T00:00:00Z");
 const START = "2026-11-01T00:00:00Z";
@@ -73,12 +73,25 @@ const vqts = (r: ReturnType<typeof rows>): I3xVqt[] =>
 /* Which measurement a history query reads. */
 const measurement = (q: string) => /_measurement"\] == "(\w+):d"/.exec(q)?.[1];
 
-function makeHistory(transport: any, opts: { queryTimeout?: number; influxConcurrency?: number } = {}) {
+/**
+ * A History reading from `transport`. Plans count the rows `count`
+ * gives for a query: by default one row, so every read goes ahead and
+ * is cut only by the cap, which is above every history here unless
+ * `historyMaxValues` says otherwise.
+ */
+function makeHistory(transport: any, opts: {
+    queryTimeout?: number;
+    influxConcurrency?: number;
+    historyMaxValues?: number;
+    count?: (query: string) => unknown[] | Promise<unknown[]>;
+} = {}) {
+    const { count = () => [{}], ...rest } = opts;
     const history = new History({
         influxUrl: "http://influx.invalid", influxToken: "", influxOrg: "o", influxBucket: "b",
-        objectTree: tree(), ...opts,
+        objectTree: tree(), historyMaxValues: 1_000_000, ...rest,
     });
     (history as any).streamTransport = transport;
+    (history as any).queryApi = countQueryApi(count as any);
     return history;
 }
 
@@ -200,17 +213,18 @@ describe("History.streamHistory", () => {
 describe("POST /v1/objects/history, streamed", () => {
     const tempRows = rows(40_000);
     const speedRows = rows(3, 100);
-    const transport = csvTransport(q => {
+    const byMeasurement = (q: string) => {
         switch (measurement(q)) {
             case "Temp": return tempRows;
             case "Speed": return speedRows;
             case "Broken": throw new HttpError(500, "Internal Server Error", "{\"message\":\"boom\"}");
             default: return [];
         }
-    }, { chunkSize: 16 * 1024 });
+    };
+    const transport = csvTransport(byMeasurement, { chunkSize: 16 * 1024 });
 
     it("sends the same object the in-memory response did, for every kind of element", async () => {
-        const h = makeHistory(transport);
+        const h = makeHistory(transport, { count: byMeasurement });
         const ids = ["temp", "speed", "dev", "empty", "secret", "nope", "broken"];
         const res = await request(app(h)).post("/v1/objects/history")
             .set("Accept-Encoding", "gzip")
@@ -239,7 +253,8 @@ describe("POST /v1/objects/history, streamed", () => {
     });
 
     it("says success when every element succeeds", async () => {
-        const res = await request(app(makeHistory(transport))).post("/v1/objects/history")
+        const res = await request(app(makeHistory(transport, { count: byMeasurement })))
+            .post("/v1/objects/history")
             .send({ elementIds: ["speed", "temp"], startTime: START, endTime: END });
         expect(res.body.success).toBe(true);
         expect(res.body.results.map((r: any) => r.result.values.length)).toEqual([3, 40_000]);

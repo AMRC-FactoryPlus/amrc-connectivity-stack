@@ -24,12 +24,12 @@ const STICK = { path: '/dev/sdb', size: 2000398934016, model: 'Ultra Fit', seria
 
 const pending = (nics, disks = [NVME]) => ({
   id: 'new', state: 'pending', online: true,
-  inventory: { serial: 'PF550F40', vendor: 'LENOVO', model: 'ThinkEdge SE30', nics, disks },
+  inventory: { serial: 'SN0A1B2C', vendor: 'LENOVO', model: 'ThinkEdge SE30', nics, disks },
 })
 
 describe('default port guesses', () => {
   it('takes the port that has an address as northbound', () => {
-    expect(suggest_north([nic('enp1s0', A), nic('enp2s0', B, true, '10.31.4.57/24')])).toBe(B)
+    expect(suggest_north([nic('enp1s0', A), nic('enp2s0', B, true, '192.0.2.57/24')])).toBe(B)
   })
 
   it('takes the only port as northbound even without an address', () => {
@@ -42,14 +42,14 @@ describe('default port guesses', () => {
   })
 
   it('with exactly two ports, makes the other one southbound', () => {
-    const v = approve_view(new_approve_form('fplus'), pending([nic('enp1s0', A, true, '10.31.4.57/24'), nic('enp2s0', B)]))
+    const v = approve_view(new_approve_form('fplus'), pending([nic('enp1s0', A, true, '192.0.2.57/24'), nic('enp2s0', B)]))
     expect(v.north).toBe(A)
     expect(v.south).toBe(B)
     expect(v.north_options.map(o => o.hint)).toEqual(['Suggested', ''])
   })
 
   it('with three ports, leaves southbound for the person to choose', () => {
-    const v = approve_view(new_approve_form(), pending([nic('enp1s0', A, true, '10.31.4.57/24'), nic('enp2s0', B), nic('enp3s0', C)]))
+    const v = approve_view(new_approve_form(), pending([nic('enp1s0', A, true, '192.0.2.57/24'), nic('enp2s0', B), nic('enp3s0', C)]))
     expect(v.north).toBe(A)
     expect(v.south).toBe(null)
   })
@@ -64,15 +64,15 @@ describe('default port guesses', () => {
 
   it('follows the cable: the guess moves when the address moves', () => {
     const form = new_approve_form()
-    let v = approve_view(form, pending([nic('enp1s0', A, true, '10.31.4.57/24'), nic('enp2s0', B)]))
+    let v = approve_view(form, pending([nic('enp1s0', A, true, '192.0.2.57/24'), nic('enp2s0', B)]))
     Object.assign(form, { north: v.north, south: v.south })
-    v = approve_view(form, pending([nic('enp1s0', A), nic('enp2s0', B, true, '10.31.4.57/24')]))
+    v = approve_view(form, pending([nic('enp1s0', A), nic('enp2s0', B, true, '192.0.2.57/24')]))
     expect([v.north, v.south]).toEqual([B, A])
   })
 
   it('stops following once the person has chosen', () => {
     const form = { ...new_approve_form(), north: B, south: A, touched: { north: true, south: true } }
-    const v = approve_view(form, pending([nic('enp1s0', A, true, '10.31.4.57/24'), nic('enp2s0', B)]))
+    const v = approve_view(form, pending([nic('enp1s0', A, true, '192.0.2.57/24'), nic('enp2s0', B)]))
     expect([v.north, v.south]).toEqual([B, A])
   })
 
@@ -86,7 +86,7 @@ describe('default port guesses', () => {
   it('never leaves one port as both northbound and southbound', () => {
     /* Southbound was chosen by hand, then the address turned up on it. */
     const form = { ...new_approve_form(), south: B, touched: { south: true } }
-    const v = approve_view(form, pending([nic('enp1s0', A), nic('enp2s0', B, true, '10.31.4.57/24'), nic('enp3s0', C)]))
+    const v = approve_view(form, pending([nic('enp1s0', A), nic('enp2s0', B, true, '192.0.2.57/24'), nic('enp3s0', C)]))
     expect(v.north).toBe(B)
     expect(v.south).toBe(null)
     expect(v.south_options.find(o => o.value === B)).toMatchObject({ disabled: true, detail: 'Already chosen as the northbound port' })
@@ -101,7 +101,7 @@ describe('default port guesses', () => {
   })
 
   it('ignores a port with no MAC address', () => {
-    const v = approve_view(new_approve_form(), pending([nic('enp1s0', A, true, '10.31.4.57/24'), nic('wlan0', '')]))
+    const v = approve_view(new_approve_form(), pending([nic('enp1s0', A, true, '192.0.2.57/24'), nic('wlan0', '')]))
     expect(v.nics.map(n => n.mac)).toEqual([A])
     expect(v.south).toBe('')
   })
@@ -146,13 +146,13 @@ describe('default disk guess', () => {
 describe('replacing a gateway', () => {
   const old = {
     id: 'old', state: 'onboarded', online: false,
-    settings: { north_mac: 'x', south_mac: 'y', south_addr: '192.168.1.200/24', admin_user: 'cell', label: 'tapeline' },
+    settings: { north_mac: 'x', south_mac: 'y', south_addr: '192.168.1.200/24', admin_user: 'cell', label: 'cell-01' },
     report: { hostname: 'fpcgw-old', north: 'enp2s0', south: 'enp1s0' },
-    onboard: { mode: 'create', cluster: { uuid: 'c', name: 'Tapeline' } },
+    onboard: { mode: 'create', cluster: { uuid: 'c', name: 'Cell01' } },
   }
 
   it('starts from the old gateway\'s port names, not the live address', () => {
-    const v = approve_view(new_approve_form(), pending([nic('enp1s0', A, true, '10.31.4.57/24'), nic('enp2s0', B), nic('enp3s0', C)]), old)
+    const v = approve_view(new_approve_form(), pending([nic('enp1s0', A, true, '192.0.2.57/24'), nic('enp2s0', B), nic('enp3s0', C)]), old)
     expect([v.north, v.south]).toEqual([B, A])
     expect(v.north_options[1].hint).toBe('Suggested')
   })
@@ -164,12 +164,12 @@ describe('replacing a gateway', () => {
   })
 
   it('falls back to the live ports when the names do not match', () => {
-    const v = approve_view(new_approve_form(), pending([nic('eno1', A, true, '10.31.4.57/24'), nic('eno2', B)]), old)
+    const v = approve_view(new_approve_form(), pending([nic('eno1', A, true, '192.0.2.57/24'), nic('eno2', B)]), old)
     expect([v.north, v.south]).toEqual([A, B])
   })
 
   it('prefills from the old settings, but not over what was typed', () => {
-    expect(old_choices(new_approve_form('fplus'), old)).toEqual({ addr: '192.168.1.200/24', admin: 'cell', note: 'tapeline' })
+    expect(old_choices(new_approve_form('fplus'), old)).toEqual({ addr: '192.168.1.200/24', admin: 'cell', note: 'cell-01' })
     const form = { ...new_approve_form('fplus'), addr: 'dhcp', touched: { addr: true, note: true } }
     expect(old_choices(form, old)).toEqual({ admin: 'cell' })
     expect(old_choices(new_approve_form(), { id: 'bare' })).toEqual({})
@@ -242,10 +242,10 @@ describe('validating the form', () => {
 
 describe('what approving sends', () => {
   it('sends the choices as the service takes them', () => {
-    const form = { ...new_approve_form('fplus'), north: A, south: B, addr: ' DHCP ', disk: '/dev/nvme0n1', admin: ' fplus ', note: ' tapeline ', keys: 'ssh-ed25519 AAAA' }
+    const form = { ...new_approve_form('fplus'), north: A, south: B, addr: ' DHCP ', disk: '/dev/nvme0n1', admin: ' fplus ', note: ' cell-01 ', keys: 'ssh-ed25519 AAAA' }
     expect(approve_body(form)).toEqual({
       north_mac: A, south_mac: B, south_addr: 'dhcp', disk: '/dev/nvme0n1',
-      admin_user: 'fplus', label: 'tapeline', ssh_keys: 'ssh-ed25519 AAAA',
+      admin_user: 'fplus', label: 'cell-01', ssh_keys: 'ssh-ed25519 AAAA',
     })
   })
 
@@ -258,15 +258,15 @@ describe('what approving sends', () => {
     const gw = pending([nic('enp1s0', A), nic('enp2s0', B)])
     const form = { ...new_approve_form('fplus'), north: A, south: B, addr: '192.168.1.200/24', disk: '/dev/nvme0n1' }
     expect(erase_lines(form, gw)).toEqual([
-      { text: 'Gateway: serial PF550F40' },
+      { text: 'Gateway: serial SN0A1B2C' },
       { text: 'Disk to erase: /dev/nvme0n1 · 256 GB · SAMSUNG MZVLB256', strong: true },
       { text: 'Northbound: enp1s0 · ' + A },
       { text: 'Southbound: enp2s0 · ' + B + ', address 192.168.1.200/24' },
       { text: 'The install erases everything on the disk. This cannot be undone.' },
     ])
-    const old = { id: 'old', report: { hostname: 'fpcgw-old' }, settings: { label: 'tapeline' } }
+    const old = { id: 'old', report: { hostname: 'fpcgw-old' }, settings: { label: 'cell-01' } }
     const lines = erase_lines({ ...form, south: '', keepName: true }, gw, old).map(l => l.text)
     expect(lines).toContain('Southbound: none')
-    expect(lines).toContain('Replaces: fpcgw-old · tapeline, keeping its hostname')
+    expect(lines).toContain('Replaces: fpcgw-old · cell-01, keeping its hostname')
   })
 })

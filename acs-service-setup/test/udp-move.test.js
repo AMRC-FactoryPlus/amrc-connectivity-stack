@@ -357,7 +357,7 @@ describe("moving UDP connections whose ports would clash on a host", () => {
     });
 
     test("an empty topology copy on the connection doesn't matter", async () => {
-        /* The Manager wrote every connection's copy empty until ACS-44,
+        /* The Manager wrote every connection's copy empty until the Manager was fixed,
          * so where each agent runs comes from its Deployment. */
         const cdb = site(configs => {
             for (const [conn] of UDP)

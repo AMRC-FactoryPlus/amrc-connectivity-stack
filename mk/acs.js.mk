@@ -4,7 +4,9 @@ ifndef .acs.js.mk
 .acs.js.mk=1
 
 base_image?=	ghcr.io/amrc-factoryplus/acs-base-js-build
-base_version?=	${git.tag}
+# The base image version, not the ACS version. Keep this in step with
+# BASE_JS_VERSION in .github/workflows/publish.yml.
+base_version?=	v4.1.0
 
 build_args+=	--build-arg base_version="${base_version}"
 

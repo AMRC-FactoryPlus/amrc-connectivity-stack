@@ -155,6 +155,10 @@
             @pick="item => closePicker(item)" @close="closePicker(null)"/>
       </div>
 
+      <div v-else-if="surface === 'datasets-tree'" class="min-h-0 flex-1 overflow-auto p-4">
+        <Datasets/>
+      </div>
+
       <div v-else class="p-10">
         <p class="text-sm text-gray-500">Unknown surface: {{ surface }}</p>
       </div>
@@ -187,6 +191,7 @@ import ScoutMapDialog from '@components/EdgeManager/Devices/OriginMapEditor/Scou
 import ScoutPicker from '@components/EdgeManager/Devices/OriginMapEditor/Scout/ScoutPicker.vue'
 import DriverCustomUI from '@components/EdgeManager/Devices/OriginMapEditor/DriverCustomUI.vue'
 import EdgeCluster from '@pages/EdgeManager/EdgeClusters/EdgeCluster.vue'
+import Datasets from '@pages/Datasets/Datasets.vue'
 import scoutV2Document from '../test/fixtures/driver-ui/scout-v2.html?raw'
 
 import { devices, drafts, schemas } from './fixtures.js'
@@ -210,7 +215,7 @@ export default {
   name: 'Preview',
 
   components: {
-    EdgeCluster,
+    EdgeCluster, Datasets,
     ComponentPickerDialog, I3xAccessButton, ISA95, PublishSchema,
     ISA95PlacementPicker, MergeISA95NodeDialog, MoveISA95NodeDialog, NewISA95NodeDialog,
     RawSchemaDialog, SchemaPicker, Schemas, SchemaEditor, Toaster,
@@ -258,6 +263,7 @@ export default {
    * page the way a user would:
    *   isa95&demo=duplicate     the tree, open, with a duplicate selected
    *   isa95&demo=add           adding an Area that already exists
+   *   isa95&empty=1&demo=first naming the first Enterprise
    *   isa95-picker&demo=warning  the picker's duplicate warning
    *   edge-cluster&demo=confirm  the Delete cluster confirmation */
   async mounted () {
@@ -285,6 +291,12 @@ export default {
       button('Expand all')?.click()
       await wait(200)
       if (demo === 'duplicate') row('NW')?.click()
+      if (demo === 'first') {
+        button('Enterprise')?.click()
+        await wait(200)
+        const input = document.activeElement
+        if (input?.tagName === 'INPUT') await type(input, 'Acme Manufacturing')
+      }
       if (demo === 'add') {
         const r = row('South Works')
         r?.click()
@@ -325,6 +337,7 @@ export default {
       if (this.surface === 'scout') return 'Edge Scout'
       if (this.surface === 'driver-ui') return 'Driver interface'
       if (this.surface === 'edge-cluster') return 'Edge cluster'
+      if (this.surface.startsWith('datasets')) return 'Datasets'
       return 'Schemas'
     },
 

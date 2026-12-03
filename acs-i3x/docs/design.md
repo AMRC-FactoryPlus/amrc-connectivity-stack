@@ -391,6 +391,27 @@ read with a few bulk `last()` queries. Every Flux query, for current values and 
 a slot in a process-wide semaphore (`I3X_INFLUX_CONCURRENCY`, default 4).
 History is only served for leaf metrics.
 
+A history read must not be able to make InfluxDB hold the whole range in
+memory, so the query has no `sort()`, which is a blocking step. InfluxDB
+already returns each series in time order. Before a request's response
+starts, each leaf's values in the range are counted per series with
+`count()`, which InfluxDB does in its storage engine. The read then
+returns at most the earliest `I3X_HISTORY_MAX_VALUES` values (default
+10,000) per leaf, through `limit()`, and i3X closes the InfluxDB request
+once it has them, as `limit()` stops InfluxDB sending but not reading. A
+leaf has several series when a tag of its values changed over time, such
+as its unit, its schema or its device's place in the hierarchy. InfluxDB
+returns those one after another, so i3X reads such a leaf a series at a
+time, each to the limit, and merges them in time order, holding at most
+twice the limit. `I3X_HISTORY_MAX_RANGE_MS` (default 0, no cap) caps the
+range one request reads, from its start. A request either limit cuts
+short is answered with HTTP 206 and a top-level `responseDetail`, as
+i3X 1.0 requires of a server-imposed limit. `/info` gives the limits in
+`capabilities.query` (`historyMaxValues`, and `historyMaxRangeMs` when
+set), beside `maxDepthCap`, so a client that gets a 206 knows that an
+element with `historyMaxValues` values was cut and reads on from its
+last timestamp.
+
 ### subscriptions.ts
 
 In-memory subscription store with SSE and sync delivery. Ownership is the
@@ -612,6 +633,8 @@ I3X_SUBSCRIPTION_TTL=300000
 I3X_SUBSCRIPTION_QUEUE_MAX=10000   # updates queued per subscription
 I3X_STALE_THRESHOLD=300000
 I3X_MAX_DEPTH_CAP=0                # 0: no cap on composition maxDepth
+I3X_HISTORY_MAX_VALUES=10000       # history values per element per request
+I3X_HISTORY_MAX_RANGE_MS=0         # 0: no cap on a history request's range
 
 # Storage and sync
 I3X_DB_PATH=/data/i3x.db           # ":memory:" also works

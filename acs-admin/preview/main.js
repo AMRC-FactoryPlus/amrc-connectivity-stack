@@ -7,6 +7,10 @@
  * client is required. Not part of the shipped application. */
 
 import '../src/assets/main.css'
+// First: the preview keeps its own browser storage, apart from the real Admin's.
+import './storage.js'
+// Then, so the pins store reads the seeded pins when it loads.
+import './datasets-seed.js'
 
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
@@ -39,6 +43,8 @@ import { useHelmChartStore } from '../src/store/useHelmChartStore.js'
 import { useDepotGatewayStore } from '../src/store/useDepotGatewayStore.js'
 import * as clusterfx from './cluster-fixtures.js'
 import * as homefx from './home-fixtures.js'
+import * as dsfx from './datasets-fixtures.js'
+import { useDatasetsStore } from '../src/store/useDatasetsStore.js'
 import { useAlertStore } from '../src/store/useAlertStore.js'
 import { useClusterOnlineStore } from '../src/store/useClusterOnlineStore.js'
 
@@ -118,6 +124,31 @@ const seed = () => {
   const surface = new URL(window.location.hash.slice(1), window.location.origin)
     .searchParams.get('surface') ?? ''
 
+  /* The Datasets fixtures, for the datasets surfaces and for the nav
+   * surface on the Datasets page. */
+  const seed_datasets = () => {
+    const ds = useDatasetsStore()
+    ds.start = async () => {}
+    ds.stop = () => {}
+    Object.assign(ds, {
+      metadataReady: true, structureReady: true, statusReady: true,
+      i3xLevels: dsfx.levels, i3xDevices: dsfx.i3xDevices, i3xReady: true, status: dsfx.status,
+    })
+    stub(useDeviceStore(), dsfx.configdb)
+    stub(useNodeStore(), [])
+    stub(useISA95Store(), dsfx.vocabulary)
+    const i3x = dsfx.make_i3x()
+    const prefix = '/preview-i3x/'
+    homefx.serve_stream(prefix, i3x.items)
+    s.client = {
+      service_url: async () => new URL(prefix, window.location.origin).toString(),
+      Fetch: { fetch: i3x.fetch, service_token: async () => 'preview' },
+      DataAccess: dsfx.data_access,
+      Directory: { fetch: async () => [404] },
+      ConfigDB: {},
+    }
+  }
+
   /* The navigation for one user: `acl` is none, empty, device, root
    * or loading (nav-fixtures.js). Root also sees the cluster tree.
    * Home, the Visualiser and Live Activity run on home-fixtures.js: i3X shows the one
@@ -157,8 +188,11 @@ const seed = () => {
       Directory: { fetch: async () => [404] },
       ConfigDB: {},
     }
+    // The real Datasets pages and ⌘K search, on the Datasets fixtures.
+    if (query.get('page') === 'datasets') seed_datasets()
     return
   }
+
   /* The edge cluster page, with its Delete cluster button. `delete` and
    * `reporting` are described in cluster-fixtures.js. */
   if (surface === 'edge-cluster') {
@@ -174,10 +208,11 @@ const seed = () => {
     return
   }
   /* The ISA-95 hierarchy surfaces write to an in-memory ConfigDB.
-   * `ro=1` shows them to someone with no edit rights. */
+   * `ro=1` shows them to someone with no edit rights, and `empty=1`
+   * starts with no hierarchy, as a fresh install does. */
   if (surface.startsWith('isa95')) {
     const store = useISA95Store()
-    stub(store, isa95fx.nodes)
+    stub(store, query.get('empty') ? [] : isa95fx.nodes)
     stub(useDeviceStore(), isa95fx.devices)
     s.client = isa95fx.make_client(store)
     const ro = new URL(window.location.hash.slice(1), window.location.origin).searchParams.get('ro')
@@ -193,6 +228,18 @@ const seed = () => {
     stub(usePrincipalStore(), i3x.principals)
     usePrincipalStore().rxsub = { unsubscribe () {} }
     s.client = i3x.i3xClient
+    return
+  }
+
+  /* The Data Explorer's Tree view (`datasets-tree`), on
+   * datasets-fixtures.js. Open in Data view shows the pinned metrics in
+   * a sheet. The tree opens down
+   * to CNC-05's spindle with three metrics pinned; `fresh=1` starts
+   * with nothing open and nothing pinned. */
+  if (surface.startsWith('datasets')) {
+    useAccessStore().check = navfx.USERS.root.check()
+    useAccessStore().start = async () => {}
+    seed_datasets()
     return
   }
 
@@ -218,4 +265,13 @@ const seed = () => {
 router.isReady().then(() => {
   seed()
   app.mount('#app')
+  if (query.get('sheet') === '1') open_sheet()
 })
+
+/* `sheet=1` opens the Tree view's pins in their sheet once the page is
+ * up, as Open in Data view does, for screenshots of the sheet. */
+function open_sheet (tries = 50) {
+  const button = [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Open in Data view')
+  if (button) button.click()
+  else if (tries > 0) setTimeout(() => open_sheet(tries - 1), 200)
+}

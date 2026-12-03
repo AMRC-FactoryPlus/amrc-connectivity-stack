@@ -1,5 +1,5 @@
 # ACS Service Client
-# Tests for the MQTT connection against the acs-local cluster
+# Tests for the MQTT connection against a local ACS install
 # Copyright 2026 University of Sheffield
 
 defmodule FPlus.MQTTACSLocalTest do

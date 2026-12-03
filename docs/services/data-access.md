@@ -674,6 +674,7 @@ Field | Rule
 `points` | Target number of buckets, 1 to 2000, default 300. Used only when `every` is absent: the server picks the smallest step that gives at most `points` buckets.
 `count` | `true` to return per-device point counts. Birth metadata (`Schema_UUID` and `Instance_UUID`) does not count.
 `mean` | Metrics to return means for. `metric` is the full Sparkplug metric name, for example `Axes/X/Load`. `type` is optional: `d`, `i`, `u`, `b` or `s`. Without `type`, the server reads every numeric type (`d`, `i`, `u`) of the metric and merges them into one series, weighted by `n`. Booleans are read only with `type: "b"`, as 0 and 1: the mean is the share of points that are true. Strings have no mean: `type: "s"` returns empty `points`. In a device request, each `mean` device must also be in `devices`.
+`prior` | `true` to return, for each `mean` metric, its newest raw point before `from`, within 30 days. A chart can then start at its left edge with the value that held there, rather than at the first change inside the window. Strings and booleans need their `type`. Only with `devices`.
 `last` | `true`, or `{"lookback": "<n>m|h|d|w"}` (default `30d`, maximum `90d`), to return each device's newest data time. Birth metadata does not count. In a dataset request, only data inside the device's windows counts, and a device whose windows all end before the lookback gets `null`.
 
 Steps up to `6h` align to UTC. `1d` and `1w` buckets start at midnight
@@ -716,6 +717,10 @@ days the clocks change.
 * `points` rows are `[start, mean, n]`. `n` is the number of raw points
   in the bucket. A client can fold a live value `v` into the newest
   bucket with `mean = (mean * n + v) / (n + 1)`.
+* `prior` is present on each metric only when requested. It is
+  `[time, value]`, the newest raw point before `from`: a number, a
+  string for `type: "s"`, or 0 or 1 for a boolean. It is `null` when the
+  metric has no point in the 30 days before `from`.
 * `count` is present only when requested. `last` is present only when
   requested, and is `null` when the device has no data in the lookback.
 * `windows` is present only for a dataset request. It lists the disjoint
@@ -778,6 +783,7 @@ Span for `count` below `1h` | 14 days
 Span for `count` at `1h` or coarser | 10 years with the coverage summary ready; 14 days without it
 Span for `mean` | 400 days
 `last` lookback | 90 days
+`prior` lookback | 30 days
 Time for one request, permission checks and waiting included | 120 seconds (`SERIES_TIMEOUT_MS`)
 Time for one query, from when it starts running | 90 seconds (`SERIES_QUERY_TIMEOUT_MS`)
 Concurrent queries | 4 (`SERIES_CONCURRENCY`)

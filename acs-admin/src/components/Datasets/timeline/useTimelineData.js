@@ -8,7 +8,7 @@ import { useServiceClientStore } from '@store/serviceClientStore.js'
 import { fetch_series } from '@/lib/datasets/api.js'
 import {
   LIMITS, LAST_LOOKBACK, STEP_MS, COVERAGE_NOTE, StripCache, series_request, chunk,
-  bucket_start, bucket_end, bucket_cells, sum_counts, strip_every, coverage_not_ready, DEVICE_STORE,
+  bucket_start, bucket_end, bucket_cells, sum_counts, strip_every, coverage_not_ready, DEVICE_STORE, merge_spans,
 } from '@/lib/datasets/series.js'
 import { t_of } from '@/lib/datasets/timeline.js'
 
@@ -24,6 +24,9 @@ const LONG_TAIL_MS = 10 * 60 * 1000
 const COVERAGE_RETRY_MS = 10 * 60 * 1000
 // "Quiet since" is costly over 30 days, so refresh it now and then.
 const LAST_MAX_AGE_MS = 3 * 60 * 1000
+// Devices per strip request, and requests in flight at once.
+const STRIP_PART = 50
+const STRIP_PARALLEL = 4
 
 /**
  * Data for the timeline's device lanes: arrival strips and every
@@ -100,21 +103,34 @@ export function useTimelineData ({ zoom, range, xWindow, rows, eqDevices }) {
     return out
   }
 
-  /* Run a count request. A "coverage summary not ready" answer turns
-   * long-range strips off for a while, quietly, and returns false. */
+  /* Run a count request. The count costs Data Access about 20 ms a
+   * device, so a few hundred devices in one request take seconds and
+   * nothing draws until it ends. The devices go in parts instead, a
+   * few at a time, lanes in view first, and each part draws as it
+   * comes back. A "coverage summary not ready" answer turns long-range
+   * strips off for a while, quietly, and returns false. */
   async function counts (cache, list, from, to) {
-    try {
-      for (const [part, s] of await request(list, { from, to, every: cache.every, count: true })) {
-        cache.put(part, from, to, s)
+    const lanes = new Set(laneDevices.value)
+    const parts = chunk([...list.filter(d => lanes.has(d)), ...list.filter(d => !lanes.has(d))], STRIP_PART)
+    let ready = true
+    const worker = async () => {
+      while (ready && parts.length) {
+        const part = parts.shift()
+        try {
+          cache.put(part, from, to, await fetch_series(sc.client, series_request({
+            devices: part, store: DEVICE_STORE, from, to, every: cache.every, count: true,
+          })))
+          tick.value++
+        }
+        catch (err) {
+          if (!coverage_not_ready(err)) throw err
+          noCoverageUntil.value = Date.now() + COVERAGE_RETRY_MS
+          ready = false
+        }
       }
     }
-    catch (err) {
-      if (!coverage_not_ready(err)) throw err
-      noCoverageUntil.value = Date.now() + COVERAGE_RETRY_MS
-      return false
-    }
-    tick.value++
-    return true
+    await Promise.all(Array.from({ length: Math.min(STRIP_PARALLEL, parts.length) }, worker))
+    return ready
   }
 
   /* Fetch what a cache lacks for these devices over [from, to), in
@@ -188,10 +204,14 @@ export function useTimelineData ({ zoom, range, xWindow, rows, eqDevices }) {
     error.value = failed ? (failed.message ?? 'The data did not load.') : null
     busy = false
     if (again) { again = false; schedule() }
+    else loadingNow.value = false
   }
 
+  // A load is waiting or running, for the loading placeholders.
+  const loadingNow = ref(false)
   let debounce = null
   function schedule () {
+    loadingNow.value = true
     clearTimeout(debounce)
     debounce = setTimeout(() => run([loadStrips, loadSelection, () => loadLasts()]), DEBOUNCE_MS)
   }
@@ -277,5 +297,16 @@ export function useTimelineData ({ zoom, range, xWindow, rows, eqDevices }) {
   // Whether lanes show strips now.
   const strips = computed(() => !waiting.value)
 
-  return { hours, strips, stripNote, deviceCells, equipmentCells, lastOf, ensure, countsFor, error }
+  /** Where a device's strip (or a collapsed level's) is still loading: [from, to] spans. */
+  function loadingSpans (device) {
+    void tick.value
+    if (!loadingNow.value || waiting.value) return []
+    return cacheFor(every.value).unloaded(device, span.value.from, span.value.to)
+  }
+  function equipmentLoading (uuid) {
+    const all = (toValue(eqDevices)[uuid] ?? []).flatMap(x => loadingSpans(x.device))
+    return merge_spans(all)
+  }
+
+  return { hours, strips, stripNote, deviceCells, equipmentCells, lastOf, ensure, countsFor, error, loadingSpans, equipmentLoading }
 }

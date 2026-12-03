@@ -21,8 +21,8 @@ import {
     LIMITS as SeriesLimits,
     SeriesError, parse_request, bucket_start, next_bucket, bucket_count,
     choose_every, merge_windows, group_by_windows, split_windows, split_metric,
-    count_query, mean_query, last_query,
-    shape_counts, shape_means, shape_last, cache_control,
+    count_query, mean_query, last_query, prior_query,
+    shape_counts, shape_means, shape_last, shape_prior, merge_runs, cache_control,
 } from "../../lib/series.js";
 
 const D1 = "11111111-1111-1111-1111-111111111111";
@@ -425,6 +425,58 @@ describe("result shaping", () => {
     test("last rows become ISO strings", () => {
         expect(shape_last([{ topLevelInstance: D1, _time: "2026-10-08T07:55:54.302Z" }]))
             .toEqual(new Map([[D1, "2026-10-08T07:55:54.302Z"]]));
+    });
+
+    test("prior asks for the newest point before the window, in storage", () => {
+        const q = prior_query({
+            bucket: "default", start: T("2026-09-08T00:00:00Z"), stop: T("2026-10-08T00:00:00Z"),
+            metrics: [
+                { device: D1, path: "Axes/X", name: "Load", type: null },
+                { device: D1, path: "", name: "Program", type: "s" },
+            ],
+        });
+        expect(q).toContain(`range(start: 2026-09-08T00:00:00.000Z, stop: 2026-10-08T00:00:00.000Z)`);
+        expect(q).toContain(`r._measurement == "Load:d"`);
+        expect(q).toContain(`r._measurement == "Program:s"`);
+        expect(q).not.toContain(`"Program:d"`);
+        expect(q).toContain("|> last()");
+        expect(prior_query({ bucket: "default", start: 0, stop: 1, metrics: [] })).toBeNull();
+    });
+
+    test("prior rows become one [ms, value] per metric, newest series first", () => {
+        const metrics = [
+            { device: D1, path: "Axes/X", name: "Load", type: null },
+            { device: D1, path: "", name: "Program", type: "s" },
+            { device: D1, path: "", name: "Running", type: "b" },
+            { device: D2, path: "", name: "Missing", type: null },
+        ];
+        const rows = [
+            { topLevelInstance: D1, path: "Axes/X", _measurement: "Load:d", _time: "2026-10-07T20:00:00Z", _value: 4 },
+            { topLevelInstance: D1, path: "Axes/X", _measurement: "Load:i", _time: "2026-10-07T23:00:00Z", _value: 7 },
+            { topLevelInstance: D1, _measurement: "Program:s", _time: "2026-10-07T22:00:00Z", _value: "O1044" },
+            { topLevelInstance: D1, _measurement: "Running:b", _time: "2026-10-07T21:00:00Z", _value: true },
+        ];
+        expect(shape_prior(rows, metrics)).toEqual([
+            [T("2026-10-07T23:00:00Z"), 7],
+            [T("2026-10-07T22:00:00Z"), "O1044"],
+            [T("2026-10-07T21:00:00Z"), 1],
+            null,
+        ]);
+    });
+
+    test("prior needs a device request", () => {
+        expect(parse_request({ ...base, prior: true }).prior).toBe(true);
+        expect(parse_request(base).prior).toBe(false);
+        expect(() => parse_request({ ...base, prior: "yes" })).toThrow(SeriesError);
+        const { devices, ...rest } = base;
+        expect(() => parse_request({ ...rest, dataset: DS, prior: true })).toThrow(/only with "devices"/);
+    });
+
+    test("merged stores keep the newer prior", () => {
+        const one = p => ({ counts: null, source: "raw", pending: [], last: null,
+            metrics: [{ device: D1, metric: "A", type: "d", unit: null, points: [], prior: p }] });
+        const out = merge_runs([one([5, 1]), one([9, 2]), one(null)]);
+        expect(out.metrics[0].prior).toEqual([9, 2]);
     });
 
     test("closed history may be cached; recent data may not", () => {

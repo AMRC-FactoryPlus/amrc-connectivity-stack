@@ -1,9 +1,9 @@
 # ACS Ingest
-# Tests for the Sparkplug path against the acs-local cluster
+# Tests for the Sparkplug path against a local ACS install
 # Copyright 2026 University of Sheffield
 
 defmodule Ingest.SparkplugACSLocalTest do
-  # Needs the acs-local cluster, edge devices publishing on it, and the
+  # Needs a local ACS install, edge devices publishing on it, and the
   # sv1warehouse keytab; see the README.
 
   use ExUnit.Case, async: false

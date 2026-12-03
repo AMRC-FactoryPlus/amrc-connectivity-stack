@@ -132,7 +132,7 @@ export const DEVICE_STORE = 'uns'
  * request reads; a dataset request reads what its dataset reads, so
  * it never sends one.
  */
-export function series_request ({ devices = null, dataset = null, from, to, every = null, points = null, count = false, mean = [], last = null, store = null }) {
+export function series_request ({ devices = null, dataset = null, from, to, every = null, points = null, count = false, mean = [], last = null, store = null, prior = false }) {
     const body = {
         from: new Date(from).toISOString(),
         to: new Date(to).toISOString(),
@@ -147,6 +147,8 @@ export function series_request ({ devices = null, dataset = null, from, to, ever
     if (count) body.count = true
     if (mean?.length) body.mean = mean
     if (last) body.last = last === true ? true : { lookback: last }
+    // Each mean metric's newest point before `from` (devices only).
+    if (prior && !dataset) body.prior = true
     return body
 }
 
@@ -213,7 +215,7 @@ export function coverage_every (from, to, { min = '1h', max = LIMITS.buckets } =
 }
 
 /** The strip step each timeline zoom prefers: one cell is 10 to 26 px. */
-export const ZOOM_STRIP_EVERY = { hours: '5m', days: '1h', weeks: '6h', years: '1d' }
+export const ZOOM_STRIP_EVERY = { seconds: '10s', minutes: '1m', hours: '5m', days: '1h', weeks: '6h', years: '1d' }
 
 /**
  * The strip step for a zoom over the span in view. Hours zoom always
@@ -223,7 +225,8 @@ export const ZOOM_STRIP_EVERY = { hours: '5m', days: '1h', weeks: '6h', years: '
  */
 export function strip_every (zoom, from, to, max = LIMITS.buckets) {
     const want = ZOOM_STRIP_EVERY[zoom] ?? '5m'
-    if (want === '5m') return want
+    // Raw counts: the fine zooms' spans are short.
+    if (STEP_MS[want] <= STEP_MS['5m']) return want
     return coverage_every(from, to, { min: want, max })
 }
 
@@ -370,7 +373,7 @@ export function good_quality (quality) {
 }
 
 /** How much raw live data a series keeps after its newest bucket. */
-export const LIVE_TAIL = { span: 10 * MIN, points: 2000 }
+export const LIVE_TAIL = { span: 2 * HOUR, points: 10000 }
 
 /** Keep the newest LIVE_TAIL of a sorted raw tail. */
 function bound_tail (tail) {
@@ -630,19 +633,26 @@ export function sparkline_path (rows, { from, to, w, h, step = false, pad = 2, r
  * at its own end, or at `until` (now) if sooner; the newest raw value
  * ends at its own time.
  */
-export function display_rows (m, every, { active = null, until = Infinity } = {}) {
+export function display_rows (m, every, { active = null, until = Infinity, prior = null, from = null } = {}) {
     const pts = m?.points ?? []
     const tail = (m?.tail ?? []).filter(([t]) => t <= until)
     if (!STEP_MS[every]) return { rows: [], step: true }
     const busy = active ?? (() => true)
     const rows = []
-    const rawFrom = tail.length ? bucket_start(tail[0][0], every) : Infinity
-    let last = null
-    if (pts.length) {
+    // Buckets that start before the first raw value draw, so a coarse
+    // bucket's mean holds until the raw values start.
+    const rawFrom = tail.length ? tail[0][0] : Infinity
+    // The value that held before the window starts the line at its left
+    // edge, rather than at the first change inside it.
+    const lead = from != null && typeof prior?.[1] === 'number' && prior[0] < from
+        && (!pts.length || pts[0][0] > from)
+    let last = lead ? prior[1] : null
+    if (pts.length || lead) {
         const means = new Map(pts.map(p => [p[0], p[1]]))
-        const lastBucket = bucket_end(pts[pts.length - 1][0], every)
+        const start = lead ? bucket_start(from, every) : pts[0][0]
+        const lastBucket = pts.length ? bucket_end(pts[pts.length - 1][0], every) : start
         const end = Math.min(Number.isFinite(until) ? until : lastBucket, rawFrom)
-        for (let t = pts[0][0], i = 0; t < end && i < 20000; t = bucket_end(t, every), i++) {
+        for (let t = start, i = 0; t < end && i < 20000; t = bucket_end(t, every), i++) {
             if (means.has(t)) {
                 last = means.get(t)
                 rows.push([t, last])
@@ -673,8 +683,6 @@ export function display_rows (m, every, { active = null, until = Infinity } = {}
  * Live, at the zoom in view
  * ------------------------------------------------------------------ */
 
-/** The coarsest bucket that still streams each value as it arrives. */
-export const STREAM_MAX_STEP = 30 * SEC
 
 /** How often a view that includes now refetches its newest bucket, at most. */
 export const TAIL_REFRESH_MS = 5 * MIN
@@ -683,17 +691,16 @@ export const TAIL_REFRESH_MS = 5 * MIN
  * How a view of [from, to] behaves at this bucket size:
  *   live:   the view includes now and keeps updating (the badge)
  *   stream: values are drawn as they arrive, from an i3X subscription,
- *           only for buckets of 30 s or less
- *   hint:   at coarser buckets, how often the line moves
+ *           at every bucket size
+ *   hint:   how often the line moves if i3X cannot stream a metric and
+ *           the newest buckets are refetched instead
  * `window_live` says the dataset's own window takes live values.
  */
 export function live_mode ({ from, to }, every, now, window_live = true) {
     const step = STEP_MS[every] ?? Infinity
     const live = !!window_live && from <= now && to >= now - step
-    const stream = live && step <= STREAM_MAX_STEP
-    let hint = null
-    if (live && !stream) hint = `Updates every ${fmt_every(Math.min(step, TAIL_REFRESH_MS))}`
-    return { live, stream, hint }
+    const hint = live ? `Updates every ${fmt_every(Math.min(step, TAIL_REFRESH_MS))}` : null
+    return { live, stream: live, hint }
 }
 
 function fmt_every (ms) {
@@ -743,9 +750,33 @@ export class SeriesCache {
         return { from: bucket_start(this.through, this.every), to: bucket_end(bucket_start(end, this.every), this.every) }
     }
 
-    /** The range to fetch to show [from, to), or null. */
-    missing (from, to, now = Date.now()) {
-        return this.book.missing(['*'], from, to, now)
+    /**
+     * What to fetch to show [from, to) for these metric keys: one range
+     * and the keys (as `devices`) that need anything in it, or null.
+     * Each key is booked on its own, so a key added later is fetched
+     * without fetching the others again.
+     */
+    missing (from, to, now = Date.now(), keys = ['*']) {
+        return this.book.missing(keys, from, to, now)
+    }
+
+    /** The start of the chunk `t` is cached in. */
+    chunk_start (t) {
+        return this.book.chunk_start(t)
+    }
+
+    /** The stretches of [from, to) never fetched for a key. */
+    unloaded (key, from, to, now = Date.now()) {
+        return this.book.unloaded(key, from, to, now)
+    }
+
+    /** A key's newest cached [t, mean] before `t`, or null. */
+    newest_before (key, t) {
+        let best = null
+        for (const [b, [mean]] of this.metrics.get(key) ?? []) {
+            if (b < t && mean != null && (best == null || b > best[0])) best = [b, mean]
+        }
+        return best
     }
 
     pieces (from, to, max = LIMITS.buckets - 1) {
@@ -779,7 +810,7 @@ export class SeriesCache {
             }
             this.counted.push([from, to])
         }
-        if (final) this.book.put(['*'], from, to, s)
+        if (final) this.book.put(keys.length ? keys : ['*'], from, to, s)
         if (Number.isFinite(s.asOf)) {
             this.asOf = Math.max(this.asOf, s.asOf)
             // An answer that reaches its asOf moves the edge on, if it
@@ -1012,6 +1043,26 @@ export class StripCache {
         }
     }
 
+    /**
+     * The stretches of [from, to) never fetched for a device (or key),
+     * as merged [from, to] spans, up to `now`. A chunk fetched before,
+     * even one due to be fetched again, has data and is left out.
+     */
+    unloaded (device, from, to, now = Date.now()) {
+        const have = this.loaded.get(device)
+        const end = Math.min(to, now)
+        const out = []
+        for (const c of this.chunks(from, end)) {
+            if (have?.has(c)) continue
+            const a = Math.max(c, from), b = Math.min(this.chunk_end(c), end)
+            if (a >= b) continue
+            const last = out[out.length - 1]
+            if (last && last[1] >= a) last[1] = b
+            else out.push([a, b])
+        }
+        return out
+    }
+
     /** Sorted [start, n] rows for a device over [from, to). */
     get (device, from = -Infinity, to = Infinity) {
         const m = this.counts.get(device)
@@ -1092,12 +1143,6 @@ export function device_status (status, last, now = Date.now(), quiet_after = QUI
     return { state: 'live', label: 'Live', dot: 'bg-green-500', text: 'text-green-700', since: null }
 }
 
-/** The amber note on a quiet device lane. */
-export function quiet_note (last, now = Date.now()) {
-    if (last === null) return 'No data in the last 30 days'
-    return `No data since ${fmt_since(last, now)}`
-}
-
 /* ------------------------------------------------------------------
  * i3X leaf IDs (design 1.4)
  *
@@ -1108,14 +1153,15 @@ export function quiet_note (last, now = Date.now()) {
  * ------------------------------------------------------------------ */
 
 // Keys i3X treats as metadata, not as objects.
-const I3X_METADATA_KEYS = new Set([
+export const I3X_METADATA_KEYS = new Set([
     'Schema_UUID', 'Instance_UUID', 'Method', 'Address', 'Path',
     'Documentation', 'Sparkplug_Type', 'Record_To_Historian',
     'Eng_Unit', 'Eng_Low', 'Eng_High', 'Deadband', 'Tooltip',
     'Value', 'value',
 ])
 
-function has_children (entry) {
+/** Whether i3X walks into an origin map entry, as an object. */
+export function has_children (entry) {
     for (const [k, v] of Object.entries(entry)) {
         if (I3X_METADATA_KEYS.has(k)) continue
         if (v != null && typeof v === 'object') return true
@@ -1123,7 +1169,8 @@ function has_children (entry) {
     return false
 }
 
-function i3x_id (entry, parent, key) {
+/** The elementId i3X gives an origin map entry under `parent`. */
+export function i3x_id (entry, parent, key) {
     return entry.Instance_UUID ?? uuidv5(`${parent}:${key}`, I3X_UUID_NAMESPACE)
 }
 
@@ -1372,4 +1419,60 @@ export function serial () {
         busy: () => running,
         stop () { stopped = true; next = null },
     }
+}
+
+/**
+ * What a metric's buckets in view [from, to) measured: the mean of
+ * every sample (each bucket's mean weighted by its sample count), the
+ * lowest and highest bucket means, and how many samples there were.
+ * Data Access gives bucket means, not raw extremes, so `lo` and `hi`
+ * are the lowest and highest means of the bucket size in view. Null
+ * when no bucket in view has a value.
+ *
+ * @param points  [[ms, mean|null, n]] from v1/series
+ * @returns { mean, lo, hi, n, buckets } or null
+ */
+export function view_stats (points, from, to) {
+    let sum = 0, n = 0, lo = Infinity, hi = -Infinity, buckets = 0
+    for (const p of points ?? []) {
+        const [t, v, c] = p
+        if (t < from || t >= to || v == null || !Number.isFinite(v)) continue
+        const k = Number.isFinite(c) && c > 0 ? c : 1
+        sum += v * k
+        n += k
+        buckets++
+        if (v < lo) lo = v
+        if (v > hi) hi = v
+    }
+    if (!buckets) return null
+    return { mean: sum / n, lo, hi, n, buckets }
+}
+
+/**
+ * [from, to] spans less the [from, to] spans in `minus`, for drawing
+ * loading placeholders only where there is nothing yet.
+ */
+export function spans_less (spans, minus) {
+    let out = spans.map(([a, b]) => [a, b])
+    for (const [ma, mb] of minus ?? []) {
+        const next = []
+        for (const [a, b] of out) {
+            if (mb <= a || ma >= b) { next.push([a, b]); continue }
+            if (ma > a) next.push([a, ma])
+            if (mb < b) next.push([mb, b])
+        }
+        out = next
+    }
+    return out
+}
+
+/** Sorted, merged [from, to] spans. */
+export function merge_spans (spans) {
+    const out = []
+    for (const [a, b] of [...spans].sort((x, y) => x[0] - y[0])) {
+        const last = out[out.length - 1]
+        if (last && last[1] >= a) last[1] = Math.max(last[1], b)
+        else out.push([a, b])
+    }
+    return out
 }

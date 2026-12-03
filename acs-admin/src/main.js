@@ -60,7 +60,6 @@ import DatasetPage from '@pages/Datasets/DatasetPage.vue';
 import DatasetBuilder from '@pages/Datasets/DatasetBuilder.vue';
 import DatasetCompare from '@pages/Datasets/DatasetCompare.vue';
 import DatasetAddons from '@pages/Datasets/AddonsPage.vue';
-import Kiosk from '@pages/Datasets/Kiosk.vue';
 import { load_login, save_login } from '@/lib/saved-login.js';
 import { oidc_session } from '@/lib/oidc.js';
 
@@ -88,13 +87,10 @@ const routes = [
     },
   },
   {
+    /* The Data Explorer replaced the i3X Explorer page. Old links
+     * (?object=<elementId>) open the tree at the object. */
     path: '/explorer',
-    component: () => import('@pages/Explorer/Explorer.vue'),
-    meta: {
-      section: 'explorer',
-      name: 'Explorer',
-      icon: 'compass',
-    },
+    redirect: to => ({ path: '/data-explorer/hierarchy', query: to.query.object ? { select: to.query.object } : {} }),
   },
   {
     /* Loaded on demand: only its page draws the graph. */
@@ -296,62 +292,93 @@ const routes = [
       schemaMode: 'schema'
     }
   },
+  /* The Data Explorer: the Hierarchy and Datasets views, and the
+   * dataset pages under Datasets. */
   {
-    path: '/data-access',
-    redirect: '/datasets',
+    path: '/data-explorer',
+    redirect: to => ({ path: '/data-explorer/hierarchy', query: to.query }),
   },
   {
-    path: '/datasets',
+    path: '/data-explorer/hierarchy',
     component: Datasets,
     meta: {
-      name: 'Datasets',
-      icon: 'database'
+      name: 'Data Explorer',
+      icon: 'compass'
     }
   },
   {
-    path: '/datasets/new',
+    path: '/data-explorer/datasets',
+    component: Datasets,
+    meta: {
+      name: 'Data Explorer',
+      icon: 'compass'
+    }
+  },
+  {
+    path: '/data-explorer/datasets/new',
     component: DatasetBuilder,
     meta: {
       section: 'datasets',
-      name: 'Datasets',
-      icon: 'database'
+      name: 'Data Explorer',
+      icon: 'compass'
     }
   },
   {
-    path: '/datasets/compare',
+    path: '/data-explorer/datasets/compare',
     component: DatasetCompare,
     meta: {
       section: 'datasets',
-      name: 'Datasets',
-      icon: 'database'
+      name: 'Data Explorer',
+      icon: 'compass'
     }
   },
   {
-    path: '/datasets/add-ons',
+    path: '/data-explorer/datasets/add-ons',
     component: DatasetAddons,
     meta: {
       section: 'datasets',
-      name: 'Datasets',
-      icon: 'database'
+      name: 'Data Explorer',
+      icon: 'compass'
     }
   },
   {
-    path: '/datasets/:uuid/edit',
+    path: '/data-explorer/datasets/:uuid/edit',
     component: DatasetBuilder,
     meta: {
       section: 'datasets',
-      name: 'Datasets',
-      icon: 'database'
+      name: 'Data Explorer',
+      icon: 'compass'
     }
   },
   {
-    path: '/datasets/:uuid/:tab?',
+    path: '/data-explorer/datasets/:uuid/:tab?',
     component: DatasetPage,
     meta: {
       section: 'datasets',
-      name: 'Datasets',
-      icon: 'database'
+      name: 'Data Explorer',
+      icon: 'compass'
     }
+  },
+  /* Old addresses. /datasets was the section, with ?view=timeline or
+   * ?view=list for the other views; dataset pages were under it. */
+  {
+    path: '/data-access',
+    redirect: '/data-explorer/hierarchy',
+  },
+  {
+    path: '/datasets',
+    redirect: to => {
+      const { view, ...query } = to.query
+      return { path: view === 'timeline' || view === 'list' ? '/data-explorer/datasets' : '/data-explorer/hierarchy', query }
+    },
+  },
+  {
+    path: '/datasets/pinned',
+    redirect: '/data-explorer/hierarchy',
+  },
+  {
+    path: '/datasets/:rest(.*)',
+    redirect: to => ({ path: `/data-explorer/datasets/${to.params.rest}`, query: to.query }),
   },
   {
     path: '/gateway-depot',
@@ -370,16 +397,6 @@ const routes = [
       section: 'gateway_depot',
       name: 'Gateway Depot',
       icon: 'warehouse'
-    }
-  },
-  {
-    // Full screen, for a tablet next to the equipment.
-    path: '/kiosk/:equipment?',
-    component: Kiosk,
-    meta: {
-      name: 'Kiosk',
-      icon: 'tablet-screen-button',
-      kiosk: true,
     }
   }
 ]

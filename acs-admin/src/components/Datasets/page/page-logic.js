@@ -342,9 +342,10 @@ export function stale_pins (keys, devices) {
  * Pins for metrics that can no longer be charted are left out. When
  * `devices` (the dataset's resolved device UUIDs) is given, pins for
  * any other device are left out too: the service refuses a request
- * that charts a device the dataset does not cover.
+ * that charts a device the dataset does not cover. With `text`, text
+ * metrics are kept, marked `text: true`, to draw as states.
  */
-export function pinned_entries (keys, deviceByUuid, devices = null) {
+export function pinned_entries (keys, deviceByUuid, devices = null, { text = false } = {}) {
     const have = devices ? new Set(devices) : null
     const out = []
     for (const key of keys) {
@@ -352,8 +353,10 @@ export function pinned_entries (keys, deviceByUuid, devices = null) {
         if (have && !have.has(device)) continue
         const dev = deviceByUuid[device]
         const m = dev?.metrics?.find(x => x.path === path)
-        if (m && !chartable(m.type)) continue
+        const is_text = !!m && !chartable(m.type)
+        if (is_text && !text) continue
         out.push({
+            text: is_text,
             key,
             device,
             path,

@@ -5,8 +5,7 @@
  * lib/java-service-client already implements the keytab login,
  * GSSCredential caching, lifetime-aware refresh and retry-on-fault
  * pattern (see FPGssPrincipal._withCreds). We delegate to it rather
- * than duplicating the logic in the SPI - this is the wiring the
- * original "Phase 4" TODOs in the SPI source point at.
+ * than duplicating the logic in the SPI.
  *
  * The lib API is RxJava-based; the SPI surface is plain synchronous
  * method calls. We bridge with Single.blockingGet(). Each SPNEGO

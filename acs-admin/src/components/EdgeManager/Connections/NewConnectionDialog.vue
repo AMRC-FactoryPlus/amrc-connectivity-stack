@@ -37,7 +37,11 @@
                 <SelectItem v-for="driver in sortedDrivers" :value="driver.uuid" :key="driver.uuid">
                   <div class="flex items-center justify-between gap-2">
                     <div class="font-medium">{{driverLabel(driver)}}</div>
-                    <div v-if="driver.definition?.hidden" class="text-gray-400">Retired</div>
+                    <!-- A hidden built-in driver is retired. A hidden
+                       - driver with an image has not been released. -->
+                    <div v-if="driver.definition?.hidden" class="text-gray-400">
+                      {{ driver.definition.image ? 'Hidden' : 'Retired' }}
+                    </div>
                     <div v-else-if="driver.definition?.image" class="flex items-center justify-center gap-1.5 text-gray-400">
                       <i class="fa-solid fa-cube text-sm"></i>
                       <div>Split</div>
@@ -220,6 +224,11 @@ import { useAccessStore } from '@store/useAccessStore.js'
 import { can_delete_connection, can_edit_connection, can_new_connection } from '@/lib/access/perms-edge.js'
 import { driverByUuid, driverChoices, driverLabel } from '@utils/driverChoices.js'
 import { connection_name_hint, connection_name_problem } from '@/lib/edge-names.js'
+
+/* The format a new connection starts with. Most drivers send JSON, and
+ * the Edge Agent has no parser for "Defined by Protocol", so a
+ * connection left on it shows no data. */
+const NEW_PAYLOAD_FORMAT = "JSON";
 
 const PAYLOAD_FORMATS = [
   "Defined by Protocol",
@@ -413,7 +422,7 @@ export default {
     if (!this.formData) {
       debug_log('Initializing formData')
       this.formData = {
-        payloadFormat: "Defined by Protocol"
+        payloadFormat: NEW_PAYLOAD_FORMAT
       }
     }
 
@@ -558,7 +567,7 @@ export default {
 
       // Initialize with default payload format
       this.formData = {
-        payloadFormat: "Defined by Protocol"
+        payloadFormat: NEW_PAYLOAD_FORMAT
       }
 
       if (!this.selectedDriver?.definition?.schema?.properties) return
@@ -618,7 +627,7 @@ export default {
       this.name = null
       this.pollInt = 1000 // Reset to default 1000ms
       this.formData = {
-        payloadFormat: "Defined by Protocol"
+        payloadFormat: NEW_PAYLOAD_FORMAT
       }
       this.hostPaths = []
       this.showHostPaths = false
@@ -844,7 +853,7 @@ export default {
       showHostPaths: false,
       pollInt: 1000, // Default to 1000ms (1 second)
       formData: {
-        payloadFormat: "Defined by Protocol"
+        payloadFormat: NEW_PAYLOAD_FORMAT
       },
       PAYLOAD_FORMATS,
       isSubmitting: false,

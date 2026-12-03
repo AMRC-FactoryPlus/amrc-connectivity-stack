@@ -22,7 +22,7 @@ import { SparkplugDevice }
 import { NodeMonitor, State }   from "../lib/monitor/node.js";
 
 const NODE      = "d0b02634-54e5-4ffa-a218-03e802ed6cad";
-const AGENT     = "AMRC-Central/Bristol";
+const AGENT     = "Site-A/Cell-01";
 const DEVICE    = `${AGENT}/Lamp-1`;
 const INTERVAL  = 100;
 
@@ -50,7 +50,7 @@ class Harness {
             debug,
             ConfigDB: {
                 get_config: async () =>
-                    ({ group_id: "AMRC-Central", node_id: "Bristol" }),
+                    ({ group_id: "Site-A", node_id: "Cell-01" }),
             },
             CmdEsc: {
                 rebirth: async addr => {

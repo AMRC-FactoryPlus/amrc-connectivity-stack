@@ -446,11 +446,23 @@ export const ZOOMS = {
     years: { label: 'Years', px_per_hour: 0.12, span: 2 * 365 * DAY, step: 91 * DAY },
 }
 
+/**
+ * The Tree view's zooms: the timeline's, with Seconds and Minutes
+ * before Hours at the Data tab's scales (CHART_ZOOMS). A fine zoom's
+ * track runs between whole hours, not whole days, or it would be
+ * hundreds of thousands of pixels wide.
+ */
+export const TREE_ZOOMS = {
+    seconds: { label: 'Seconds', px_per_hour: 12000, span: 3 * HOUR,  step: 10 * 60 * 1000, fine: true },
+    minutes: { label: 'Minutes', px_per_hour: 1000,  span: 12 * HOUR, step: HOUR,           fine: true },
+    ...ZOOMS,
+}
+
 /** The track's time range and scale around a centre time. */
 export function track_range (zoom, centre) {
-    const z = ZOOMS[zoom]
-    const start = london_start_of_day(centre - z.span)
-    const end = london_start_of_day(centre + z.span + DAY)
+    const z = TREE_ZOOMS[zoom] ?? ZOOMS.hours
+    const start = z.fine ? Math.floor((centre - z.span) / HOUR) * HOUR : london_start_of_day(centre - z.span)
+    const end = z.fine ? Math.ceil((centre + z.span) / HOUR) * HOUR : london_start_of_day(centre + z.span + DAY)
     const px_per_ms = z.px_per_hour / HOUR
     return { start, end, px_per_ms, width: Math.round((end - start) * px_per_ms) }
 }
@@ -464,7 +476,18 @@ export function track_range (zoom, centre) {
 export function ticks (zoom, range) {
     const out = []
     const x = t => Math.round((t - range.start) * range.px_per_ms)
-    if (zoom === 'hours' || zoom === 'days') {
+    if (zoom === 'seconds' || zoom === 'minutes') {
+        // Seconds: every minute. Minutes: every 5 minutes. Major on the hour.
+        const every = (zoom === 'seconds' ? 1 : 5) * 60 * 1000
+        for (let t = Math.ceil(range.start / every) * every; t < range.end; t += every) {
+            const p = parts_of(t, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+            const major = p.minute === '00'
+            out.push(major && p.hour === '00'
+                ? { t, x: x(t), label: fmt_day(t), major: true }
+                : { t, x: x(t), label: `${p.hour}:${p.minute}`, major })
+        }
+    }
+    else if (zoom === 'hours' || zoom === 'days') {
         const every = zoom === 'hours' ? 1 : 6
         // Step through real hours (London is a whole number of hours from
         // UTC) and label each with the London clock. On a clock-change
@@ -504,7 +527,7 @@ export function ticks (zoom, range) {
 
 /** Label for the centre of the view, following the zoom. */
 export function centre_label (zoom, centre, now = Date.now()) {
-    if (zoom === 'hours') {
+    if (zoom === 'hours' || zoom === 'minutes' || zoom === 'seconds') {
         const key = london_date_key(centre)
         if (key === london_date_key(now)) return `Today, ${fmt_day(centre)}`
         if (key === london_date_key(now - DAY)) return `Yesterday, ${fmt_day(centre)}`

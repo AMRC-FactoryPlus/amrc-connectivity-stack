@@ -38,6 +38,20 @@ def test_driver_init(basic_driver_instance, mock_handler_class):
     assert basic_driver_instance.addrs == {}
     assert basic_driver_instance.topics == {}
 
+@pytest.mark.asyncio
+async def test_driver_reconnects_after_seconds(basic_driver_instance, mocker):
+    """
+    The reconnect delay is in seconds, as asyncio.sleep takes it, and
+    defaults to 5 like the JS and Rust driver libraries.
+    """
+    sleep = mocker.patch("asyncio.sleep", new=AsyncMock())
+    basic_driver_instance.connect_handler = AsyncMock()
+
+    await basic_driver_instance.reconnect_handler()
+
+    sleep.assert_awaited_once_with(5)
+    basic_driver_instance.connect_handler.assert_awaited_once()
+
 def test_driver_topic(basic_driver_instance):
     """
     Test that the driver can construct topics.

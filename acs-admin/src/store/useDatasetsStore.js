@@ -58,6 +58,9 @@ export const useDatasetsStore = defineStore('datasets', {
         // (devices_from_tree). People who cannot read the ConfigDB's
         // device list can still build datasets from these.
         i3xDevices: [],
+        // The ISA-95 levels i3X shows, for the Tree view:
+        // [{ elementId, displayName, parentId }].
+        i3xLevels: [],
         i3xReady: false,
         i3xError: null,
     }),
@@ -135,10 +138,12 @@ export const useDatasetsStore = defineStore('datasets', {
                 const node = nodeByUuid[info.node]
                 const addr = node?.sparkplugAddress
                 const metrics = historised_metrics(om)
-                const sparkplug = info.sparkplugName ?? null
+                /* The Edge Agent publishes the device under its name,
+                 * so that is its Sparkplug device ID. */
+                const sparkplug = d.name && d.name !== 'UNKNOWN' ? d.name : null
                 return {
                     uuid: d.uuid,
-                    name: d.name && d.name !== 'UNKNOWN' ? d.name : (sparkplug ?? d.uuid.slice(0, 8)),
+                    name: sparkplug ?? info.sparkplugName ?? d.uuid.slice(0, 8),
                     sparkplug,
                     address: addr && sparkplug ? `${addr.group_id}/${addr.node_id}/${sparkplug}` : null,
                     site: path[1] ?? null,
@@ -354,6 +359,9 @@ export const useDatasetsStore = defineStore('datasets', {
                         related.push(...await i3x.getRelatedBulk(ids.slice(i, i + I3X_LEVELS_PER_CALL), HAS_CHILDREN))
                     }
                     this.i3xDevices = devices_from_tree(levels, related)
+                    this.i3xLevels = levels
+                        .filter(l => l?.elementId)
+                        .map(l => ({ elementId: l.elementId, displayName: l.displayName, parentId: l.parentId ?? null }))
                     this.i3xError = null
                 }
                 catch (err) {

@@ -93,6 +93,10 @@ const place = ref(text_param(route.query.site) ?? 'all')
  * unless the address says flash=off. The table's edge flash and the
  * cards' flash stay either way. */
 const flashes = ref(route.query.flash !== 'off')
+/* controls=hidden takes away the bar of site chips and buttons, for a
+ * wall display. It comes only from the address, since nothing on the
+ * page can bring the bar back. */
+const controls = ref(route.query.controls !== 'hidden')
 const order = shallowRef([])
 /* Each device's rate as last worked out, every SORT ms. A device that
  * has none yet, at first or when it first sends, gets one worked out
@@ -299,6 +303,7 @@ watch(() => route.query, q => {
   if (STREAMS.includes(q.stream)) show_stream.value = q.stream !== 'hidden'
   place.value = text_param(q.site) ?? 'all'
   flashes.value = q.flash !== 'off'
+  controls.value = q.controls !== 'hidden'
 })
 
 function toggle_stream () {
@@ -442,7 +447,7 @@ onBeforeUnmount(() => {
 <template>
   <div class="flex flex-col flex-1">
     <div v-if="devices" class="flex flex-col gap-4 p-4 lg:p-0">
-      <div class="flex flex-wrap items-center justify-between gap-3">
+      <div v-if="controls" class="flex flex-wrap items-center justify-between gap-3">
         <div v-if="places.length > 1 || place !== 'all'" role="group" aria-label="Filter by site" class="flex flex-wrap items-center gap-2">
           <button v-for="c in [{ key: 'all', label: 'All sites', n: heard.length }, ...places]" :key="c.key"
               type="button" :aria-pressed="place === c.key"
@@ -494,7 +499,7 @@ onBeforeUnmount(() => {
       <ActivityCards v-else-if="view === 'cards'" ref="cards" :rows="shown" :paused="paused"/>
       <div v-else class="flex flex-wrap items-start gap-4">
         <ActivityTable ref="table" class="flex-[999_1_36rem] min-w-0" :rows="shown" :paused="paused"/>
-        <div v-if="show_stream" class="flex min-w-0 flex-[1_1_22rem] flex-col gap-4 lg:sticky lg:top-0 lg:max-h-[calc(100vh-7rem)]">
+        <div v-if="show_stream" class="flex min-w-0 flex-[1_1_22rem] flex-col gap-4 lg:sticky lg:top-0" :class="controls ? 'lg:max-h-[calc(100vh-7rem)]' : 'lg:max-h-[calc(100vh-4rem)]'">
           <ActivityRate class="shrink-0" :bands="bands" :total="total" :place="place"
               :end="series.end" :step="SERIES_STEP_MS" @pick="pick_site"/>
           <ActivityStream class="min-h-64 flex-1" :events="stream" :flashes="flashes" @flashes="flashes = $event"/>

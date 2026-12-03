@@ -232,8 +232,12 @@ describe('lane lines', () => {
 describe('latest values', () => {
   it('words numbers, booleans and text', () => {
     expect(fmt_value(11977)).toBe('11,977')
-    expect(fmt_value(11632.756)).toBe('11,633')
-    expect(fmt_value(38.6912)).toBe('38.69')
+    expect(fmt_value(11632.756)).toBe('11,632.756')
+    expect(fmt_value(38.6912)).toBe('38.6912')
+    // A float32 widened to a double shows as the device sent it.
+    expect(fmt_value(Math.fround(20.6))).toBe('20.6')
+    expect(fmt_value(0.1 + 0.2)).toBe('0.30000000000000004')
+    expect(fmt_value(-40)).toBe('-40')
     expect(fmt_value(true)).toBe('True')
     expect(fmt_value('O1044')).toBe('O1044')
     expect(fmt_value(null)).toBe('')

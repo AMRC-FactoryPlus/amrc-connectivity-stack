@@ -216,7 +216,7 @@ import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
-import { state_bands, fmt_value } from '@/lib/datasets/tree.js'
+import { state_bands, fmt_value, raw_number } from '@/lib/datasets/tree.js'
 import { useTextStates } from './useTextStates.js'
 import { useDatasetsStore } from '@store/useDatasetsStore.js'
 import { useServiceClientStore } from '@store/serviceClientStore.js'
@@ -483,7 +483,7 @@ const future = computed(() => {
 
 const unitOf = e => series.value?.metrics[e.key]?.unit ?? e.unit ?? ''
 
-const num = v => Math.abs(v) >= 1000 ? v.toFixed(0) : String(+v.toPrecision(4))
+const num = raw_number
 
 /* The text alternative for a chart row: the metric and its newest value. */
 function describe (e) {

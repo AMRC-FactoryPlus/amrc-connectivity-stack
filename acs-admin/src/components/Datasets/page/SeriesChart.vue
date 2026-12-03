@@ -18,6 +18,7 @@ import { GridComponent, TooltipComponent } from 'echarts/components'
 import { CanvasRenderer } from 'echarts/renderers'
 import { fmt_time } from '@/lib/datasets/model.js'
 import { y_range, gap_joins } from '@/lib/datasets/series.js'
+import { raw_number } from '@/lib/datasets/tree.js'
 
 use([CanvasRenderer, LineChart, GridComponent, TooltipComponent])
 
@@ -36,7 +37,7 @@ const props = defineProps({
 })
 
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
-const num = v => typeof v === 'number' ? (Math.abs(v) >= 1000 ? v.toFixed(0) : +v.toPrecision(4)) : v
+const num = v => typeof v === 'number' ? raw_number(v) : v
 
 const option = computed(() => ({
   animation: false,

@@ -492,16 +492,29 @@ export function line_path (rows, { from, to, width, height, step = false, pad = 
     return d
 }
 
-const NUMBER = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 3 })
-const SIGNIFICANT = new Intl.NumberFormat('en-GB', { maximumSignificantDigits: 4 })
+const RAW = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 20 })
 
-/** A metric's latest value as the tree shows it. */
+/**
+ * A number as it was sent, never rounded. Sparkplug Float values reach
+ * the browser widened to doubles (20.6 as 20.600000381469727), so a
+ * value that is exactly a float32 shows as the shortest decimal that is
+ * the same float32. Anything else shows every digit the double holds.
+ */
+export function raw_number (v) {
+    if (typeof v !== 'number' || !Number.isFinite(v)) return String(v)
+    if (!Number.isInteger(v) && Math.fround(v) === v) {
+        for (let p = 1; p <= 9; p++) {
+            const s = +v.toPrecision(p)
+            if (Math.fround(s) === v) return RAW.format(s)
+        }
+    }
+    return RAW.format(v)
+}
+
+/** A metric's latest value as the tree shows it, numbers unrounded. */
 export function fmt_value (v) {
     if (v == null) return ''
-    if (typeof v === 'number') {
-        if (!Number.isFinite(v)) return String(v)
-        return Math.abs(v) >= 1000 || Number.isInteger(v) ? NUMBER.format(Math.round(v)) : SIGNIFICANT.format(v)
-    }
+    if (typeof v === 'number') return raw_number(v)
     if (typeof v === 'boolean') return v ? 'True' : 'False'
     if (typeof v === 'object') return JSON.stringify(v)
     return String(v)

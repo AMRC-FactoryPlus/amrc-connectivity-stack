@@ -147,7 +147,8 @@
                       class="pointer-events-none absolute"
                       :class="sk.kind === 'line' ? 'skel-line top-[7px] h-3.5'
                         : sk.kind === 'text' ? 'skel-strip top-[7px] h-3.5'
-                        : row.kind === 'device' ? 'skel-strip top-[9px] h-2.5' : 'skel-strip top-[11px] h-1.5'"
+                        : row.kind === 'device' ? 'skel-strip top-[9px] h-2.5'
+                        : row.kind === 'component' ? 'skel-strip skel-purple top-[11px] h-1.5' : 'skel-strip top-[11px] h-1.5'"
                       :style="{ left: `${c.x}px`, width: `${c.w}px` }"></span>
               </template>
               <!-- Data arrived: a device, or every device under a level. -->

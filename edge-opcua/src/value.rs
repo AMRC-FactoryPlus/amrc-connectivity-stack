@@ -8,7 +8,7 @@
 //! node-opcua decoded, as a JS value, and the agent used it as it was.
 //! This driver publishes `{"value": v, "timestamp": ms}` for each
 //! address instead (see "Decoded-value drivers" in
-//! `acs-edge/docs/edge-split.md`), and the device's payload format is
+//! `docs/reference/edge-driver-protocol.md`), and the device's payload format is
 //! JSON with an empty path. The agent passes a JSON value that is not
 //! a string through as it is, and parses a string for the metric's
 //! type. So each value is written as the JSON form of what node-opcua

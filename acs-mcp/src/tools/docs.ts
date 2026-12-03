@@ -159,7 +159,7 @@ export function registerDocsTools(server: McpServer): void {
         "read_doc",
         "Read the contents of a specific ACS documentation file from GitHub.",
         {
-            path: z.string().describe("Path to the doc file relative to docs/ (e.g., 'architecture/overview.md')"),
+            path: z.string().describe("Path to the doc file relative to docs/ (e.g., 'concepts/how-acs-works.md')"),
         },
         async ({ path }) => {
             try {

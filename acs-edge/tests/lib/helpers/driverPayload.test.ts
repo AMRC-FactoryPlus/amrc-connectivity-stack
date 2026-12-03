@@ -10,7 +10,7 @@
  * The device uses payloadFormat JSON and the metric has an empty path.
  * These tests pin down how each Sparkplug type survives the trip from
  * that payload, through the agent's parser, to a Sparkplug payload and
- * back. docs/edge-split.md records the results. */
+ * back. docs/reference/edge-driver-protocol.md records the results. */
 
 import Long from "long";
 import * as sparkplug from "sparkplug-payload";

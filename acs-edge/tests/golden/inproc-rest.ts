@@ -7,7 +7,7 @@
  * mqtt.js rather than through lib/js-edge-driver, which is an ES
  * module this jest run cannot load. It exists to exercise the
  * harness's in-process driver path, and shows the whole protocol a
- * polled split driver needs (docs/edge-split.md) in one page.
+ * polled split driver needs (docs/reference/edge-driver-protocol.md) in one page.
  */
 
 import http from "http";

@@ -5,7 +5,7 @@
 //! The OPC UA [`Reader`], which reads the current value of the
 //! addresses on the operator's screen while the Edge Scout panel has
 //! live values turned on. The protocol is the "Values" section of
-//! `docs/architecture/edge-management/edge-scout.md`.
+//! `docs/design/edge-scout.md`.
 //!
 //! A read uses the handler's own session, as a scan does, and is one
 //! Read of the `Value` attribute of every address, split into batches

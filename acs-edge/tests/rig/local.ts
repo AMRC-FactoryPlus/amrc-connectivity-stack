@@ -23,7 +23,7 @@
  * MQTT, REST or UDP. Every chosen connection's protocol needs one: the
  * Edge Agent has no built-in connections since ACS 7. For a run with
  * the built-in connections, build the rig from a tree that still has
- * them (see docs/development/split-driver-cluster-test.md).
+ * them (see acs-edge/tests/rig/RUNBOOK.md).
  *
  * --outage stops one mock for a while during the recording, to check
  * the device goes offline and comes back.

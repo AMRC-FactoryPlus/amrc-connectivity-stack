@@ -7,7 +7,7 @@
 #
 # Commands: run-mocks, make-rig, load, remove, check, local, write,
 # batched. See
-# docs/development/split-driver-cluster-test.md.
+# acs-edge/tests/rig/RUNBOOK.md.
 
 set -e
 cmd="$1"

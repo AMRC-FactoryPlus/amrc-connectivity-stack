@@ -1,6 +1,6 @@
 # FTP edge driver (edge-ftp): reads files and directory listings from
 # FTP, FTPS and SFTP servers, and writes, deletes and renames files on
-# command. Registers the driver with the Manager, the cmdesc command
+# command. Registers the driver with the Admin, the cmdesc command
 # definitions for its file commands, and the class of files an Edge
 # Agent may fetch from the Files service for a write. No principals are
 # bound to the command permissions here; that happens per deployment.

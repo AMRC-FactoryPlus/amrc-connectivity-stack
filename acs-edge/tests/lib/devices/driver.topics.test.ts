@@ -5,7 +5,7 @@
  */
 
 /* The Edge Agent gives each address a short data topic name (see
- * docs/edge-split.md). Giving one must always finish, whatever the
+ * docs/reference/edge-driver-protocol.md). Giving one must always finish, whatever the
  * random start, and the names must stay decimal integers, unique
  * within the connection. */
 

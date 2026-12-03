@@ -1,0 +1,38 @@
+name: Feature request
+description: Suggest a new feature or a change to how ACS works.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this form to suggest a feature or a change. To talk an idea through before you write it up, post it in the [Ideas category](https://github.com/AMRC-FactoryPlus/amrc-connectivity-stack/discussions/categories/ideas) of Discussions.
+
+        Issues are public, so leave out the hostnames and other details of real installations.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What are you trying to do, and what stops you today? Describe the problem before the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: What would you like ACS to do? Say which component it affects if you know.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives
+      description: Other ways you have considered or tried, including workarounds you use now.
+    validations:
+      required: false
+  - type: textarea
+    id: other
+    attributes:
+      label: Anything else
+      description: Links, sketches or examples that help explain the request.
+    validations:
+      required: false

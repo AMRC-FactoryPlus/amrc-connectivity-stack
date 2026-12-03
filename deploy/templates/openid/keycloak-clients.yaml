@@ -1,7 +1,7 @@
 {{- if .Values.openid.enabled }}
 # Random per-key passwords for Keycloak:
-#   _bootstrap  -> initial Keycloak admin (KEYCLOAK_ADMIN_PASSWORD env
-#                  on the keycloak StatefulSet)
+#   _bootstrap  -> initial Keycloak admin (KC_BOOTSTRAP_ADMIN_PASSWORD
+#                  env on the openid Deployment)
 #   _admin      -> client_secret of the realm's admin-cli confidential
 #                  client used by service-setup for client_credentials
 #   <name>      -> client_secret for each enabled non-builtin entry in

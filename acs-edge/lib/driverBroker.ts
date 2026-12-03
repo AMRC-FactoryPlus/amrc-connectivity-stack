@@ -54,12 +54,12 @@ export class DriverBroker extends EventEmitter {
     /* Drivers that subscribed to their own write/#, by client id, with
      * the client that did it. Such a driver answers each write on
      * result/<id>, so the agent waits for the answer before it
-     * reports the value. See "Write results" in docs/edge-split.md. */
+     * reports the value. See "Write results" in docs/reference/edge-driver-protocol.md. */
     #typed:     Map<string, any> = new Map()
     /* Drivers that subscribed to their own scout topic, by client id,
      * kept in the same way. A driver only does that once it has seen
      * features.scout in an addr on its current session. See
-     * "Scouting" in docs/edge-split.md. */
+     * "Scouting" in docs/reference/edge-driver-protocol.md. */
     #scouts:    Map<string, any> = new Map()
     #driver_acl: (id: string) => ACL
 

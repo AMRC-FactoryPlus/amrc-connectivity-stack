@@ -4,9 +4,9 @@
 
 //! The OPC UA [`Scouter`], which lists the nodes a server offers so an
 //! operator can pick addresses in the Admin UI instead of typing them.
-//! The protocol is the "Scouting" section of `acs-edge/docs/edge-split.md`
+//! The protocol is the "Scouting" section of `docs/reference/edge-driver-protocol.md`
 //! and the design is "edge-opcua" in
-//! `docs/architecture/edge-management/edge-scout.md`.
+//! `docs/design/edge-scout.md`.
 //!
 //! The scan uses the handler's own session, because many PLC servers
 //! have few session slots. It walks the address space breadth first:

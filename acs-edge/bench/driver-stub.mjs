@@ -3,7 +3,7 @@
  * Stub split driver, run as a child process of run.mjs
  * Copyright 2026 University of Sheffield
  *
- * It speaks the driver side of the protocol in docs/edge-split.md
+ * It speaks the driver side of the protocol in docs/reference/edge-driver-protocol.md
  * just far enough to get the device UP, then publishes the case's
  * payloads on its data topic whenever the parent asks. It runs in its
  * own process so its CPU time is not counted against the Edge Agent.

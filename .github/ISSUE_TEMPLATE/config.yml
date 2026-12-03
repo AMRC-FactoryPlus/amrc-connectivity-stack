@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Ask a question
+    url: https://github.com/AMRC-FactoryPlus/amrc-connectivity-stack/discussions/categories/q-a
+    about: Ask how to install, configure or use ACS in GitHub Discussions.
+  - name: Getting help
+    url: https://github.com/AMRC-FactoryPlus/amrc-connectivity-stack/blob/dev/SUPPORT.md
+    about: Where to ask questions, report bugs and find the documentation.
+  - name: Report a security vulnerability
+    url: https://github.com/AMRC-FactoryPlus/amrc-connectivity-stack/security/advisories/new
+    about: Report security problems privately. Never put them in a public issue.

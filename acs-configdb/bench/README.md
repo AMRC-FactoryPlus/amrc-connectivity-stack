@@ -1,24 +1,30 @@
 # ConfigDB notify benchmark and tests
 
-This directory runs the real ConfigDB against PostgreSQL without
+The ConfigDB bench runs the real ConfigDB against PostgreSQL without
 Kerberos or an Auth service, so you can measure and test the notify
-interface on a laptop.
+interface on your own computer. Use the bench when you change
+ConfigDB's notify code or its database access. The bench is not part of
+the image.
 
 - `server.js` starts ConfigDB as `bin/api.js` does (same `Model`, routes,
   `WebAPI` and `CDBNotify`). Clients log in with fixed Bearer tokens
-  (`admin` is root; `i3x`, `auth` and `nobody` have ACLs). ACLs go
-  through the real rx-client Auth code. MQTT is off. A second port
+  (`admin` is root, and `i3x`, `auth` and `nobody` have ACLs). ACLs go
+  through the real rx-client Auth code, and MQTT is off. A second port
   (`BENCH_PORT`, default 8081) serves CPU and event-loop counters and a
   CPU profiler.
 - `load.js` opens a realistic watcher load and then onboards devices:
   - `i3x`: one WebSocket watching `DeviceInformation` and `Info` for
     every Device, `Schema` and `Info` for every Schema, and the members
-    of Device. New Devices get their own watches, as acs-i3x does.
+    of Device. New Devices get their own watches. The `i3x` load is
+    heavier than acs-i3x itself makes, because acs-i3x uses one ETag
+    SEARCH per app instead, as the
+    [i3X design](../../acs-i3x/docs/design.md#configsync-syncts)
+    describes.
   - `auth`: one WebSocket watching the members of Principal, Permission
     and each of their subclasses, and searching `Registration`.
   - `admin`: one WebSocket per `--admin-tabs`, watching the members of
     every class and searching `Info` and `Registration`, as an open
-    admin UI does.
+    Admin does.
   - Writes: for each device, `POST /v2/object`, `PUT Info` and `PUT
     DeviceInformation` (a ~4 KB document copied from an existing
     device), one device every `--interval` ms.
@@ -30,7 +36,9 @@ The tests in `../test` use the same server.
 ## Set up
 
 You need Docker. The Node image needs the PostgreSQL client library
-to build `pg-native`, which production uses.
+to build `pg-native`, which production uses. These steps use Node 24
+and PostgreSQL 16, the versions the ConfigDB CI workflow
+(`.github/workflows/acs-configdb-tests.yaml`) uses.
 
 ```sh
 cd acs-configdb
@@ -38,8 +46,8 @@ docker network create cdb-bench
 docker run -d --name cdb-bench-pg --network cdb-bench \
     -e POSTGRES_PASSWORD=pw postgres:16
 
-# A Node 22 image with the build tools for pg-native
-printf 'FROM node:22-alpine\nRUN apk add g++ make python3 krb5-dev postgresql16-dev\n' \
+# A Node 24 image with the build tools for pg-native
+printf 'FROM node:24-alpine\nRUN apk add g++ make python3 krb5-dev postgresql16-dev\n' \
     | docker build -t cdb-bench-node -
 
 # Install dependencies inside the container
@@ -65,19 +73,21 @@ docker run --rm --network cdb-bench -v "$PWD/..:/src" -w /src/acs-configdb \
     cdb-bench-node npm test
 ```
 
-`test/rx-util.test.js` needs no database. `test/notify.test.js` skips
-itself if `PGHOST` is not set. It creates new objects on every run, so
-you can run it repeatedly against the same database.
+`notify.test.js`, `class-scope.test.js` and `retire-driver.test.js`
+need the database, and skip themselves if `PGHOST` is not set. The
+other tests need no database. The database tests create new objects on
+every run, so you can run them again and again against the same
+database. CI runs the same tests on every pull request that touches
+ConfigDB.
 
 ## Run the benchmark
 
-The benchmark needs a populated database. The figures in the pull
-request used a `pg_dump` of a dev cluster's `configdb` database (2,861
-objects, 2,120 Devices, 161 classes), restored and then migrated with
-`sql/migrate.sql`:
+The benchmark needs a database with real data in it. Take a `pg_dump`
+of the `configdb` database from a test install with a few thousand
+objects, restore it, and migrate it with `sql/migrate.sql`:
 
 ```sh
-kubectl --kubeconfig ~/.kube/<cluster>.yaml -n factory-plus \
+kubectl -n <namespace> \
     exec -i postgres-1-0 -- su postgres -c "pg_dump -d configdb" > configdb.sql
 docker exec -i cdb-bench-pg psql -q -U postgres \
     -c "create role op1pgadmin" -c "create role sv1configdb" \
@@ -89,10 +99,10 @@ docker run --rm --network cdb-bench -v "$PWD/sql:/sql" -w /sql \
     postgres:16 psql -q -d postgres -f migrate.sql
 ```
 
-Each run writes new Devices, so restore the database between runs if
-you want identical starting states (for example, keep a copy with
-`create database configdb_base template configdb` and recreate
-`configdb` from it).
+If you want identical starting states, restore the database between
+runs, because each run writes new Devices. For example, keep a copy
+with `create database configdb_base template configdb` and recreate
+`configdb` from it.
 
 Start the server, then the load:
 
@@ -110,12 +120,13 @@ docker run --rm --network cdb-bench -v "$PWD/..:/src" -w /src/acs-configdb \
 docker rm -f cdb-bench-srv
 ```
 
-Add `-e VERBOSE=1` to the server to measure with full logging. Add
-`--profile /src/acs-configdb/prof.cpuprofile` to `load.js` to write a
-CPU profile of the write phase (the server writes the file, so the path
-is inside the server container). Open it in Chrome DevTools.
+To measure with full logging, add `-e VERBOSE=1` to the server. To
+write a CPU profile of the write phase, add
+`--profile /src/acs-configdb/prof.cpuprofile` to `load.js`. The server
+writes the profile, so the path is inside the server container. Open
+the profile in Chrome DevTools.
 
-`load.js` prints one line of JSON. The main fields:
+`load.js` prints one line of JSON, with these main fields:
 
 | Field | Meaning |
 |---|---|
@@ -125,3 +136,9 @@ is inside the server container). Open it in Chrome DevTools.
 | `eld_p99_ms`, `eld_max_ms` | Event-loop delay during the write phase |
 | `messages`, `bytes` | Notify messages and bytes all clients received during the write phase |
 | `subs` | Subscriptions held by each client |
+
+## Related
+
+- [`notify-search`](notify-search/README.md): the benchmark for notify SEARCH during a device import
+- [ConfigDB](../README.md)
+- [Testing](../../docs/development/testing.md)

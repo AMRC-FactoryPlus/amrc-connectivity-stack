@@ -1,3 +1,5 @@
+> This is a fork of kerlberos that ACS carries for the Elixir service client. [FORK.md](FORK.md) says where it came from and lists every patch. The rest of this page is the upstream README.
+
 kerlberos
 =========
 

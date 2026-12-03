@@ -5,7 +5,7 @@
 /* Writes to a split driver. The agent publishes each write to
  * cmd/<address>, and every published driver library takes the address
  * from the topic, so the address must arrive whole even when it
- * contains "/". See docs/edge-split.md. */
+ * contains "/". See docs/reference/edge-driver-protocol.md. */
 
 import fs from "fs";
 import net from "net";

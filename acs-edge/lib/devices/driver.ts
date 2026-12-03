@@ -48,7 +48,7 @@ function write_timeout () {
  * one DDATA (1.00 to 1.10) on one CPU or half of one, and holds a lone
  * value about 12 ms (15 ms at p99). 0 holds nothing past the current
  * turn of the event loop. DRIVER_DATA_WAIT_MS overrides it, up to MAX_DATA_WAIT.
- * See "Gathering data" in docs/edge-split.md. */
+ * See "Gathering data" in docs/reference/edge-driver-protocol.md. */
 const DATA_WAIT = 10;
 const MAX_DATA_WAIT = 100;
 
@@ -171,7 +171,7 @@ export class DriverConnection extends DeviceConnection {
              * takes the address from the topic. The address is the
              * whole rest of the topic, so it may contain "/", but it
              * can't contain the MQTT wildcards or NUL. See
-             * docs/edge-split.md. */
+             * docs/reference/edge-driver-protocol.md. */
             const addr = m.properties?.address?.value as string | undefined;
             if (!addr || !this.topics.has(addr)) {
                 err = new Error(`Address ${addr} not found`);
@@ -451,7 +451,7 @@ export class DriverConnection extends DeviceConnection {
             /* The optional parts of the protocol this agent serves. A
              * driver subscribes to scout only after it sees this on
              * its current session. See "Scouting" in
-             * docs/edge-split.md. */
+             * docs/reference/edge-driver-protocol.md. */
             features: DRIVER_FEATURES,
         };
         this.broker.publish({

@@ -118,10 +118,9 @@ spec:
               value: "true"
 
             # Initial admin user (for bootstrapping the realm via
-            # service-setup). KC_BOOTSTRAP_ADMIN_* replaced the
-            # deprecated KEYCLOAK_ADMIN vars in Keycloak 26; only
-            # consulted when the master realm has no admin yet, so this
-            # is inert on established installations.
+            # service-setup). Keycloak only reads these when the master
+            # realm has no admin yet, so they have no effect on an
+            # established installation.
             - name: KC_BOOTSTRAP_ADMIN_USERNAME
               value: _bootstrap
             - name: KC_BOOTSTRAP_ADMIN_PASSWORD

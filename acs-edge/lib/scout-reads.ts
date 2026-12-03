@@ -4,8 +4,8 @@
  * Admin UI holds a lease
  * Copyright 2026 University of Sheffield
  *
- * The design is "Values" in docs/architecture/edge-management/
- * edge-scout.md and the protocol is "Scouting" in docs/edge-split.md.
+ * The design is "Values" in docs/design/
+ * edge-scout.md and the protocol is "Scouting" in docs/reference/edge-driver-protocol.md.
  * The Admin UI sends watch and unwatch through Node Control/Scout. A
  * connection holds up to MAX_LEASES leases, each expiring lease_ms
  * after its last watch. While one is live the agent sends the driver a

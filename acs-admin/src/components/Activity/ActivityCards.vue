@@ -12,7 +12,7 @@
         :class="CARD[row.status]">
       <div class="flex items-center justify-between">
         <StatusDot :status="row.status" :still="paused"/>
-        <span class="text-xs text-slate-500" :title="`${row.count} updates since you opened this page`">
+        <span class="text-xs text-slate-500" :title="`${row.count} ${row.count === 1 ? 'update' : 'updates'} since you opened this page`">
           <span class="text-base font-semibold text-slate-900 tabular-nums">{{ row.rate_text }}</span> /min
         </span>
       </div>

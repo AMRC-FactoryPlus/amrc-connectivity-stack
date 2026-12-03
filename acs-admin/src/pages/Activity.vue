@@ -27,7 +27,7 @@ import { serviceClientReady } from '@store/useServiceClientReady.js'
 import { devices_from_tree, path_label, HAS_CHILDREN, ISA95_LEVEL_TYPE, NO_PATH } from '@/lib/datasets/i3x-devices.js'
 import { apply_items, device_points, device_status, format_value, leaf_owners } from '@/lib/home/device-data.js'
 import {
-  ago, buckets, clock, compact, new_stats, prune, rate, record, seen_at, status_of,
+  RATE_WINDOW_MS, ago, buckets, clock, compact, new_stats, prune, rate, record, seen_at, status_of,
 } from '@/lib/activity.js'
 
 const VIEWS = [
@@ -44,9 +44,11 @@ const MAX_DEPTH = 6
 /* How often the device list and values are read again, to pick up new
  * devices and repair anything the stream missed. */
 const REPAIR = 60 * 1000
-/* How often the cards and rows re-sort by rate. Not every redraw, so
- * nothing moves under the pointer. */
-const SORT = 5 * 1000
+/* How often the rates are worked out again and the cards and rows
+ * re-sort by them. Not every redraw, so the figures hold still long
+ * enough to read and nothing moves under the pointer. Each rate counts
+ * the 5 s before it (RATE_WINDOW_MS). */
+const SORT = RATE_WINDOW_MS
 /* Updates kept for the stream, and how many it shows. */
 const MAX_EVENTS = 500
 const SHOW_EVENTS = 60
@@ -75,6 +77,8 @@ const show_stream = ref(localStorage.getItem(STREAM_KEY) !== 'hidden')
 const place = ref('all')
 const selected = ref(null)
 const order = shallowRef([])
+/* Each device's rate as last worked out, every SORT ms. */
+const rates = shallowRef(new Map())
 const cards = ref(null)
 const table = ref(null)
 
@@ -153,9 +157,9 @@ const rows = computed(() => {
       location: location_of(d.path),
       explorer: explorer(d.uuid),
       status: status_of(st, t, state === 'offline'),
-      rate: rate(st, t),
+      rate: rates.value.get(d.uuid) ?? 0,
       count: st.count,
-      rate_text: compact(rate(st, t)),
+      rate_text: compact(rates.value.get(d.uuid) ?? 0),
       count_text: compact(st.count),
       ago: ago(st.last == null ? null : t - st.last),
     }
@@ -229,6 +233,13 @@ function set_view (v) {
 function toggle_stream () {
   show_stream.value = !show_stream.value
   localStorage.setItem(STREAM_KEY, show_stream.value ? 'shown' : 'hidden')
+}
+
+/* Work out every rate afresh, then sort by them. */
+function rerate () {
+  const t = Date.now()
+  rates.value = new Map([...stats].map(([u, st]) => [u, rate(st, t)]))
+  sort_rows()
 }
 
 function sort_rows () {
@@ -327,7 +338,7 @@ onMounted(async () => {
     now.value = Date.now()
     for (const st of stats.values()) prune(st, now.value)
   }, 1000)
-  sorter = setInterval(() => { if (!paused.value) sort_rows() }, SORT)
+  sorter = setInterval(() => { if (!paused.value) rerate() }, SORT)
   repair = setInterval(() => {
     if (!document.hidden)
       follow().catch(e => console.warn('Live Activity: refresh from i3X failed', e))

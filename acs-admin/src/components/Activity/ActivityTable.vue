@@ -37,7 +37,7 @@
                   :class="BAR[row.status]" :style="{ height: h }"></span>
             </div>
           </td>
-          <td class="px-3.5 py-2.5 text-right tabular-nums" :title="`${row.count} updates since you opened this page`">
+          <td class="px-3.5 py-2.5 text-right tabular-nums" :title="`${row.count} ${row.count === 1 ? 'update' : 'updates'} since you opened this page`">
             {{ row.count_text }}
           </td>
           <td class="px-3.5 py-2.5 text-right tabular-nums">

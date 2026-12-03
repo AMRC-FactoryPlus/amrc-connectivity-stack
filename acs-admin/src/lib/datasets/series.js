@@ -215,7 +215,7 @@ export function coverage_every (from, to, { min = '1h', max = LIMITS.buckets } =
 }
 
 /** The strip step each timeline zoom prefers: one cell is 10 to 26 px. */
-export const ZOOM_STRIP_EVERY = { hours: '5m', days: '1h', weeks: '6h', years: '1d' }
+export const ZOOM_STRIP_EVERY = { seconds: '10s', minutes: '1m', hours: '5m', days: '1h', weeks: '6h', years: '1d' }
 
 /**
  * The strip step for a zoom over the span in view. Hours zoom always
@@ -225,7 +225,8 @@ export const ZOOM_STRIP_EVERY = { hours: '5m', days: '1h', weeks: '6h', years: '
  */
 export function strip_every (zoom, from, to, max = LIMITS.buckets) {
     const want = ZOOM_STRIP_EVERY[zoom] ?? '5m'
-    if (want === '5m') return want
+    // Raw counts: the fine zooms' spans are short.
+    if (STEP_MS[want] <= STEP_MS['5m']) return want
     return coverage_every(from, to, { min: want, max })
 }
 

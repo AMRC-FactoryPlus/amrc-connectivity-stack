@@ -16,7 +16,7 @@
      lib/datasets/timeline.js. -->
 <template>
   <div ref="rootEl" class="flex min-h-0 flex-col gap-3" :style="{ height: fitH ? `${fitH}px` : 'calc(100svh - 6rem)' }">
-    <TimelineToolbar :zoom="zoom" :label="label" :date-value="dateValue" :now="now"
+    <TimelineToolbar :zoom="zoom" :label="label" :date-value="dateValue" :now="now" fine-zooms
                      @go="goTo" @step="stepBy" @zoom="setZoom">
       <template #actions><slot name="actions"/></template>
     </TimelineToolbar>
@@ -79,7 +79,7 @@
                   :style="{ left: `${t.x}px` }">{{ t.label }}</span>
             <span v-if="nowX != null"
                   class="absolute top-[11px] z-[1] whitespace-nowrap rounded bg-slate-900 px-1 text-[10px] font-bold text-slate-50"
-                  :style="{ left: `${nowX + 4}px` }">Now {{ fmt_clock(now) }}</span>
+                  :style="{ left: `${nowX + 4}px` }">Now {{ fmt_clock(lineNow) }}</span>
           </div>
         </div>
 
@@ -230,7 +230,7 @@ import { useLayoutStore } from '@store/layoutStore.js'
 import { open_hierarchy_search } from '@/lib/hierarchy-search.js'
 import { can_give_i3x } from '@/lib/access/perms-admin.js'
 import { explorer_actions } from '@/lib/i3x-explorer-host.js'
-import { ZOOMS, track_range, ticks, centre_label, fmt_clock, london_date_key } from '@/lib/datasets/model.js'
+import { TREE_ZOOMS as ZOOMS, track_range, ticks, centre_label, fmt_clock, london_date_key } from '@/lib/datasets/model.js'
 import {
   HEADER_H, label_w_limits, clamp_label_w, x_of, t_of, scroll_left_for, view_centre, in_track,
   visible_x, visible_ticks, make_dataset_query,
@@ -326,6 +326,7 @@ watch([zoom, open, labelWanted], () => {
 
 const nowDate = useNow({ interval: 30 * 1000 })
 const now = computed(() => nowDate.value.getTime())
+const followClock = useNow({ interval: 1000 })
 
 const centre = ref(Date.now())
 const range = computed(() => track_range(zoom.value, centre.value))
@@ -524,11 +525,13 @@ const viewCentre = computed(() => view_centre(range.value, view.left, view.width
 const label = computed(() => centre_label(zoom.value, viewCentre.value, now.value))
 const dateValue = computed(() => london_date_key(viewCentre.value))
 
+// The Now line: every second at the fine zooms, where it moves visibly.
+const lineNow = computed(() => ZOOMS[zoom.value]?.fine ? followClock.value.getTime() : now.value)
 const nowX = computed(() => {
   const r = range.value
-  return now.value >= r.start && now.value <= r.end ? x_of(now.value, r) : null
+  return lineNow.value >= r.start && lineNow.value <= r.end ? x_of(lineNow.value, r) : null
 })
-const futureX = computed(() => Math.max(0, Math.min(range.value.width, x_of(now.value, range.value))))
+const futureX = computed(() => Math.max(0, Math.min(range.value.width, x_of(lineNow.value, range.value))))
 
 // The stretch of track on screen: x and width, and the times at its ends.
 const trackView = computed(() => {
@@ -578,13 +581,26 @@ function stepBy (dir) {
 
 async function setZoom (z) {
   if (!(z in ZOOMS) || z === zoom.value) return
-  const c = frame.value ? viewCentre.value : (pending ?? now.value)
+  // Watching now: the new zoom keeps now near the right edge.
+  const t = trackView.value
+  const watching = frame.value && Date.now() >= t.from && Date.now() <= t.to
+  const c = !frame.value ? (pending ?? now.value) : watching ? Date.now() : viewCentre.value
   zoom.value = z
   centre.value = c
   pending = c
   await nextTick()
   if (frame.value) { scrollTo(c, false); pending = null }
 }
+
+/* Following now: while the view is held at now (nobody has scrolled
+ * it since), it moves with the clock, so now keeps its place even at
+ * Seconds, where it moves 3 px a second. */
+watch(followClock, () => {
+  if (!anchored || anchorFor(anchored.t) !== NOW_AT || !frame.value) return
+  const t = Date.now()
+  if (in_track(t, range.value)) scrollTo(t, false)
+  else goTo(t)
+})
 
 watch(frame, el => {
   if (!el || pending == null) return

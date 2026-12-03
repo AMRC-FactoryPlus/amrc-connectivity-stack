@@ -74,16 +74,18 @@ const props = defineProps({
   // The Data tab charts: offer the Seconds and Minutes zooms, and leave
   // out the Today and Yesterday buttons. The timeline keeps its own.
   fine: { type: Boolean, default: false },
+  // The Tree view: the Seconds and Minutes zooms too, with Today and Yesterday.
+  fineZooms: { type: Boolean, default: false },
   // What the arrows move by, when not the zoom's own step.
   stepText: { type: String, default: null },
 })
 const emit = defineEmits(['go', 'step', 'zoom'])
 
-const zooms = computed(() => props.fine ? CHART_ZOOMS : ZOOMS)
+const zooms = computed(() => props.fine || props.fineZooms ? CHART_ZOOMS : ZOOMS)
 const dateOpen = ref(false)
 const quick = computed(() => quick_dates(props.now))
 
-const STEP_LABELS = { hours: 'a day', days: 'a week', weeks: '4 weeks', years: '3 months' }
+const STEP_LABELS = { seconds: '10 minutes', minutes: 'an hour', hours: 'a day', days: 'a week', weeks: '4 weeks', years: '3 months' }
 const stepLabel = computed(() => props.stepText ?? STEP_LABELS[props.zoom] ?? '')
 
 const quickItems = computed(() => [

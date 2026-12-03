@@ -2,292 +2,386 @@
   - Copyright (c) University of Sheffield AMRC 2025.
   -->
 
+<!-- Live Activity: every device i3X shows the user, and how it is
+     sending, as cards or as a table with a live stream beside it. The
+     toggle at the top switches between them and is kept in the URL,
+     so a link opens the same view.
+     Both views read from i3X alone: the devices and their ISA-95 paths,
+     the names of their data points, their values, and a subscription
+     that streams each change. i3X shows each person only the devices
+     they may read. Update times are kept outside Vue's reactivity and
+     the page redraws once a second (lib/activity.js). -->
+<script setup>
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { Button } from '@components/ui/button'
+import ActivityCards from '@components/Activity/ActivityCards.vue'
+import ActivityTable from '@components/Activity/ActivityTable.vue'
+import ActivityStream from '@components/Activity/ActivityStream.vue'
+import StatusDot from '@components/Activity/StatusDot.vue'
+import { useI3xClient, REL } from '@/composables/useI3xClient.js'
+import { useI3xLive } from '@/composables/useI3xLive.js'
+import { serviceClientReady } from '@store/useServiceClientReady.js'
+import { devices_from_tree, path_label, HAS_CHILDREN, ISA95_LEVEL_TYPE } from '@/lib/datasets/i3x-devices.js'
+import { apply_items, device_points, device_status, format_value, leaf_owners } from '@/lib/home/device-data.js'
+import {
+  Status, STATUS_LABEL, ago, buckets, clock, new_stats, prune, rate, record, seen_at, status_of,
+} from '@/lib/activity.js'
+
+const VIEWS = [
+  { key: 'cards', label: 'Cards', icon: 'table-cells-large' },
+  { key: 'table', label: 'Table', icon: 'table-list' },
+]
+const VIEW_KEY = 'acs-admin.activity.view'
+
+/* i3X takes this many ids in one bulk call. */
+const PER_CALL = 500
+/* Branches nest one level per schema section; stop well past that. */
+const MAX_DEPTH = 6
+/* How often the device list and values are read again, to pick up new
+ * devices and repair anything the stream missed. */
+const REPAIR = 60 * 1000
+/* How often the cards and rows re-sort by rate. Not every redraw, so
+ * nothing moves under the pointer. */
+const SORT = 5 * 1000
+/* Updates kept for the stream, and how many it shows. */
+const MAX_EVENTS = 500
+const SHOW_EVENTS = 60
+const SHOW_POINTS = 3
+/* More locations than this get a menu, not a row of chips. */
+const MAX_CHIPS = 8
+
+const FLASH = {
+  cards: ['!bg-green-50 !border-green-300', 600],
+  table: ['shadow-[inset_3px_0_0_#22c55e]', 800],
+}
+
+const route = useRoute()
+const router = useRouter()
+const i3x = useI3xClient()
+
+const stored = localStorage.getItem(VIEW_KEY)
+const view = ref(VIEWS.some(v => v.key === route.query.view) ? route.query.view
+  : VIEWS.some(v => v.key === stored) ? stored : 'cards')
+
+const devices = shallowRef(null)
+const error = ref(null)
+const now = ref(Date.now())
+const paused = ref(false)
+const place = ref('all')
+const selected = ref(null)
+const order = shallowRef([])
+const cards = ref(null)
+const table = ref(null)
+
+/* Outside reactivity: these change with every update, and the page
+ * reads them on its once-a-second redraw. */
+let values = new Map()
+let owners = new Map()
+let children = new Map()
+let names = new Map()
+const stats = new Map()
+const events = []
+let seq = 0
+
+const stats_of = uuid => {
+  if (!stats.has(uuid)) stats.set(uuid, new_stats())
+  return stats.get(uuid)
+}
+
+/* The stream names only the data point that changed. Count each batch
+ * once for each device in it, as one Sparkplug message changes several
+ * values. */
+const live = useI3xLive(items => {
+  const { values: next, sent } = apply_items(values, owners, items)
+  if (!sent.size) return
+  values = next
+  const t = Date.now()
+  const by_device = new Map()
+  for (const it of items) {
+    const d = owners.get(it?.elementId)
+    if (!d) continue
+    if (!by_device.has(d)) by_device.set(d, [])
+    by_device.get(d).push(it)
+  }
+  for (const [d, its] of by_device) {
+    record(stats_of(d), t)
+    events.push({ key: ++seq, t, uuid: d, items: its })
+    if (!paused.value) {
+      const comp = view.value === 'cards' ? cards.value : table.value
+      comp?.flash(d, ...FLASH[view.value])
+    }
+  }
+  if (events.length > MAX_EVENTS) events.splice(0, events.length - MAX_EVENTS)
+}, { maxDepth: 0, name: 'ACS Admin Live Activity', tag: 'activity' })
+
+const explorer = uuid => ({ path: '/explorer', query: { object: uuid } })
+
+const rows = computed(() => {
+  const t = now.value
+  return (devices.value ?? []).map(d => {
+    const st = stats_of(d.uuid)
+    const { state } = device_status(values.get(d.uuid))
+    return {
+      uuid: d.uuid,
+      name: d.name,
+      location: path_label(d.path),
+      explorer: explorer(d.uuid),
+      status: status_of(st, t, state === 'offline'),
+      rate: rate(st, t),
+      count: st.count,
+      ago: ago(st.last == null ? null : t - st.last),
+    }
+  })
+})
+
+const places = computed(() => {
+  const counts = new Map()
+  for (const r of rows.value) counts.set(r.location, (counts.get(r.location) ?? 0) + 1)
+  return [...counts.keys()].sort().map(p => ({ key: p, label: p, n: counts.get(p) }))
+})
+
+/* In rate order, as last sorted, with a sparkline each. */
+const shown = computed(() => {
+  const rank = new Map(order.value.map((u, i) => [u, i]))
+  const list = rows.value
+    .filter(r => place.value === 'all' || r.location === place.value)
+    .sort((a, b) => (rank.get(a.uuid) ?? Infinity) - (rank.get(b.uuid) ?? Infinity) || a.name.localeCompare(b.name))
+  const bars = list.map(r => buckets(stats_of(r.uuid), now.value))
+  const max = Math.max(1, ...bars.flat())
+  return list.map((r, i) => ({
+    ...r,
+    bars: bars[i].map(v => v ? `${Math.max(10, v / max * 100)}%` : '3%'),
+  }))
+})
+
+const summary = computed(() => {
+  const n = s => rows.value.filter(r => r.status === s).length
+  return {
+    total: rows.value.length,
+    parts: [Status.Live, Status.Quiet, Status.Stale, Status.Offline, Status.NoData]
+      .map(s => ({ status: s, n: n(s), label: STATUS_LABEL[s].toLowerCase() }))
+      .filter(p => p.n || p.status === Status.Live),
+    rate: rows.value.reduce((t, r) => t + r.rate, 0),
+  }
+})
+
+const picked = computed(() => rows.value.find(r => r.uuid === selected.value) ?? null)
+
+const point_name = id => names.get(id) ?? id.slice(0, 8)
+
+/* The picked device's values, from its component tree. */
+const picked_points = computed(() => {
+  void now.value
+  if (!picked.value) return []
+  return device_points(picked.value.uuid, children, values.get(picked.value.uuid))
+    .map(p => ({ id: p.id, name: point_name(p.id), value: format_value(p.value), quality: p.quality }))
+})
+
+/* The newest updates up to the redraw, for the picked device or all. */
+const stream = computed(() => {
+  const t = now.value
+  const by = new Map((devices.value ?? []).map(d => [d.uuid, d]))
+  const out = []
+  for (let i = events.length - 1; i >= 0 && out.length < SHOW_EVENTS; i--) {
+    const e = events[i]
+    if (e.t > t || (selected.value && e.uuid !== selected.value)) continue
+    out.push({
+      key: e.key,
+      time: clock(e.t),
+      device: by.get(e.uuid)?.name ?? e.uuid.slice(0, 8),
+      points: e.items.slice(0, SHOW_POINTS).map(it => ({
+        id: it.elementId, name: point_name(it.elementId), value: format_value(it.value), quality: it.quality,
+      })),
+      more: Math.max(0, e.items.length - SHOW_POINTS),
+    })
+  }
+  return out
+})
+
+function set_view (v) {
+  view.value = v
+  localStorage.setItem(VIEW_KEY, v)
+  router.replace({ query: { ...route.query, view: v } })
+}
+
+function sort_rows () {
+  order.value = rows.value.slice()
+    .sort((a, b) => b.rate - a.rate || b.count - a.count || a.name.localeCompare(b.name))
+    .map(r => r.uuid)
+}
+
+async function chunked (ids, fn) {
+  const out = []
+  for (let i = 0; i < ids.length; i += PER_CALL)
+    out.push(...await fn(ids.slice(i, i + PER_CALL)))
+  return out
+}
+
+async function load_devices () {
+  const levels = await i3x.getObjects({ typeElementId: ISA95_LEVEL_TYPE }) ?? []
+  const ids = levels.map(l => l.elementId).filter(Boolean)
+  const related = await chunked(ids, part => i3x.getRelatedBulk(part, HAS_CHILDREN))
+  return devices_from_tree(levels, related)
+}
+
+/* The branches and data points under each new device, a level at a
+ * time, and the name of each data point: its branch, then its own. */
+async function load_trees (uuids) {
+  let frontier = uuids.filter(u => !children.has(u))
+  const fresh = [...frontier]
+  for (let depth = 0; frontier.length && depth < MAX_DEPTH; depth++) {
+    const results = await chunked(frontier, part => i3x.getRelatedBulk(part, REL.HasComponent))
+    frontier = []
+    for (const r of results) {
+      const kids = r.success ? r.result : []
+      children.set(r.elementId, kids)
+      for (const k of kids)
+        if (k.isComposition && !children.has(k.elementId)) frontier.push(k.elementId)
+    }
+  }
+  for (const u of fresh)
+    for (const p of device_points(u, children, null))
+      names.set(p.id, p.group ? `${p.group} / ${p.name}` : p.name)
+}
+
+/* Read every device's values, which also say which device each
+ * streamed data point is in and when each device last sent. */
+async function load_values (uuids) {
+  const results = await chunked(uuids, async part => (await i3x.getValueBulk(part, 0)).results)
+  const next = new Map(values)
+  for (const r of results) if (r.success) next.set(r.elementId, r.result)
+  values = next
+  owners = leaf_owners(next)
+  const t = Date.now()
+  for (const u of uuids) {
+    const { latest } = device_status(values.get(u))
+    if (latest) seen_at(stats_of(u), Math.min(Date.parse(latest), t))
+  }
+}
+
+async function follow () {
+  const list = await load_devices()
+  if (gone) return
+  const uuids = list.map(d => d.uuid)
+  await load_trees(uuids)
+  await load_values(uuids)
+  if (gone) return
+  devices.value = list
+  now.value = Date.now()
+  if (!order.value.length) sort_rows()
+  await live.watch(uuids)
+}
+
+let tick = null
+let sorter = null
+let repair = null
+let gone = false
+
+onMounted(async () => {
+  await serviceClientReady()
+  try {
+    await follow()
+  }
+  catch (e) {
+    console.warn('Live Activity: devices did not load from i3X', e)
+    error.value = 'Your devices did not load from i3X.'
+    devices.value ??= []
+  }
+  if (gone) return
+  tick = setInterval(() => {
+    if (paused.value) return
+    now.value = Date.now()
+    for (const st of stats.values()) prune(st, now.value)
+  }, 1000)
+  sorter = setInterval(() => { if (!paused.value) sort_rows() }, SORT)
+  repair = setInterval(() => {
+    if (!document.hidden)
+      follow().catch(e => console.warn('Live Activity: refresh from i3X failed', e))
+  }, REPAIR)
+})
+
+onBeforeUnmount(() => {
+  gone = true
+  clearInterval(tick)
+  clearInterval(sorter)
+  clearInterval(repair)
+})
+</script>
+
 <template>
   <div class="flex flex-col flex-1">
-    <div v-if="s.loaded && connected" id="app"
-        class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 w-full gap-1 p-1 line">
-      <div class="rounded-lg" :key="topic.path" :ref="topic.path" v-for="topic in topics">
-        <Card class="bg-transparent">
-          <CardHeader class="flex flex-row items-center justify-between space-y-0 !pb-0">
-            <CardTitle class="text-sm font-medium">
-              <div v-if="topic.device"
-                  class="text-xs line-clamp-1"
-                  :class="pendingDeletions[topic.path] ? 'text-white' : 'text-gray-500'">{{topic.node}}/{{topic.group}}
-              </div>
-              <div v-else
-                  class="text-xs line-clamp-1"
-                  :class="pendingDeletions[topic.path] ? 'text-white' : 'text-gray-400'">{{topic.group}}
-              </div>
-            </CardTitle>
-            <div class="flex-0 p-1 px-2 flex items-center justify-center text-xs" :class="topic.device ? 'ml-auto' : ''">
-              {{numeral(topic.count).format(topic.count > 1000 ? '0.0a' : '0')}}
-            </div>
-          </CardHeader>
-          <CardContent>
-            <div class="text-md font-bold line-clamp-1">
-              {{topic.device ?? topic.node}}
-            </div>
-            <div class="text-xs">
-              <div class="text-xs mt-2 line-clamp-1"
-                  :class="pendingDeletions[topic.path] ? 'text-white' : 'text-gray-400'">{{dayjs(
-                  updatedTimes.find(e => e.path === topic.path).lastUpdated).fromNow()}}
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+    <div v-if="devices" class="flex flex-col gap-4 p-4 lg:p-0">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-x-5 gap-y-2">
+          <div role="group" aria-label="View" class="inline-flex gap-0.5 rounded-lg border bg-slate-50 p-0.5">
+            <button v-for="v in VIEWS" :key="v.key" type="button" :aria-pressed="view === v.key"
+                class="inline-flex h-8 items-center gap-2 rounded-md px-3 text-sm font-medium transition-colors"
+                :class="view === v.key ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'"
+                @click="set_view(v.key)">
+              <i :class="`fa-solid fa-${v.icon} text-xs`" aria-hidden="true"></i>{{ v.label }}
+            </button>
+          </div>
+          <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-slate-600">
+            <span><strong class="text-slate-900 tabular-nums">{{ summary.total }}</strong> devices</span>
+            <span v-for="p in summary.parts" :key="p.status" class="inline-flex items-center gap-1.5">
+              <StatusDot :status="p.status" still hide_label/>
+              <strong class="text-slate-900 tabular-nums">{{ p.n }}</strong> {{ p.label }}
+            </span>
+            <span><strong class="text-slate-900 tabular-nums">{{ summary.rate }}</strong> updates a minute</span>
+          </div>
+        </div>
+        <Button variant="outline" size="sm" class="h-9 gap-2" @click="paused = !paused">
+          <i :class="paused ? 'fa-solid fa-play' : 'fa-solid fa-pause'" class="text-xs" aria-hidden="true"></i>
+          {{ paused ? 'Resume' : 'Pause' }}
+        </Button>
+      </div>
+
+      <p v-if="error" role="alert" class="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{{ error }}</p>
+      <p v-else-if="live.status.value === 'unavailable'" role="status"
+          class="rounded-lg border bg-slate-50 px-4 py-3 text-sm text-slate-700">
+        Live updates from i3X are not coming through. The page tries again every 30 seconds.
+      </p>
+      <p v-else-if="live.status.value === 'denied'" role="status"
+          class="rounded-lg border bg-slate-50 px-4 py-3 text-sm text-slate-700">
+        You can see these devices but not their live values. Ask an administrator for i3X access to them.
+      </p>
+
+      <template v-if="places.length > 1">
+        <div v-if="places.length <= MAX_CHIPS" role="group" aria-label="Filter by location" class="flex flex-wrap gap-2">
+          <button v-for="c in [{ key: 'all', label: 'All locations', n: rows.length }, ...places]" :key="c.key"
+              type="button" :aria-pressed="place === c.key"
+              class="inline-flex h-8 items-center gap-2 rounded-full border px-3 text-sm transition-colors"
+              :class="place === c.key ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'"
+              @click="place = c.key">
+            {{ c.label }}
+            <span class="text-xs tabular-nums" :class="place === c.key ? 'text-slate-300' : 'text-slate-500'">{{ c.n }}</span>
+          </button>
+        </div>
+        <label v-else class="flex items-center gap-2 text-sm text-slate-600">
+          Location
+          <select v-model="place" class="h-9 rounded-md border bg-white px-2 text-sm text-slate-900">
+            <option value="all">All locations ({{ rows.length }})</option>
+            <option v-for="p in places" :key="p.key" :value="p.key">{{ p.label }} ({{ p.n }})</option>
+          </select>
+        </label>
+      </template>
+
+      <p v-if="!rows.length && !error" class="rounded-lg border px-4 py-10 text-center text-sm text-slate-500">
+        i3X shows you no devices.
+      </p>
+      <ActivityCards v-else-if="view === 'cards'" ref="cards" :rows="shown" :paused="paused"/>
+      <div v-else class="flex flex-wrap items-start gap-4">
+        <ActivityTable ref="table" class="flex-[999_1_36rem] min-w-0" :rows="shown" :selected="selected" :paused="paused"
+            @select="selected = $event"/>
+        <ActivityStream class="flex-[1_1_22rem] lg:sticky lg:top-0 lg:max-h-[calc(100vh-7rem)]"
+            :device="picked" :points="picked_points" :events="stream" :paused="paused"
+            @select="selected = $event"/>
       </div>
     </div>
-    <div class="flex flex-col gap-2 items-center justify-center flex-1 animate-pulse" v-else>
+    <div v-else class="flex flex-col gap-2 items-center justify-center flex-1 animate-pulse" role="status">
       <div class="text-2xl font-semibold leading-none tracking-tight">Loading...</div>
-      <div class="text-sm text-slate-500 dark:text-slate-400">The activity monitor is loading</div>
+      <div class="text-sm text-slate-500 dark:text-slate-400">Reading your devices from i3X</div>
     </div>
   </div>
 </template>
-
-<script>
-import numeral from 'numeral'
-import dayjs from 'dayjs'
-import relativeTime from 'dayjs/plugin/relativeTime'
-import { useServiceClientStore } from '@/store/serviceClientStore.js'
-import { Topic } from '@amrc-factoryplus/service-client'
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card/index.js'
-import {serviceClientReady} from "@store/useServiceClientReady.js";
-
-export default {
-
-  name: 'Activity',
-
-  setup () {
-    return {
-      s: useServiceClientStore(),
-    }
-  },
-
-  components: {
-    Card,
-    CardDescription,
-    CardFooter,
-    CardContent,
-    CardTitle,
-    CardHeader,
-  },
-
-  computed: {
-    dayjs () {
-      return dayjs.extend(relativeTime)
-    },
-    numeral () {
-      return numeral
-    },
-    relativeTime () {
-      return relativeTime
-    },
-    latestUpdatedTopics () {
-      return this.topics
-    }, // Computed property that depends on lastRefreshTime
-    updatedTimes () {
-      // Just referencing lastRefreshTime is enough to establish a dependency
-      // The actual value of lastRefreshTime is not used, but changing it triggers re-computation
-      return this.topics.map(topic => {
-        return {
-          ...topic,
-          fromNow: dayjs(topic.lastUpdated).fromNow(),
-        }
-      })
-    },
-  },
-
-  async mounted () {
-    // Refresh lastRefreshTime every second to force updates in computed properties
-    this.refreshTimer = setInterval(() => {
-      this.lastRefreshTime = new Date().getTime()
-    }, 1000)
-
-    await serviceClientReady()
-    const mqtt = await this.s.client.MQTT.mqtt_client()
-    /* Left the page while the client was connecting. */
-    if (this.gone) {
-      mqtt.end()
-      return
-    }
-    this.mqtt = mqtt
-
-    this.mqtt.on('connect', this.onConnect)
-    this.mqtt.on('error', e => console.error(`MQTT error: ${e}`))
-    this.mqtt.on('message', this.onMessage)
-
-    this.mqtt.subscribe('spBv1.0/#')
-  },
-
-  /* Close the subscription to the whole namespace on leaving, or it
-   * runs on, and flashes tiles that are no longer there. */
-  beforeUnmount () {
-    this.gone = true
-    clearInterval(this.refreshTimer)
-    clearInterval(this.sortTimer)
-    this.stop()
-  },
-
-  methods: {
-
-    stop () {
-      clearInterval(this.expiry_timer)
-      if (!this.mqtt) return
-      return new Promise((resolve, reject) => {
-        this.mqtt.on('end', () => {
-          this.connected = false
-          clearInterval(this.sortTimer)
-          resolve()
-        })
-        this.mqtt.end()
-      })
-    },
-
-    onConnect () {
-      this.connecting = false
-      this.connected  = true
-
-      // Set a timer to sort the topics by count every 5 seconds
-      this.sortTimer = setInterval(() => {
-        this.topics = this.topics.sort((a, b) => b.count - a.count)
-      }, 5000)
-    },
-
-    onMessage (topicstr) {
-
-      const topic = Topic.parse(topicstr)
-      if (!topic) {
-        console.error(`Bad MQTT topic ${topic}`)
-        return
-      }
-
-      const {
-              address,
-              type: kind,
-            } = topic
-      const {
-              group,
-              node,
-              device,
-            } = address
-
-      const parts = [...group.split('-'), node]
-      if (device != undefined) parts.push(device)
-      const path = parts.join('/')
-
-      if (kind === 'DATA') {
-        // If the topic is already in the list, update the count and flash it
-        const topicIndex = this.topics.findIndex(e => e.path === path)
-        if (topicIndex !== -1) {
-          // Update count and lastUpdated
-          this.topics[topicIndex].count++
-          this.topics[topicIndex].lastUpdated = Date.now()
-
-          // If there's already a flash timeout for this path, clear it
-          if (this.flashTimeouts[path]) {
-            clearTimeout(this.flashTimeouts[path])
-            if (this.$refs[path] && this.$refs[path][0]) {
-              this.$refs[path]?.[0]?.classList.remove('bg-gray-200');
-            }
-          }
-
-          // Apply flash effect and set a new timeout
-          if (this.$refs[path] && this.$refs[path][0]) {
-            this.$refs[path]?.[0]?.classList.add('bg-gray-200');
-            this.flashTimeouts[path] = setTimeout(() => {
-              this.$refs[path]?.[0]?.classList.remove('bg-gray-200');
-              // Clean up after the timeout executes
-              delete this.flashTimeouts[path]
-            }, 200)
-          }
-        }
-        else {
-          // If the topic is not in the list, add it
-          this.addTopic(path, group, node, device, kind)
-        }
-      }
-
-      if (kind === 'DEATH') {
-        // If the topic is a 'DEATH' then mark it for removal, but allow for cancellation
-        if (this.topics.some(e => e.path === path)) {
-          this.$refs[path]?.[0]?.classList.add('bg-red-800');
-
-          // Store a cancellable timeout function
-          // Mark this path for potential cancellation
-          this.pendingDeletions[path] = setTimeout(() => {
-            this.topics = this.topics.filter(e => e.path !== path)
-            // Cleanup after deletion
-            this.$refs[path]?.[0]?.classList.remove('bg-red-800');
-            delete this.pendingDeletions[path]
-          }, 10000)
-        }
-      }
-
-      if (kind === 'BIRTH') {
-        // If we have a pending death for this topic, cancel it
-        if (this.pendingDeletions[path]) {
-          clearTimeout(this.pendingDeletions[path])
-          delete this.pendingDeletions[path]
-        }
-
-        this.addTopic(path, group, node, device, kind)
-      }
-
-      if (kind === 'CMD') {
-        // If we have a command then flash the div yellow
-        if (this.$refs[path]) {
-          this.$refs[path]?.[0]?.classList.add('bg-yellow-500');
-          setTimeout(() => {
-            this.$refs[path]?.[0]?.classList.remove('bg-yellow-500');
-          }, 200)
-        }
-
-        // Update the timestamp
-        if (this.topics.some(e => e.path === path)) {
-          this.topics.map(e => {
-            if (e.path === path) {
-              e.lastUpdated = Date.now()
-            }
-          })
-        }
-      }
-    },
-
-    addTopic (path, group, node, device) {
-
-      // Add the topic if it doesn't already exist
-      if (!this.topics.some(e => e.path === path)) {
-        this.topics.push({
-          path: path,
-          group: group,
-          node: node,
-          device: device,
-          count: 1,
-          lastUpdated: Date.now(),
-        })
-      }
-
-      // Flash the div
-      if (this.$refs[path]) {
-        // Remove the red background if it's there
-        this.$refs[path]?.[0]?.classList.remove('bg-red-800');
-        this.$refs[path]?.[0]?.classList.add('bg-green-500');
-        setTimeout(() => {
-          this.$refs[path]?.[0]?.classList.remove('bg-green-500');
-        }, 1000)
-      }
-    },
-  },
-
-  data () {
-    return {
-      topics: [],
-      connected: false,
-      connecting: false,
-      pendingDeletions: {},
-      flashTimeouts: {},
-      lastRefreshTime: 0,
-    }
-  },
-}
-</script>

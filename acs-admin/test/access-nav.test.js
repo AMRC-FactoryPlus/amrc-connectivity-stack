@@ -139,7 +139,7 @@ describe('NavPanel', () => {
 
   it('lists only the pages in its area the user can open', async () => {
     const { el } = await panel(make_checker({ status: Status.Ready, acl: DEVICE_DATA }), 'data')
-    expect(links(el)).toEqual(['Explorer', 'Datasets'])
+    expect(links(el)).toEqual(['Explorer', 'Datasets', 'Live Activity'])
   })
 
   it('lists every page in its area to root', async () => {

@@ -45,7 +45,7 @@ describe('Home blocks', () => {
       { permission: BUILD_DATASETS, target: DEVICE },
     ]))
     expect(b.areas.map(a => [a.key, a.items.map(i => i.key)])).toEqual([
-      ['data', ['explorer', 'datasets']],
+      ['data', ['explorer', 'datasets', 'activity']],
     ])
     expect(b.clusters).toBe(false)
     expect(b.devices).toBe(true)
@@ -65,9 +65,9 @@ describe('Home blocks', () => {
     expect(home_blocks(ready([{ permission: MQTT.ReadWholeNamespace, target: DEVICE }])).access).toBe(false)
   })
 
-  it('offers both live views to someone who may read the whole namespace', () => {
+  it('offers the visualiser to someone who may read the whole namespace', () => {
     const b = home_blocks(ready([{ permission: MQTT.ReadWholeNamespace, target: DEVICE }]))
-    expect(b.areas.map(a => a.items.map(i => i.key))).toEqual([['visualiser', 'activity']])
+    expect(b.areas.map(a => a.items.map(i => i.key))).toEqual([['visualiser']])
   })
 
   it('shows every block to root, and when Auth is too old to say', () => {

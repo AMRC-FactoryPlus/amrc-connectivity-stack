@@ -67,7 +67,7 @@
         <button v-if="pinnable && !held" type="button" role="checkbox" data-no-drag
                 class="grid size-3.5 place-items-center rounded-[3px] border text-[9px] text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3b82f6] focus-visible:ring-offset-1"
                 :class="pinned || partPinned ? 'border-[#3b82f6] bg-[#3b82f6]' : 'border-[#9ca3af] bg-white hover:border-[#3b82f6]'"
-                :title="pinTitle" :aria-label="pinTitle" :aria-checked="pinned ? 'true' : partPinned ? 'mixed' : 'false'"
+                :title="pinTitle" :aria-label="pinLabel" :aria-checked="pinned ? 'true' : partPinned ? 'mixed' : 'false'"
                 @click.stop="emit('pin', row)">
           <i v-if="pinned" class="fa-solid fa-check" aria-hidden="true"></i>
           <i v-else-if="partPinned" class="fa-solid fa-minus" aria-hidden="true"></i>
@@ -117,10 +117,14 @@ const title = computed(() => {
   return props.row.name
 })
 const pinTitle = computed(() => {
+  if (!props.pinned) return 'Load full history and pin'
+  return props.row.kind === 'metric' ? 'Unpin' : 'Unpin every metric under this'
+})
+const pinLabel = computed(() => {
   const n = props.row.name
-  if (props.row.kind === 'metric') return props.pinned ? `Unpin ${n}` : `Pin ${n}: full detail, then live`
+  if (props.row.kind === 'metric') return props.pinned ? `Unpin ${n}` : `Load the full history of ${n} and pin it`
   if (props.pinned) return `Unpin every metric under ${n}`
-  return props.partPinned ? `Pin the rest of the metrics under ${n}` : `Pin every metric under ${n}`
+  return props.partPinned ? `Load the full history of the rest of the metrics under ${n} and pin them` : `Load the full history of every metric under ${n} and pin them`
 })
 const domId = computed(() => props.held ? undefined : `tree-row-${props.row.index}`)
 </script>

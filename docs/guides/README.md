@@ -1,10 +1,10 @@
 # Guides
 
-These guides give the steps for one task each on an ACS install you already have. They are for operators and administrators who run ACS, connect devices to it or give people access. If you do not have an install yet, start with [Getting started](../getting-started/README.md). To learn why ACS works the way it does, read the [concepts](../concepts/README.md).
+Each guide gives the steps for one task on an ACS install you already have. They are for operators and administrators who run ACS, connect devices to ACS or give people access. If you do not have an install yet, start with [Getting started](../getting-started/README.md). To learn why ACS works the way it does, read the [concepts](../concepts/README.md).
 
 ## Operate the central cluster
 
-| Guide | What it is for |
+| Guide | What the guide covers |
 |---|---|
 | [Install ACS for production](operate/install-for-production.md) | Installing ACS for a site that people will rely on, with DNS, TLS, storage and a check of the finished install. |
 | [Upgrade ACS](operate/upgrade.md) | Moving an install to a newer release, checking that the upgrade has finished, and what you can undo. |
@@ -14,7 +14,7 @@ These guides give the steps for one task each on an ACS install you already have
 
 ## Edge clusters and devices
 
-| Guide | What it is for |
+| Guide | What the guide covers |
 |---|---|
 | [Add an edge cluster](edge/add-an-edge-cluster.md) | Connecting a Kubernetes cluster near your machines to ACS, so that you can run Edge Agents on it. |
 | [Connect a device](edge/connect-a-device.md) | Reading data from a real machine into ACS through an Edge Agent and a driver. |
@@ -27,7 +27,7 @@ These guides give the steps for one task each on an ACS install you already have
 
 ## Users and access
 
-| Guide | What it is for |
+| Guide | What the guide covers |
 |---|---|
 | [Manage users and permissions](access/manage-users-and-permissions.md) | Creating users in the Admin, giving them access, checking what they can do and changing their password. |
 | [Call the ACS APIs](access/call-the-apis.md) | Calling the HTTP APIs as yourself from Postman, `curl` or a script, and checking that API sign-in works. |
@@ -37,7 +37,7 @@ These guides give the steps for one task each on an ACS install you already have
 
 ## Data
 
-| Guide | What it is for |
+| Guide | What the guide covers |
 |---|---|
 | [Use datasets](data/use-datasets.md) | Collecting device history into a dataset, sharing it and downloading it, from the Admin or through the API. |
 | [Add a visualiser icon for a schema](data/add-visualiser-icons.md) | Giving devices of one kind a recognisable icon in the Visualiser. |

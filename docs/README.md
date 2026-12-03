@@ -1,9 +1,9 @@
 # ACS documentation
 
-This is the documentation for the AMRC Connectivity Stack (ACS), for anyone who wants to try it, run it, connect devices to it, read data from it or change its code.
+Start here to try the AMRC Connectivity Stack (ACS), run it, connect devices to it, read data from it or change its code.
 
 > [!NOTE]
-> The pages on the `dev` branch follow `dev`, so they can describe changes that are not in a release yet. If you run a released version of ACS, the pages on its tag match your install, so switch the GitHub branch selector to that tag. Tags up to `v7.12.0` have the older documentation, and the getting-started path here is written for `v7.12.0`.
+> The pages on the `dev` branch follow `dev`, so they can describe changes that are not in a release yet. If you run a released version of ACS, switch the GitHub branch selector to that version's tag, because the pages on the tag match your install. Tags up to `v7.12.0` have the older documentation, and the getting-started path here is written for `v7.12.0`.
 
 ## Where do you want to start
 
@@ -18,7 +18,7 @@ This is the documentation for the AMRC Connectivity Stack (ACS), for anyone who 
 
 ## Getting started
 
-A tutorial path that takes you from an empty test cluster to live data from a test device on screen.
+The getting-started tutorial takes you from an empty test cluster to live data from a test device on screen.
 
 - [Getting started with ACS](getting-started/README.md) explains the path and how it differs from a production install.
 - [Before you begin](getting-started/before-you-begin.md) checks the cluster, the edge machine and DNS, and has you choose the values that name your install.
@@ -28,7 +28,7 @@ A tutorial path that takes you from an empty test cluster to live data from a te
 
 ## Guides
 
-Steps for a task on an install you already have. [Guides](guides/README.md) lists them with one line each.
+Guides give the steps for a task on an install you already have. The [Guides](guides/README.md) index lists every guide with one line each.
 
 ### Operate
 
@@ -65,18 +65,18 @@ Steps for a task on an install you already have. [Guides](guides/README.md) list
 
 ## Concepts
 
-How ACS works and why it is built the way it is. [Concepts](concepts/README.md) says where to start.
+The concept pages explain how ACS works and why ACS is built the way it is. [Concepts](concepts/README.md) says where to start.
 
 - [How ACS works](concepts/how-acs-works.md) shows every part of ACS and follows one value from a machine to a dashboard.
 - [Edge clusters](concepts/edge-clusters.md) explains how the central cluster sets up and controls an edge cluster.
-- [Edge Agent and drivers](concepts/edge-agent-and-drivers.md) explains how nodes, connections, devices and drivers fit together.
-- [Data and the UNS](concepts/data-and-the-uns.md) explains topics, schemas, ISA-95 placement, storage, datasets and i3X.
+- [Edge Agent and drivers](concepts/edge-agent-and-drivers.md) shows how nodes, connections, devices and drivers fit together.
+- [Data and the UNS](concepts/data-and-the-uns.md) covers topics, schemas, ISA-95 placement, storage, datasets and i3X.
 - [Access control](concepts/access-control.md) explains principals, groups, permissions and grants, and how sign-in works.
-- [The ConfigDB object model](concepts/configdb-object-model.md) explains classes, rank, membership and ownership in ConfigDB.
+- [The ConfigDB object model](concepts/configdb-object-model.md) covers classes, rank, membership and ownership in ConfigDB.
 
 ## Services
 
-The services that sit on top of the core Factory+ services, with how each is configured and how it behaves. [Services](services/README.md) has a table of them.
+The service pages cover the services that sit on top of the core Factory+ services, with how each service is configured and how it behaves. [Services](services/README.md) has a table of the services.
 
 - [Briefcase exporter](services/briefcase.md) shares datasets with people outside Factory+.
 - [Data Access](services/data-access.md) is the reference for datasets and their API.
@@ -92,7 +92,7 @@ The services that sit on top of the core Factory+ services, with how each is con
 
 ## Reference
 
-Facts to look up, without the steps for a task. [Reference](reference/README.md) groups them by subject.
+Reference pages hold facts to look up, without the steps for a task. [Reference](reference/README.md) groups the pages by subject.
 
 - [Helm values](reference/helm-values.md) lists the chart values an operator usually sets.
 - [Helm chart README](../deploy/README.md) covers the chart itself.
@@ -109,7 +109,7 @@ Facts to look up, without the steps for a task. [Reference](reference/README.md)
 
 ## Development
 
-How to build, test and change ACS. Start with [Contributing to ACS](../CONTRIBUTING.md) for the branch, commit and review rules.
+The development pages show how to build, test and change ACS. Start with [Contributing to ACS](../CONTRIBUTING.md) for the branch, commit and review rules.
 
 - [Develop ACS](development/README.md) takes you from a fresh clone to a passing test run and an image of your change.
 - [Code style](development/code-style.md) sets out how ACS code is written.
@@ -127,4 +127,4 @@ How to build, test and change ACS. Start with [Contributing to ACS](../CONTRIBUT
 
 ## For contributors
 
-[Design records](design/README.md) describe decisions as they stood when each record was written. They are not kept up to date, so where a record disagrees with the code or the pages above, the code and the pages win.
+[Design records](design/README.md) describe decisions as they stood when each record was written. The records are not kept up to date, so where a record disagrees with the code or the pages above, the code and the pages win.

@@ -1,24 +1,27 @@
 # Manage edge deployments
 
-This guide covers the day-to-day work on an edge cluster that is already running: adding a deployment, moving one to another host, deleting nodes and clusters, deploying your own Helm chart, and checking what Flux is doing. It is for operators who look after edge clusters.
+On an edge cluster that is already running, add a deployment, move one to another host, delete nodes and clusters, deploy your own Helm chart and check what Flux is doing.
 
 An edge deployment is anything ACS runs on an edge cluster from a Helm chart. Most are nodes (Edge Agents), which you add with **Add Node**, and the rest are other charts such as the OPC UA Server or an edge MQTT broker. [Edge clusters](../../concepts/edge-clusters.md) explains how the central cluster drives the edge, and the [Edge management reference](../../reference/edge-management.md) lists the routes, ConfigDB applications and Kubernetes objects involved.
 
-This page describes ACS v7.12.0. The edge pages of the Admin are the same on `dev`.
+The steps are written for ACS v7.12.0, and the edge pages of the Admin are the same on `dev`.
 
 ## Before you begin
 
 You need:
 
 - An edge cluster that has been bootstrapped. [Add an edge cluster](add-an-edge-cluster.md) shows how.
-- An Admin account with the right permission for the task. Administrators hold all of them. Adding nodes and deployments, and moving them, needs ConfigDB write rights to the edge deployment entries (and to connection configuration, for a node with connections). Deleting a node needs Manage clusters on the cluster, and deleting a cluster needs Delete clusters.
+- An Admin account with the permission for each task. Administrators hold all of these permissions.
+  - Adding and moving nodes and deployments needs ConfigDB write rights to the edge deployment entries, and to connection configuration for a node with connections.
+  - Deleting a node needs Manage clusters on the cluster.
+  - Deleting a cluster needs Delete clusters.
 - For the Flux checks, `kubectl` access to the edge cluster.
 
 Every task starts from the cluster page. To open it, select **Edge** in the icon rail of the Admin, then select the cluster in the **Edge Clusters & Devices** panel.
 
 ## Add an edge deployment
 
-Use this for charts other than the Edge Agent, such as **OPC UA Server**, **Edge MQTT broker**, **NTP Server** or **Modbus-REST adapter**. To add an Edge Agent, use **Add Node** on the nodes tab instead, which [Connect a device](connect-a-device.md) covers.
+Add an edge deployment for a chart other than the Edge Agent, such as **OPC UA Server**, **Edge MQTT broker**, **NTP Server** or **Modbus-REST adapter**. To add an Edge Agent, use **Add Node** on the nodes tab instead, which [Connect a device](connect-a-device.md) covers.
 
 1. On the cluster page, open the deployments tab, which is named with its count (for example **No Deployments**), and select **New Edge Deployment**.
 2. In **Name**, type a name for the deployment. Names may contain letters, numbers, spaces and underscores.
@@ -29,7 +32,7 @@ Use this for charts other than the Edge Agent, such as **OPC UA Server**, **Edge
 
 Check: the deployment appears in the deployments tab, and on the edge cluster `kubectl -n fplus-edge get helmreleases` lists a HelmRelease whose name starts with the chart name.
 
-To change a deployment's values later, select its row in the deployments tab, which opens its entry in the ConfigDB editor, edit the `values` and select **Save Changes**. Flux applies the change on the edge cluster.
+To change a deployment's values later, select its row in the deployments tab to open its entry in the ConfigDB editor. Edit the `values` and select **Save Changes**, and Flux applies the change on the edge cluster.
 
 ## Move a deployment to another host
 
@@ -52,15 +55,15 @@ Moving keeps the node's UUID, its Sparkplug identity, and its connections and de
 
    Check: the Admin says **\<name\> moved to gateway-new**, and the node page shows `gateway-new` as its host. The Edge Agent goes offline while Kubernetes starts it on the new host, then publishes its birth again.
 
-If the Admin says **\<name\> moved to gateway-new, with problems**, the node has moved, but the connections it names still refer to the old host, usually because your account cannot edit them. Fix the permission and run the move again to bring those connections across. If the Admin says **Unable to move \<name\>**, the move failed and the node stays on its old host.
+If the Admin says **\<name\> moved to gateway-new, with problems**, the node has moved but the connections it names still refer to the old host. The usual cause is that your account cannot edit those connections. Fix the permission and run the move again to bring those connections across. If the Admin says **Unable to move \<name\>**, the move failed and the node stays on its old host.
 
-The Admin will not apply a move that would clash on a host port, for example two UDP drivers listening on the same port on one host, and names the clash in step 2. It also warns when the deployment's own Helm values set `hostname`, because those values are applied after the host you chose. Remove `hostname` from the values, or the move has no effect.
+The Admin will not apply a move that would clash on a host port, for example two UDP drivers listening on the same port on one host, and names the clash in step 2. The Admin also warns when the deployment's own Helm values set `hostname`, because those values are applied after the host you chose. Remove `hostname` from the values, or the move has no effect.
 
 If the replacement gateway came from the [Gateway Depot](provision-a-cell-gateway.md) and kept the dead gateway's hostname, the deployments start on it without a move.
 
 ## Delete a node
 
-Deleting a node removes the Edge Agent from the edge cluster, together with its connections, its devices, the sealed secret that holds its connection passwords, its account and its grants. You cannot undo it.
+Deleting a node removes the Edge Agent from the edge cluster, together with its connections, its devices, the sealed secret that holds its connection passwords, its account and its grants. You cannot undo a node delete.
 
 1. Open the node's page from the nodes tab.
 2. At the bottom of the side panel, select **Delete node**. The button only shows if you have Manage clusters on the cluster.
@@ -80,11 +83,11 @@ The Admin has no delete button for deployments that are not nodes, such as an OP
 
 Check: on the edge cluster, `kubectl -n fplus-edge get helmreleases` no longer lists the deployment, and its pods have gone.
 
-This leaves the deployment's ConfigDB object behind with no configuration.
+Removing the entry leaves the deployment's ConfigDB object behind with no configuration.
 
 ## Delete a cluster
 
-Deleting a cluster removes everything ACS knows about it: its nodes and deployments, its accounts and Kerberos principals, its Git repository, its Sparkplug group and its grants. The Cluster Manager only deletes a cluster that is offline, because a running cluster would go on using the accounts being removed and its Kerberos Keys operator would put some of them back. You cannot undo it.
+Deleting a cluster removes everything ACS knows about it: its nodes and deployments, its accounts and Kerberos principals, its Git repository, its Sparkplug group and its grants. The Cluster Manager only deletes a cluster that is offline, because a running cluster would go on using the accounts being removed and its Kerberos Keys operator would put some of them back. You cannot undo a cluster delete.
 
 1. Shut down every host of the edge cluster. If you want to keep a host for other work, uninstall Kubernetes from it instead, which stops the ACS components on it.
 2. Open the cluster page in the Admin.
@@ -102,7 +105,7 @@ To use the same hosts again, reinstall Kubernetes on them, then create and boots
 
 ## Deploy your own Helm chart
 
-An edge cluster can run any Helm chart that ACS can reach in one of its Git repositories. You put the chart in a shared repository on the ACS Git server, then describe it in a Helm chart template, after which it appears in the **Chart** list of **New Edge Deployment** on every cluster.
+An edge cluster can run any Helm chart that ACS can reach in one of its Git repositories. Put the chart in a shared repository on the ACS Git server and describe it in a Helm chart template. The chart then appears in the **Chart** list of **New Edge Deployment** on every cluster.
 
 Do not commit your chart to the `main` branch of `shared/helm`, the repository that holds the ACS edge charts. Upgrades stop moving `main` once it has commits of its own, so your edge clusters would stay on old ACS charts.
 
@@ -128,7 +131,7 @@ Do not commit your chart to the `main` branch of `shared/helm`, the repository t
 
    Check: `git ls-remote https://git.acs.example.com/git/shared/my-charts` answers without an error.
 
-3. From a local Git repository that holds your chart in a directory of its own (for example `my-chart/Chart.yaml`), push your `main` branch to the new repository. Git asks for your ACS username and password, and you need the Push to repo permission, which administrators have.
+3. From a local Git repository that holds your chart in a directory of its own (for example `my-chart/Chart.yaml`), push your `main` branch to the new repository. Git asks for your ACS username and password. You need the Push to repo permission, which administrators have.
 
    ```sh
    git remote add acs https://git.acs.example.com/git/shared/my-charts
@@ -161,17 +164,21 @@ Edge clusters always deploy from the `main` branch. Their Flux accounts can alre
    }
    ```
 
-   `chart` is the chart's directory in the repository. If it contains a slash, also give a `prefix`, such as `"prefix": "my-chart"`, which names the HelmRelease. Edge Sync replaces `{{name}}`, `{{uuid}}` and `{{hostname}}` with the deployment's name, UUID and host, and `hostname` is empty for a Floating deployment. Your chart decides what to do with these values. The charts in `edge-helm-charts/charts/` show how the ACS charts use them, for example to set a node selector from `hostname`.
+   `chart` is the chart's directory in the repository. If the directory path contains a slash, also give a `prefix`, such as `"prefix": "my-chart"`, which names the HelmRelease. Edge Sync replaces `{{name}}`, `{{uuid}}` and `{{hostname}}` with the deployment's name, UUID and host. For a Floating deployment, `hostname` is empty. Your chart decides what to do with these values. The charts in `edge-helm-charts/charts/` show how the ACS charts use them, for example to set a node selector from `hostname`.
 
 8. Select **Create Entry**.
 
 Check: **New Edge Deployment** on a cluster page now offers **My chart** in its **Chart** list. After you add a deployment of it, `kubectl -n fplus-edge get gitrepositories` on that edge cluster lists a GitRepository named `helm-<repository uuid>`.
 
-Edge Sync merges three sets of Helm values, and the later ones win: the values it adds itself (`cluster`, `realm` and `directory_url`), then the template's `values`, then the deployment's own values from the **Values** box.
+Edge Sync merges the Helm values in this order, and the later ones win:
+
+1. the values Edge Sync adds itself (`cluster`, `realm` and `directory_url`)
+2. the template's `values`
+3. the deployment's own values from the **Values** box
 
 ## Check Flux on an edge cluster
 
-Flux on the edge cluster turns ACS configuration into running pods, so it is the first place to look when a deployment does not start. Run these against the edge cluster, not the central one.
+Flux on the edge cluster turns ACS configuration into running pods, so it is the first place to look when a deployment does not start. Run these commands against the edge cluster, not the central one.
 
 1. List the Flux objects in the ACS namespace:
 
@@ -208,9 +215,9 @@ Flux on the edge cluster turns ACS configuration into running pods, so it is the
 | `helm-charts` or `self-link` is not ready | The edge cluster cannot reach the Git server on port 443 (or 80), or the Flux credentials were lost | Check network access from the edge host, then [bootstrap again](add-an-edge-cluster.md#bootstrap-again) |
 | A HelmRelease is not ready and names a missing chart | The template's `chart` path or `source` is wrong, or the chart is not on `main` | Fix the Helm chart template, or push the chart to `main` |
 | No HelmRelease exists for a deployment | Edge Sync has not seen it, or it is for another cluster | Check the deployment's `cluster` in its ConfigDB entry, and read the logs of the Edge Sync pod in `fplus-edge` |
-| A pod stays `Pending` | It is pinned to a host that is not in the cluster | [Move the deployment](#move-a-deployment-to-another-host) to a host that is |
+| A pod stays `Pending` | The pod is pinned to a host that is not in the cluster | [Move the deployment](#move-a-deployment-to-another-host) to a host that is |
 
-If the cluster was bootstrapped with **Bare Deployment**, Flux was installed by you, so look for its controllers wherever you installed them. The ACS objects are still in `fplus-edge`.
+If the cluster was bootstrapped with **Bare Deployment**, you installed Flux yourself, so look for its controllers wherever you installed them. The ACS objects are still in `fplus-edge`.
 
 ## Next steps
 

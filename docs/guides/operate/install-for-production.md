@@ -1,8 +1,8 @@
 # Install ACS for production
 
-This guide is for operators who install the central cluster of ACS on Kubernetes for a site that people will rely on. It covers the decisions a test install skips: DNS, TLS certificates, storage, memory, what the cluster exposes, and how to check, back up and remove the install.
+Install the ACS central cluster on Kubernetes for a site that people will rely on. A production install needs decisions about DNS, TLS certificates, storage, memory and what the cluster exposes, which a test install skips.
 
-If you have not used ACS before, follow [Install ACS on a test cluster](../../getting-started/install-acs.md) first. That tutorial uses plain HTTP and a DNS shortcut so you can see ACS working within one session, and this guide assumes you know the steps it walks through.
+If you have not used ACS before, follow [Install ACS on a test cluster](../../getting-started/install-acs.md) first. That tutorial uses plain HTTP and a DNS shortcut so you can see ACS working within one session. The steps here assume you know the steps the tutorial walks through.
 
 ## How a production install differs from the test install
 
@@ -25,7 +25,7 @@ Work through the checklist in [Before you begin](../../getting-started/before-yo
 - Helm 3.14 or later, or Helm 4, and kubectl, on the machine you install from.
 - Outbound internet access from the cluster, or mirrors. Images come from `ghcr.io`, `docker.io` and `registry.k8s.io`, and the Gateway Depot downloads an Ubuntu Server image from `releases.ubuntu.com` on every install and upgrade.
 
-The release must be called `acs`, because several templates name the `acs-influxdb2` and `acs-traefik` services directly, and you can install only one ACS per cluster, because the chart creates cluster-wide objects with fixed names.
+The release must be called `acs`, because several templates name the `acs-influxdb2` and `acs-traefik` services directly. You can install only one ACS per cluster, because the chart creates cluster-wide objects with fixed names.
 
 > [!NOTE]
 > The chart's Traefik creates an IngressClass called `acs-traefik` and marks it as the cluster's default IngressClass. If your cluster already has an ingress controller, check that its LoadBalancer Service does not already hold ports 80 and 443 on the address you plan to give ACS:
@@ -36,7 +36,7 @@ The release must be called `acs`, because several templates name the `acs-influx
 
 ## Choose your organisation name, domain and realm
 
-Three values name everything ACS creates. Choose them before you install, because the chart has no step that renames them afterwards.
+Your organisation name, domain and realm name everything ACS creates. Choose them before you install, because the chart has no step that renames them afterwards.
 
 | Value | Example | What it does |
 |---|---|---|
@@ -51,21 +51,21 @@ Create two DNS records that point at the external address of the ACS Traefik Ser
 - a wildcard record for `*.acs.example.com`
 - a record for `acs.example.com` itself, which redirects to the Admin
 
-You can find the address once Traefik is running with `kubectl -n factory-plus get service acs-traefik`. If your load balancer lets you reserve an address in advance, create the records before you install.
+Once Traefik is running, `kubectl -n factory-plus get service acs-traefik` shows the address. If your load balancer lets you reserve an address in advance, create the records before you install.
 
 If you cannot use a wildcard record, create one record for each host name the chart serves with your values. With the defaults these are `admin`, `auth`, `clusters`, `cmdesc`, `configdb`, `data-access`, `directory`, `files`, `gateway-depot`, `git`, `grafana`, `i3x`, `influxdb`, `mqtt`, `openid`, `user-admin` and `visualiser`, plus `kdc` and `kadmin`, which edge clusters use to reach Kerberos. The [hostnames and ports reference](../../reference/hostnames-and-ports.md) says which service each name belongs to. Release notes list any host a new version adds, so check them before each upgrade.
 
 ### Resolution inside the cluster
 
-ACS services also call some of these names from inside the cluster. Every service fetches Keycloak's signing keys from `openid.acs.example.com`, so a pod that cannot resolve and reach that name rejects every sign-in. Check it from a pod once the cluster can pull images:
+ACS services also call some of these names from inside the cluster. Every service fetches Keycloak's signing keys from `openid.acs.example.com`, so a pod that cannot resolve and reach that name rejects every sign-in. Check the name from a pod once the cluster can pull images:
 
 ```sh
 kubectl run dns-check --rm -it --restart=Never --image=busybox -- nslookup openid.acs.example.com
 ```
 
-**Check:** the answer is the external address of the ACS Traefik Service.
+Check: the answer is the external address of the ACS Traefik Service.
 
-If pods cannot resolve the name, or cannot reach the external address from inside the cluster, set `coredns.traefikRedirect.enabled: true`. The chart then writes a `coredns-custom` ConfigMap in `kube-system` that answers every `*.acs.example.com` query inside the cluster with the in-cluster Traefik Service. This only works on clusters whose CoreDNS reads that ConfigMap, such as K3s.
+If pods cannot resolve the name, or cannot reach the external address from inside the cluster, set `coredns.traefikRedirect.enabled: true`. The chart then writes a `coredns-custom` ConfigMap in `kube-system` that answers every `*.acs.example.com` query inside the cluster with the in-cluster Traefik Service. The redirect works only on clusters whose CoreDNS reads that ConfigMap, such as K3s.
 
 ## Choose how to provide TLS
 
@@ -73,7 +73,7 @@ With the chart defaults (`acs.secure: true`, `acs.letsEncrypt.enabled: false`), 
 
 ### Option 1: bring your own certificate
 
-This is the default. You need a certificate and key that cover `acs.example.com` and `*.acs.example.com` (or every host name in the DNS list above).
+Your own certificate is the default. You need a certificate and key that cover `acs.example.com` and `*.acs.example.com` (or every host name in the DNS list above).
 
 1. Create the namespace and put the certificate in a TLS Secret called `factoryplus-tls` in it:
 
@@ -83,7 +83,7 @@ This is the default. You need a certificate and key that cover `acs.example.com`
      --cert=fullchain.pem --key=privkey.pem
    ```
 
-   The Secret must be in the release namespace. Traefik uses it for every host and also as its default certificate. To use another name, set `acs.tlsSecretName`. A single service can use its own Secret through `<service>.tlsSecretName`, for example `admin.tlsSecretName`.
+   The Secret must be in the release namespace. Traefik uses the Secret for every host and also as its default certificate. To use another name, set `acs.tlsSecretName`. A single service can use its own Secret through `<service>.tlsSecretName`, for example `admin.tlsSecretName`.
 
 2. Renew the certificate by replacing the Secret before it expires. ACS does not renew it for you.
 
@@ -93,7 +93,7 @@ If the certificate comes from a private certificate authority, every browser, ed
 
 ### Option 2: Let's Encrypt
 
-The chart can request one certificate from Let's Encrypt with an HTTP-01 challenge. This needs every name on the certificate to resolve in public DNS and to be reachable on port 80 from the internet. If one name fails its challenge, the whole certificate fails to issue or renew.
+The chart can request one certificate from Let's Encrypt with an HTTP-01 challenge. The challenge needs every name on the certificate to resolve in public DNS and to be reachable on port 80 from the internet. If one name fails its challenge, the whole certificate fails to issue or renew.
 
 1. Install the cert-manager custom resource definitions. The chart installs cert-manager v1.14.4 as part of the release but does not install its CRDs:
 
@@ -112,16 +112,16 @@ The chart can request one certificate from Let's Encrypt with an HTTP-01 challen
          - user-admin.acs.example.com
    ```
 
-   `staging: true` uses the Let's Encrypt staging service, which is useful while you test DNS.
+   While you test DNS, you can add `staging: true` to use the Let's Encrypt staging service.
 
-The certificate lists `acs.example.com` and the `visualiser`, `auth`, `admin`, `clusters`, `cmdesc`, `configdb`, `data`, `directory`, `git`, `grafana` and `mqtt` host names, plus `files`, `gateway-depot`, `influxdb`, `openid`, `i3x`, `data-access` and `openmetadata` while each of those services is enabled. Two names need attention:
+The certificate lists `acs.example.com` and the `visualiser`, `auth`, `admin`, `clusters`, `cmdesc`, `configdb`, `data`, `directory`, `git`, `grafana` and `mqtt` host names, plus `files`, `gateway-depot`, `influxdb`, `openid`, `i3x`, `data-access` and `openmetadata` while each of those services is enabled. These names need attention:
 
 - `user-admin.acs.example.com` is not on the list, although the Admin's **Create User** dialog calls it from the browser. The example above adds it with `acs.letsEncrypt.additionalDnsNames`.
 - `data.acs.example.com` is on the list although no service uses it, so it needs a public DNS record too. A wildcard record covers it.
 
 The chart installs cert-manager into the ACS namespace under the name `cert-manager`. If your cluster already runs cert-manager, use Option 1 instead.
 
-**Check** after the install: `kubectl -n factory-plus get certificate` shows the certificate as `READY` `True`.
+Check, after the install: `kubectl -n factory-plus get certificate` shows the certificate as `READY` `True`.
 
 ## Decide what to expose
 
@@ -139,10 +139,10 @@ Edge clusters need 443, 8883, 88 and 749. If the load balancer faces a network y
 
 Some services are on by default and each adds a host name:
 
-- **Gateway Depot** (`gatewayDepot.enabled`) provisions cell gateways. It adds `gateway-depot.acs.example.com`, a 10Gi volume, and a Job that downloads Ubuntu Server on every install and upgrade. On a cluster with no internet access, set `gatewayDepot.stick.ubuntuIsoUrl` to a mirror or set `gatewayDepot.stick.enabled: false`. If you will not provision gateways, set `gatewayDepot.enabled: false`.
-- **i3X** (`i3x.enabled`) serves the Unified Namespace over the i3X API at `i3x.acs.example.com`, and the Admin's Explorer and Live Activity pages read from it.
-- **Data Access** (`dataAccess.enabled`) serves datasets at `data-access.acs.example.com`, and the Admin's Datasets pages use it.
-- **InfluxDB** has its own web interface at `influxdb.acs.example.com`.
+- The Gateway Depot (`gatewayDepot.enabled`) provisions cell gateways and adds `gateway-depot.acs.example.com`, a 10Gi volume, and a Job that downloads Ubuntu Server on every install and upgrade. On a cluster with no internet access, set `gatewayDepot.stick.ubuntuIsoUrl` to a mirror or set `gatewayDepot.stick.enabled: false`. If you will not provision gateways, set `gatewayDepot.enabled: false`.
+- i3X (`i3x.enabled`) serves the Unified Namespace over the i3X API at `i3x.acs.example.com`, and the Admin's Explorer and Live Activity pages read from it.
+- Data Access (`dataAccess.enabled`) serves datasets at `data-access.acs.example.com`, and the Admin's Datasets pages use it.
+- InfluxDB has its own web interface at `influxdb.acs.example.com`.
 
 ## Plan storage
 
@@ -161,11 +161,11 @@ Every volume the chart creates is ReadWriteOnce on the default StorageClass. Wit
 | `acs-grafana` | 10Gi | `grafana.persistence.size` | Yes |
 | `acs-influxdb2` (historian data) | 50Gi | `influxdb2.persistence.size` | Yes |
 
-InfluxDB holds every value ACS records, so its volume is the one that grows with your site. Set the sizes before you install. Whether a claim can grow later depends on whether your StorageClass allows volume expansion.
+InfluxDB holds every value ACS records, so its volume is the one that grows with your site. Set the sizes before you install. A claim can grow later only if your StorageClass allows volume expansion.
 
 ## Plan memory
 
-Most ACS pods set no resource requests, so Kubernetes treats them as BestEffort, which makes them the first to be stopped when a node runs short of memory. Only InfluxDB (250m CPU and 1Gi memory) and the Kubegres operator set requests, so the sum of the chart's requests (265m CPU and about 1.1Gi memory) says little about what the install uses.
+Most ACS pods set no resource requests, so Kubernetes treats them as BestEffort. BestEffort pods are the first to be stopped when a node runs short of memory. Only InfluxDB (250m CPU and 1Gi memory) and the Kubegres operator set requests, so the sum of the chart's requests (265m CPU and about 1.1Gi memory) says little about what the install uses.
 
 The comments in `deploy/values.yaml` give these figures from large sites:
 
@@ -220,11 +220,11 @@ traefik:
       level: INFO
 ```
 
-The chart sets Traefik's log level to `DEBUG`, which logs every request, and the last block lowers it. For Let's Encrypt, add the `acs.letsEncrypt` block from Option 2.
+The chart's default Traefik log level, `DEBUG`, logs every request, so the last block lowers it to `INFO`. For Let's Encrypt, add the `acs.letsEncrypt` block from Option 2.
 
-The values an operator usually changes are described in the [Helm values reference](../../reference/helm-values.md). `deploy/values.yaml` is the full list and the source of truth.
+The [Helm values reference](../../reference/helm-values.md) describes the values an operator usually changes. `deploy/values.yaml` is the full list and the source of truth.
 
-**Check:** the values render without errors. This needs the Helm repository from the next section.
+Check: the values render without errors. The command needs the Helm repository from the next section.
 
 ```sh
 helm template acs acs/amrc-connectivity-stack --version 7.12.0 \
@@ -250,7 +250,7 @@ helm template acs acs/amrc-connectivity-stack --version 7.12.0 \
 
    The timeout is long because Keycloak's startup probe allows it up to 15 minutes on a busy node, and services wait up to 5 minutes for the KDC.
 
-3. Wait for the `service-setup` Job. `helm install` can return before ACS is configured, because the Job that loads the configuration, creates the Keycloak realm and publishes the edge charts is a plain Job, not a Helm hook. Each install and upgrade creates a new Job called `service-setup-<random>`.
+3. Wait for the `service-setup` Job. The Job loads the configuration, creates the Keycloak realm and publishes the edge charts. `helm install` can return before ACS is configured, because the Job is a plain Job, not a Helm hook. Each install and upgrade creates a new Job called `service-setup-<random>`.
 
    ```sh
    JOB=$(kubectl -n factory-plus get jobs -o name --sort-by=.metadata.creationTimestamp \
@@ -258,13 +258,13 @@ helm template acs acs/amrc-connectivity-stack --version 7.12.0 \
    kubectl -n factory-plus wait --for=condition=complete "$JOB" --timeout=30m
    ```
 
-   The Job retries until it succeeds, restarting the failed container in the same pod, so a pod that shows `Init:Error` or `Init:CrashLoopBackOff` and some restarts while other services start is normal. To follow its progress:
+   The Job retries until it succeeds, restarting the failed container in the same pod, so a pod that shows `Init:Error` or `Init:CrashLoopBackOff` and some restarts while other services start is normal. To follow the Job's progress:
 
    ```sh
    kubectl -n factory-plus logs "$JOB" -c service-setup -f
    ```
 
-   **Check:** the wait command prints `condition met`, and the `service-setup` log ends with `Finished setup`.
+   Check: the wait command prints `condition met`, and the `service-setup` log ends with `Finished setup`.
 
 ## Check the install
 
@@ -274,7 +274,7 @@ helm template acs acs/amrc-connectivity-stack --version 7.12.0 \
    kubectl -n factory-plus get pods
    ```
 
-2. Your certificate is served. This command prints the certificate's names and dates, and it fails if the browser would warn:
+2. Your certificate is served. The command below prints the certificate's names and dates, and fails if the browser would warn:
 
    ```sh
    curl -sv https://admin.acs.example.com -o /dev/null 2>&1 | grep -E 'subject|expire|SSL certificate'
@@ -292,15 +292,15 @@ helm template acs acs/amrc-connectivity-stack --version 7.12.0 \
    kubectl -n factory-plus get secret admin-password -o jsonpath='{.data.password}' | base64 --decode; echo
    ```
 
-   **Check:** the Admin's Home page says you are signed in as `admin` and shows the ACS version you installed.
+   Check: the Admin's Home page says you are signed in as `admin` and shows the ACS version you installed.
 
-If any check fails, see [Troubleshoot ACS](troubleshooting.md).
+[Troubleshoot ACS](troubleshooting.md) covers what to do when a check fails.
 
 ## After the install
 
-- **Stop using `admin` day to day.** The `admin` account bypasses every permission check for Kerberos and password callers and is meant for setup and recovery. Create named users and give them the permissions they need, as described in [Manage users and permissions](../access/manage-users-and-permissions.md).
-- **Plan backups.** ACS backs up only the ConfigDB database, and only before an upgrade. [Back up and restore ACS](back-up-and-restore.md) lists everything else that holds state.
-- **Add an edge cluster** to start collecting data, as described in [Add an edge cluster](../edge/add-an-edge-cluster.md).
+- Stop using `admin` day to day. The `admin` account bypasses every permission check for Kerberos and password callers, and is meant for setup and recovery. Create named users and give them the permissions they need, following [Manage users and permissions](../access/manage-users-and-permissions.md).
+- Plan backups. ACS backs up only the ConfigDB database, and only before an upgrade. [Back up and restore ACS](back-up-and-restore.md) lists everything else that holds state.
+- [Add an edge cluster](../edge/add-an-edge-cluster.md) to start collecting data.
 
 ## Uninstall ACS
 
@@ -316,7 +316,10 @@ A `post-delete` hook removes the finalizers from the namespace's `KerberosKey` o
 
 The `configdb-backups` volume is deleted with the release, so copy any backups you want to keep off the cluster first, as described in [Back up and restore ACS](back-up-and-restore.md).
 
-To remove everything, delete the namespace and then the CRDs. This deletes all ACS data on the cluster and cannot be undone:
+To remove everything, delete the namespace and then the CRDs.
+
+> [!WARNING]
+> These commands delete all ACS data on the cluster, and you cannot undo them.
 
 ```sh
 kubectl delete namespace factory-plus
@@ -327,6 +330,4 @@ Once an edge cluster has been added, the central cluster may also have the `loca
 
 ## Next steps
 
-- [Add an edge cluster](../edge/add-an-edge-cluster.md)
-- [Back up and restore ACS](back-up-and-restore.md)
 - [Upgrade ACS](upgrade.md)

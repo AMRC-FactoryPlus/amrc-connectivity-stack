@@ -1,10 +1,10 @@
 # Connect a web application to ACS sign-in
 
-This guide shows you how to let people sign in to your own web application with their ACS account, and how to decide what they may do in it from ACS permissions. It is for operators who run a web application, dashboard or internal tool beside ACS and want one set of accounts.
+Let people sign in to your own web application with their ACS account, and use ACS permissions to decide what they may do in it. One set of accounts then serves ACS and the web application, dashboard or internal tool you run beside ACS.
 
-ACS runs Keycloak as an OpenID Connect (OIDC) provider at `openid.<baseUrl>`. You declare a client for your application in the ACS Helm values, and ACS creates the client in Keycloak, makes its secret and adds two Factory+ claims to every token: the user's principal UUID and the permissions they hold. Grafana is connected to ACS in this way, so you can compare your set-up with Grafana's at any step.
+ACS runs Keycloak as an OpenID Connect (OIDC) provider at `openid.<baseUrl>`. You declare a client for your application in the ACS Helm values. ACS then creates the client in Keycloak and makes its secret. Service setup also adds two Factory+ claims to every token Keycloak issues for the client: the user's principal UUID and the permissions they hold. Grafana is connected to ACS in the same way, so you can compare your set-up with Grafana's at any step.
 
-To call the ACS APIs as yourself from Postman or a script, follow [Call the ACS APIs](call-the-apis.md) instead, which needs no new client. [Connect JupyterHub](connect-jupyterhub.md) is a worked example of this guide for one application.
+To call the ACS APIs as yourself from Postman or a script, follow [Call the ACS APIs](call-the-apis.md) instead, which needs no new client. [Connect JupyterHub](connect-jupyterhub.md) is a worked example of these steps for one application, with a complete values file. [Authentication reference](../../reference/authentication.md) lists every client setting, claim and endpoint.
 
 The examples use `acs.example.com` as the ACS base URL (`acs.baseUrl`), the default Keycloak realm `factory_plus` and a client called `myapp` served at `https://myapp.acs.example.com`.
 
@@ -22,11 +22,11 @@ The examples use `acs.example.com` as the ACS base URL (`acs.baseUrl`), the defa
 3. Keycloak sends the browser back to your application's redirect URI with a code, and your application swaps the code (and its client secret) for tokens.
 4. Your application reads the claims in the token and decides what the person may do.
 
-| Claim | What your application uses it for |
-|---|---|
-| `preferred_username` | The person's Kerberos name, for example `jane.smith@ACS.EXAMPLE.COM`. Use it as the user name. ACS has no email field, so use it wherever your application wants an email address. |
-| `fp_principal_uuid` | The person's Factory+ principal UUID, which stays the same if their name changes. |
-| `fp_permissions` | The UUIDs of the permissions the person holds on the Wildcard target. Map these to your application's roles. The claim is missing, not empty, when the person holds none. |
+Your application uses these claims:
+
+- `preferred_username` is the person's Kerberos name, for example `jane.smith@ACS.EXAMPLE.COM`. Use the claim as the user name. ACS has no email field, so also use `preferred_username` wherever your application wants an email address.
+- `fp_principal_uuid` is the person's Factory+ principal UUID, which stays the same if their name changes.
+- `fp_permissions` holds the UUIDs of the permissions the person holds on the Wildcard target. Map these UUIDs to your application's roles. The claim is missing, not empty, when the person holds none.
 
 ## 1. Declare the client
 
@@ -42,7 +42,7 @@ serviceSetup:
         redirectPath: /oauth2/callback
 ```
 
-Helm merges maps, so this adds `myapp` and leaves the default clients (`grafana`, `visualiser`, `admin`, `acs-cli`) in place.
+Helm merges maps, so the entry adds `myapp` and leaves the default clients (`grafana`, `visualiser`, `admin`, `acs-cli`) in place.
 
 With these settings service setup makes a confidential client that allows the Authorization Code flow, with:
 
@@ -81,7 +81,7 @@ Check: the log shows `Creating client myapp` (or `Updating client myapp` on late
 
 ## 3. Give the application its client secret
 
-Helm generated a random secret for the client and stored it in the `keycloak-clients` Secret under the client ID. It stays the same across upgrades.
+Helm generated a random secret for the client and stored it in the `keycloak-clients` Secret under the client ID. The secret stays the same across upgrades.
 
 ```sh
 kubectl get secret keycloak-clients -n <namespace> -o jsonpath="{.data.myapp}" | base64 --decode
@@ -123,13 +123,13 @@ Give your OIDC library these settings:
 
 Use `http://` throughout if ACS runs with `acs.secure: false`. If your library cannot use discovery, the [endpoint list](../../reference/authentication.md#endpoints) gives each URL. To sign people out, send them to the logout endpoint with `client_id=myapp` and a `post_logout_redirect_uri` from the allowed list.
 
-If your application runs inside the ACS cluster, its pods must be able to resolve `openid.acs.example.com`, because it calls the token endpoint at that address. On a site without external DNS, `coredns.traefikRedirect.enabled: true` does this.
+If your application runs inside the ACS cluster, its pods must be able to resolve `openid.acs.example.com`, because the application calls the token endpoint at that address. On a site without external DNS, set `coredns.traefikRedirect.enabled: true` so that the cluster resolves the name.
 
-Check: open your application, and it sends you to the ACS sign-in page. Sign in, and the application shows your Kerberos name.
+Check: open your application, and the application sends you to the ACS sign-in page. Sign in, and the application shows your Kerberos name.
 
 ## 5. Decide what each person may do
 
-There are two ways to base your application's decisions on ACS permissions. Both keep the permissions in one place, so an administrator manages them in **Platform > Access Control** in the ACS Admin.
+Your application can map ACS permissions to its own roles, or ask ACS each time. Either way the permissions stay in one place, so an administrator manages them in **Platform > Access Control** in the ACS Admin, as [Manage users and permissions](manage-users-and-permissions.md) describes.
 
 ### Map permissions to roles
 
@@ -138,7 +138,7 @@ Use this when your application has a few fixed roles.
 1. In the ACS Admin, open **Platform > ConfigDB**, go to the **Objects** tab and click **Create Object**.
 2. Enter a **Name** such as `My Application admin`, choose **Permission** as the **Type**, and create it. Repeat for each role, for example `My Application user`.
 3. Note the UUID of each new object. Your application's role mapping uses these.
-4. Grant each person the permission for their role with **Wildcard** as the target. See [Grant a permission](manage-users-and-permissions.md#grant-a-permission). Grants on any other target do not appear in the token.
+4. Grant each person the permission for their role with **Wildcard** as the target, as in [Grant a permission](manage-users-and-permissions.md#grant-a-permission). Grants on any other target do not appear in the token.
 5. In your application, map the UUIDs in `fp_permissions` to roles. Treat a missing claim as an empty list.
 
 Grafana does this with a JMESPath expression, which many OIDC applications accept for role mapping:
@@ -157,7 +157,7 @@ If your application only promotes users from the token and never demotes them, t
 
 Use this when access depends on the object, for example which devices someone may see.
 
-- Your application can call the ACS APIs with the person's access token, as `Authorization: Bearer <token>`. ACS services accept tokens issued to any client in the realm, so each service applies that person's own grants. Note that ACS cannot limit such a token to some services and not others.
+- Your application can call the ACS APIs with the person's access token, as `Authorization: Bearer <token>`. ACS services accept tokens issued to any client in the realm, so each service applies that person's own grants. ACS cannot limit such a token to some services and not others.
 - Your application can read a person's permissions from the Auth service with `GET https://auth.acs.example.com/v2/acl/<principal UUID>`, using its own credentials. Reading another principal's permissions needs the Auth `ReadACL` permission. Cache the answer for as long as your application can tolerate a stale grant.
 
 ## Troubleshooting
@@ -172,9 +172,3 @@ Use this when access depends on the object, for example which devices someone ma
 | The token call fails from inside the cluster | The pod cannot resolve `openid.acs.example.com` | Fix the cluster's DNS, or set `coredns.traefikRedirect.enabled: true`. |
 
 Service setup overwrites the client on every install and upgrade, so change the Helm values rather than editing the client in Keycloak's console.
-
-## Next steps
-
-- [Connect JupyterHub](connect-jupyterhub.md): this guide applied to JupyterHub, with a complete values file.
-- [Authentication reference](../../reference/authentication.md): every client setting, claim and endpoint.
-- [Manage users and permissions](manage-users-and-permissions.md): grant the permissions your application reads.

@@ -1,10 +1,10 @@
 # Add an edge cluster
 
-This guide connects a Kubernetes cluster near your machines to ACS as an edge cluster, so that you can run Edge Agents on it. It is for operators who already have ACS installed and a Kubernetes cluster ready at the edge.
+Connect a Kubernetes cluster near your machines to ACS as an edge cluster, so that you can run Edge Agents on it. You need ACS installed and a Kubernetes cluster ready at the edge.
 
-ACS sets up its own components on the edge cluster, but it does not install Linux or Kubernetes, join machines into a cluster, or configure firewalls, so you do those first. For a first trial on one machine, [Connect an edge cluster](../../getting-started/connect-an-edge-cluster.md) installs K3s and runs these steps for you. [Edge clusters](../../concepts/edge-clusters.md) explains what bootstrap sets up and why.
+ACS sets up its own components on the edge cluster. ACS does not install Linux or Kubernetes, join machines into a cluster, or configure firewalls, so you do those first. For a first trial on one machine, [Connect an edge cluster](../../getting-started/connect-an-edge-cluster.md) installs K3s and runs these steps for you. [Edge clusters](../../concepts/edge-clusters.md) explains what bootstrap sets up and why.
 
-This page describes ACS v7.12.0. The edge pages of the Admin are the same on `dev`.
+The steps are written for ACS v7.12.0, and the edge pages of the Admin are the same on `dev`.
 
 ## Before you begin
 
@@ -13,7 +13,7 @@ You need:
 - An ACS install, and an Admin account that can create edge clusters and holds the Manage clusters permission. Administrators, including the `admin` account, can do both.
 - Either the password of a Kerberos account with kadmin rights, or an [enrolment token](#enrolment-tokens). The `admin` account has kadmin rights, and so does any principal listed in the `identity.kadminUsers` value of the central install. An ordinary Admin user does not, even an administrator.
 - A Kubernetes cluster on Linux hosts, running a Kubernetes version that Flux 2.7 supports (1.32 to 1.34). K3s works.
-- A shell on a machine where `kubectl` reaches the edge cluster with cluster-admin rights, and where `curl` and a POSIX shell (`sh`) are installed. This is usually one of the edge hosts.
+- A shell on a machine where `kubectl` reaches the edge cluster with cluster-admin rights, and where `curl` and a POSIX shell (`sh`) are installed. The machine is usually one of the edge hosts.
 
 Every edge host needs outbound access to the central cluster. Nothing needs to reach the edge from outside.
 
@@ -33,6 +33,8 @@ Each edge host also needs:
 
 ## Create the cluster in the Admin
 
+Choose the cluster name with care, because you cannot rename a cluster after you bootstrap it. ACS names the cluster's Kerberos accounts and its Sparkplug group after the cluster. The group ID is the `acs.organisation` value of your install, a hyphen and the cluster name (for example `my-org-Cell_01`).
+
 1. Sign in to the Admin and select **Edge** in the icon rail.
 2. In the **Edge Clusters & Devices** panel, select **New Cluster**.
 3. In **Cluster Name**, type a name such as `Cell 01`. Names may contain letters, numbers, spaces and underscores. The Admin stores the name in a Sparkplug-safe form, which capitalises each word and turns spaces into underscores, so `Cell 01` becomes `Cell_01`.
@@ -40,8 +42,6 @@ Each edge host also needs:
 5. Select **Create Edge Cluster**.
 
 Check: the cluster appears in the panel, and its page says **Bootstrap Required for Cell 01**.
-
-Choose the name with care, because you cannot rename a cluster after you bootstrap it. ACS names the cluster's Kerberos accounts and its Sparkplug group after it, and the group ID is the `acs.organisation` value of your install, a hyphen and the cluster name (for example `my-org-Cell_01`).
 
 ## Bootstrap the cluster
 
@@ -59,7 +59,7 @@ Bootstrap installs Flux on the edge cluster, links it to a Git repository on the
 
    Check: the list shows the edge hosts and nothing else.
 
-3. Paste and run the command you copied. It has this form:
+3. Paste and run the command you copied. The command has this form:
 
    ```sh
    curl https://clusters.acs.example.com/v1/cluster/<cluster uuid>/bootstrap | sh -
@@ -74,7 +74,7 @@ Bootstrap installs Flux on the edge cluster, links it to a Git repository on the
 
    Check: the script prints `Installing Flux...`, then `Installing edge cluster components...`, then `Done.`.
 
-You can download the script and read it before you run it, because the bootstrap URL needs no authentication. The [Edge management reference](../../reference/edge-management.md#bootstrap-script) lists every step it takes.
+You can download the script and read it before you run it, because the bootstrap URL needs no authentication. The [Edge management reference](../../reference/edge-management.md#bootstrap-script) lists every step the script takes.
 
 ## Check the cluster has joined
 
@@ -99,15 +99,21 @@ Flux now pulls the `edge-cluster` chart and installs the edge components. Edge S
 
 3. In the Admin, open the cluster page.
 
-   Check: the page now has tabs for nodes, deployments and hosts, each named with its count (for example **No Nodes** or **1 Host**), the hosts tab lists each edge host as **Online**, and the side panel shows **Status** as **Reporting**.
+   Check: the page now has tabs for nodes, deployments and hosts, each named with its count (for example **No Nodes** or **1 Host**). The hosts tab lists each edge host as **Online**, and the side panel shows **Status** as **Reporting**.
 
-The Admin shows the host list once Edge Sync has reported it, so the page stays on **Bootstrap Required** until the edge components are running, even when the script itself finished.
+The Admin shows the host list once Edge Sync has reported it, so the page stays on **Bootstrap Required** until the edge components are running, even when the script has finished.
 
 ## Enrolment tokens
 
-An enrolment token lets someone bootstrap a cluster without knowing an administrator's password. The token joins one named cluster only, works for 30 minutes, and carries no permissions in ACS beyond setting the keys of that cluster's two bootstrap accounts. The Admin does not issue tokens, so you ask the Cluster Manager's HTTP API for one. The [Gateway Depot](../../services/gateway-depot.md) uses the same tokens to onboard gateways.
+An enrolment token lets someone bootstrap a cluster without knowing an administrator's password. A token:
 
-1. Find the cluster's UUID. It is the **Edge Cluster UUID** in the side panel of the cluster page.
+- joins one named cluster only
+- works for 30 minutes
+- carries no permissions in ACS beyond setting the keys of that cluster's two bootstrap accounts
+
+The Admin does not issue tokens, so you ask the Cluster Manager's HTTP API for one. The [Gateway Depot](../../services/gateway-depot.md) uses the same tokens to onboard gateways.
+
+1. Find the cluster's UUID, shown as **Edge Cluster UUID** in the side panel of the cluster page.
 2. On your workstation, get a Kerberos ticket as described in [Call the APIs](../access/call-the-apis.md#call-a-service-with-a-kerberos-ticket). Your account needs the Manage clusters permission on the cluster.
 3. Ask for a token:
 

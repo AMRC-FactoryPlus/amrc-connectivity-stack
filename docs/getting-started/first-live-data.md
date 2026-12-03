@@ -1,8 +1,8 @@
 # See your first live data
 
-This page makes a device on your edge cluster that sends a sine wave, and shows you that data in the Admin and in Grafana. It is the last page of the [getting-started path](README.md), for an operator whose edge cluster `Cell 01` reports in after [Connect an edge cluster](connect-an-edge-cluster.md).
+Make a device on your edge cluster that sends a sine wave, then watch its data in the Admin and in Grafana. Start once your edge cluster `Cell 01` reports in, as at the end of [Connect an edge cluster](connect-an-edge-cluster.md).
 
-The data comes from the Test driver, which makes up values, so you need no device hardware. You add four things in the Admin, each built on the one before:
+The data comes from the Test driver, which makes up values, so you need no device hardware. In the Admin you add these, each built on the one before:
 
 - a **node**, which is an Edge Agent on the edge cluster and appears as a Sparkplug node
 - a **connection**, which runs a driver for the Edge Agent, here the Test driver
@@ -16,13 +16,13 @@ The data comes from the Test driver, which makes up values, so you need no devic
 3. In the **Create a New Node** dialog, type `Cell Gateway` as the name. Leave **Host** on **Floating**, which lets the node run on any host in the cluster.
 4. Select **Create Node**.
 
-Check: the **Nodes** tab lists `Cell Gateway`. ACS writes the node's deployment to the cluster's Git repository, and Flux on the edge cluster installs it. On the edge machine, as root:
+Check: the **Nodes** tab lists `Cell Gateway`. ACS writes the node's deployment to the cluster's Git repository, and Flux on the edge cluster installs the deployment. On the edge machine, as root:
 
 ```sh
 kubectl get pods -A | grep edge-agent
 ```
 
-A pod whose name starts with `edge-agent-` reaches the `Running` status. This can take a few minutes.
+A pod whose name starts with `edge-agent-` reaches the `Running` status, which can take a few minutes.
 
 ## Step 2: Add a Test connection
 
@@ -53,17 +53,17 @@ Check: the Admin says **Created Sine Wave**, and the **Devices** tab lists `Sine
 
 ## Step 4: Give the device a schema
 
-A schema lists the metrics a device has and the data types each metric may use. The schema library that ACS loads at install has a testing schema with one metric, `Value`, which holds a double.
+A schema lists the metrics a device has and the data types each metric may use. The schema library that ACS loads at install has a testing schema with one metric, `Value`, which holds a double. The testing schema is marked as a part rather than a whole machine, so the schema list hides it until you tick **Show schemas that are parts of a machine**.
 
-1. Select `Sine Wave` in the **Devices** tab to open its page. It says **Configure Sine Wave**.
+1. Select `Sine Wave` in the **Devices** tab to open its page, which says **Configure Sine Wave**.
 2. Select **Choose Schema**. The **Select a schema** dialog opens.
-3. Tick **Show schemas that are parts of a machine**. The testing schema is marked as a part rather than a whole machine, so the list hides it until you tick this box.
+3. Tick **Show schemas that are parts of a machine**.
 4. Type `Double` in the search box, and select **Testing/Double**, whose line under the name reads `v1 · AMRC library`.
 5. Select **Set schema**.
 
 Check: the button now reads **Schema Configured**.
 
-To make your own schemas, see [Schema Editor](../services/schema-editor.md).
+[Schema Editor](../services/schema-editor.md) covers making your own schemas.
 
 ## Step 5: Connect the device to the Test connection
 
@@ -82,12 +82,14 @@ The origin map says which driver address each metric reads. A Test driver addres
 - `amplitude` is the peak value
 - `packing` is how the driver sends the value: `bd` or `ld` for a big-endian or little-endian double, `bf` or `lf` for a big-endian or little-endian float
 
-So `sin:10000:50:bd` is a sine wave that goes from 50 to -50 and back every 10 seconds, sent as a big-endian double.
+For example, `sin:10000:50:bd` is a sine wave that goes from 50 to -50 and back every 10 seconds, sent as a big-endian double.
+
+The driver sends each value on its own, so the value starts at byte 0, the offset you enter in **Path**. The metric's **Type**, **DoubleBE**, must match the `b` in `bd`, because the type tells the Edge Agent which byte order to read.
 
 1. Select **Value** in the tree on the left.
 2. In **Test Address**, type `sin:10000:50:bd`.
-3. In **Path**, type `0`. The driver sends each value on its own, so the value starts at byte 0.
-4. In **Type**, choose **DoubleBE**. The `BE` must match the `b` in `bd`, because the type tells the Edge Agent which byte order to read.
+3. In **Path**, type `0`.
+4. In **Type**, choose **DoubleBE**.
 5. Select **Save Changes**.
 
 Check: the Admin says **Origin Map updated successfully**.
@@ -96,7 +98,7 @@ Check: the Admin says **Origin Map updated successfully**.
 
 Open **Monitor > Live Activity** (**Data > Live Activity** in releases after 7.12.0).
 
-Check: a tile for `Sine_Wave`, the device's Sparkplug name, appears, and the count in its corner rises as the device sends. The page adds a tile only when a device sends after you open the page, so wait a few seconds if the page is empty.
+Check: a tile for `Sine_Wave`, the device's Sparkplug name, appears, and the count in its corner rises as the device sends. If the page is empty, wait a few seconds, because the page adds a tile only when a device sends after you open the page.
 
 In releases after 7.12.0 the page lists every device you may read as a card named `Sine Wave`, and the number of updates on the card rises as the device sends.
 
@@ -104,7 +106,7 @@ In releases after 7.12.0 the page lists every device you may read as a card name
 
 Open **Monitor > Explorer** (**Data > Explorer** in releases after 7.12.0). The Explorer reads the ISA-95 hierarchy, current values and history through the i3X API, signed in as you.
 
-Check: expand `my-org` until you reach the `Sine Wave` device and select its `Value`. It shows a number between -50 and 50 that changes as the wave moves.
+Check: expand `my-org` until you reach the `Sine Wave` device and select its `Value`. The value is a number between -50 and 50 that changes as the wave moves.
 
 ## Step 9: See the history in Grafana
 
@@ -125,11 +127,11 @@ Check: the dashboard draws the sine wave. The historian writes to InfluxDB in ba
 
 ## What to do next
 
-You now have a working ACS with one edge cluster and one device. From here you can:
+With the [getting-started path](README.md) done, you have a working ACS with one edge cluster and one device. From here you can:
 
-- **Connect a real device** with one of the other drivers, in [Connect a device](../guides/edge/connect-a-device.md).
-- **Add users** for daily work, so that you stop using `admin`, in [Manage users and permissions](../guides/access/manage-users-and-permissions.md).
-- **Share data** with a dataset, in [Use datasets](../guides/data/use-datasets.md).
-- **Call the ACS APIs** from scripts and tools, in [Call the APIs](../guides/access/call-the-apis.md).
-- **Learn how the parts fit together**, in [How ACS works](../concepts/how-acs-works.md).
-- **Install ACS for real use**, with TLS, in [Install ACS for production](../guides/operate/install-for-production.md).
+- connect a real device with one of the other drivers, in [Connect a device](../guides/edge/connect-a-device.md)
+- add users for daily work, so that you stop using `admin`, in [Manage users and permissions](../guides/access/manage-users-and-permissions.md)
+- share data with a dataset, in [Use datasets](../guides/data/use-datasets.md)
+- call the ACS APIs from scripts and tools, in [Call the APIs](../guides/access/call-the-apis.md)
+- learn how the parts fit together, in [How ACS works](../concepts/how-acs-works.md)
+- install ACS for real use, with TLS, in [Install ACS for production](../guides/operate/install-for-production.md)

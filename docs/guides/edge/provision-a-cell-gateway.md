@@ -1,23 +1,25 @@
 # Provision a cell gateway
 
-This guide turns a blank PC into a cell gateway that runs as an ACS edge cluster, using the Gateway Depot in the Admin. It is for operators who set up edge hardware and would rather not install Linux, Kubernetes and the edge bootstrap by hand.
+Turn a blank PC into a cell gateway that runs as an ACS edge cluster, using the Gateway Depot in the Admin.
 
-The Gateway Depot installs Ubuntu Server and K3s on the PC, sets up its network and firewall, and onboards it as an edge cluster with an [enrolment token](add-an-edge-cluster.md#enrolment-tokens), so nobody types anything on the gateway itself. The [Gateway Depot](../../services/gateway-depot.md) reference explains how it works, its trust model and its Helm values.
+The Gateway Depot installs Ubuntu Server and K3s on the PC, sets up its network and firewall and onboards the PC as an edge cluster with an [enrolment token](add-an-edge-cluster.md#enrolment-tokens). Nobody types anything on the gateway itself, and nobody installs Linux, Kubernetes or the edge bootstrap by hand. The [Gateway Depot](../../services/gateway-depot.md) reference explains how the service works, its trust model and its Helm values.
 
-This page describes ACS v7.12.0. The Gateway Depot pages are the same on `dev`.
+The steps are written for ACS v7.12.0, and the Gateway Depot pages are the same on `dev`.
 
 ## Before you begin
 
 You need:
 
-- An ACS install with the Gateway Depot enabled. It is on by default (`gatewayDepot.enabled: true`), and its host `gateway-depot.acs.example.com` must resolve.
-- An Admin account with the Provision gateways permission. Administrators have it.
+- An ACS install with the Gateway Depot enabled. The depot is on by default (`gatewayDepot.enabled: true`), and its host `gateway-depot.acs.example.com` must resolve.
+- An Admin account with the Provision gateways permission. Administrators have this permission.
 - A USB stick of at least 2 GB.
-- A gateway PC, which is a small amd64 (x86_64) PC with a disk the install may erase and, usually, two wired network ports. The *northbound* port connects to the site network, and the *southbound* port connects to the machine's own network. The gateway never routes between them.
+- A gateway PC, which is a small amd64 (x86_64) PC with a disk the install may erase and, usually, two wired network ports.
+
+The *northbound* port connects to the site network, and the *southbound* port connects to the machine's own network. The gateway never routes between the two ports.
 
 The northbound network needs:
 
-- A DHCP server, because the northbound port takes its address by DHCP. Give the gateway a DHCP reservation, because its edge cluster records the address it had when it was onboarded.
+- A DHCP server, because the northbound port takes its address by DHCP. The gateway's edge cluster records the address the gateway had when it was onboarded, so give the gateway a DHCP reservation.
 - Access to the ACS load balancer on the ports in [Add an edge cluster](add-an-edge-cluster.md#before-you-begin).
 - Access to the Ubuntu package archive and the container registry, or to the mirrors your site set in `gatewayDepot.gateway.aptMirror` and `gatewayDepot.gateway.registryMirror`.
 
@@ -27,7 +29,7 @@ The gateway's locale, keyboard and timezone come from the `gatewayDepot.gateway`
 
 ## Step 1: Make the depot stick
 
-ACS builds one depot stick for every gateway, and it holds no settings or secrets, so you only need to make it once.
+ACS builds one depot stick that serves every gateway. The stick holds no settings or secrets, so you only need to make it once.
 
 1. In the Admin, select **Edge** in the icon rail, then **Gateway Depot**.
 2. Download the stick. While the depot has no gateways, the page says **No gateways yet** and has a **Download depot stick** button. Once there are gateways, the download is in the **More actions** menu (the three dots) of the first group of gateways.
@@ -36,9 +38,11 @@ ACS builds one depot stick for every gateway, and it holds no settings or secret
 
 3. Write the downloaded image to the USB stick with an image writer such as balenaEtcher, or `dd` on Linux or macOS.
 
-Check: your image writer reports that it wrote and verified the image. A PC booted from the stick does not touch its disk until someone approves it in the Admin.
+Check: your image writer reports that it wrote and verified the image.
 
 ## Step 2: Boot the gateway from the stick
+
+A PC booted from the depot stick does not touch its disk until someone approves the PC in the Admin.
 
 1. Plug a network cable from the site network into the PC.
 2. Plug in the depot stick and boot the PC from it. On most PCs you choose the boot device from a key pressed at power-on, such as F12.
@@ -47,7 +51,7 @@ Check: the gateway appears on the **Gateway Depot** page under **Needs you**, in
 
 ## Step 3: Approve the gateway
 
-Approving tells the gateway how to install itself, and erases the disk you choose.
+Approving a gateway tells it how to install itself and erases the disk you choose.
 
 1. On the **Gateway Depot** page, select the gateway.
 2. Compare **Serial number** with the label on the PC. If they differ, select **Reject** and check which machine you booted.
@@ -57,10 +61,10 @@ Approving tells the gateway how to install itself, and erases the disk you choos
 6. In **Southbound port**, choose the port for the machine network, or **No southbound port** if the gateway reads only devices on the site network.
 7. In **Southbound address**, type the gateway's address on the machine network with its prefix length, such as `192.168.1.200/24`, or type `dhcp`.
 8. In **Disk to install on**, choose the disk. The install erases everything on it.
-9. In **Admin username**, keep `fplusadmin` or type another name. This is the login for the gateway's console and SSH.
+9. In **Admin username**, keep `fplusadmin` or type another name for the login to the gateway's console and SSH.
 10. Optionally, type a **Note** to tell this gateway apart from others, such as its location, and paste **SSH public keys** for the admin user, one per line.
 11. Select **Erase disk and install**, then confirm with **Erase disk and install** in **Erase this disk and install?**.
-12. The Admin shows **Admin login for this gateway** with a username and password. It says **This password will not be shown again once you hide it**, so copy the password to your password manager now, then select **I have recorded it**.
+12. The Admin shows **Admin login for this gateway** with a username and password. The dialog says **This password will not be shown again once you hide it**, so copy the password to your password manager now, then select **I have recorded it**.
 
 Check: the gateway moves to **Working...** in the state **Installing**, and its page says that it powers off when the install finishes. You can follow the install in **Log from the installer**.
 
@@ -71,7 +75,7 @@ When the install finishes, the gateway powers off and its state becomes **Instal
 1. Remove the USB stick.
 2. Carry the gateway to its place at the edge.
 3. Plug the site network cable into the northbound port, and the machine's cable into the southbound port.
-4. Power it on.
+4. Power on the gateway.
 
 Check: the gateway's state becomes **Ready to onboard**, and the page shows it as in contact.
 
@@ -118,7 +122,7 @@ A replacement takes over the dead gateway's edge cluster. By default it also tak
 2. When you approve it, under **Does this gateway replace one that has died?**, choose `gateway-old`. The form now starts from the old gateway's settings, so check the ports before you continue.
 3. Leave **Keep the hostname gateway-old** ticked. If you untick it, the new gateway gets its own hostname and you must [move each deployment](manage-edge-deployments.md#move-a-deployment-to-another-host) to it.
 4. Finish the approval and install as in Steps 3 and 4.
-5. Onboard it. The form says **This gateway replaces another** and needs no cluster choice, so select **Start onboarding**.
+5. Onboard the new gateway. The form says **This gateway replaces another** and needs no cluster choice, so select **Start onboarding**.
 
 Check: the new gateway reaches **In service**, and the old one moves to **Out of service** in the state **Replaced**.
 
@@ -129,12 +133,24 @@ Passwords and other secrets that were saved in connections on the old gateway do
 | What you see | What to do |
 |---|---|
 | The gateway never appears on the page | Check that the northbound cable is in, that the site network has DHCP, and that `gateway-depot.acs.example.com` resolves from the site network. The page lists a gateway soon after its scout calls in |
-| **The install failed.** | Read **Journal from the installer**. The cause is usually a few lines above the end, on a line starting `E:` or containing `error`. Fix it, select **Remove this entry**, then power the gateway off and on with the USB stick in, and it appears again as a new gateway waiting for approval |
+| **The install failed.** | Read **Journal from the installer**, then [install again](#if-the-install-fails) |
 | **This gateway is not in contact, so it cannot be onboarded yet.** | Check that the gateway is powered on and its northbound cable is plugged in |
 | **Onboarding failed.** | Read **Log from the gateway**, correct the details and select **Try again** |
 | An in-service gateway is not in contact | If the hardware has failed, [replace it](#replace-a-gateway-that-has-died) |
 
-To take a gateway off the list, select it and select **Reject** (while it waits for approval) or **Remove from list**. This removes the record only and does not change the gateway or its edge cluster. To retire the cluster as well, shut the gateway down and [delete the cluster](manage-edge-deployments.md#delete-a-cluster).
+### If the install fails
+
+The cause of a failed install is usually a few lines above the end of **Journal from the installer**, on a line starting `E:` or containing `error`.
+
+1. Fix the cause.
+2. Select **Remove this entry**.
+3. With the USB stick in, power the gateway off and on.
+
+Check: the gateway appears again as a new gateway waiting for approval.
+
+### Take a gateway off the list
+
+To take a gateway off the list, select it and select **Reject** (while it waits for approval) or **Remove from list**. Either action removes the record only and does not change the gateway or its edge cluster. To retire the cluster as well, shut the gateway down and [delete the cluster](manage-edge-deployments.md#delete-a-cluster).
 
 ## Next steps
 

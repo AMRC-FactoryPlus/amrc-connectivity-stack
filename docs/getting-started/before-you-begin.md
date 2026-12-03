@@ -1,6 +1,6 @@
 # Before you begin
 
-This page lists what you need before you install ACS on a test cluster, with a command that checks each item. It is the first page of the [getting-started path](README.md), and it ends with three values you choose and keep for the rest of the path.
+Before you install ACS on a test cluster, check that you have everything in the list below, with the command given for each item. At the end you choose three values that you keep for the rest of the [getting-started path](README.md).
 
 Work through the list in order and tick each item. The names in this guide are examples (`acs.example.com`, `ACS.EXAMPLE.COM`, `my-org`), so replace them with your own wherever they appear.
 
@@ -18,8 +18,8 @@ Work through the list in order and tick each item. The names in this guide are e
 
 You run Helm and kubectl from your own computer, and you use its browser to open the Admin.
 
-- **Helm 3.14 or later, or Helm 4.** The repository's CI renders the ACS chart with Helm 3.17.3, 4.0.0 and 4.2.3.
-- **kubectl**, with a kubeconfig for the central cluster.
+- Helm 3.14 or later, or Helm 4. The repository's CI renders the ACS chart with Helm 3.17.3, 4.0.0 and 4.2.3.
+- kubectl, with a kubeconfig for the central cluster.
 
 Check:
 
@@ -52,15 +52,15 @@ The `ARCH` column shows `amd64` for every node.
 
 Keep these limits in mind:
 
-- **One ACS per cluster.** The chart creates cluster-wide objects with fixed names, so a second ACS install on the same cluster clashes with the first.
-- **Release name.** The Helm release must be called `acs`, because some templates use the service names that Helm gives under that name. [Install ACS](install-acs.md) uses it.
-- **Kubernetes version.** The chart does not declare a minimum Kubernetes version, and the maintainers do not publish a list of tested versions.
-- **Size.** No minimum node size is published. Apart from small requests on the Kubegres operator, the chart sets a resource request only on InfluxDB (250m CPU and 1 GiB memory), so the requests in `deploy/values.yaml` are a lower bound and do not tell you how big a node you need.
-- **Internet access.** The cluster pulls images from public registries, including `ghcr.io`, `docker.io` and `registry.k8s.io`. The Gateway Depot also downloads an Ubuntu Server image from `releases.ubuntu.com` when it builds its USB install stick.
+- One ACS per cluster: the chart creates cluster-wide objects with fixed names, so a second ACS install on the same cluster clashes with the first.
+- Release name: the Helm release must be called `acs`, because some templates use the service names that Helm gives under that name. [Install ACS](install-acs.md) uses that name.
+- Kubernetes version: the chart does not declare a minimum Kubernetes version, and the maintainers do not publish a list of tested versions.
+- Size: no minimum node size is published. Apart from small requests on the Kubegres operator, the chart sets a resource request only on InfluxDB (250m CPU and 1 GiB memory). The requests in `deploy/values.yaml` are therefore a lower bound and do not tell you how big a node you need.
+- Internet access: the cluster pulls images from public registries, including `ghcr.io`, `docker.io` and `registry.k8s.io`. The Gateway Depot also downloads an Ubuntu Server image from `releases.ubuntu.com` when it builds its USB install stick.
 
 ## A default StorageClass
 
-ACS stores its databases, Git repositories, files and history on persistent volumes, and it asks for them from the cluster's default StorageClass. Without one, the volumes stay `Pending` and the install never finishes.
+ACS stores its databases, Git repositories, files and history on persistent volumes, and it requests them from the cluster's default StorageClass. Without a default StorageClass, the volumes stay `Pending` and the install never finishes.
 
 Check:
 
@@ -89,7 +89,7 @@ The test install uses these TCP ports on that address:
 Traefik also opens ports 443 and 8883, which the test install does not use.
 
 > [!NOTE]
-> K3s installs its own Traefik by default, and that Traefik also wants ports 80 and 443 from ServiceLB. If your central cluster is K3s, installing K3s with `--disable traefik` leaves those ports free for the ACS Traefik. [Install ACS](install-acs.md) shows how to check that the ACS Traefik got its address.
+> K3s installs its own Traefik by default, and that Traefik also wants ports 80 and 443 from ServiceLB. If your central cluster is K3s, install K3s with `--disable traefik` to leave those ports free for the ACS Traefik. [Install ACS](install-acs.md) shows how to check that the ACS Traefik got its address.
 
 You see the load balancer's address after the install, in [Install ACS](install-acs.md).
 
@@ -104,11 +104,11 @@ You create the records after the install, when you know the address.
 
 Both your computer and the edge machine must resolve these names through a DNS server. An entry in `/etc/hosts` is not enough for the edge machine, because pods on the edge cluster do not read the host's `/etc/hosts`.
 
-Services inside the central cluster must also resolve these names, for example `openid.acs.example.com` for sign-in. The test install turns on the chart's CoreDNS redirect, which answers these names inside the cluster with the address of the ACS Traefik. It writes a `coredns-custom` ConfigMap in `kube-system`, which K3s's CoreDNS reads. On a distribution whose CoreDNS does not read that ConfigMap, the cluster's own DNS must resolve the names to an address that pods can reach.
+Services inside the central cluster must also resolve these names, for example `openid.acs.example.com` for sign-in. The test install turns on the chart's CoreDNS redirect, which answers these names inside the cluster with the address of the ACS Traefik. The redirect writes a `coredns-custom` ConfigMap in `kube-system`, which K3s's CoreDNS reads. If your distribution's CoreDNS does not read that ConfigMap, the cluster's own DNS must resolve the names to an address that pods can reach.
 
 ## A second machine for the edge cluster
 
-The edge cluster runs the Edge Agent and its drivers, close to the devices. In this path it is a separate Linux machine, and a virtual machine is fine. You install K3s on it in [Connect an edge cluster](connect-an-edge-cluster.md).
+The edge cluster runs the Edge Agent and its drivers, close to the devices. In the getting-started path the edge cluster is a separate Linux machine, which can be a virtual machine. You install K3s on the edge machine in [Connect an edge cluster](connect-an-edge-cluster.md).
 
 The edge machine needs:
 
@@ -127,7 +127,7 @@ The answer is `x86_64` or `aarch64`.
 
 ## The three values that name your install
 
-Choose these three values now and write them down. You put them in the values file in [Install ACS](install-acs.md).
+Choose these three values now and write them down. You put the values in the values file in [Install ACS](install-acs.md).
 
 | Value | Example | What it does |
 |---|---|---|

@@ -1,91 +1,99 @@
 # Scan a device for addresses
 
-This guide is for administrators who map device addresses to metrics in
-the Admin's origin map editor. It shows how to use Edge Scout to list
-the addresses a device offers, such as the nodes of an OPC UA server or
-the topics on an MQTT broker, so you can pick addresses instead of
-typing them, map many at once, and see what changed on the device since
-the last scan. Edge Scout needs ACS 7.6.0 or later. What each driver
-finds is in [Edge Scout driver notes](scan-device-addresses-driver-notes.md),
-and the formats behind the feature are in the
-[Edge Scout reference](../../reference/edge-scout.md).
+Edge Scout lists the addresses a device offers, such as the nodes of an
+OPC UA server or the topics on an MQTT broker, so you can pick them in
+the Admin's origin map editor instead of typing them. You can also map
+many addresses at once and see what changed on the device since the
+last scan. Edge Scout needs ACS 7.6.0 or later.
 
-A scan reads from the device and never changes it, and it never changes
-the origin map by itself. Nothing you pick is stored until you press
-**Save** in the origin map editor, as for any other edit. Data
-collection carries on while a scan runs.
+[Edge Scout driver notes](scan-device-addresses-driver-notes.md) say
+what each driver finds, with its options and its limits. The
+[Edge Scout reference](../../reference/edge-scout.md) describes the
+formats behind the feature: the status entry, snapshots, codes,
+permissions and settings.
+
+A scan only reads from the device. It never changes the device, and it
+never changes the origin map by itself. Nothing you pick is stored until you press **Save** in
+the origin map editor, as for any other edit. Data collection carries
+on while a scan runs.
 
 ## Before you start
 
 You need all of these:
 
-- **Administrator rights.** Scanning needs the "Scan device addresses"
+- Administrator rights. Scanning needs the "Scan device addresses"
   permission, which by default only administrators hold. Other users
   can still open a scan someone else ran, if they can read it.
-- **A saved and deployed device.** A scan belongs to a connection, and
-  the Addresses panel lives in a device's origin map editor. The
-  connection needs at least one device, saved and deployed to its Edge
-  Agent, because the Admin UI leaves a connection with no devices out
-  of the Edge Agent's configuration, so its driver never starts.
-- **An Edge Agent and a driver from ACS 7.6.0 or later.** An older
-  Edge Agent cannot scan, and a driver built on an older driver library
+- A saved and deployed device. A scan belongs to a connection, and the
+  Addresses panel is in a device's origin map editor. The connection
+  needs at least one device, saved and deployed to its Edge Agent.
+  Without one, the connection's driver never starts, because the Admin
+  UI leaves a connection with no devices out of the Edge Agent's
+  configuration.
+- An Edge Agent and a driver from ACS 7.6.0 or later. An older Edge
+  Agent cannot scan, and a driver built on an older driver library
   answers that it was built before scouting.
-- **A driver that can scan.** OPC UA, MQTT, the simulator and the two
-  test drivers can. Every other driver in ACS, which is Modbus, ADS,
+- A driver that can scan. OPC UA, MQTT, the simulator and the two test
+  drivers can scan. Every other driver in ACS cannot: Modbus, ADS,
   BACnet, FTP, Pathfindr, RTDE, Open Protocol, TP-Link smart plug,
-  REST, UDP and FOCAS, cannot, and the panel says the driver can't list
-  its addresses. See [the driver table](scan-device-addresses-driver-notes.md#which-drivers-can-scan).
+  REST, UDP and FOCAS. For those drivers the panel says the driver
+  can't list its addresses.
+  [The driver table](scan-device-addresses-driver-notes.md#which-drivers-can-scan)
+  lists which drivers can scan.
 
 ## Run a scan
 
 1. Open the device in the Admin UI and open its origin map editor.
-2. Press **Addresses** in the editor's header. The Addresses panel
-   opens on the right, beside the schema tree and the metric pane, and
-   takes the place of the device's details sidebar (name, UUID, schema,
-   connection and ISA-95) until you close it. The number on the button
-   is how many addresses the last scan found. On a narrow screen the
-   panel opens over the metric pane. On a wide screen you can drag its
-   left edge to resize it, and the browser remembers the width. When
-   the metric pane gets narrow, the buttons in its header show only
-   their icons, and hovering over one shows its name.
+2. Press **Addresses** in the editor's header. The number on the button
+   is how many addresses the last scan found.
 3. Before the first scan, the panel says "Not scanned yet" and explains
    what a scan does, with a **Scan** button under the text. If the
    driver has scan options, the button beside Scan shows them. After
-   the first scan they are under **Options**. Each driver's options are
-   in [the driver notes](scan-device-addresses-driver-notes.md). The defaults suit
-   most devices.
+   the first scan the options are under **Options**.
+   [The driver notes](scan-device-addresses-driver-notes.md) give each
+   driver's options, and the defaults suit most devices.
 4. Press **Scan**. The button's tooltip says what the driver does, such
    as "Scan the server's address space".
+
+The Addresses panel opens on the right, beside the schema tree and the
+metric pane. Until you close the panel, it takes the place of the
+device's details sidebar (name, UUID, schema, connection and ISA-95).
+On a narrow screen the panel opens over the metric pane. On a wide
+screen you can drag its left edge to resize it, and the browser
+remembers the width. When the metric pane gets narrow, the buttons in
+its header show only their icons, and hovering over one shows its name.
 
 To read a deep tree, press the pop-out button beside the panel's close
 button. The panel opens in a large view over the page, with the same
 search, filters and open folders, and the name column widens to show
 long names in full. You can't drag an address onto the schema tree from
 the large view, so select the metric first and use **Use** or Enter.
-Press the button again, or Escape, to put the panel back at the side.
+Press the pop-out button again, or Escape, to put the panel back at the
+side.
 
 While the scan runs, the panel shows how many addresses it has found
 and for how long it has been running, such as "Found 3,420 addresses,
-41 s", with a **Stop** button. If an earlier scan exists, it stays on
-screen under "Showing the scan of 24 Nov 10:42 until this one
+41 s", with a **Stop** button. If an earlier scan exists, the panel
+keeps showing it under "Showing the scan of 24 Nov 10:42 until this one
 finishes."
 
-When the scan finishes, the panel shows the addresses as a tree, and
-its header says how many there are and when they were scanned, such as
-"9,812 addresses, scanned 24 Nov 10:42".
+When the scan finishes, the panel shows the addresses as a tree. The
+panel's header says how many there are and when they were scanned, such
+as "9,812 addresses, scanned 24 Nov 10:42".
 
 Every scan uses the Edge Agent's default limits: at most 20,000
 addresses, 8 levels deep and 120 seconds, with a 20 ms pause between
 requests to the device. If a limit stops a scan early, the panel says
-which, and you can scan one branch at a time to see the rest.
+which limit, and you can scan one branch at a time to see the rest.
 
-Only one scan runs on a connection at a time, and an Edge Agent runs
-one scan at a time across all its connections unless
-`SCOUT_MAX_CONCURRENT` is raised on the Edge Agent (see the
-[Edge Agent settings](../../reference/edge-scout.md#edge-agent-settings)). A second operator who opens the panel during a scan sees
-the same scan running, with its **Stop** button in place of Scan. If
-two people press Scan at the same moment, the second is told a scan is
-already running and can choose **Follow the running scan**.
+Only one scan runs on a connection at a time. An Edge Agent also runs
+one scan at a time across all its connections, unless you raise its
+`SCOUT_MAX_CONCURRENT`
+[setting](../../reference/edge-scout.md#edge-agent-settings).
+A second operator who opens the panel during a scan sees the same scan
+running, with its **Stop** button in place of Scan. If two people press
+Scan at the same moment, the second is told a scan is already running
+and can choose **Follow the running scan**.
 
 ## Find an address
 
@@ -96,70 +104,71 @@ connection, because they share one scan. Under each folder, folders
 come first and then addresses, each sorted by name, so a folder keeps
 its place after you scan one branch again.
 
-- **Search** with the box above the tree. It matches any part of a
+- Search with the box above the tree. The search matches any part of a
   name, address, path, description, unit or id, ignoring case, so part
   of a serial number inside a topic such as
-  `site/sensor-0a1b2c3d4e5f/online` finds it. Each word you
-  type must match, and separators such as `-`, `/` and `:` are
+  `site/sensor-0a1b2c3d4e5f/online` finds the topic. Each
+  word you type must match, and separators such as `-`, `/` and `:` are
   optional. The tree shows each match with the folders above it and a
   count of matches. A folder that matches stays in the tree even with
   the value filters on, so you can open it.
-- **Filter** with the buttons under the search box: **Values only**,
-  **Not mapped** (not used by any device on this connection), **New
-  since last scan**, **Writable**, and **Any type**, which opens a list
-  of the types in the scan.
-- **Use the keyboard.** The arrow keys move up and down, Home and End
-  jump to the first and last row, Right and Left open and close a
+- Filter with the buttons under the search box: **Values only**,
+  **Not mapped** (not used by any device on this connection),
+  **New since last scan**, **Writable**, and **Any type**, which opens
+  a list of the types in the scan.
+- Use the keyboard. The arrow keys move up and down, and Home and
+  End jump to the first and last row. Right and Left open and close a
   folder, Space ticks a row for bulk mapping, and Enter uses the
   address for the selected metric.
 
 Every name and description in the tree comes from the device, so the
-panel shows it as plain text.
+panel shows them as plain text.
 
 ## See values
 
 The value column helps you check that an address is the one you want
 before you use it.
 
-**Value at scan.** Each scan records the value of every address as the
-driver read it during the scan, and the tree shows it in grey. Hold the
-pointer over it to see when the scan ran. The column is empty for an
-address the driver could not read, and for drivers that do not read
-values during a scan.
+Each scan records the **value at scan** of every address, which is the
+value the driver read during the scan. The tree shows each value at
+scan in grey, and you can hold the pointer over one to see when the
+scan ran. The column is empty for an address the driver could not read, and for
+drivers that do not read values during a scan.
 
-**Live values.** Turn on **Live values** above the tree to see the
-values as they are now. The panel asks first, because the Edge Agent
-then reads the addresses on screen from the device every 5 seconds,
-which adds a small load to the device and the Edge Agent. Press
-**Turn on** to go ahead. While it is on:
+Turn on **Live values** above the tree to see the values as they are
+now. The panel asks first, because the Edge Agent then reads the
+addresses on screen from the device every 5 seconds. Those reads add a
+small load to the device and the Edge Agent. Press **Turn on** to go
+ahead. While live values are on:
 
 - The rows on screen show the value the Edge Agent last read, in normal
   colour, in place of the grey value at scan. Hold the pointer over a
   value to see how long ago it was read.
-- A warning sign in place of a value means the read failed, and its
+- A warning sign in place of a value means the read failed. The sign's
   tooltip gives the reason the device or driver gave, such as
   `BadNodeIdUnknown` or "No message yet" for an MQTT topic that has not
   published since the read started.
 - Scroll, open folders or search to read other addresses. The panel
   asks for the new rows about a second after they stop moving.
 - The Edge Agent reads at most 40 addresses on a connection at once,
-  shared between everyone with live values on for it. When it leaves
-  some out, the line beside the switch says how many.
+  shared between everyone with live values on for that connection. When
+  the Edge Agent leaves some out, the line beside the switch says how
+  many.
 - For an MQTT JSON field, the Edge Agent reads the whole message on the
   topic and the panel picks the field out of it, so every field of a
   topic counts as one address.
 
-Live values are off each time you open the panel, and they stop when
-you turn the switch off, close the panel, leave the page, switch to
-another browser tab, or the Edge Agent goes offline. Turn them on again
-when you need them.
+Live values are off each time you open the panel. They stop when you
+turn the switch off, close the panel, leave the page, switch to another
+browser tab, or the Edge Agent goes offline. Turn them on again when
+you need them.
 
 The switch is greyed out, with the reason in its tooltip, when the Edge
 Agent is offline, when you don't have the Scan device addresses
 permission, or when the driver can't read values. The drivers that
-scan also read values (see
-[the driver table](scan-device-addresses-driver-notes.md#which-drivers-can-scan)),
-and an Edge Agent or driver from before ACS 7.6.0 can't.
+scan also read values, as
+[the driver table](scan-device-addresses-driver-notes.md#which-drivers-can-scan)
+shows. An Edge Agent or driver from before ACS 7.6.0 can't read values.
 
 If the Edge Agent refuses, the panel turns live values off and says
 why:
@@ -178,18 +187,18 @@ them.
 
 ## Use an address for a metric
 
-You can fill in a metric from the scan in three ways:
+To fill in a metric from the scan, use one of these:
 
-- **From the tree.** Select the metric in the schema tree, then select
-  the address in the Addresses panel and press **Use** or Enter.
-- **Pick from scan.** In the metric pane, press **Pick from scan**
-  next to the Address field. The panel shows "Choose the address for
-  <metric>", and the next value you click is used. Press **Cancel** to
-  stop picking. The button shows only when the connection has a scan.
-- **Drag.** Drag a row from the Addresses panel onto any metric in the
-  schema tree. The metric does not have to be selected, and it does
-  not need an origin map entry yet. The editor creates the entry for
-  you, with the same defaults it gives a metric you select.
+- Select the metric in the schema tree, then select the address in the
+  Addresses panel and press **Use** or Enter.
+- In the metric pane, press **Pick from scan** next to the Address
+  field. The panel shows "Choose the address for <metric>", and the
+  next value you click is used. Press **Cancel** to stop picking. The
+  button shows only when the connection has a scan.
+- Drag a row from the Addresses panel onto any metric in the schema
+  tree. The metric does not have to be selected, and it does not need
+  an origin map entry yet. The editor creates the entry for you, with
+  the same defaults it gives a metric you select.
 
 Each of these fills in the metric's:
 
@@ -208,9 +217,9 @@ Folders cannot be used for a metric, because they have no address.
 When you select a metric that has an address, the panel opens the tree
 to that address and highlights it. If the last complete scan did not
 find the address, the metric pane says "Not found in the scan of
-24 Nov 10:42." If the scan found it with a different type, it says
-"The scan found this address as Int32, but the metric's type is
-Double."
+24 Nov 10:42." If the scan found the address with a different type, the
+metric pane says "The scan found this address as Int32, but the
+metric's type is Double."
 
 Press **Save** when you are done. Until then nothing is stored.
 
@@ -232,13 +241,14 @@ Press **Save** when you are done. Until then nothing is stored.
      schema has a collection that holds objects by name. Choose the
      collection and the metric inside each object that gets the
      address. Each address becomes one new object, named after the
-     address's name. When that name does not fit, because it contains
-     `/` or `.` or the collection's naming rule refuses it, the dialog
-     offers the name with every run of characters other than letters,
-     digits and `_` turned into one `_`, so `Motor.1` becomes
-     `Motor_1`. You can edit the names. The dialog refuses a name that
-     is empty, repeats another, contains `/` or `.`, or breaks the
-     collection's naming rule, and says which.
+     address's name. Some names do not fit, because they contain `/` or
+     `.` or the collection's naming rule refuses them. For such a name,
+     the dialog offers the name with every run of characters other than
+     letters, digits and `_` turned into one `_`, such as `Motor_1` for
+     `Motor.1`. You
+     can edit the names. The dialog refuses a name that is empty,
+     repeats another, contains `/` or `.`, or breaks the collection's
+     naming rule, and says which.
 4. Press **Apply n**. The addresses go into the origin map in the same
    way a CSV import does, and the editor shows the result.
 5. Check the result and press **Save**.
@@ -262,7 +272,7 @@ Count|What it means
 **Mapped, not seen**|Metrics whose address this scan did not find, in a part of the device the scan did not fully cover
 
 Gone and missing addresses are not in the tree, so the change bar lists
-them, and you can press a missing metric to select it.
+them. Press a missing metric in the change bar to select it.
 
 Two scans can be compared only when both listed everything they could,
 neither stopped at a limit, and both used the same options, the same
@@ -296,12 +306,12 @@ never replaces them.
 
 ## Scan one branch
 
-A folder row has a **Scan this branch** button. It scans only that
-folder and puts the result in place of the folder in the current scan,
-so the rest of the tree stays as it was. Use it to see more of a device
-after a scan stopped at a limit, or to refresh one part of a large
-device. The change bar then covers only that branch. Branch scans need
-a complete scan of the connection first.
+A folder row has a **Scan this branch** button. The button scans only
+that folder and puts the result in place of the folder in the current
+scan, so the rest of the tree stays as it was. Use a branch scan to see
+more of a device after a scan stopped at a limit, or to refresh one
+part of a large device. The change bar then covers only that branch.
+Branch scans need a complete scan of the connection first.
 
 ## Stop a scan
 
@@ -374,33 +384,31 @@ Code|What the panel says|What to do
 ## Load on the device and the Edge Agent
 
 A scan is real work for the device. An OPC UA scan browses the server
-one request at a time with a pause between requests and backs off when
+one request at a time with a pause between requests, and backs off when
 the server says it is busy. An MQTT scan opens a second, short-lived
 connection to the broker and listens for 10 seconds by default. Data
-collection carries on during both. Scan production equipment when it
-can spare the load, and prefer a branch scan to a full one on a large
-server.
+collection carries on during both kinds of scan. Scan production
+equipment when it can spare the load, and on a large server prefer a
+branch scan to a full one.
 
 On the Edge Agent, live data comes first. The agent works on a scan
-only while it uses less than 60% of its CPU limit, and the driver may
-send only a few messages ahead of what the agent has handled, so a scan
-on a busy or small Edge Agent takes longer instead of delaying data.
-The project's end-to-end tests check this with the Edge Agent held to
-the edge-agent chart's limits of 100m CPU and 200Mi memory, and fail if
-a scan of about 50,000 addresses slows the delivery of the same agent's
-data past the test's threshold.
+only while it uses less than 60% of its CPU limit. The driver may send
+only a few messages ahead of what the agent has handled, so a scan on a
+busy or small Edge Agent takes longer instead of delaying data. The
+project's end-to-end tests check this with the Edge Agent held to the
+edge-agent chart's limits of 100m CPU and 200Mi memory. The tests fail
+if a scan of about 50,000 addresses slows the delivery of the same
+agent's data past the test's threshold.
 
 ## Drivers with their own metric panel
 
 Some drivers replace the metric pane's standard fields with their own
-panel. The **Pick from scan** button is then not shown, but the
-Addresses panel still works beside the driver's panel, so you can still
-drag addresses onto metrics. A driver panel written for Edge Scout can
-open the same address picker from a button of its own. It cannot start
-a scan.
+panel. The **Pick from scan** button is then not shown. The Addresses
+panel still works beside the driver's panel, so you can still drag
+addresses onto metrics. A driver panel written for Edge Scout can
+open the same address picker from a button of its own, but the driver
+panel cannot start a scan.
 
-## Next steps
+## Related
 
-- [Edge Scout driver notes](scan-device-addresses-driver-notes.md): what each driver finds, its options and its limits
-- [Edge Scout reference](../../reference/edge-scout.md): the status entry, snapshots, codes, permissions and settings
-- [Edge Scout design](../../design/edge-scout.md): how it works and why
+- [Edge Scout design](../../design/edge-scout.md): how Edge Scout works and why

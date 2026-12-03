@@ -1,8 +1,8 @@
 # Connect a device
 
-This guide reads data from a real machine or system into ACS, through an Edge Agent on an edge cluster. It is for operators who have a running edge cluster and know how to reach the device on the network (its address, port and any credentials).
+Read data from a real machine or system into ACS, through an Edge Agent on an edge cluster. You need a running edge cluster and the details to reach the device on the network (its address, port and any credentials).
 
-You build four things in the Admin, each on top of the one before:
+In the Admin you build these objects, each on top of the one before:
 
 - a **node**, which is an Edge Agent on the edge cluster and appears in Sparkplug as a Node
 - a **connection**, which runs one driver for the Edge Agent and holds the settings to reach one device or system
@@ -11,7 +11,7 @@ You build four things in the Admin, each on top of the one before:
 
 To try these steps with made-up data first, follow [See your first live data](../../getting-started/first-live-data.md), which uses the Test driver. [Edge Agent and drivers](../../concepts/edge-agent-and-drivers.md) explains how the Edge Agent and its drivers work together.
 
-This page describes ACS v7.12.0. Where `dev` differs, the step says so.
+The steps are written for ACS v7.12.0, and a step says so where `dev` differs.
 
 ## Before you begin
 
@@ -25,7 +25,7 @@ You need:
 
 ## Step 1: Add a node
 
-A node can have many connections and devices, so one node per edge host or per cell is usual. Skip this step if the cluster already has a node that should read this device.
+A node can have many connections and devices, so one node per edge host or per cell is usual. If the cluster already has a node that should read this device, skip this step.
 
 1. Select **Edge** in the icon rail, then select the cluster in the **Edge Clusters & Devices** panel.
 2. On the nodes tab, select **Add Node**. Each tab is named with its count, for example **No Nodes** or **2 Nodes**.
@@ -43,11 +43,15 @@ Check: the nodes tab lists the node. On the edge cluster, `kubectl -n fplus-edge
 4. In **Driver**, choose the driver. Drivers tagged **Split** run in their own container beside the Edge Agent. Drivers tagged **Retired** are kept only for existing connections, so do not choose them for new ones.
 5. Fill in the driver's own fields, such as the host, port or endpoint. These fields come from the driver, and its README describes each one.
 
-   Password fields are write-only. The Admin sends what you type to the Cluster Manager, which seals it for the edge cluster, so nobody can read it back later. If the Admin says **You can't save passwords on this cluster**, your account lacks the Create secrets permission on the cluster.
+   Password fields are write-only. The Admin sends what you type to the Cluster Manager. The Cluster Manager seals the value for the edge cluster, so nobody can read it back later. If the Admin says **You can't save passwords on this cluster**, your account lacks the Create secrets permission on the cluster.
 
-6. In **Payload Format**, choose the format the driver's data arrives in. The driver's README says which one. Drivers that read structured values, such as OPC-UA, FANUC FOCAS and FTP, need **JSON**. Drivers that return raw bytes, such as Modbus and Test, need **Buffer**. Drivers that pass on what the device sends, such as MQTT, REST and UDP, need the format your device uses.
+6. In **Payload Format**, choose the format the driver's data arrives in. The driver's README says which one:
 
-   **Payload Format** starts as **Defined by Protocol**. A driver sends its data for the Edge Agent to decode, and with that setting the Edge Agent has no decoder, so the connection produces no data. Always change it.
+   - Drivers that read structured values, such as OPC-UA, FANUC FOCAS and FTP, need **JSON**.
+   - Drivers that return raw bytes, such as Modbus and Test, need **Buffer**.
+   - Drivers that pass on what the device sends, such as MQTT, REST and UDP, need the format your device uses.
+
+   **Payload Format** starts as **Defined by Protocol**, which gives the Edge Agent no decoder for the data the driver sends. With no decoder the connection produces no data, so always change the setting.
 
 7. If the driver polls, set **Poll Interval (ms)**. The default is `1000`, so the Edge Agent reads the device once a second.
 8. If the driver reads a device attached to the host, such as a serial port, open **Host paths** and add the path, for example `/dev/ttyUSB0`.
@@ -91,7 +95,7 @@ The origin map says where each metric's value comes from. For each metric you gi
 3. Fill in the path field if the driver's README says one is needed.
 4. In **Type**, choose the data type. For binary data, the type also sets the byte order (for example **Int32BE** or **Int32LE**), which must match the device.
 5. Fill in any of **Unit**, **Low Limit**, **High Limit** and **Deadband** that you need. With a **Deadband**, the Edge Agent only publishes a numeric value once it differs from the last value it published by at least the deadband.
-6. Leave **Record** (**Record this metric in the historian**) ticked to keep the metric's history. It is ticked by default for metrics from the schema library. Untick it for a value that only matters live.
+6. Leave **Record** (**Record this metric in the historian**) ticked to keep the metric's history. **Record** is ticked by default for metrics from the schema library. Untick it for a value that only matters live.
 7. Repeat for each metric, then select **Save Changes**.
 
 Check: the Admin says **Origin Map updated successfully**.
@@ -100,7 +104,11 @@ For many metrics, select **Download CSV**, fill in the addresses in a spreadshee
 
 ### Find addresses with Edge Scout
 
-Some drivers can browse the device and list the addresses it offers, so you do not need to type them. The [Drivers](../../reference/drivers.md) page shows which ones (the **Edge Scout** column). With one of those drivers, select **Addresses** in the origin map editor to scan the device, then drag an address onto a metric, or select a metric and use **Pick from scan**. Scanning needs the Scan device addresses permission, which only administrators have by default. [Scan device addresses](scan-device-addresses.md) has the details.
+Some drivers can browse the device and list the addresses it offers, so you do not need to type them. The **Edge Scout** column of the [Drivers](../../reference/drivers.md) page shows which drivers can.
+
+With one of those drivers, select **Addresses** in the origin map editor to scan the device. Then drag an address onto a metric, or select a metric and use **Pick from scan**.
+
+[Scan device addresses](scan-device-addresses.md) covers scanning in full. Scanning needs the Scan device addresses permission, which only administrators have by default.
 
 ## Step 7: Check the data
 

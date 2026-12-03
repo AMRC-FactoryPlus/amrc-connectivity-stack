@@ -1,8 +1,8 @@
 # Manage users and permissions
 
-This guide shows you how to create a user in the ACS Admin, give them access to the data and pages they need, check what they can do and change their password. It is for administrators of an ACS install.
+Create users in the ACS Admin, then grant each one access to the data and pages they need.
 
-A user in ACS is a Kerberos account (a user name and password held by the ACS KDC) linked to a Factory+ principal (an object with a UUID that permissions are granted to). A new user can sign in but holds no permissions, so creating the account and granting access are separate steps. [Access control](../../concepts/access-control.md) explains the model behind this.
+A user in ACS is a Kerberos account (a user name and password held by the ACS KDC) linked to a Factory+ principal (an object with a UUID that permissions are granted to). A new user can sign in but holds no permissions, so creating the account and granting access are separate steps. [Access control](../../concepts/access-control.md) describes the model behind users and grants.
 
 The examples use `acs.example.com` as the ACS base URL and `ACS.EXAMPLE.COM` as the Kerberos realm.
 
@@ -26,7 +26,7 @@ The examples use `acs.example.com` as the ACS base URL and `ACS.EXAMPLE.COM` as 
    ![The Create a New User dialog with Name, Username and Password fields](../../assets/create-user/dialog.png)
 
 3. Fill in the dialog:
-   - **Name**: the person's name, for example `Jane Smith`. This is the name the Admin shows.
+   - **Name**: the name the Admin shows for the person, for example `Jane Smith`.
    - **Username**: filled in from the name (`jane.smith`). Change it if you want. Type the user name only, because the service adds `@ACS.EXAMPLE.COM`. Keep it in lower case, because the sign-in page lower-cases what people type.
    - **Password**: type one, or click the button beside the field to generate a 20-character password. A generated password shows once below the field, and you can click it to copy it.
 4. Click **Create User**.
@@ -64,7 +64,7 @@ Grant what the person needs:
 | Grafana as Editor or Admin | `Grafana editor` or `Grafana admin` on Wildcard | [Grant a permission](#grant-a-permission) |
 | Everything, including user management | Membership of the `Administrator` group | [Add the user to a group](#add-the-user-to-a-group) |
 
-Grafana needs no grant for read-only use, because anyone who signs in becomes a Viewer. Grafana's InfluxDB data source uses one shared token, so every Grafana user can query all historian data. Take that into account before you give someone an account.
+Grafana needs no grant for read-only use, because anyone who signs in becomes a Viewer. Grafana's InfluxDB data source uses one shared token, so every Grafana user can query all historian data. Consider that before you give someone an account.
 
 ### Give access to a device or ISA-95 node
 
@@ -100,7 +100,7 @@ To take access away, open the row menu on the **Groups** tab and choose **Remove
 
 ## Check what a user can do
 
-In **Platform > Access Control > Principals**, click the user and open the **Effective** tab. It lists every permission the user holds, including those that come from groups.
+In **Platform > Access Control > Principals**, click the user and open the **Effective** tab. The tab lists every permission the user holds, including those that come from groups.
 
 A user can check their own permissions through the Auth API, which needs no permission:
 
@@ -108,7 +108,7 @@ A user can check their own permissions through the Auth API, which needs no perm
 curl -s -u jane.smith https://auth.acs.example.com/v2/whoami/acl | jq
 ```
 
-See [Call the ACS APIs](call-the-apis.md) for the other ways to sign in.
+The command signs in with the user name and password. [Call the ACS APIs](call-the-apis.md) covers the other ways to sign in.
 
 ### How quickly changes take effect
 
@@ -118,7 +118,7 @@ See [Call the ACS APIs](call-the-apis.md) for the other ways to sign in.
 
 ## Set or change a password
 
-ACS has no page or API that changes or resets a password. Passwords live in the Kerberos KDC, and the chart exposes the KDC's password and administration ports (TCP 464 and 749) so that the standard Kerberos tools can reach them from a workstation. Both routes below need the `krb5.conf` described in [Call a service with a Kerberos ticket](call-the-apis.md#call-a-service-with-a-kerberos-ticket).
+ACS has no page or API that changes or resets a password. Passwords live in the Kerberos KDC. The chart exposes the KDC's password and administration ports (TCP 464 and 749), so the standard Kerberos tools can reach them from a workstation. Both routes below need the `krb5.conf` described in [Call a service with a Kerberos ticket](call-the-apis.md#call-a-service-with-a-kerberos-ticket).
 
 A user changes their own password with `kpasswd`, which asks for the old password and then the new one:
 
@@ -140,7 +140,7 @@ The new password works everywhere at once, because Keycloak, the services and th
 
 ## Users from another Kerberos realm
 
-People who already have an account in another Kerberos realm can sign in without a local account if you trust that realm. They appear in **Principals** after their first sign-in, with no permissions, and you grant them access in the same way. See [Let users from another Kerberos realm sign in](cross-realm-sign-in.md).
+People who already have an account in another Kerberos realm can sign in without a local account if you trust that realm. To set up the trust, follow [Let users from another Kerberos realm sign in](cross-realm-sign-in.md). These users appear in **Principals** after their first sign-in, with no permissions, and you grant them access in the same way as local users.
 
 ## Next steps
 

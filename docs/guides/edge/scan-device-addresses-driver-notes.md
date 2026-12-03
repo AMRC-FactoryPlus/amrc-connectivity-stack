@@ -1,17 +1,16 @@
 # Edge Scout driver notes
 
-This page is for administrators who scan devices with Edge Scout and
-for driver developers. Each driver decides what a scan of its device
-lists, so this page says what the drivers in this repository find,
-which options they take, and how they keep the load on the device down.
-How to run a scan is in
-[Scan a device for addresses](scan-device-addresses.md).
+Each driver decides what an Edge Scout scan of its device lists,
+which scan options it takes and how it keeps the load on the device
+down.
+[Scan a device for addresses](scan-device-addresses.md) shows how to
+run a scan.
 
 Every scan also keeps to the limits the Edge Agent sends: at most
 20,000 addresses, 8 levels and 120 seconds by default, with a 20 ms
 pause between requests to the device. The driver library enforces
-these as well as the driver, so a driver that misses one still ends the
-scan correctly.
+these limits as well as the driver, so a driver that misses one still
+ends the scan correctly.
 
 ## Which drivers can scan
 
@@ -40,7 +39,7 @@ have few session slots. Subscriptions carry on over the same session,
 so data keeps flowing. A scan starts at Objects (`i=85`), or at the
 folder a branch scan names.
 
-**What it lists.**
+### What an OPC UA scan lists
 
 - An Object is a folder and a Variable is a value. The `id` is the
   node's NodeId in the form the driver prints, and a value's address is
@@ -66,12 +65,15 @@ folder a branch scan names.
 - Each node is listed once, under the first parent the scan reaches it
   from, so a node with two parents appears once and loops end.
 
-**What it skips.** The Server object (`i=2253`) is skipped unless you
-tick **Include the Server object**. The scan reports namespace 0 as
-not checked, so mapped `CurrentTime` and `ServerStatus` metrics are
-never called missing. A branch scan inside the Server object lists it.
+### What an OPC UA scan skips
 
-**Limits.**
+A scan skips the Server object (`i=2253`) unless you tick
+**Include the Server object**. The scan reports namespace 0 as not
+checked, so mapped `CurrentTime` and `ServerStatus` metrics are never
+called missing. A branch scan that starts inside the Server object
+lists that branch.
+
+### OPC UA scan limits
 
 - A folder at the depth limit is checked for children with one small
   request, and shows **more** when it has some. The scan then ends at
@@ -82,7 +84,9 @@ never called missing. A branch scan inside the Server object lists it.
   and ends with "parts the driver was not allowed to read".
 - Each request has the driver's 10 s request timeout.
 
-**Load.** One request is in flight at a time, with the pause between
+### OPC UA scan load
+
+One request is in flight at a time, with the pause between
 requests. A Browse names at most 50 nodes and a Read at most 100
 attributes, or fewer when the server's OperationLimits say so. When a
 server answers `BadTooManyOperations`, the batch halves and the pause
@@ -92,7 +96,7 @@ how many requests a scan takes. On the project's test server, a tree of
 20,445 nodes took 1,420 requests, so the default 20 ms pause alone adds
 about 28 s to that scan.
 
-**Options.**
+### OPC UA scan options
 
 Option|Default|What it does
 ---|---|---
@@ -104,7 +108,9 @@ The options form also shows a **Start at** field, which the driver
 ignores. To scan part of a server, scan the whole server and then use
 **Scan this branch** on the folder you want.
 
-**Errors.** A lost session ends the scan with `CONN`, and the driver
+### OPC UA scan errors
+
+A lost session ends the scan with `CONN`, and the driver
 does not retry it. A branch whose node does not exist, or is not an
 Object or a Variable, ends with `OPTIONS`. A stop takes up to about
 2.5 s, because the driver lets a request in flight finish so it can
@@ -123,10 +129,10 @@ lists what it heard and disconnects.
 The scan's client id is the driver's client id followed by `-scout-`
 and 6 random hex digits, or `fpscout-` and 12 random hex digits when
 that would pass 23 characters. A broker that only accepts known client
-ids can be given one with the **Client ID** option, which cannot be
-the driver's own.
+ids can be given one with the **Client ID** option. That client id
+cannot be the driver's own.
 
-**What it lists.**
+### What an MQTT scan lists
 
 - A folder for each topic level, with an id ending in `/`, such as
   `plant/line1/`. **Scan this branch** on a folder listens on
@@ -150,12 +156,14 @@ the driver's own.
 - Topics starting with `$`, such as `$SYS/...`, are left out unless a
   filter starts with `$`.
 
-**Never complete.** A topic that was quiet during the window is missing
+### Why an MQTT scan is never complete
+
+A topic that was quiet during the window is missing
 but not gone, so an MQTT scan never counts as complete. The change bar
 shows "Not seen this time" instead of "Gone", and no metric is called
 missing because a scan did not hear it.
 
-**Load.**
+### MQTT scan load
 
 - Each topic's first 16 messages are inspected and later ones only
   counted, and a scan inspects at most 32 MiB of payload in all.
@@ -171,7 +179,7 @@ missing because a scan did not hear it.
   what it found, so with the 120-second limit a 120-second window
   listens for 115 seconds.
 
-**Options.**
+### MQTT scan options
 
 Option|Default|What it does
 ---|---|---
@@ -181,7 +189,9 @@ Inspect payloads up to (bytes)|65536|Payloads up to this size are inspected, at 
 List JSON leaves|on|List one address per leaf of a JSON payload
 Client ID|derived|The scan connection's client id
 
-**Brokers that restrict reading.** Brokers answer a subscription the
+### Brokers that restrict reading
+
+Brokers answer a subscription the
 client may not make in different ways. The driver was tested against
 mosquitto 2.0.21 and 2.1.4:
 
@@ -197,7 +207,9 @@ refuses every filter, the scan ends with `AUTH` and "The broker refused
 every filter. Give narrower filters." Give filters the driver's user
 may read, such as `plant/#` in place of `#`.
 
-**Errors.** A broker that refuses the scan's connection for bad
+### MQTT scan errors
+
+A broker that refuses the scan's connection for bad
 credentials, a bad client id or no permission gives `AUTH`. A broker
 that cannot be reached, a lost connection, or no answer to the
 subscription within 10 seconds gives `CONN`, and what the scan heard
@@ -222,10 +234,13 @@ With no cassette loaded the scan finds nothing, and the panel says
 ## edge-test and edge-test-rs
 
 The two test drivers list a made-up tree that depends only on the
-options, so the same options always give the same addresses. They are
-for testing the Edge Agent and the Admin UI, not for real devices. The
-two drivers build different trees, so do not compare a scan of one
-with a scan of the other. Their READMEs describe each tree.
+options, so the same options always give the same addresses. The test
+drivers are for testing the Edge Agent and the Admin UI, not for real
+devices. The two drivers build different trees, so do not compare a
+scan of one with a scan of the other.
+[`edge-test/README.md`](../../../edge-test/README.md) and
+[`edge-test-rs/README.md`](../../../edge-test-rs/README.md) describe
+each tree.
 
 Option|edge-test (JS)|edge-test-rs (Rust)
 ---|---|---
@@ -240,9 +255,6 @@ Option|edge-test (JS)|edge-test-rs (Rust)
 Both refuse an option they do not know with `OPTIONS`. edge-test run
 with `SCOUT_UNSUPPORTED=1` answers that it cannot scan, for testing
 that state.
-
-See [`edge-test/README.md`](../../../edge-test/README.md) and
-[`edge-test-rs/README.md`](../../../edge-test-rs/README.md).
 
 ## Next steps
 

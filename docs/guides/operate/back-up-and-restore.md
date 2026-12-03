@@ -1,8 +1,6 @@
 # Back up and restore ACS
 
-This guide is for operators who need to protect the data of an ACS central cluster. It says where ACS keeps its state, what ACS backs up by itself, and how to back up and restore the PostgreSQL databases by hand.
-
-ACS backs up only one thing automatically: the ConfigDB database, before every `helm upgrade`. Everything else needs a backup you set up yourself.
+An ACS central cluster keeps its state in PostgreSQL databases, volumes and Secrets. ACS backs up only the ConfigDB database by itself, before every `helm upgrade`, so everything else needs a backup that you set up yourself.
 
 The commands below use the namespace `factory-plus`. Set `NS` to the namespace you installed into:
 
@@ -33,7 +31,7 @@ ACS has no backup tooling for the volumes. Use the snapshot or backup tools that
 
 ## The automatic ConfigDB backup
 
-Before every `helm upgrade`, a `pre-upgrade` hook runs a Job called `configdb-pre-upgrade-backup`. It waits for the KDC, signs in to PostgreSQL with Kerberos, and runs `pg_dump` of the `configdb` database to a file called `configdb-backup-<UTC time>.sql` on the `configdb-backups` volume. It then deletes the oldest files beyond the number set in `configdb.backup.retention`. If the Job fails, Helm stops the upgrade before it changes anything.
+Before every `helm upgrade`, a `pre-upgrade` hook runs a Job called `configdb-pre-upgrade-backup`. The Job waits for the KDC, signs in to PostgreSQL with Kerberos, and runs `pg_dump` of the `configdb` database to a file called `configdb-backup-<UTC time>.sql` on the `configdb-backups` volume. The Job then deletes the oldest files beyond the number set in `configdb.backup.retention`. If the Job fails, Helm stops the upgrade before it changes anything.
 
 | Value | Default | Meaning |
 |---|---|---|
@@ -43,14 +41,14 @@ Before every `helm upgrade`, a `pre-upgrade` hook runs a Job called `configdb-pr
 
 The hook runs only when the `configdb-backups` volume already exists, so it is skipped on the first upgrade after you turn `configdb.backup.enabled` on. `helm template` and `--dry-run` do not show the hook for the same reason.
 
-The hook runs as an ordinary Kubernetes Job, so it works on clusters where you are not allowed to `kubectl exec` into the database pod. An upgrade with the same version and values runs it too, but it also runs the `service-setup` Job, which restarts the MQTT broker and Keycloak.
+The hook runs as an ordinary Kubernetes Job, so the backup works on clusters where you are not allowed to `kubectl exec` into the database pod. An upgrade with the same version and values also runs the hook. Such an upgrade runs the `service-setup` Job as well, and that Job restarts the MQTT broker and Keycloak.
 
 > [!WARNING]
 > `helm uninstall` deletes the `configdb-backups` volume. Copy the dumps you want to keep off the cluster, as described in [Copy a dump off the backup volume](#copy-a-dump-off-the-backup-volume).
 
 ## Back up the databases by hand
 
-You need `kubectl exec` rights in the namespace. The PostgreSQL pod is named `postgres-<n>-0` by the Kubegres operator, which is `postgres-1-0` on a new install.
+You need `kubectl exec` rights in the namespace. The Kubegres operator names the PostgreSQL pod `postgres-<n>-0`, which is `postgres-1-0` on a new install.
 
 1. Find the PostgreSQL pod:
 
@@ -68,11 +66,11 @@ You need `kubectl exec` rights in the namespace. The PostgreSQL pod is named `po
    done
    ```
 
-**Check:** each file is not empty and starts with a `-- PostgreSQL database dump` comment.
+Check: each file is not empty and starts with a `-- PostgreSQL database dump` comment.
 
 ## Copy a dump off the backup volume
 
-The `configdb-backups` volume is only mounted while the backup Job runs. To read it, start a pod that mounts it:
+The `configdb-backups` volume is mounted only while the backup Job runs. To read the volume, start a pod that mounts it:
 
 ```sh
 kubectl -n "$NS" apply -f - <<'EOF'
@@ -126,7 +124,7 @@ These steps restore the ConfigDB. For another database, change `DB` and the Depl
    PG=postgres-1-0
    ```
 
-2. Stop the services that use it:
+2. Stop the services that use the database:
 
    ```sh
    kubectl -n "$NS" scale deployment/configdb --replicas=0
@@ -157,13 +155,15 @@ These steps restore the ConfigDB. For another database, change `DB` and the Depl
 
    Each of these services runs a `db-init` container when it starts, which sets the database permissions its account needs again.
 
-**Check:** `kubectl -n "$NS" get pods` shows the `configdb` pod `Running`, and the Admin shows the configuration you expect.
+Check: `kubectl -n "$NS" get pods` shows the `configdb` pod `Running`, and the Admin shows the configuration you expect.
 
 If you restore the ConfigDB on its own, check the edge clusters and devices you changed after the dump was taken, because their Kerberos accounts and Auth grants may no longer match.
 
 ## Back up InfluxDB
 
-InfluxDB has its own backup command. The admin token is in the Secret `influxdb-auth`, key `admin-token`, and in the pod's environment. This writes a backup inside the pod, so the node needs free space for it, then copies it to your machine:
+InfluxDB has its own backup command, which needs the admin token. The token is in the Secret `influxdb-auth`, key `admin-token`, and in the pod's environment.
+
+These commands write a backup inside the pod, copy it to your machine, and then delete it from the pod. The node needs free space for the backup while it is inside the pod.
 
 ```sh
 kubectl -n "$NS" exec acs-influxdb2-0 -c influxdb2 -- \
@@ -178,7 +178,17 @@ To restore, use `influx restore` as described in the InfluxDB 2 documentation.
 
 The KDC keeps its database and its master key stash on the `kdc-storage` volume, and you need both. When the KDC starts on an empty volume, its `kdb-init` container creates a new database with a new master key, and every existing account is lost.
 
-To restore the volume's contents into a new install, the chart has a setting that stops the KDC from creating a database. With `identity.identity.manualInit: true`, the `kdb-init` init container of the `kdc` Deployment waits, with the volume mounted at `/var/lib/krb5kdc`, until you create the file `/tmp/KDB-INIT-COMPLETE` inside that container, and only then lets the KDC start. While it waits, copy the restored files onto the volume with `kubectl cp` to the `kdb-init` container, then create the file with `kubectl exec <pod> -c kdb-init -- touch /tmp/KDB-INIT-COMPLETE`. The setting stops the KDC every time its pod starts, so set it back to `false` once the restore is done.
+To restore the volume's contents into a new install, the chart setting `identity.identity.manualInit: true` stops the KDC from creating a database. With that setting, the `kdb-init` init container of the `kdc` Deployment mounts the volume at `/var/lib/krb5kdc` and waits until you create the file `/tmp/KDB-INIT-COMPLETE` inside that container. Only then does the KDC start.
+
+1. Set `identity.identity.manualInit: true` in your values.
+2. While the `kdb-init` container waits, copy the restored files onto the volume with `kubectl cp` to the `kdb-init` container.
+3. Create the file that lets the KDC start:
+
+   ```sh
+   kubectl exec <pod> -c kdb-init -- touch /tmp/KDB-INIT-COMPLETE
+   ```
+
+4. The setting stops the KDC every time its pod starts, so set `identity.identity.manualInit` back to `false` once the restore is done.
 
 ## Next steps
 

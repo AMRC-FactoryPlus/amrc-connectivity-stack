@@ -1,10 +1,10 @@
 # Serve UNS data over OPC UA
 
-This guide deploys an OPC UA server on an edge cluster that publishes values from the ACS Unified Namespace (UNS), so that SCADA, HMI and other OPC UA clients at the edge can read them without speaking MQTT. It is for operators who already have UNS data flowing and an OPC UA client that needs it.
+Deploy an OPC UA server on an edge cluster to publish values from the ACS Unified Namespace (UNS), so that SCADA, HMI and other OPC UA clients at the edge can read them without speaking MQTT.
 
-The server runs from the `opcua-server` edge chart, which ACS offers as **OPC UA Server** in **New Edge Deployment**. It subscribes to the UNS topics you choose on the central MQTT broker and turns each topic into an OPC UA variable. It is read-only, so clients cannot write back to devices through it. [Data and the UNS](../../concepts/data-and-the-uns.md) explains the UNS topics and messages.
+The server runs from the `opcua-server` edge chart, which ACS offers as **OPC UA Server** in **New Edge Deployment**. Once deployed, the server subscribes on the central MQTT broker to the UNS topics you choose, and turns each topic into an OPC UA variable. Clients cannot write back to devices through the server, because the server is read-only. [Data and the UNS](../../concepts/data-and-the-uns.md) explains the UNS topics and messages.
 
-This page describes ACS v7.12.0. The chart is the same on `dev`.
+The steps are written for ACS v7.12.0, and the chart is the same on `dev`.
 
 ## Before you begin
 
@@ -49,7 +49,7 @@ Choose filters as narrow as your clients need, because the server keeps a variab
    nodePort: 30484
    ```
 
-   `nodePort` fixes the port that clients connect to. It must be free on the cluster and in the Kubernetes NodePort range, which is 30000 to 32767 unless your cluster changes it. Leave it out and Kubernetes chooses a port.
+   `nodePort` fixes the port that clients connect to. The port must be free on the cluster and in the Kubernetes NodePort range, which is 30000 to 32767 unless your cluster changes it. If you leave `nodePort` out, Kubernetes chooses a port.
 
 7. Select **Create Edge Deployment**.
 
@@ -59,7 +59,7 @@ Check: on the edge cluster, the server's pod reaches `Running`:
 kubectl -n fplus-edge get pods -l factory-plus.app=opcua-server
 ```
 
-Its log ends with `OPC UA server ready.` and the number of topic filters:
+The pod's log ends with `OPC UA server ready.` and the number of topic filters:
 
 ```sh
 kubectl -n fplus-edge logs -l factory-plus.app=opcua-server
@@ -67,7 +67,7 @@ kubectl -n fplus-edge logs -l factory-plus.app=opcua-server
 
 ## Get the address and password
 
-The chart names its Kubernetes objects after the deployment name in lower case, with every run of characters other than letters, digits and hyphens turned into one hyphen. For a deployment named `UNS OPC UA`, which the Admin stores as `UNS_OPC_UA`, that is `uns-opc-ua`.
+The chart names its Kubernetes objects after the deployment name in lower case, with every run of characters other than letters, digits and hyphens turned into one hyphen. For a deployment named `UNS OPC UA`, which the Admin stores as `UNS_OPC_UA`, the name in the objects is `uns-opc-ua`.
 
 1. Read the port:
 
@@ -106,9 +106,9 @@ Check: under **Objects** there is a folder for each level of the UNS topics, sta
 ## How values appear
 
 - The server takes `value` from each UNS message and uses the message's `timestamp` as the source timestamp. If a message is JSON without a `value`, the server uses the whole object, and if it is not JSON, the raw text.
-- Booleans stay booleans and strings stay strings. Whole numbers become Int64 and other numbers become Double. Objects and arrays become JSON strings.
+- Booleans and strings keep their type, whole numbers become Int64 and other numbers become Double, and objects and arrays become JSON strings.
 - A variable appears once the server has received a message on its topic, so a quiet metric may take a while to appear.
-- The server keeps the last value of each topic on a small volume, so after a restart its variables come back with their last values before new messages arrive. A variable with no value yet reads as Null with the status UncertainInitialValue.
+- The server keeps the last value of each topic on a small volume, so after a restart the variables come back with their last values before new messages arrive. A variable with no value yet reads as Null with the status UncertainInitialValue.
 - Every variable is read-only.
 
 ## Other values
@@ -124,7 +124,7 @@ You can set these in the deployment's **Values** as well as `topics` and `nodePo
 | `limits.cpu` | `100m` | The pod's CPU request. The chart sets no CPU limit |
 | `limits.memory` | `128Mi` | The pod's memory limit and request. Raise it for many thousands of topics |
 
-To change the topics later, select the deployment's row on the deployments tab, edit `values.topics` in the ConfigDB editor and select **Save Changes**. Flux updates the server's configuration, but the server reads its topic list only when it starts, so restart it on the edge cluster:
+To change the topics later, select the deployment's row on the deployments tab, edit `values.topics` in the ConfigDB editor and select **Save Changes**. Flux updates the server's configuration. The server reads its topic list only when it starts, so restart the server on the edge cluster:
 
 ```sh
 kubectl -n fplus-edge rollout restart deployment opcua-server-uns-opc-ua
@@ -144,5 +144,4 @@ The last-value cache keeps topics you have removed from the list, so their varia
 ## Next steps
 
 - [Manage edge deployments](manage-edge-deployments.md) covers moving and removing deployments.
-- [Data and the UNS](../../concepts/data-and-the-uns.md) explains the UNS topics and messages.
 - [Edge management reference](../../reference/edge-management.md) lists the Helm chart templates that ship with ACS.

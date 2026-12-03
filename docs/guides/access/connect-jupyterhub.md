@@ -1,15 +1,15 @@
 # Connect JupyterHub to ACS sign-in
 
-This guide shows you how to run JupyterHub beside ACS so that people sign in with their ACS account, and how to control who may use the hub, and who administers it, with ACS permissions. It is for operators who already have ACS running and want to offer notebooks to its users.
+Run JupyterHub beside ACS so that people sign in to notebooks with their ACS account. ACS permissions decide who may use the hub and who administers it.
 
-It applies [Connect a web application](connect-a-web-app.md) to one application. JupyterHub runs from its own Helm chart (Zero to JupyterHub), and nothing in ACS changes apart from one Keycloak client. Read that guide first if you want to know why each step is there.
+These steps apply [Connect a web application](connect-a-web-app.md) to JupyterHub, which runs from its own Helm chart (Zero to JupyterHub). Nothing in ACS changes apart from one Keycloak client. To find out why each step is there, read Connect a web application first.
 
 The examples use `acs.example.com` as the ACS base URL, the default Keycloak realm `factory_plus`, and plain `http://` URLs. If your ACS install has `acs.secure: true`, use `https://` in every URL and give the hub's Ingress the TLS settings your site uses.
 
 ## Before you begin
 
 - ACS with `openid.enabled: true` (the default), and `kubectl` and `helm` access to the cluster.
-- A DNS record for `jupyterhub.acs.example.com` that points at the ACS load balancer. A wildcard record for `*.acs.example.com` already covers it.
+- A DNS record for `jupyterhub.acs.example.com` that points at the ACS load balancer. A wildcard record for `*.acs.example.com` already covers that name.
 - The values below are for version 4.0.0 of the JupyterHub chart. For another version, check its settings against the [Zero to JupyterHub documentation](https://z2jh.jupyter.org/).
 
 ## 1. Add a Keycloak client for the hub
@@ -26,7 +26,7 @@ serviceSetup:
         redirectPath: /hub/oauth_callback
 ```
 
-Run `helm upgrade` for ACS with your values file (see [Upgrade ACS](../operate/upgrade.md)) and wait for the new `service-setup-*` Job to complete. Service setup creates a confidential client called `jupyterhub` in the `factory_plus` realm, with redirect URI `http://jupyterhub.acs.example.com/hub/oauth_callback`, and adds the Factory+ claim mappers to it. Helm adds a random client secret to the `keycloak-clients` Secret under the key `jupyterhub`.
+Run `helm upgrade` for ACS with your values file, using the command in [Upgrade ACS](../operate/upgrade.md), and wait for the new `service-setup-*` Job to complete. Service setup creates a confidential client called `jupyterhub` in the `factory_plus` realm, with redirect URI `http://jupyterhub.acs.example.com/hub/oauth_callback`, and adds the Factory+ claim mappers to it. Helm adds a random client secret to the `keycloak-clients` Secret under the key `jupyterhub`.
 
 Read the secret for step 4. Replace `<namespace>` with your ACS namespace:
 
@@ -49,7 +49,7 @@ Check: both objects appear in **Platform > Access Control** on the **Permissions
 
 ## 3. Grant the permissions
 
-Grant `JupyterHub admin` to each person who administers the hub, and `JupyterHub user` to everyone else who may use it, with **Wildcard** as the target. See [Grant a permission](manage-users-and-permissions.md#grant-a-permission). Only grants on Wildcard appear in the token.
+Grant `JupyterHub admin` to each person who administers the hub, and `JupyterHub user` to everyone else who may use it, with **Wildcard** as the target, as in [Grant a permission](manage-users-and-permissions.md#grant-a-permission). Only grants on Wildcard appear in the token.
 
 To manage this for many people, grant the permission to a group once and add people to the group.
 
@@ -101,11 +101,11 @@ ingress:
   ingressClassName: acs-traefik
 ```
 
-Three settings need care:
+These settings need care:
 
-- **`ingressClassName`** must be the ACS Traefik ingress class. It is `acs-traefik` when the ACS Helm release is named `acs`. Check with `kubectl get ingressclass`. With the wrong class the Ingress is created but ignored, and the hub answers `404`.
-- **`auth_state_groups_key`** reads the groups from the token. Recent versions of JupyterHub's OAuthenticator replaced the older `claim_groups_key`, and with the old key the groups list is empty, so every sign-in is refused.
-- **`manage_groups: true`** is needed alongside `admin_groups`, or the hub does not start.
+- `ingressClassName` must be the ACS Traefik ingress class, which is `acs-traefik` when the ACS Helm release is named `acs`. Check the name with `kubectl get ingressclass`. With the wrong class the Ingress is created but ignored, and the hub answers `404`.
+- `auth_state_groups_key` reads the groups from the token. Recent versions of JupyterHub's OAuthenticator replaced the older `claim_groups_key`. With the old key the groups list is empty, so every sign-in is refused.
+- `manage_groups: true` is needed alongside `admin_groups`, or the hub does not start.
 
 The `singleuser` image is small so that the first notebook starts quickly. Choose your own image for real work.
 
@@ -141,10 +141,9 @@ Check:
 
 ## Change who has access
 
-Grant or revoke the permissions in **Platform > Access Control**. Keycloak caches each user's details for 60 seconds, and the hub reads the groups when the person signs in, so the change applies at the person's next sign-in after that minute. You do not need to restart Keycloak or the hub.
+Grant or revoke the permissions in **Platform > Access Control**. A change applies at the person's next sign-in after a minute, because Keycloak caches each user's details for 60 seconds and the hub reads the groups when the person signs in. You do not need to restart Keycloak or the hub.
 
 ## Next steps
 
-- [Connect a web application](connect-a-web-app.md): the general steps, for other applications.
 - [Call the ACS APIs](call-the-apis.md): read ACS data from a notebook with a token or a Kerberos ticket.
 - [Authentication reference](../../reference/authentication.md): token claims and client settings.

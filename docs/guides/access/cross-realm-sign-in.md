@@ -1,8 +1,8 @@
 # Let users from another Kerberos realm sign in
 
-This guide shows you how to let people who already have an account in another Kerberos realm sign in to your ACS install without a local account. It is for operators who run more than one ACS install, or whose users already have accounts in another Kerberos realm that trusts the ACS realm.
+Let people who already have an account in another Kerberos realm sign in to your ACS install without a local account. Cross-realm sign-in suits a site that runs more than one ACS install, or whose users already have accounts in another Kerberos realm that trusts the ACS realm.
 
-Without this, every person needs an account in your install's own realm (see [Manage users and permissions](manage-users-and-permissions.md)). With it, a person from a trusted realm types their full Kerberos name on the ACS sign-in page, their home KDC checks the password, and ACS records them as a principal with no permissions until you grant some.
+Without cross-realm sign-in, every person needs an account in your install's own realm, made as in [Manage users and permissions](manage-users-and-permissions.md). With cross-realm sign-in, a person from a trusted realm types their full Kerberos name on the ACS sign-in page, and their home KDC checks the password. ACS records the person as a principal with no permissions until you grant some.
 
 The examples use these names:
 
@@ -85,7 +85,7 @@ Without the grant the home install answers `403` and the sign-in fails. ACS does
 
 ## 5. Apply the values
 
-Run `helm upgrade` with your values file (see [Upgrade ACS](../operate/upgrade.md)) and wait for the new `service-setup-*` Job to complete. Service setup writes the trusted realms into Keycloak's Factory+ federation settings.
+Run `helm upgrade` with your values file, using the command in [Upgrade ACS](../operate/upgrade.md), and wait for the new `service-setup-*` Job to complete. Service setup writes the trusted realms into Keycloak's Factory+ federation settings.
 
 ## 6. Grant access before people sign in (optional)
 
@@ -119,10 +119,10 @@ Check: the response holds the new grant's `uuid`.
 ## 7. Test a sign-in
 
 1. Open the Admin at `https://acs.example.com` and sign in with the full Kerberos name, for example `alice@HOME.EXAMPLE.ORG`, and that person's password. A name without `@` is taken to be in your own realm.
-2. As an administrator, open **Platform > Access Control** and find the person on the **Principals** tab. They are listed by their Kerberos name, because ACS records no display name for them.
+2. As an administrator, open **Platform > Access Control** and find the person on the **Principals** tab. The person is listed by their Kerberos name, because ACS records no display name for the person.
 3. Grant them a permission, then have them sign out and in again after a minute.
 
-Check: the person appears with the Kerberos name `alice@HOME.EXAMPLE.ORG`, and after the grant the Admin shows them the pages it allows. Keycloak caches each user's details for 60 seconds, which is why the second sign-in waits a minute.
+Check: the person appears with the Kerberos name `alice@HOME.EXAMPLE.ORG`, and after the grant the Admin shows them the pages the grant allows. Keycloak caches each user's details for 60 seconds, so the second sign-in waits a minute.
 
 ## Troubleshooting
 
@@ -131,7 +131,7 @@ Check: the person appears with the Kerberos name `alice@HOME.EXAMPLE.ORG`, and a
 | The sign-in page refuses a user from a trusted realm | The realm is not in `openid.trustedRealms`, the user typed a short name, or Keycloak cannot reach the home KDC | Check the values, have the person type the full name with `@REALM`, and check that `kdc.<domain>` resolves from the cluster and answers on TCP 88. |
 | Sign-in fails for an `authUrl` realm, and the Keycloak log names a missing permission | Step 4 was not done on the home install | Make the `ReadKrb` grant there, or remove `authUrl` if no one from that realm has signed in yet. |
 | Sign-in for an `authUrl` realm fails only when the home install is slow | The lookup ran out of time | Keycloak allows 3 seconds for a user lookup in all. ACS gives the local lookup 2 seconds and the home install 1.5 seconds. Make the home install's Auth service reachable quickly, or use a derived UUID instead. |
-| A person's grants from the home install do not apply here | The realm uses derived UUIDs | This is expected. Grant to the derived UUID on this install. |
+| A person's grants from the home install do not apply here | The realm uses derived UUIDs | Derived UUIDs work this way. Grant to the derived UUID on this install. |
 
 To read Keycloak's log:
 
@@ -141,6 +141,5 @@ kubectl logs -n <namespace> deploy/openid -c keycloak --since=10m
 
 ## Next steps
 
-- [Manage users and permissions](manage-users-and-permissions.md): grant access once people have signed in.
 - [Authentication reference](../../reference/authentication.md): the Helm values used here and how sign-in works.
 - [Keycloak cross-realm design record](../../design/2026-07-27-keycloak-cross-realm.md): why the two modes work as they do.

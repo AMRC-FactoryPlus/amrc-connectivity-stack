@@ -96,6 +96,14 @@ describe("Edge cluster status", () => {
         assert.equal(res.code, 403);
     });
 
+    test("takes the Flux report, failing upgrades and the heartbeat", async () => {
+        const { api } = setup();
+        const res = await call(api, "edge_status", SYNC1, C1, {
+            flux: { version: "2.7.5" }, upgrade: { failing: [] },
+            reported: "2026-12-02T10:00:00Z" });
+        assert.equal(res.code, 204);
+    });
+
     test("only the status edge-sync reports may be written", async () => {
         const { api, writes } = setup();
         for (const body of [{ ready: true }, [], "x", null]) {
@@ -126,7 +134,7 @@ describe("Edge cluster status", () => {
 describe("Platform settings", () => {
     test("Manage edge cluster platform may change a cluster's settings", async () => {
         const { api, config } = setup();
-        const settings = { k3s: "follow", ring: 1 };
+        const settings = { mode: "approve", ring: "canary" };
         const res = await call(api, "put_platform", ADMIN, C1, settings);
         assert.equal(res.code, 204);
         assert.deepEqual(config.get(`${Edge.App.Platform}/${C1}`), settings);
@@ -134,15 +142,70 @@ describe("Platform settings", () => {
 
     test("but only on the clusters it is granted on", async () => {
         const { api, writes } = setup();
-        const res = await call(api, "put_platform", ADMIN, C2, { k3s: "follow" });
-        assert.equal(res.code, 403);
+        for (const m of ["put_platform", "hold", "resume", "approve"]) {
+            const res = await call(api, m, ADMIN, C2, { mode: "follow",
+                reason: "r", step: "s" });
+            assert.equal(res.code, 403, m);
+        }
         assert.equal(writes.length, 0);
     });
 
     test("refuses unknown settings and ones ConfigDB rejects", async () => {
         const { api } = setup();
         assert.equal((await call(api, "put_platform", ADMIN, C1, { k8s: "x" })).code, 422);
+        assert.equal((await call(api, "put_platform", ADMIN, C1, { hold: {} })).code, 422);
         assert.equal((await call(api, "put_platform", ADMIN, C1, { ring: -1 })).code, 422);
+    });
+
+    test("keeps a hold when the mode, ring or window change", async () => {
+        const { api, config } = setup();
+        const key = `${Edge.App.Platform}/${C1}`;
+        config.set(key, { mode: "follow", ring: "early",
+            hold: { reason: "r", by: "x", at: "t" } });
+        await call(api, "put_platform", ADMIN, C1, { mode: "off" });
+        assert.deepEqual(config.get(key), { mode: "off",
+            hold: { reason: "r", by: "x", at: "t" } });
+    });
+
+    test("a hold needs a reason, and says who held it", async () => {
+        const { api, config } = setup();
+        const key = `${Edge.App.Platform}/${C1}`;
+        config.set(key, { ring: "canary" });
+        assert.equal((await call(api, "hold", ADMIN, C1, {})).code, 422);
+        assert.equal((await call(api, "hold", ADMIN, C1, { reason: " " })).code, 422);
+        assert.equal((await call(api, "hold", ADMIN, C1,
+            { reason: " Line trial " })).code, 204);
+        const { hold, ring } = config.get(key);
+        assert.equal(ring, "canary");
+        assert.equal(hold.reason, "Line trial");
+        assert.equal(hold.by, ADMIN);
+        assert.ok(Date.parse(hold.at));
+    });
+
+    test("resume clears the hold and says who resumed", async () => {
+        const { api, config } = setup();
+        const key = `${Edge.App.Platform}/${C1}`;
+        config.set(key, { ring: "canary", hold: { reason: "r" } });
+        assert.equal((await call(api, "resume", ADMIN, C1)).code, 204);
+        const conf = config.get(key);
+        assert.equal(conf.hold, undefined);
+        assert.equal(conf.ring, "canary");
+        assert.equal(conf.resumed.by, ADMIN);
+    });
+
+    test("approves only the step the cluster is waiting for", async () => {
+        const { api, config } = setup();
+        config.set(`${Edge.App.PlatformState}/${C1}`, {
+            status: "waiting-approval",
+            step: { id: "flux-2.8.8", phase: "waiting" } });
+        assert.equal((await call(api, "approve", ADMIN, C1,
+            { step: "k3s-v1.35.10+k3s1" })).code, 409);
+        assert.equal((await call(api, "approve", ADMIN, C1, {})).code, 422);
+        assert.equal((await call(api, "approve", ADMIN, C1,
+            { step: "flux-2.8.8" })).code, 204);
+        const { approved } = config.get(`${Edge.App.Platform}/${C1}`);
+        assert.equal(approved.step, "flux-2.8.8");
+        assert.equal(approved.by, ADMIN);
     });
 
     test("shows settings, state and whether the client may change them", async () => {
@@ -150,12 +213,12 @@ describe("Platform settings", () => {
             [ADMIN, Edge.Perm.ManagePlatform, C1],
             [SYNC2, Edge.Perm.Clusters, C1],
         ] });
-        config.set(`${Edge.App.Platform}/${C1}`, { k3s: "follow" });
-        config.set(`${Edge.App.PlatformState}/${C1}`, { k3s: { state: "done" } });
+        config.set(`${Edge.App.Platform}/${C1}`, { mode: "follow" });
+        config.set(`${Edge.App.PlatformState}/${C1}`, { status: "on-pin" });
 
         let res = await call(api, "get_platform", ADMIN, C1);
-        assert.deepEqual(res.body, { settings: { k3s: "follow" },
-            state: { k3s: { state: "done" } }, manage: true });
+        assert.deepEqual(res.body, { settings: { mode: "follow" },
+            state: { status: "on-pin" }, manage: true });
 
         res = await call(api, "get_platform", SYNC2, C1);
         assert.equal(res.body.manage, false);
@@ -171,23 +234,42 @@ describe("The estate view", () => {
             [ADMIN, Edge.Perm.ManagePlatform, C1],
             [ADMIN, Edge.Perm.Clusters, C2],
         ] });
-        api.k3s = { latest: {
-            settings: new Map([[C1, { k3s: "follow" }]]),
-            status: new Map([
-                [C1, { upgrade_controller: true, kubeseal_cert: "secret",
-                    hosts: [{ hostname: "gw", k8s_version: "v1.32.13+k3s1",
-                        ready: true, os_version: "x" }] }],
-                [C2, { hosts: [] }],
-                ["33333333-3333-4333-8333-333333333333", { hosts: [] }],
-            ]),
-            states: new Map([[C1, { k3s: { state: "pulling" } }]]),
+        api.steps = {
+            ladder: { pin: { k3s: "v1.35.10+k3s1", flux: "2.9.6" } },
+            latest: {
+                settings: new Map([[C1, { mode: "follow" }]]),
+                status: new Map([
+                    [C1, { upgrade_controller: true, kubeseal_cert: "secret",
+                        flux: { version: "2.8.8", controllers: {} },
+                        reported: "2026-12-02T10:00:00Z",
+                        hosts: [{ hostname: "gw", k8s_version: "v1.32.13+k3s1",
+                            ready: true, os_version: "x" }] }],
+                    [C2, { hosts: [] }],
+                    ["33333333-3333-4333-8333-333333333333", { hosts: [] }],
+                ]),
+                states: new Map([[C1, { status: "stepping" }]]),
+            },
+        };
+        let seen;
+        api.release = { running: "8.0.0", view: (ladder, all) => {
+            seen = all.length;
+            return { release: { running: "8.0.0" }, central: { warnings: [] } };
         } };
         const res = await call(api, "list_platform", ADMIN);
-        assert.deepEqual(res.body.map(c => [c.uuid, c.manage]),
+        assert.deepEqual(res.body.pin, { k3s: "v1.35.10+k3s1", flux: "2.9.6",
+            release: "8.0.0" });
+        assert.equal(res.body.release.running, "8.0.0");
+        /* The readiness checks see every cluster, not only these. */
+        assert.equal(seen, 3);
+
+        const clusters = res.body.clusters;
+        assert.deepEqual(clusters.map(c => [c.uuid, c.manage]),
             [[C1, true], [C2, false]]);
-        const [one] = res.body;
-        assert.equal(one.state.k3s.state, "pulling");
-        assert.equal(one.settings.k3s, "follow");
+        const [one] = clusters;
+        assert.equal(one.state.status, "stepping");
+        assert.equal(one.settings.mode, "follow");
+        assert.deepEqual(one.flux, { version: "2.8.8" });
+        assert.equal(one.reported, "2026-12-02T10:00:00Z");
         assert.deepEqual(Object.keys(one.hosts[0]).sort(),
             ["control_plane", "hostname", "k8s_version", "ready"]);
         assert.equal(JSON.stringify(res.body).includes("secret"), false);
@@ -196,6 +278,7 @@ describe("The estate view", () => {
     test("is empty before the first check", async () => {
         const { api } = setup();
         const res = await call(api, "list_platform", ADMIN);
-        assert.deepEqual(res.body, []);
+        assert.deepEqual(res.body, { pin: null, release: null, central: null,
+            clusters: [] });
     });
 });

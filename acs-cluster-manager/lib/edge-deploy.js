@@ -68,6 +68,12 @@ export class EdgeDeploy {
         app.route("/cluster/:cluster/platform")
             .get(platform(this.platform.get_platform))
             .put(platform(this.platform.put_platform));
+        app.post("/cluster/:cluster/platform/hold",
+            platform(this.platform.hold));
+        app.post("/cluster/:cluster/platform/resume",
+            platform(this.platform.resume));
+        app.post("/cluster/:cluster/platform/approve",
+            platform(this.platform.approve));
         app.route("/cluster/:cluster")
             .delete(this.wrap(this.delete_cluster));
         app.get("/cluster/:cluster/delete",

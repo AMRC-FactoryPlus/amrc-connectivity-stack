@@ -17,6 +17,7 @@ spec:
         component: cluster-manager
         factory-plus.service: cluster-manager
     spec:
+      serviceAccountName: cluster-manager
       {{- with .Values.acs.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
@@ -75,6 +76,19 @@ spec:
               value: {{ include "amrc-connectivity-stack.external-url" (list . "clusters") | quote }}
             - name: DIRECTORY_URL
               value: http://directory.{{ .Release.Namespace }}.svc.cluster.local
+            # For the Platform Manager's ACS release check.
+            - name: ACS_VERSION
+              value: {{ .Chart.Version | quote }}
+            - name: ACS_RELEASE
+              value: {{ .Release.Name | quote }}
+            - name: ACS_NAMESPACE
+              value: {{ .Release.Namespace | quote }}
+            - name: ACS_RELEASES_URL
+              value: {{ .Values.clusterManager.releases.url | quote }}
+            # Where edge clusters pull the k3s upgrade, Flux CLI and
+            # kubectl images from, by public registry.
+            - name: PLATFORM_REGISTRIES
+              value: {{ .Values.clusterManager.platformRegistries | toJson | quote }}
           volumeMounts:
             - mountPath: /config/krb5-conf
               name: krb5-conf
@@ -115,4 +129,41 @@ spec:
       targetPort: 8080
   selector:
     factory-plus.service: cluster-manager
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: cluster-manager
+  namespace: {{ .Release.Namespace }}
+---
+# The Platform Manager reports the central cluster's Kubernetes and
+# Flux, and finds how ACS was installed for the release check. It only
+# reads: ACS never changes the central cluster's Kubernetes or Flux.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ .Release.Namespace }}-cluster-manager
+rules:
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["list"]
+  - apiGroups: ["helm.toolkit.fluxcd.io"]
+    resources: ["helmreleases"]
+    verbs: ["list"]
+  - apiGroups: ["source.toolkit.fluxcd.io"]
+    resources: ["helmrepositories"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ .Release.Namespace }}-cluster-manager
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ .Release.Namespace }}-cluster-manager
+subjects:
+  - kind: ServiceAccount
+    name: cluster-manager
+    namespace: {{ .Release.Namespace }}
 {{- end -}}

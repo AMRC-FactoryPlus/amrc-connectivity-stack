@@ -11,8 +11,20 @@ import { Clusters }     from "./clusters.js";
 import { Enrolment }    from "./enrol.js";
 import { GIT_VERSION }  from "./git-version.js";
 import { EdgeDeploy }   from "./edge-deploy.js";
-import { K3sSteps }     from "./k3s-steps.js";
+import { PlatformSteps } from "./platform-steps.js";
+import { KubeReader, ReleaseCheck } from "./release-check.js";
 import { Edge }         from "./uuids.js";
+
+/* The central cluster's API, when we run inside it. */
+function kube_reader (fplus) {
+    try {
+        return new KubeReader();
+    }
+    catch (e) {
+        fplus.debug.bound("release")("Can't read the central cluster: %s", e);
+        return null;
+    }
+}
 
 export class App {
     constructor (env) {
@@ -39,11 +51,24 @@ export class App {
             org_prefix:         env.ORGANISATION_PREFIX,
         });
 
-        this.k3s = new K3sSteps({ fplus });
+        const steps = this.steps = new PlatformSteps({
+            fplus, clusters,
+            registries:     JSON.parse(env.PLATFORM_REGISTRIES || "{}"),
+        });
+        clusters.platform = steps;
+
+        this.release = new ReleaseCheck({
+            fplus,
+            kube:           kube_reader(fplus),
+            running:        env.ACS_VERSION,
+            release:        { name: env.ACS_RELEASE, namespace: env.ACS_NAMESPACE },
+            releases_url:   env.ACS_RELEASES_URL,
+        });
 
         this.edge = new EdgeDeploy({
             fplus, clusters, enrolment,
-            k3s:            this.k3s,
+            steps,
+            release:        this.release,
             realm:          env.REALM,
             http_url:       env.HTTP_API_URL,
             external_url:   env.EXTERNAL_URL,
@@ -83,6 +108,7 @@ export class App {
     run () {
         this.api.run();
         this.clusters.run();
-        this.k3s.run();
+        this.steps.run();
+        this.release.run();
     }
 }

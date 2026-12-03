@@ -143,7 +143,7 @@ export class GitServer {
         if (uuid == null)
             return res.status(200).json([...st.keys()]);
         if (!st.has(uuid))
-            return res.status(404);
+            return res.status(404).end();
         return res.status(200).json(st.get(uuid).toJS());
     }
 }

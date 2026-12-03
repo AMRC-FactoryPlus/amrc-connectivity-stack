@@ -2,12 +2,12 @@
  * Copyright (c) University of Sheffield AMRC 2026.
  */
 
-import { onBeforeUnmount, shallowRef, toValue, watch } from 'vue'
+import { onBeforeUnmount, ref, shallowRef, toValue, watch } from 'vue'
 import { useDocumentVisibility } from '@vueuse/core'
 import { useI3xClient } from '@composables/useI3xClient.js'
 import { useServiceClientStore } from '@store/serviceClientStore.js'
 import { fetch_series } from '@/lib/datasets/api.js'
-import { DEVICE_STORE, LIMITS, series_request } from '@/lib/datasets/series.js'
+import { DEVICE_STORE, LIMITS, series_request, spans_less } from '@/lib/datasets/series.js'
 
 const DEBOUNCE_MS = 400
 const REFRESH_MS = 30 * 1000
@@ -37,6 +37,8 @@ export function useTextStates (ids, view) {
   let loaded = null
   let gen = 0
   let debounce = null
+  // A load is waiting or running, for the loading placeholders.
+  const loadingNow = ref(false)
 
   const covers = (have, v) => have && have.from <= v.from && have.to >= Math.min(v.to, Date.now())
 
@@ -47,9 +49,9 @@ export function useTextStates (ids, view) {
       .map(x => [x.id, x]))
     const list = [...items.keys()]
     const v = toValue(view)
-    if (!list.length || !v || !(v.to > v.from)) return
+    if (!list.length || !v || !(v.to > v.from)) { loadingNow.value = false; return }
     const key = list.slice().sort().join(',')
-    if (!force && loaded?.key === key && covers(loaded, v)) return
+    if (!force && loaded?.key === key && covers(loaded, v)) { loadingNow.value = false; return }
     const pad = (v.to - v.from) / 2
     const from = v.from - pad
     const to = Math.min(v.to + pad, Date.now())
@@ -82,6 +84,9 @@ export function useTextStates (ids, view) {
     catch (err) {
       console.warn('Datasets: text values did not load from i3X', err)
     }
+    finally {
+      if (my === gen) loadingNow.value = false
+    }
   }
 
   /* The newest value before `from`, put first where the values read
@@ -111,6 +116,7 @@ export function useTextStates (ids, view) {
   }
 
   function schedule () {
+    loadingNow.value = true
     clearTimeout(debounce)
     debounce = setTimeout(() => load(), DEBOUNCE_MS)
   }
@@ -132,5 +138,13 @@ export function useTextStates (ids, view) {
     clearInterval(timer)
   })
 
-  return { points: id => values.value.get(id) }
+  /** Where a metric's states are still loading: the view less what was read. */
+  function loadingSpans (id) {
+    const v = toValue(view)
+    if (!loadingNow.value || !v) return []
+    const whole = [[v.from, Math.min(v.to, Date.now())]]
+    return values.value.has(id) && loaded ? spans_less(whole, [[loaded.from, loaded.to]]) : whole
+  }
+
+  return { points: id => values.value.get(id), loadingSpans }
 }

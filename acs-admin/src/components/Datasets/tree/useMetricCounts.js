@@ -2,11 +2,11 @@
  * Copyright (c) University of Sheffield AMRC 2026.
  */
 
-import { onBeforeUnmount, shallowRef, toValue, watch } from 'vue'
+import { onBeforeUnmount, ref, shallowRef, toValue, watch } from 'vue'
 import { useDocumentVisibility } from '@vueuse/core'
 import { useServiceClientStore } from '@store/serviceClientStore.js'
 import { fetch_series } from '@/lib/datasets/api.js'
-import { DEVICE_STORE, LIMITS, STEP_MS, chunk, every_for_width, mean_entry, series_key, series_request } from '@/lib/datasets/series.js'
+import { DEVICE_STORE, LIMITS, STEP_MS, chunk, every_for_width, mean_entry, series_key, series_request, spans_less } from '@/lib/datasets/series.js'
 
 const DEBOUNCE_MS = 400
 const REFRESH_MS = 60 * 1000
@@ -34,6 +34,8 @@ export function useMetricCounts (entries, view, cells) {
     const sc = useServiceClientStore()
     const visibility = useDocumentVisibility()
     const data = shallowRef({ key: null, step: 0, metrics: {} })
+    // A load is waiting or running, for the loading placeholders.
+    const loadingNow = ref(false)
 
     let gen = 0
     let timer = null
@@ -54,8 +56,8 @@ export function useMetricCounts (entries, view, cells) {
 
     async function load (force = false) {
         const w = want()
-        if (!w) { data.value = { key: null, step: 0, metrics: {} }; return }
-        if (!force && w.key === data.value.key) return
+        if (!w) { data.value = { key: null, step: 0, metrics: {} }; loadingNow.value = false; return }
+        if (!force && w.key === data.value.key) { loadingNow.value = false; return }
         const my = ++gen
         try {
             const answers = await Promise.all(chunk(w.list, LIMITS.mean).map(batch => fetch_series(sc.client, series_request({
@@ -69,15 +71,19 @@ export function useMetricCounts (entries, view, cells) {
             for (const ans of answers) {
                 for (const [k, m] of Object.entries(ans.metrics)) metrics[k] = m.points
             }
-            data.value = { key: w.key, step: w.step, metrics }
+            data.value = { key: w.key, step: w.step, from: w.from, to: w.to, metrics }
         }
         catch (err) {
             if (my !== gen) return
             console.error('Datasets: metric counts did not load', err)
         }
+        finally {
+            if (my === gen) loadingNow.value = false
+        }
     }
 
     watch(() => want()?.key ?? null, () => {
+        loadingNow.value = true
         clearTimeout(timer)
         timer = setTimeout(() => load(), DEBOUNCE_MS)
     }, { immediate: true })
@@ -99,5 +105,13 @@ export function useMetricCounts (entries, view, cells) {
         points: key => data.value.metrics[key],
         step: () => data.value.step,
         data,
+        /** Where any of these keys is still loading: the view less what was read. */
+        loadingSpans (keys) {
+            const v = toValue(view)
+            if (!loadingNow.value || !v) return []
+            const d = data.value
+            const have = keys.some(k => d.metrics[k])
+            return spans_less([[v.from, Math.min(v.to, Date.now())]], have ? [[d.from, d.to]] : [])
+        },
     }
 }

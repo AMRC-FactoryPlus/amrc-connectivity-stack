@@ -132,7 +132,7 @@ export function useChartSeries (record, entries, { view = null, width = 600, str
   async function loadNow () {
     const rec = toValue(record)
     const my = ++gen
-    if (!rec || !means.value.length) { error.value = null; return }
+    if (!rec || !means.value.length) { error.value = null; loadingNow.value = false; return }
     const e = every.value
     const cache = cacheFor(e)
     const s = STEP_MS[e]
@@ -147,7 +147,7 @@ export function useChartSeries (record, entries, { view = null, width = 600, str
     const chunk = cache.chunk_start(from)
     const at = `${e}|${chunk}`
     const noPrior = rec.uuid ? [] : charted.value.filter(x => priors.value.get(x.key)?.at !== at)
-    if (!fetch.length && !gap && !noPrior.length) { plan(); return }
+    if (!fetch.length && !gap && !noPrior.length) { loadingNow.value = false; plan(); return }
     loading.value = true
     try {
       /* Answers are kept even when the view has moved on meanwhile:
@@ -194,7 +194,7 @@ export function useChartSeries (record, entries, { view = null, width = 600, str
       error.value = err?.message ?? 'The data did not load.'
     }
     finally {
-      if (my === gen) loading.value = false
+      if (my === gen) { loading.value = false; loadingNow.value = false }
     }
     if (my === gen) plan()
   }
@@ -273,10 +273,19 @@ export function useChartSeries (record, entries, { view = null, width = 600, str
     if (!ids.length) tails.value = { ...tails.value, metrics: {} }
   }
 
+  // A load is waiting or running, for the loading placeholders.
+  const loadingNow = ref(false)
   let debounce = null
   function schedule () {
+    loadingNow.value = true
     clearTimeout(debounce)
     debounce = setTimeout(load, LOAD_DEBOUNCE_MS)
+  }
+  /** Where a key's line is still loading: [from, to] spans never fetched. */
+  function loadingSpans (key) {
+    void tick.value
+    if (!loadingNow.value || !keys.value.includes(key)) return []
+    return cacheFor(every.value).unloaded(key, range.value.from, range.value.to)
   }
   // Moves within one bucket do not load again.
   watch(
@@ -360,9 +369,10 @@ export function useChartSeries (record, entries, { view = null, width = 600, str
     // i3X: 'off', 'live', 'denied' or 'unavailable' (useI3xLive).
     liveStatus: i3x.status,
     liveKeys,
-    hint: computed(() => allStreaming.value ? null : mode.value.hint),
+    hint: computed(() => allStreaming.value || !charted.value.length ? null : mode.value.hint),
     capped,
     meanNote: computed(() => range.value.clamped ? 'Charts show at most 400 days at once.' : null),
     reload: load,
+    loadingSpans,
   }
 }

@@ -499,3 +499,21 @@ describe('fmt_mean', () => {
     expect(fmt_mean(null)).toBe(fmt_value(null))
   })
 })
+
+describe('loading placeholders', () => {
+    it('finds the stretches a cache has never fetched for a device', async () => {
+        const { StripCache } = await import('../src/lib/datasets/series.js')
+        const H = 3600 * 1000
+        const c = new StripCache({ every: '5m' })
+        c.put(['a'], 2 * H, 4 * H, { asOf: 10 * H, devices: { a: { count: [] } } })
+        expect(c.unloaded('a', 0, 6 * H, 10 * H)).toEqual([[0, 2 * H], [4 * H, 6 * H]])
+        expect(c.unloaded('a', 2 * H, 4 * H, 10 * H)).toEqual([])
+        expect(c.unloaded('b', 0, 2 * H, H)).toEqual([[0, H]])
+    })
+
+    it('takes spans away from spans', async () => {
+        const { spans_less, merge_spans } = await import('../src/lib/datasets/series.js')
+        expect(spans_less([[0, 10]], [[2, 4], [6, 12]])).toEqual([[0, 2], [4, 6]])
+        expect(merge_spans([[5, 8], [0, 3], [2, 6]])).toEqual([[0, 8]])
+    })
+})

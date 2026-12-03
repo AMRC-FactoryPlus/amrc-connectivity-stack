@@ -89,9 +89,8 @@
                     <span v-for="b in bands" :key="b.x" class="absolute inset-y-0 overflow-hidden whitespace-nowrap border-l border-white px-2 text-xs leading-10 text-white"
                           :style="{ left: `${b.x}%`, width: `${b.w}%`, background: b.colour }" :title="b.label">{{ b.label }}</span>
                   </div>
-                  <div v-else class="flex h-full items-center justify-center text-sm text-slate-400">
-                    {{ texts.points(entry.elementId) ? 'No values in this view' : 'Loading' }}
-                  </div>
+                  <span v-else-if="!texts.points(entry.elementId)" v-wave aria-hidden="true" class="skel-strip absolute inset-x-2 top-1/2 h-10 -translate-y-1/2"></span>
+                  <div v-else class="flex h-full items-center justify-center text-sm text-slate-400">No data in this view</div>
                   <div class="absolute inset-x-2 bottom-0 flex justify-between text-[11px] text-slate-500">
                     <span>{{ fmt_time(current.from, nowTick) }}</span><span>{{ fmt_time(current.to, nowTick) }}</span>
                   </div>
@@ -99,7 +98,7 @@
               </template>
               <template v-else>
                 <div v-if="!shown.rows.length" class="flex h-full items-center justify-center text-sm text-slate-400">
-                  <Skeleton v-if="data.loading.value" class="h-4 w-2/3"/>
+                  <span v-if="data.loading.value" v-wave aria-hidden="true" class="skel-line h-3.5 w-full"></span>
                   <template v-else>No data in this view</template>
                 </div>
                 <SeriesChart v-else axes :rows="shown.rows" :step="shown.step" :from="current.from" :to="current.to"
@@ -125,10 +124,10 @@
 </template>
 
 <script setup>
+import { vWave } from '@/lib/datasets/wave.js'
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useElementSize, useNow } from '@vueuse/core'
 import { Button } from '@/components/ui/button'
-import { Skeleton } from '@/components/ui/skeleton'
 import { fmt_clock, fmt_day, fmt_time } from '@/lib/datasets/model.js'
 import { chartable, view_stats, STEP_MS } from '@/lib/datasets/series.js'
 import { fmt_mean, fmt_value, state_bands } from '@/lib/datasets/tree.js'

@@ -8,7 +8,7 @@ import { useServiceClientStore } from '@store/serviceClientStore.js'
 import { fetch_series } from '@/lib/datasets/api.js'
 import {
   LIMITS, LAST_LOOKBACK, STEP_MS, COVERAGE_NOTE, StripCache, series_request, chunk,
-  bucket_start, bucket_end, bucket_cells, sum_counts, strip_every, coverage_not_ready, DEVICE_STORE,
+  bucket_start, bucket_end, bucket_cells, sum_counts, strip_every, coverage_not_ready, DEVICE_STORE, merge_spans,
 } from '@/lib/datasets/series.js'
 import { t_of } from '@/lib/datasets/timeline.js'
 
@@ -204,10 +204,14 @@ export function useTimelineData ({ zoom, range, xWindow, rows, eqDevices }) {
     error.value = failed ? (failed.message ?? 'The data did not load.') : null
     busy = false
     if (again) { again = false; schedule() }
+    else loadingNow.value = false
   }
 
+  // A load is waiting or running, for the loading placeholders.
+  const loadingNow = ref(false)
   let debounce = null
   function schedule () {
+    loadingNow.value = true
     clearTimeout(debounce)
     debounce = setTimeout(() => run([loadStrips, loadSelection, () => loadLasts()]), DEBOUNCE_MS)
   }
@@ -293,5 +297,16 @@ export function useTimelineData ({ zoom, range, xWindow, rows, eqDevices }) {
   // Whether lanes show strips now.
   const strips = computed(() => !waiting.value)
 
-  return { hours, strips, stripNote, deviceCells, equipmentCells, lastOf, ensure, countsFor, error }
+  /** Where a device's strip (or a collapsed level's) is still loading: [from, to] spans. */
+  function loadingSpans (device) {
+    void tick.value
+    if (!loadingNow.value || waiting.value) return []
+    return cacheFor(every.value).unloaded(device, span.value.from, span.value.to)
+  }
+  function equipmentLoading (uuid) {
+    const all = (toValue(eqDevices)[uuid] ?? []).flatMap(x => loadingSpans(x.device))
+    return merge_spans(all)
+  }
+
+  return { hours, strips, stripNote, deviceCells, equipmentCells, lastOf, ensure, countsFor, error, loadingSpans, equipmentLoading }
 }

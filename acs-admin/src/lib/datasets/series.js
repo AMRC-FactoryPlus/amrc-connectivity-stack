@@ -765,6 +765,11 @@ export class SeriesCache {
         return this.book.chunk_start(t)
     }
 
+    /** The stretches of [from, to) never fetched for a key. */
+    unloaded (key, from, to, now = Date.now()) {
+        return this.book.unloaded(key, from, to, now)
+    }
+
     /** A key's newest cached [t, mean] before `t`, or null. */
     newest_before (key, t) {
         let best = null
@@ -1036,6 +1041,26 @@ export class StripCache {
                 else have.set(c, end <= series.asOf ? true : end)
             }
         }
+    }
+
+    /**
+     * The stretches of [from, to) never fetched for a device (or key),
+     * as merged [from, to] spans, up to `now`. A chunk fetched before,
+     * even one due to be fetched again, has data and is left out.
+     */
+    unloaded (device, from, to, now = Date.now()) {
+        const have = this.loaded.get(device)
+        const end = Math.min(to, now)
+        const out = []
+        for (const c of this.chunks(from, end)) {
+            if (have?.has(c)) continue
+            const a = Math.max(c, from), b = Math.min(this.chunk_end(c), end)
+            if (a >= b) continue
+            const last = out[out.length - 1]
+            if (last && last[1] >= a) last[1] = b
+            else out.push([a, b])
+        }
+        return out
     }
 
     /** Sorted [start, n] rows for a device over [from, to). */
@@ -1421,4 +1446,33 @@ export function view_stats (points, from, to) {
     }
     if (!buckets) return null
     return { mean: sum / n, lo, hi, n, buckets }
+}
+
+/**
+ * [from, to] spans less the [from, to] spans in `minus`, for drawing
+ * loading placeholders only where there is nothing yet.
+ */
+export function spans_less (spans, minus) {
+    let out = spans.map(([a, b]) => [a, b])
+    for (const [ma, mb] of minus ?? []) {
+        const next = []
+        for (const [a, b] of out) {
+            if (mb <= a || ma >= b) { next.push([a, b]); continue }
+            if (ma > a) next.push([a, ma])
+            if (mb < b) next.push([mb, b])
+        }
+        out = next
+    }
+    return out
+}
+
+/** Sorted, merged [from, to] spans. */
+export function merge_spans (spans) {
+    const out = []
+    for (const [a, b] of [...spans].sort((x, y) => x[0] - y[0])) {
+        const last = out[out.length - 1]
+        if (last && last[1] >= a) last[1] = Math.max(last[1], b)
+        else out.push([a, b])
+    }
+    return out
 }

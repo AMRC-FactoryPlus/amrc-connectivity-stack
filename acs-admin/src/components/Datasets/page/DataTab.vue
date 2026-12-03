@@ -192,14 +192,12 @@
                 <span v-for="b in bandsOf(e)" :key="b.x" class="absolute inset-y-0 overflow-hidden whitespace-nowrap border-l border-white px-1.5 text-[11px] leading-6 text-white"
                       :style="{ left: `${b.x}%`, width: `${b.w}%`, background: b.colour }" :title="b.label">{{ b.label }}</span>
               </div>
-              <div v-else class="absolute inset-0 flex items-center text-xs text-slate-400">
-                {{ textStates.points(e.elementId) ? 'No data in this view' : 'Loading' }}
-              </div>
+              <span v-else-if="!textStates.points(e.elementId)" v-wave aria-hidden="true" class="skel-strip absolute inset-x-0 top-1/2 h-4 -translate-y-1/2"></span>
+              <div v-else class="absolute inset-0 flex items-center text-xs text-slate-400">No data in this view</div>
             </template>
-            <Skeleton v-else-if="!series && data.loading.value" class="absolute inset-x-0 top-1/2 h-4 -translate-y-1/2"/>
-            <div v-else-if="series && !shown[e.key]?.rows.length" class="absolute inset-0 flex items-center text-xs text-slate-400">
-              {{ data.loading.value ? 'Loading' : 'No data in this view' }}
-            </div>
+            <span v-else-if="(!series || !shown[e.key]?.rows.length) && data.loading.value" v-wave aria-hidden="true"
+                  class="skel-line absolute inset-x-0 top-1/2 h-3.5 -translate-y-1/2"></span>
+            <div v-else-if="series && !shown[e.key]?.rows.length" class="absolute inset-0 flex items-center text-xs text-slate-400">No data in this view</div>
             <SeriesChart v-else-if="series" :rows="shown[e.key].rows" :step="shown[e.key].step" :from="current.from" :to="current.to" :unit="unitOf(e)"/>
           </div>
           <button v-if="sheet" type="button" class="flex size-8 items-center justify-center rounded text-slate-400 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950"
@@ -213,7 +211,7 @@
         </div>
       </Card>
 
-      <p v-if="data.capped.value" class="text-xs text-slate-500">
+      <p v-if="data.capped.value && !expandedEntry" class="text-xs text-slate-500">
         {{ data.capped.value }} not charted
       </p>
     </div>
@@ -227,7 +225,6 @@ import { toast } from 'vue-sonner'
 import streamSaver from '@/lib/stream-saver.js'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
-import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { state_bands, fmt_value, fmt_mean, raw_number, TREE_PINS, TREE_SELECTED } from '@/lib/datasets/tree.js'
 import { useTextStates } from './useTextStates.js'
@@ -241,6 +238,7 @@ import { metric_total, metric_tree_rows, metric_tree_keys, live_badge, LIVE_DENI
 import { useDatasetPins, useDatasetDevices } from './usePins.js'
 import { useChartSeries } from './useChartSeries.js'
 import TimelineToolbar from '../timeline/TimelineToolbar.vue'
+import { vWave } from '@/lib/datasets/wave.js'
 import { go_view, step_view, zoom_view, pan_view, view_labels, fmt_view_range, inside_x, at_now, clamp_view, zoom_span, nearest_zoom, fmt_span, CHART_ZOOMS } from '@/lib/datasets/chart-view.js'
 import SeriesChart from './SeriesChart.vue'
 import MetricDetail from './MetricDetail.vue'

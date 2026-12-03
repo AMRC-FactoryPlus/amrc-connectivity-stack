@@ -141,6 +141,15 @@
             <div class="relative shrink-0"
                  :class="row.index === selectedIndex ? 'bg-[rgba(59,130,246,0.07)]' : 'group-hover:bg-[rgba(51,51,51,0.04)]'"
                  :style="{ width: `${range.width}px` }">
+              <!-- Still loading: placeholders where nothing has come yet. -->
+              <template v-for="sk in [skelOf(row)]" :key="'skel'">
+                <span v-for="c in sk?.cells ?? []" :key="`skel-${c.x}`" v-wave aria-hidden="true"
+                      class="pointer-events-none absolute"
+                      :class="sk.kind === 'line' ? 'skel-line top-[7px] h-3.5'
+                        : sk.kind === 'text' ? 'skel-strip top-[7px] h-3.5'
+                        : row.kind === 'device' ? 'skel-strip top-[9px] h-2.5' : 'skel-strip top-[11px] h-1.5'"
+                      :style="{ left: `${c.x}px`, width: `${c.w}px` }"></span>
+              </template>
               <!-- Data arrived: a device, or every device under a level. -->
               <template v-if="stripOf(row)">
                 <span v-for="c in stripOf(row)" :key="c.x" class="pointer-events-none absolute"
@@ -166,7 +175,7 @@
                         fill="#22c55e" stroke="white" stroke-width="1"/>
               </svg>
               <!-- No line to draw here: a faint rule keeps the row's place. -->
-              <span v-else-if="row.kind === 'metric' || row.kind === 'component'" aria-hidden="true"
+              <span v-else-if="(row.kind === 'metric' || row.kind === 'component') && !skelOf(row)" aria-hidden="true"
                     class="pointer-events-none absolute top-1/2 border-t border-dashed border-slate-300"
                     :style="{ left: `${trackView.x}px`, width: `${Math.max(0, Math.min(futureX, trackView.x + trackView.w) - trackView.x)}px` }"></span>
             </div>
@@ -260,7 +269,8 @@ import {
   HEADER_H, label_w_limits, clamp_label_w, x_of, t_of, scroll_left_for, view_centre, in_track,
   visible_x, visible_ticks, make_dataset_query, selection_summary,
 } from '@/lib/datasets/timeline.js'
-import { LIMITS, series_key } from '@/lib/datasets/series.js'
+import { LIMITS, series_key, spans_less } from '@/lib/datasets/series.js'
+import { vWave } from '@/lib/datasets/wave.js'
 import {
   ROW_H, TREE_PINS, CHILD_PAGE_SIZE, PIN_CONFIRM, PIN_MAX, metrics_under, find_path, reveal_plan, build_hierarchy, tree_rows, visible_range, sticky_rows, jump_offset,
   ancestor_indexes, subtree_end, devices_under, metric_chartable, metric_pinnable, line_path, fmt_value,
@@ -863,6 +873,42 @@ function statesOf (row) {
   const t = trackView.value
   const bands = state_bands(pts, { from: t.from, to: t.to, end: now.value, x: t.x, width: t.w })
   return bands.length ? bands : null
+}
+
+/* Loading placeholders: only where a row's data is being fetched and
+ * nothing for that time has come yet, so what has loaded stays. */
+function skelCells (spans, minus = []) {
+  const t = trackView.value
+  const lo = t.x, hi = Math.min(t.x + t.w, futureX.value)
+  const xs = spans.map(([a, b]) => [Math.max(lo, x_of(a, range.value)), Math.min(hi, x_of(b, range.value))])
+  return spans_less(xs, minus).filter(([a, b]) => b - a >= 4).map(([a, b]) => ({ x: a, w: b - a }))
+}
+// Worked out once per change, for every row drawn.
+const skels = computed(() => {
+  const out = {}
+  for (const r of shownRows.value) {
+    const sk = skelFor(r)
+    if (sk?.cells.length) out[r.key] = sk
+  }
+  return out
+})
+const skelOf = row => skels.value[row.key] ?? null
+function skelFor (row) {
+  if (row.kind === 'device') return { kind: 'strip', cells: skelCells(data.loadingSpans(row.device)) }
+  if (row.kind === 'level' && levelDevices.value[row.id]) {
+    const drawn = (stripOf(row) ?? []).map(c => [c.x, c.x + c.w])
+    return { kind: 'strip', cells: skelCells(data.equipmentLoading(row.id), drawn) }
+  }
+  if (row.kind === 'component' && deviceKeys.value[row.device]) {
+    const keys = deviceKeys.value[row.device].map(m => series_key(m.device, m.path))
+    return { kind: 'strip', cells: skelCells(counts.loadingSpans(keys)) }
+  }
+  if (isText(row)) return { kind: 'text', cells: skelCells(texts.loadingSpans(row.id)) }
+  if (charts(row)) {
+    const k = keyOf(row)
+    return { kind: 'line', cells: skelCells((pinSet.value.has(k) ? pinned : lanes).loadingSpans(k)) }
+  }
+  return null
 }
 
 /* Pinned metrics open in a sheet over the tree, at the time and zoom

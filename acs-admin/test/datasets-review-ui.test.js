@@ -13,7 +13,7 @@ import { describe, it, expect } from 'vitest'
 import { parse_series } from '../src/lib/datasets/series.js'
 import { window_gaps } from '../src/lib/datasets/gaps.js'
 import { find_power_series, power_to_register, reports_by_exception, energy_and_carbon } from '../src/lib/datasets/energy.js'
-import { update_recording, stop_recording, create_from_spec, ensure_device_datasets, device_refusal, void_resumed, set_name, set_tags, DatasetError } from '../src/lib/datasets/api.js'
+import { stop_recording, create_from_spec, ensure_device_datasets, device_refusal, void_resumed, set_name, set_tags, DatasetError } from '../src/lib/datasets/api.js'
 import { STRUCTURE } from '../src/lib/datasets/constants.js'
 
 const SEC = 1000
@@ -154,21 +154,6 @@ function fake_cdb (entry, { onRead = () => {} } = {}) {
 
 describe('recordings bound to the entry as read', () => {
     const rec = () => ({ startedAt: new Date(T0).toISOString(), tags: [], devices: [] })
-
-    it('applies an edit to what another screen just wrote', async () => {
-        let once = true
-        const client = fake_cdb(rec(), {
-            onRead: (state, bump) => {
-                if (!once) return
-                once = false
-                state.entry = { ...state.entry, note: 'from the other screen' }
-                bump()
-            },
-        })
-        await update_recording(client, EQ, r => { r.tags = ['a']; return r })
-        expect(client.state.entry).toEqual(expect.objectContaining({ note: 'from the other screen', tags: ['a'] }))
-        expect(client.state.writes[0].headers['If-Match']).toMatch(/^"/)
-    })
 
     it('does not save a second run when another screen stops first', async () => {
         const client = fake_cdb(rec(), {
@@ -344,7 +329,7 @@ describe('saves that carry on after a part-way failure', () => {
     })
 })
 
-describe('resuming a run', () => {
+describe('stopping a resumed run', () => {
     it('tries again to void the earlier run', async () => {
         let tries = 0
         const client = {

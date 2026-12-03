@@ -214,7 +214,7 @@ describe('menu groups and the rail', () => {
     expect(area_of({ path: '/datasets', meta: {} })).toBe('data')
     expect(area_of({ path: '/edge-clusters/a/nodes/b/devices/c', meta: {} })).toBe('edge')
     expect(area_of({ path: '/access-control/principals', meta: { section: 'access' } })).toBe('platform')
-    expect(area_of({ path: '/kiosk', meta: {} })).toBe(null)
+    expect(area_of({ path: '/login', meta: {} })).toBe(null)
   })
 })
 
@@ -235,7 +235,7 @@ describe('page state', () => {
 
   it('is open for a page with no section, even while loading', () => {
     expect(page_state(make_checker({ status: Status.Loading }), undefined)).toBe('open')
-    expect(page_state(ready([]), 'kiosk')).toBe('open')
+    expect(page_state(ready([]), 'no-such-section')).toBe('open')
   })
 })
 

@@ -716,32 +716,13 @@ export async function fetch_series (client, body) {
 }
 
 /* ------------------------------------------------------------------
- * Recordings (kiosk)
+ * Recordings
  *
- * Start writes a Recording entry on the equipment dataset, so the
- * recording lives on the server: a closed tab or a sleeping tablet
- * loses nothing. Stop makes the run (a session over the equipment) and
- * removes the entry. If making the run fails, the entry stays with its
- * stop time, so anyone can save it later with the same times.
+ * A recording is a Recording entry on the equipment dataset, which the
+ * old kiosk wrote. Stop makes the run (a session over the equipment)
+ * and removes the entry. If making the run fails, the entry stays with
+ * its stop time, so anyone can save it later with the same times.
  * ------------------------------------------------------------------ */
-
-export async function start_recording (client, equipment, { by, operator, tags, note, reference, devices, startedAt, resumes }) {
-    const rec = {
-        startedAt: to_iso(startedAt ?? Date.now()),
-        startedBy: by ?? null,
-        operator: operator?.trim() || null,
-        tags: normalise_tags(tags),
-        note: note?.trim() || null,
-        reference: reference ?? null,
-        devices: devices ?? [],
-        resumes: resumes ?? null,
-    }
-    // Only if there is no recording yet, so two tablets cannot both start.
-    const st = await cdb_write(client, { method: 'PUT', app: DA.App.Recording, obj: equipment.uuid, body: rec, ifNoneMatch: '*' })
-    if (st === 412) throw new DatasetError('A recording is already running on this equipment.', { status: st })
-    if (st !== 204 && st !== 201) throw cdb_fail('The recording did not start.', st)
-    return rec
-}
 
 /** The Recording entry and its ETag, or [null, null] when there is none. */
 export async function read_recording (client, equipment_uuid) {
@@ -754,26 +735,6 @@ const match = etag => etag ? `"${etag}"` : '*'
 
 // How many times a write bound to an ETag reads again after a 412.
 const RECORDING_TRIES = 3
-
-/**
- * Change tags, note or operator while recording. The change is bound
- * to the entry as read: if another screen wrote in between, it reads
- * again and applies the change to that, so neither edit is lost and a
- * stopped recording is never brought back.
- */
-export async function update_recording (client, equipment_uuid, change) {
-    for (let i = 0; i < RECORDING_TRIES; i++) {
-        const [current, etag] = await read_recording(client, equipment_uuid)
-        if (!current || current.stoppedAt) throw new DatasetError('This recording has already stopped.', { status: 404 })
-        const next = change(structuredClone(current)) ?? current
-        const patch = merge_patch_of(current, next)
-        if (!Object.keys(patch).length) return current
-        const st = await cdb_write(client, { method: 'PATCH', app: DA.App.Recording, obj: equipment_uuid, body: patch, merge: true, ifMatch: match(etag) })
-        if (st === 204) return next
-        if (st !== 412) throw cdb_fail('The change was not saved.', st)
-    }
-    throw new DatasetError('Another screen keeps changing this recording. Try again.', { status: 412 })
-}
 
 /** A readable default name for a run. */
 export function run_name (equipment_name, startedAt, reference = null) {
@@ -873,46 +834,12 @@ export async function stop_recording (client, equipment, { stoppedAt, by, starte
     return { run, name, from, to, problems }
 }
 
-/**
- * Throw away a recording without saving a run. Bound to the recording
- * that started at `startedAt` (when given) and to the entry as read,
- * so it cannot remove one another screen has just stopped or started.
- */
-export async function discard_recording (client, equipment_uuid, { startedAt = null } = {}) {
-    const [rec, etag] = await read_recording(client, equipment_uuid)
-    if (!rec) return
-    if (startedAt != null && Date.parse(rec.startedAt) !== new Date(startedAt).getTime()) {
-        throw new DatasetError('That recording has already ended.', { status: 409 })
-    }
-    if (rec.stoppedAt) throw new DatasetError('This recording was stopped on another screen.', { status: 409 })
-    const st = await cdb_write(client, { method: 'DELETE', app: DA.App.Recording, obj: equipment_uuid, ifMatch: match(etag) })
-    if (st === 412) throw new DatasetError('This recording changed on another screen. Check it and try again.', { status: 409 })
-    if (st !== 204 && st !== 200 && st !== 404) throw cdb_fail('The recording was not removed.', st)
-}
-
 /** Void or restore a run. The dataset is kept; void is advisory. */
 export async function set_void (client, uuid, { by, reason } = {}, restore = false) {
     return update_run_meta(client, uuid, m => {
         m.void = restore ? null : { at: to_iso(Date.now()), by: by ?? null, reason: reason ?? null }
         return m
     })
-}
-
-/**
- * Resume a run stopped by mistake: void it and carry on recording from
- * its original start.
- */
-export async function resume_run (client, equipment, run, { by, operator, tags, note, devices, reference }) {
-    // Start first: if that fails, the saved run is left as it was.
-    const rec = await start_recording(client, equipment, {
-        by, operator, tags, note, devices, reference,
-        startedAt: Date.parse(run.from),
-        resumes: run.uuid,
-    })
-    // The recording now carries on. If the old run cannot be voided now,
-    // stop_recording voids it (the recording's `resumes`) when it saves.
-    await void_resumed(client, run.uuid, by, VOID_TRIES)
-    return rec
 }
 
 const VOID_TRIES = 3
@@ -969,22 +896,6 @@ export async function correct_times (client, rec, { from, to, by, reason }) {
         throw new DatasetError('The times changed, but the note of the correction was not saved.',
             { status: err?.status, detail: why(err), saved: ['times'] })
     }
-}
-
-/** Add a run someone forgot to start, over the equipment. */
-export async function add_past_run (client, equipment, { from, to, by, operator, tags, note, reference }) {
-    const bad = validate_window(from, to)
-    if (bad) throw new DatasetError(bad)
-    return create_from_spec(client, {
-        name: run_name(equipment.name ?? 'Equipment', from, reference),
-        kind: 'run',
-        items: [equipment.uuid],
-        window: { from: Date.parse(from), to: Date.parse(to) },
-        tags,
-        createdBy: by,
-        createdVia: 'kiosk',
-        run: { operator: operator?.trim() || null, note: note?.trim() || null, equipment: equipment.uuid, reference: reference ?? null, addedAfter: true },
-    })
 }
 
 export { direct_sources }

@@ -10,11 +10,10 @@
 import { describe, it, expect } from 'vitest'
 import {
     bucket_grid, normal_spacing, device_gaps, window_gaps,
-    selection_gap_line, gap_note, fmt_coverage, coverage_sub, recording_gap_note,
+    selection_gap_line, gap_note, fmt_coverage, coverage_sub,
     data_rate, fmt_rate,
 } from '../src/lib/datasets/gaps.js'
 import { ADDONS, addon_applies_count, applies_text } from '../src/lib/datasets/addons.js'
-import { sending_summary, fmt_ago } from '../src/lib/datasets/kiosk.js'
 
 const MIN = 60e3
 const HOUR = 60 * MIN
@@ -197,12 +196,6 @@ describe('words', () => {
         const r = window_gaps({ a: rows(hole), b: rows(hole), c: rows(range(0, 12)) }, W)
         expect(coverage_sub(r).text).toBe('1 gap across most devices')
     })
-
-    it('gives the kiosk saved note', () => {
-        const r = window_gaps({ a: rows([...range(0, 3), ...range(6, 12)]), b: rows(range(0, 12)) }, W)
-        expect(recording_gap_note(r, () => 'Spindle')).toEqual({ text: '1 gap, 15 min at 09:15 on Spindle', gap: true })
-        expect(recording_gap_note(window_gaps({ a: rows(range(0, 12)) }, W))).toEqual({ text: 'No gaps', gap: false })
-    })
 })
 
 describe('data rate', () => {
@@ -272,28 +265,5 @@ describe('add-ons', () => {
         expect(applies_text(energy, 2)).toBe('Applies to 2 of your datasets')
         expect(applies_text(energy, 0)).toBe('Applies to none of your datasets yet')
         expect(applies_text(ADDONS[1], 0)).toBe('Not available yet')
-    })
-})
-
-describe('kiosk: devices sending data', () => {
-    const NOW = T0 + HOUR
-    const devs = [{ uuid: 'a', name: 'Spindle' }, { uuid: 'b', name: 'Meter' }]
-
-    it('says all devices are sending', () => {
-        const s = sending_summary(devs, { a: NOW - 2000, b: NOW - 5000 }, NOW)
-        expect(s.text).toBe('All 2 devices sending data')
-        expect(s.warn).toBe('')
-        expect(fmt_ago(s.last, NOW)).toBe('2 s ago')
-    })
-
-    it('names a quiet device', () => {
-        const s = sending_summary(devs, { a: T0 - 9 * MIN, b: NOW - 1000 }, NOW)
-        expect(s.text).toBe('1 of 2 devices sending data')
-        expect(s.warn).toBe('Spindle: no data since 08:51')
-    })
-
-    it('words older times', () => {
-        expect(fmt_ago(NOW - 4 * MIN, NOW)).toBe('4 min ago')
-        expect(fmt_ago(NOW - 2 * HOUR, NOW)).toBe('at 08:00')
     })
 })

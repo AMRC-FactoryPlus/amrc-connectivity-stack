@@ -43,7 +43,7 @@
       <div class="font-semibold">Reference windows</div>
       <p class="text-sm text-slate-700">
         A reference window is a short recording of equipment in a known state: Idle, Warm-up, Calibration or Other.
-        Record one from the kiosk or from the equipment's page. Add-ons do not use reference windows yet,
+        Add-ons do not use reference windows yet,
         so energy and carbon totals include the equipment's baseload.
       </p>
     </Card>

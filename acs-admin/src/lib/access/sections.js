@@ -217,7 +217,7 @@ export function nav_groups (c) {
 }
 
 /** The area of the rail a route belongs to: 'home', a NavGroups key,
- * or null for a page outside the menu (the kiosk, the login page).
+ * or null for a page outside the menu (the login page).
  * The cluster, node and device pages belong to Edge. */
 export function area_of (route) {
   const path = route?.path ?? ''

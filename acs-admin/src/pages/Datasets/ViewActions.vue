@@ -3,7 +3,7 @@
   -->
 
 <!-- The right-hand toolbar shared by the timeline and the list:
-     Timeline | List, Kiosk, New dataset. -->
+     Timeline | List, New dataset. -->
 <template>
   <div class="flex items-center gap-2">
     <Tabs :model-value="view" @update:model-value="v => emit('update:view', v)">
@@ -12,9 +12,6 @@
         <TabsTrigger value="list"><i class="fa-solid fa-list mr-1.5"></i>List</TabsTrigger>
       </TabsList>
     </Tabs>
-    <Button variant="outline" size="sm" @click="router.push('/kiosk')">
-      <i class="fa-solid fa-tablet-screen-button mr-1.5"></i>Kiosk
-    </Button>
     <Button v-if="may.create" size="sm" @click="router.push('/datasets/new')">
       <i class="fa-solid fa-plus mr-1.5"></i>New dataset
     </Button>

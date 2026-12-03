@@ -164,7 +164,6 @@
           <DialogDescription>
             This saves the run from {{ recording ? fmt_time(recording.startedAt) : '' }} until now
             <template v-if="recording?.startedBy">, started by {{ recording.startedBy }}</template>.
-            Anyone recording at the kiosk sees it stop.
           </DialogDescription>
         </DialogHeader>
         <p v-if="stopError" class="text-sm text-red-600">{{ stopError }}</p>

@@ -60,7 +60,6 @@ import DatasetPage from '@pages/Datasets/DatasetPage.vue';
 import DatasetBuilder from '@pages/Datasets/DatasetBuilder.vue';
 import DatasetCompare from '@pages/Datasets/DatasetCompare.vue';
 import DatasetAddons from '@pages/Datasets/AddonsPage.vue';
-import Kiosk from '@pages/Datasets/Kiosk.vue';
 import { load_login, save_login } from '@/lib/saved-login.js';
 import { oidc_session } from '@/lib/oidc.js';
 
@@ -370,16 +369,6 @@ const routes = [
       section: 'gateway_depot',
       name: 'Gateway Depot',
       icon: 'warehouse'
-    }
-  },
-  {
-    // Full screen, for a tablet next to the equipment.
-    path: '/kiosk/:equipment?',
-    component: Kiosk,
-    meta: {
-      name: 'Kiosk',
-      icon: 'tablet-screen-button',
-      kiosk: true,
     }
   }
 ]

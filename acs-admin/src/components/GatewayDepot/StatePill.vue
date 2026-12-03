@@ -22,15 +22,15 @@ defineProps({
 })
 
 const TONES = {
-  action: 'border-amber-400 bg-amber-50 dark:bg-amber-950 text-amber-800 dark:text-amber-200',
-  busy: 'border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200',
-  ok: 'border-green-600 dark:border-green-700 bg-green-50 dark:bg-green-950 text-green-700 dark:text-green-300',
-  bad: 'border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950 text-red-600 dark:text-red-400',
-  off: 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300',
+  action: 'border-warning/50 bg-warning/10 text-warning',
+  busy: 'border-border bg-muted text-muted-foreground',
+  ok: 'border-success/50 bg-success/10 text-success',
+  bad: 'border-destructive/50 bg-destructive/10 text-destructive',
+  off: 'border-border bg-background text-muted-foreground',
 }
 const DOTS = {
-  action: 'bg-amber-500',
-  ok: 'bg-green-500',
-  off: 'border-2 border-slate-400',
+  action: 'bg-warning',
+  ok: 'bg-success',
+  off: 'border-2 border-muted-foreground',
 }
 </script>

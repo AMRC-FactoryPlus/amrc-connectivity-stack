@@ -42,7 +42,7 @@ export default {
     return {
       STALE_HOST_WARNING,
       pillClass: 'inline-flex items-center gap-1.5 px-1.5 py-0.5 rounded-full '
-        + 'bg-amber-50 dark:bg-amber-950 ring-1 ring-amber-200 dark:ring-amber-900 text-amber-700 dark:text-amber-300 text-[11px] '
+        + 'bg-warning/10 ring-1 ring-warning/30 text-warning text-[11px] '
         + 'font-semibold whitespace-nowrap',
     }
   },

@@ -7,7 +7,7 @@
      whether it was reached from the menu or by its address. Pages
      without a section (Home, the device page, the kiosk) always show. -->
 <template>
-  <div v-if="state === 'loading'" class="flex justify-center p-10 text-gray-400 dark:text-slate-500"
+  <div v-if="state === 'loading'" class="flex justify-center p-10 text-muted-foreground"
       role="status" aria-label="Checking your access">
     <i class="fa-solid fa-circle-notch animate-spin"></i>
   </div>

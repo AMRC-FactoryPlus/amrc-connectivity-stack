@@ -27,7 +27,7 @@
             @row-click="e => {$emit('update:modelValue', [e.original]); updateOpen(false)}"
             :filters="[]">
           <template #toolbar-left="slotProps">
-            <div class="text-slate-500 dark:text-slate-400 whitespace-nowrap">
+            <div class="text-muted-foreground whitespace-nowrap">
               Showing {{slotProps.table.getFilteredRowModel().rows.length}} of {{slotProps.table.getPreFilteredRowModel().rows.length}}
             </div>
           </template>

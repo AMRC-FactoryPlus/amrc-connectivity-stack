@@ -3,7 +3,7 @@
   -->
 
 <template>
-  <Card class="mx-auto max-w-sm transition-all duration-300 hover:ring ring-offset-2 ring-offset-gray-100 dark:ring-offset-slate-800 ring-gray-400 dark:ring-slate-600 !ring-opacity-30">
+  <Card class="mx-auto max-w-sm transition-all duration-300 hover:ring ring-offset-2 ring-offset-background ring-border !ring-opacity-30">
     <CardHeader>
       <CardTitle class="text-2xl">
         Welcome to ACS!
@@ -17,7 +17,7 @@
     </CardHeader>
     <CardContent v-if="oidc">
       <div class="grid gap-4">
-        <p v-if="s.sign_in_error" role="alert" class="text-sm text-red-600 dark:text-red-400">{{ s.sign_in_error }}</p>
+        <p v-if="s.sign_in_error" role="alert" class="text-sm text-destructive">{{ s.sign_in_error }}</p>
         <div class="flex items-center gap-3">
           <Checkbox id="verbose" v-model="verbose" />
           <label for="verbose" class="text-sm font-medium cursor-pointer">Verbose logging</label>

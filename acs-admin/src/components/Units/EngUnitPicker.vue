@@ -18,17 +18,17 @@
         <button
             type="button"
             :disabled="disabled"
-            class="flex h-10 w-full items-center gap-2 rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900
+            class="flex h-10 w-full items-center gap-2 rounded-md border border-input bg-background
                    px-3 text-left text-sm focus-visible:outline-none focus-visible:ring-2
-                   focus-visible:ring-slate-950 dark:focus-visible:ring-slate-300 focus-visible:ring-offset-2 disabled:opacity-50">
+                   focus-visible:ring-ring focus-visible:ring-offset-2 disabled:opacity-50">
           <template v-if="current">
             <span class="font-mono">{{ current }}</span>
-            <span v-if="unit" class="truncate text-gray-500 dark:text-slate-400">{{ unit.name }}</span>
-            <span v-else class="ml-auto shrink-0 rounded bg-amber-100 dark:bg-amber-900 px-1.5 py-0.5 text-xs text-amber-800 dark:text-amber-200">
+            <span v-if="unit" class="truncate text-muted-foreground">{{ unit.name }}</span>
+            <span v-else class="ml-auto shrink-0 rounded bg-warning/10 px-1.5 py-0.5 text-xs text-warning">
               Not in the vocabulary
             </span>
           </template>
-          <span v-else class="text-slate-500 dark:text-slate-400">{{ placeholder }}</span>
+          <span v-else class="text-muted-foreground">{{ placeholder }}</span>
           <i class="fa-solid fa-chevron-down text-xs opacity-50" :class="current && !unit ? 'ml-2' : 'ml-auto'"></i>
         </button>
       </PopoverTrigger>
@@ -39,29 +39,29 @@
         </div>
         <div class="max-h-64 overflow-y-auto py-1">
           <button v-if="current" type="button"
-              class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-gray-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+              class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-muted-foreground hover:bg-accent"
               @click="choose('')">
             No unit
           </button>
           <button v-for="u in matches" :key="u.uuid" type="button"
-              class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm hover:bg-slate-100 dark:hover:bg-slate-800"
+              class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm hover:bg-accent"
               @click="choose(u.symbol)">
             <i class="fa-solid fa-check w-3 text-[10px]" :class="{ 'opacity-0': u.uuid !== unit?.uuid }"></i>
             <span class="font-mono font-medium">{{ u.symbol }}</span>
             <span class="truncate">{{ u.name }}</span>
-            <span class="font-mono text-xs text-gray-400 dark:text-slate-500 ml-auto">{{ u.code }}</span>
+            <span class="font-mono text-xs text-muted-foreground ml-auto">{{ u.code }}</span>
           </button>
-          <p v-if="!matches.length" class="px-3 py-2 text-sm text-gray-500 dark:text-slate-400">
+          <p v-if="!matches.length" class="px-3 py-2 text-sm text-muted-foreground">
             {{ units.ready ? 'No unit matches.' : 'Loading units...' }}
           </p>
         </div>
-        <div class="border-t px-3 py-2 text-xs text-gray-500 dark:text-slate-400">
+        <div class="border-t px-3 py-2 text-xs text-muted-foreground">
           Missing a unit?
           <RouterLink to="/units" class="underline" @click="open = false">Add it on the Units page</RouterLink>.
         </div>
       </PopoverContent>
     </Popover>
-    <p v-if="current && unit && current !== unit.symbol" class="text-xs text-gray-500 dark:text-slate-400">
+    <p v-if="current && unit && current !== unit.symbol" class="text-xs text-muted-foreground">
       Written <span class="font-mono">{{ current }}</span>, an alias of
       <span class="font-mono">{{ unit.symbol }}</span>.
     </p>

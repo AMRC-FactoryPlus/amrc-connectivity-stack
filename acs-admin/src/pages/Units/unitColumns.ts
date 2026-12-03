@@ -31,7 +31,7 @@ const header = (title: string) => ({ column }: any) => h(DataTableColumnHeader, 
 const usage = (metrics: number, devices: number) => metrics
     ? h('div', { class: 'truncate' },
         `${metrics} metric${metrics === 1 ? '' : 's'} on ${devices} device${devices === 1 ? '' : 's'}`)
-    : h('div', { class: 'text-gray-400' }, 'Not used')
+    : h('div', { class: 'text-muted-foreground' }, 'Not used')
 
 export const unitColumns: ColumnDef<UnitRow>[] = [
     {
@@ -55,7 +55,7 @@ export const unitColumns: ColumnDef<UnitRow>[] = [
         header: header('Aliases'),
         cell: ({ row }) => row.original.aliases.length
             ? h('div', { class: 'max-w-[300px] truncate font-mono' }, row.original.aliases.join(', '))
-            : h('div', { class: 'text-gray-400' }, 'None'),
+            : h('div', { class: 'text-muted-foreground' }, 'None'),
     },
     {
         accessorKey: 'metrics',
@@ -89,7 +89,7 @@ export function unknownColumns (
                 const s = row.original.suggestion
                 return s
                     ? h('div', { class: 'truncate' }, `${s.match.name} (${s.match.code})`)
-                    : h('div', { class: 'text-gray-400' }, 'Not recognised')
+                    : h('div', { class: 'text-muted-foreground' }, 'Not recognised')
             },
         },
         {

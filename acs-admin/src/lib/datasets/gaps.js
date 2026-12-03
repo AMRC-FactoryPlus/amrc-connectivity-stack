@@ -209,8 +209,8 @@ const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 /** "No gaps in this window" or "3 gaps in this window", with a colour. */
 export function selection_gap_line (total) {
     return total
-        ? { text: `${plural(total, 'gap')} in this window`, dot: 'bg-amber-500', cls: 'text-amber-700' }
-        : { text: 'No gaps in this window', dot: 'bg-green-500', cls: 'text-slate-500' }
+        ? { text: `${plural(total, 'gap')} in this window`, dot: 'bg-warning', cls: 'text-warning' }
+        : { text: 'No gaps in this window', dot: 'bg-success', cls: 'text-muted-foreground' }
 }
 
 /** Minutes for a gap note: "4 min", "1h 20m". */
@@ -244,8 +244,8 @@ export function fmt_coverage (ratio) {
  * `nameOf(device)` gives a device name.
  */
 export function coverage_sub (result, nameOf = d => d) {
-    if (!result || result.coverage == null) return { text: '', cls: 'text-slate-500' }
-    if (!result.total) return { text: 'Complete', cls: 'text-slate-500' }
+    if (!result || result.coverage == null) return { text: '', cls: 'text-muted-foreground' }
+    if (!result.total) return { text: 'Complete', cls: 'text-muted-foreground' }
     const hit = Object.entries(result.own).filter(([, g]) => g.length)
     let text
     if (!hit.length) text = `${plural(result.total, 'gap')} across most devices`
@@ -254,7 +254,7 @@ export function coverage_sub (result, nameOf = d => d) {
         const n = Object.values(result.devices).filter(d => d.gaps.length).length
         text = `${plural(result.total, 'gap')} across ${plural(n, 'device')}`
     }
-    return { text, cls: 'text-amber-700' }
+    return { text, cls: 'text-warning' }
 }
 
 /**

@@ -1074,22 +1074,22 @@ export function device_status (status, last, now = Date.now(), quiet_after = QUI
     const old = last === null || (last != null && now - last > quiet_after)
     const since = last != null && old ? last : null
     if (!status) {
-        return { state: 'unknown', label: 'Status unknown', dot: 'bg-slate-300', text: 'text-slate-500', since }
+        return { state: 'unknown', label: 'Status unknown', dot: 'bg-muted-foreground', text: 'text-muted-foreground', since }
     }
     if (!status.online) {
         const when = status.last_change ? ` since ${fmt_since(Date.parse(status.last_change), now)}` : ''
-        return { state: 'offline', label: `Offline${when}`, dot: 'bg-slate-400', text: 'text-slate-500', since }
+        return { state: 'offline', label: `Offline${when}`, dot: 'bg-muted-foreground', text: 'text-muted-foreground', since }
     }
     if (old) {
         return {
             state: 'quiet',
             label: last === null ? 'Quiet for more than 30 days' : `Quiet since ${fmt_since(last, now)}`,
-            dot: 'bg-amber-500',
-            text: 'text-amber-700',
+            dot: 'bg-warning',
+            text: 'text-warning',
             since,
         }
     }
-    return { state: 'live', label: 'Live', dot: 'bg-green-500', text: 'text-green-700', since: null }
+    return { state: 'live', label: 'Live', dot: 'bg-success', text: 'text-success', since: null }
 }
 
 /** The amber note on a quiet device lane. */

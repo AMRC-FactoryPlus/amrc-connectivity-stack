@@ -39,7 +39,7 @@ export const bridgeColumns: ColumnDef<Bridge>[] = [
         cell: ({ row }) => {
             return h('div', { class: 'max-w-[500px] truncate' }, [
                 h('div', { class: 'max-w-[500px] truncate font-medium' }, row.getValue('name')),
-                h('div', { class: 'max-w-[500px] truncate text-gray-400' }, row.original.uuid)
+                h('div', { class: 'max-w-[500px] truncate text-muted-foreground' }, row.original.uuid)
             ])
         },
         filterFn: (row, id, value) => {
@@ -59,7 +59,7 @@ export const bridgeColumns: ColumnDef<Bridge>[] = [
         cell: ({ row }) => {
             const topics = row.original.deployment?.values?.topics ?? []
             if (topics.length === 0) {
-                return h('div', { class: 'text-gray-400' }, 'No topics')
+                return h('div', { class: 'text-muted-foreground' }, 'No topics')
             }
             return h('div', { class: 'max-w-[300px] truncate' }, Object.keys(topics).join(', '))
         },
@@ -77,7 +77,7 @@ export const bridgeColumns: ColumnDef<Bridge>[] = [
         cell: ({ row }) => {
             const remote = row.original.deployment?.values?.remote
             if (!remote?.host) {
-                return h('div', { class: 'text-gray-400' }, '-')
+                return h('div', { class: 'text-muted-foreground' }, '-')
             }
             return h('div', { class: 'max-w-[300px] truncate font-mono text-sm' },
                 `${remote.host}:${remote.port || 8883}`)
@@ -93,7 +93,7 @@ export const bridgeColumns: ColumnDef<Bridge>[] = [
         cell: ({ row }) => {
             const hostname = row.getValue('hostname') as string
             const isFloating = hostname === 'Floating' || !hostname
-            return h('div', { class: isFloating ? 'text-gray-400' : '' }, hostname || 'Floating')
+            return h('div', { class: isFloating ? 'text-muted-foreground' : '' }, hostname || 'Floating')
         },
         filterFn: (row, id, value) => {
             return value.includes(row.getValue(id))

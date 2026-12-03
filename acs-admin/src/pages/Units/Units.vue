@@ -58,7 +58,7 @@
             </TabsList>
           </template>
           <template #below-toolbar>
-            <p class="text-sm text-gray-500 dark:text-slate-400">
+            <p class="text-sm text-muted-foreground">
               These Eng_Unit strings are in use but mean no unit, so i3X gives
               their metrics no UNECE code. Add each as a unit or an alias, or
               fix the metrics that use a wrong one.
@@ -77,13 +77,13 @@
               <div class="font-semibold text-xl">Unit Details</div>
             </div>
             <Button v-if="canEdit" title="Edit Unit" size="xs" class="flex gap-1 ml-auto" @click="editUnit" variant="ghost">
-              <i class="fa-solid fa-pen text-gray-400 dark:text-slate-500"></i>
+              <i class="fa-solid fa-pen text-muted-foreground"></i>
             </Button>
             <Button v-if="canEdit && canDelete" title="Merge into..." size="xs" class="flex gap-1" @click="mergeUnit" variant="ghost">
-              <i class="fa-solid fa-code-merge text-gray-400 dark:text-slate-500"></i>
+              <i class="fa-solid fa-code-merge text-muted-foreground"></i>
             </Button>
             <Button v-if="canDelete" title="Delete Unit" size="xs" class="flex gap-1" @click="deleteUnit" variant="ghost">
-              <i class="fa-solid fa-trash text-red-400 dark:text-red-200"></i>
+              <i class="fa-solid fa-trash text-destructive"></i>
             </Button>
           </div>
         </div>

@@ -1,7 +1,7 @@
 <template>
   <div
-    class="flex flex-col overflow-hidden rounded-lg border bg-white dark:bg-slate-900 shadow-sm transition-colors"
-    :class="rt.dragOver ? 'border-slate-900 ring-2 ring-slate-900/20' : 'border-slate-200 dark:border-slate-800'"
+    class="flex flex-col overflow-hidden rounded-lg border bg-card shadow-sm transition-colors"
+    :class="rt.dragOver ? 'border-primary ring-2 ring-primary/20' : 'border-border'"
     @dragover.prevent="rt.dragOver = true"
     @dragleave="rt.dragOver = false"
     @drop.prevent="onDrop"
@@ -11,15 +11,15 @@
       <div class="flex min-w-0 flex-col gap-1">
         <div class="flex items-center gap-2">
           <span class="h-2 w-2 shrink-0 rounded-full"
-            :class="rt.online ? 'bg-green-500'
-              : rt.seen ? 'bg-red-400' : 'bg-slate-300 animate-pulse'"></span>
+            :class="rt.online ? 'bg-success'
+              : rt.seen ? 'bg-destructive' : 'bg-muted-foreground animate-pulse'"></span>
           <div class="truncate text-base font-semibold tracking-tight">{{ deck.name }}</div>
           <span class="text-[10px] font-semibold uppercase tracking-wide"
-            :class="rt.online ? 'text-green-600 dark:text-green-400' : 'text-slate-400 dark:text-slate-500'">
+            :class="rt.online ? 'text-success' : 'text-muted-foreground'">
             {{ rt.online ? 'Online' : rt.seen ? 'Offline' : 'Waiting for device' }}
           </span>
         </div>
-        <div class="pl-4 font-mono text-xs text-gray-500 dark:text-slate-400">{{ addressLabel }}</div>
+        <div class="pl-4 font-mono text-xs text-muted-foreground">{{ addressLabel }}</div>
       </div>
       <div class="flex shrink-0 items-center gap-2">
         <span class="inline-flex items-center gap-1.5 rounded px-2 py-0.5 text-[11px] font-bold tracking-wide"
@@ -29,7 +29,7 @@
           {{ rt.status }}
         </span>
         <span v-if="showRateChip"
-          class="rounded bg-gray-100 dark:bg-slate-800 px-1.5 py-0.5 font-mono text-xs font-semibold">
+          class="rounded bg-muted px-1.5 py-0.5 font-mono text-xs font-semibold">
           {{ rt.rateActual || rt.selectedRate }}&times;
         </span>
       </div>
@@ -38,32 +38,32 @@
     <!-- Cassette window / empty slot -->
     <div class="mx-5">
       <div v-if="cassetteLoaded"
-        class="flex items-center gap-4 rounded-md border border-slate-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-800 px-3.5 py-3">
+        class="flex items-center gap-4 rounded-md border border-border bg-muted px-3.5 py-3">
         <div class="flex items-center gap-1" aria-hidden="true">
           <div class="reel" :class="{ 'reel--spin': rt.status === 'PLAYING' }"><div></div></div>
-          <div class="h-0.5 w-5 bg-slate-300"></div>
+          <div class="h-0.5 w-5 bg-border"></div>
           <div class="reel" :class="{ 'reel--spin': rt.status === 'PLAYING' }"><div></div></div>
         </div>
         <div class="min-w-0 flex-1">
           <div class="truncate font-mono text-[13px] font-medium">{{ cassetteName }}</div>
-          <div class="mt-0.5 text-xs text-gray-500 dark:text-slate-400">{{ cassetteMetaLine }}</div>
+          <div class="mt-0.5 text-xs text-muted-foreground">{{ cassetteMetaLine }}</div>
         </div>
       </div>
       <div v-else
         class="flex items-center gap-4 rounded-md border border-dashed px-3.5 py-3"
         :class="[
-          rt.dragOver ? 'border-slate-900 bg-slate-50 dark:bg-slate-800' : 'border-slate-300 dark:border-slate-700',
-          selectedCassette && controllable ? 'cursor-pointer hover:border-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800' : '',
+          rt.dragOver ? 'border-primary bg-accent' : 'border-border',
+          selectedCassette && controllable ? 'cursor-pointer hover:border-primary hover:bg-accent' : '',
         ]"
         @click="onSlotClick">
-        <i class="fa-solid fa-inbox text-slate-300"></i>
+        <i class="fa-solid fa-inbox text-muted-foreground"></i>
         <div>
           <div class="text-[13px] font-medium"
-            :class="rt.dragOver || selectedCassette ? 'text-slate-900 dark:text-slate-50' : 'text-slate-500 dark:text-slate-400'">
+            :class="rt.dragOver || selectedCassette ? 'text-foreground' : 'text-muted-foreground'">
             {{ rt.dragOver ? 'Release to load'
               : selectedCassette ? 'Load selected' : 'Empty slot' }}
           </div>
-          <div class="mt-0.5 text-xs text-gray-500 dark:text-slate-400">
+          <div class="mt-0.5 text-xs text-muted-foreground">
             Drag a cassette here, or select one in the library.
           </div>
         </div>
@@ -74,21 +74,21 @@
     <div class="px-5 pt-3.5">
       <div
         ref="bar"
-        class="relative h-7 overflow-hidden rounded bg-slate-100 dark:bg-slate-800"
+        class="relative h-7 overflow-hidden rounded bg-muted"
         :class="scrubbable ? 'cursor-pointer' : 'opacity-50'"
         @pointerdown="scrubStart"
       >
         <div class="absolute inset-y-0 left-0"
-          :class="scrubbing && scrubBackwards ? 'bg-amber-500' : 'bg-green-500'"
+          :class="scrubbing && scrubBackwards ? 'bg-warning' : 'bg-success'"
           :style="{ width: fillPercent + '%' }"></div>
         <div class="absolute inset-0"
           style="background: repeating-linear-gradient(90deg, rgba(255,255,255,0) 0 6px, #fff 6px 8px);"></div>
-        <div class="absolute -top-0.5 -bottom-0.5 w-0.5 bg-slate-950"
+        <div class="absolute -top-0.5 -bottom-0.5 w-0.5 bg-foreground"
           :style="{ left: fillPercent + '%' }"></div>
       </div>
-      <div class="mt-1.5 flex items-center justify-between font-mono text-xs text-gray-500 dark:text-slate-400">
-        <span class="text-slate-950 dark:text-slate-50">{{ positionLabel }}</span>
-        <span v-if="scrubbing && scrubBackwards" class="font-medium text-amber-600 dark:text-amber-400">
+      <div class="mt-1.5 flex items-center justify-between font-mono text-xs text-muted-foreground">
+        <span class="text-foreground">{{ positionLabel }}</span>
+        <span v-if="scrubbing && scrubBackwards" class="font-medium text-warning">
           Rewind to {{ mmss(scrubPosition) }} &middot; rewrites history
         </span>
         <span>{{ durationLabel }}</span>
@@ -96,21 +96,21 @@
     </div>
 
     <!-- Virtual clock -->
-    <div class="mx-5 mt-3.5 flex items-center justify-between gap-4 rounded-md border border-slate-200 dark:border-slate-800 px-3.5 py-3">
+    <div class="mx-5 mt-3.5 flex items-center justify-between gap-4 rounded-md border border-border px-3.5 py-3">
       <div>
-        <div class="text-[11px] font-medium uppercase tracking-wide text-gray-500 dark:text-slate-400">Virtual clock</div>
+        <div class="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Virtual clock</div>
         <div class="mt-0.5 font-mono text-[28px] font-semibold leading-none tracking-tight">
           {{ virtualClockLabel }}
         </div>
       </div>
       <div class="text-right">
         <template v-if="driftMs > 1500">
-          <div class="inline-flex items-center gap-1.5 font-mono text-base font-bold text-amber-500 dark:text-amber-300">
+          <div class="inline-flex items-center gap-1.5 font-mono text-base font-bold text-warning">
             <i class="fa-solid fa-arrow-trend-up text-xs"></i>+{{ drift(driftMs) }}
           </div>
-          <div class="mt-0.5 text-xs text-gray-500 dark:text-slate-400">ahead of the wall clock</div>
+          <div class="mt-0.5 text-xs text-muted-foreground">ahead of the wall clock</div>
         </template>
-        <div v-else class="text-xs text-gray-500 dark:text-slate-400">in step with the wall clock</div>
+        <div v-else class="text-xs text-muted-foreground">in step with the wall clock</div>
       </div>
     </div>
 
@@ -145,15 +145,15 @@
             : 'Loop the cassette on the next Play'"
           @click="rt.loopSelected = !rt.loopSelected">
           <i class="fa-solid fa-repeat text-[11px]"
-            :class="rt.loopSelected ? 'text-slate-950 dark:text-slate-50' : ''"></i>
+            :class="rt.loopSelected ? 'text-foreground' : ''"></i>
         </Button>
       </div>
-      <div class="flex items-center overflow-hidden rounded-md border border-slate-200 dark:border-slate-800">
+      <div class="flex items-center overflow-hidden rounded-md border border-border">
         <button v-for="r in rates" :key="r"
-          class="h-7 min-w-[34px] border-0 border-l border-slate-200 dark:border-slate-800 font-mono text-xs first:border-l-0"
+          class="h-7 min-w-[34px] border-0 border-l border-border font-mono text-xs first:border-l-0"
           :class="activeRate === r
-            ? 'bg-slate-900 font-semibold text-white'
-            : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'"
+            ? 'bg-primary font-semibold text-primary-foreground'
+            : 'bg-background text-muted-foreground hover:bg-accent'"
           :disabled="!controllable"
           @click="$emit('rate', deck, r)"
         >{{ r }}</button>
@@ -163,10 +163,10 @@
     <!-- Shared-connection warning: one connection = one driver = one
          player, so decks on a shared connection mirror each other and
          fight over commands. Not dismissable; fix the topology. -->
-    <div v-if="deck.sharedWith?.length" class="border-t border-slate-200 dark:border-slate-800 bg-amber-50 dark:bg-amber-950">
+    <div v-if="deck.sharedWith?.length" class="border-t border-border bg-warning/10">
       <div class="flex items-start gap-2.5 px-4 py-3">
-        <i class="fa-solid fa-triangle-exclamation mt-0.5 text-amber-500 dark:text-amber-300"></i>
-        <div class="min-w-0 flex-1 text-[13px] text-amber-800 dark:text-amber-200">
+        <i class="fa-solid fa-triangle-exclamation mt-0.5 text-warning"></i>
+        <div class="min-w-0 flex-1 text-[13px] text-warning">
           This deck shares one player with {{ deck.sharedWith.join(', ') }}.
           Devices on the same connection receive identical data and race
           for the transport commands. Give each simulated machine its own
@@ -176,15 +176,15 @@
     </div>
 
     <!-- Strip -->
-    <div v-if="rt.strip" class="border-t border-slate-200 dark:border-slate-800"
-      :class="rt.strip.kind === 'error' ? 'bg-white dark:bg-slate-900' : 'bg-gray-50 dark:bg-slate-800'">
+    <div v-if="rt.strip" class="border-t border-border"
+      :class="rt.strip.kind === 'error' ? 'bg-background' : 'bg-muted'">
       <div class="flex items-start gap-2.5 px-4 py-3">
         <i class="mt-0.5"
           :class="stripIcon"></i>
         <div class="min-w-0 flex-1">
-          <div v-if="rt.strip.title" class="text-sm font-medium text-red-500 dark:text-red-300">{{ rt.strip.title }}</div>
+          <div v-if="rt.strip.title" class="text-sm font-medium text-destructive">{{ rt.strip.title }}</div>
           <div class="text-[13px]"
-            :class="rt.strip.kind === 'error' ? 'text-red-800 dark:text-red-200' : 'text-slate-600 dark:text-slate-300'">
+            :class="rt.strip.kind === 'error' ? 'text-destructive' : 'text-muted-foreground'">
             {{ rt.strip.text }}
           </div>
         </div>
@@ -301,18 +301,18 @@ export default {
     },
     pillClass () {
       switch (this.rt.status) {
-      case 'PLAYING': return 'bg-green-600 text-white'
-      case 'PAUSED': return 'bg-amber-500 text-white'
-      case 'ENDED': return 'bg-slate-900 text-white'
-      case 'LOADING': return 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200'
-      case 'LOADED': return 'bg-slate-200 dark:bg-slate-700 text-slate-900 dark:text-slate-50'
-      default: return 'bg-gray-100 dark:bg-slate-800 text-gray-500 dark:text-slate-400'
+      case 'PLAYING': return 'bg-success text-success-foreground'
+      case 'PAUSED': return 'bg-warning text-warning-foreground'
+      case 'ENDED': return 'bg-primary text-primary-foreground'
+      case 'LOADING': return 'bg-muted text-muted-foreground'
+      case 'LOADED': return 'bg-muted text-foreground'
+      default: return 'bg-muted text-muted-foreground'
       }
     },
     stripIcon () {
-      if (this.rt.strip?.kind === 'error') return 'fa-solid fa-triangle-exclamation text-red-500 dark:text-red-300'
-      if (this.rt.strip?.kind === 'offline') return 'fa-solid fa-plug-circle-xmark text-slate-600 dark:text-slate-300'
-      return 'fa-solid fa-circle-info text-slate-600 dark:text-slate-300'
+      if (this.rt.strip?.kind === 'error') return 'fa-solid fa-triangle-exclamation text-destructive'
+      if (this.rt.strip?.kind === 'offline') return 'fa-solid fa-plug-circle-xmark text-muted-foreground'
+      return 'fa-solid fa-circle-info text-muted-foreground'
     },
   },
   methods: {
@@ -355,7 +355,7 @@ export default {
   width: 30px;
   height: 30px;
   border-radius: 999px;
-  border: 2px solid #cbd5e1;
+  border: 2px solid hsl(var(--border));
   display: flex;
   align-items: center;
   justify-content: center;
@@ -364,7 +364,7 @@ export default {
   width: 9px;
   height: 9px;
   border-radius: 999px;
-  background: #94a3b8;
+  background: hsl(var(--muted-foreground));
 }
 .reel--spin {
   border-style: dashed;

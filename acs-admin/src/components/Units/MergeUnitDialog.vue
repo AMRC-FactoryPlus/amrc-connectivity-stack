@@ -19,7 +19,7 @@
 
       <div class="flex flex-col gap-4">
         <div class="flex flex-col gap-2">
-          <label class="text-sm font-medium">Merge into <span class="text-red-500 dark:text-red-300">*</span></label>
+          <label class="text-sm font-medium">Merge into <span class="text-destructive">*</span></label>
           <Select v-model="target" :disabled="isSubmitting || targets.length === 0">
             <SelectTrigger>
               <SelectValue>
@@ -36,7 +36,7 @@
           </Select>
         </div>
 
-        <div v-if="targetUnit" class="text-sm text-gray-500 dark:text-slate-400">
+        <div v-if="targetUnit" class="text-sm text-muted-foreground">
           {{ targetUnit.symbol }} will also be written
           <span class="font-mono">{{ merged.aliases.join(', ') }}</span>.
           i3X will report metrics written {{ unit.symbol }} as {{ targetUnit.code }},

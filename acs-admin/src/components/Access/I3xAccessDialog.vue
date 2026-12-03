@@ -39,8 +39,8 @@
           <Input v-model="filter" class="w-60" placeholder="Filter this list..." aria-label="Filter users and groups"/>
         </div>
 
-        <p v-if="error" class="rounded-md bg-red-50 dark:bg-red-950 px-3 py-2 text-sm text-red-700 dark:text-red-300">{{ error }}</p>
-        <p v-if="loadError" class="rounded-md bg-red-50 dark:bg-red-950 px-3 py-2 text-sm text-red-700 dark:text-red-300">
+        <p v-if="error" class="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{{ error }}</p>
+        <p v-if="loadError" class="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">
           The access list could not be loaded. Close this dialog and try again.
         </p>
 
@@ -57,32 +57,32 @@
             </TableHeader>
             <TableBody>
               <TableRow v-if="loading && !people.length">
-                <TableCell colspan="5" class="text-sm text-slate-500 dark:text-slate-400">
+                <TableCell colspan="5" class="text-sm text-muted-foreground">
                   <i class="fa-solid fa-circle-notch animate-spin mr-2"></i>Loading access
                 </TableCell>
               </TableRow>
               <TableRow v-else-if="!shown.length">
-                <TableCell colspan="5" class="text-sm text-slate-500 dark:text-slate-400">{{ emptyText }}</TableCell>
+                <TableCell colspan="5" class="text-sm text-muted-foreground">{{ emptyText }}</TableCell>
               </TableRow>
               <TableRow v-for="e in shown" :key="e.principal">
                 <TableCell>
                   <div class="flex items-center gap-2.5">
-                    <span class="flex size-7 shrink-0 items-center justify-center bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400"
+                    <span class="flex size-7 shrink-0 items-center justify-center bg-muted text-muted-foreground"
                           :class="isGroup(e.principal) ? 'rounded-md' : 'rounded-full'">
                       <i class="fa-solid text-xs" :class="isGroup(e.principal) ? 'fa-users' : 'fa-user'"></i>
                     </span>
                     <span class="flex min-w-0 flex-col">
                       <span class="truncate font-medium">{{ nameOf(e.principal) }}</span>
-                      <span class="truncate text-xs text-slate-500 dark:text-slate-400">{{ subOf(e.principal) }}</span>
+                      <span class="truncate text-xs text-muted-foreground">{{ subOf(e.principal) }}</span>
                     </span>
                   </div>
                 </TableCell>
-                <TableCell class="text-slate-500 dark:text-slate-400">{{ isGroup(e.principal) ? 'Group' : 'User' }}</TableCell>
+                <TableCell class="text-muted-foreground">{{ isGroup(e.principal) ? 'Group' : 'User' }}</TableCell>
                 <TableCell>
                   <div class="flex flex-wrap items-center gap-1.5">
                     <span v-for="h in halvesOf(e)" :key="h.half"
                           class="inline-flex items-center gap-1.5 rounded border px-2 py-0.5 text-xs font-semibold"
-                          :class="h.direct.length ? 'border-slate-900 bg-slate-900 text-slate-50' : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-950 dark:text-slate-50'"
+                          :class="h.direct.length ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-background text-foreground'"
                           :title="halfTitle(h, e)">
                       {{ h.label }}
                       <button v-if="h.removable && can_revoke(access.check, h.direct.map(r => r.grant))" type="button" class="inline-flex opacity-80 hover:opacity-100"
@@ -100,7 +100,7 @@
                           :class="chipClass(r)" :title="routeTitle(r)">
                       {{ routeLabel(r) }}
                     </span>
-                    <span v-if="isRole(e)" class="text-xs text-slate-500 dark:text-slate-400"
+                    <span v-if="isRole(e)" class="text-xs text-muted-foreground"
                           title="Service setup gives the dataset roles these grants on every run, so they cannot be changed here.">
                       Set by role
                     </span>
@@ -119,7 +119,7 @@
                       </DropdownMenuItem>
                       <template v-if="e.here && !isRole(e) && canRemoveAll(e)">
                         <DropdownMenuSeparator/>
-                        <DropdownMenuItem class="text-red-600 dark:text-red-400" :disabled="busy" @click="removeAll(e)">
+                        <DropdownMenuItem class="text-destructive" :disabled="busy" @click="removeAll(e)">
                           Remove access given on this {{ noun }}
                         </DropdownMenuItem>
                       </template>
@@ -131,7 +131,7 @@
           </Table>
         </div>
 
-        <div class="flex flex-wrap justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+        <div class="flex flex-wrap justify-between gap-2 text-xs text-muted-foreground">
           <span>Dark tags and chips come from grants on this {{ noun }}; you can remove them here. The others come from somewhere else.</span>
           <span>Built-in admin account: full access, no grant</span>
         </div>
@@ -146,27 +146,27 @@
         <div class="flex flex-col gap-1.5">
           <label for="i3x-access-who" class="text-sm font-medium">Who</label>
           <div class="relative">
-            <div class="flex min-h-10 w-full flex-wrap items-center gap-1.5 rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-2 py-1.5 text-sm focus-within:ring-2 focus-within:ring-slate-950 dark:focus-within:ring-slate-300 focus-within:ring-offset-2">
+            <div class="flex min-h-10 w-full flex-wrap items-center gap-1.5 rounded-md border border-input bg-background px-2 py-1.5 text-sm focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2">
               <Badge v-for="p in picked" :key="p.uuid" variant="secondary" class="gap-1.5">
                 {{ p.label }}
                 <button type="button" class="inline-flex" :aria-label="`Remove ${p.label}`" @click="unpick(p)">
                   <i class="fa-solid fa-xmark text-[10px]"></i>
                 </button>
               </Badge>
-              <input id="i3x-access-who" v-model="query" class="min-w-32 flex-1 bg-transparent px-1 outline-none placeholder:text-slate-500 dark:placeholder:text-slate-400"
+              <input id="i3x-access-who" v-model="query" class="min-w-32 flex-1 bg-transparent px-1 outline-none placeholder:text-muted-foreground"
                      :placeholder="picked.length ? 'Add more...' : 'Search users and groups'"
                      @focus="suggest = true" @input="suggest = true" @blur="closeSuggest"
                      @keydown.backspace="query === '' && picked.length && unpick(picked.at(-1))"/>
             </div>
             <div v-if="suggest && suggestions.length"
-                 class="absolute z-10 mt-1 max-h-64 w-full overflow-auto rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 py-1 shadow-md">
+                 class="absolute z-10 mt-1 max-h-64 w-full overflow-auto rounded-md border border-border bg-popover py-1 shadow-md">
               <button v-for="p in suggestions" :key="p.uuid" type="button"
-                      class="flex w-full items-start gap-2 px-3 py-1.5 text-left text-sm hover:bg-slate-100 dark:hover:bg-slate-800"
+                      class="flex w-full items-start gap-2 px-3 py-1.5 text-left text-sm hover:bg-accent"
                       @mousedown.prevent="pick(p)">
-                <i class="fa-fw fa-solid mt-0.5 text-slate-400 dark:text-slate-500" :class="p.group ? 'fa-users' : 'fa-user'"></i>
+                <i class="fa-fw fa-solid mt-0.5 text-muted-foreground" :class="p.group ? 'fa-users' : 'fa-user'"></i>
                 <span class="flex flex-col">
                   <span class="font-medium">{{ p.label }}</span>
-                  <span class="text-xs text-slate-500 dark:text-slate-400">{{ p.group ? 'Group' : (p.kerberos ?? p.uuid) }}</span>
+                  <span class="text-xs text-muted-foreground">{{ p.group ? 'Group' : (p.kerberos ?? p.uuid) }}</span>
                 </span>
               </button>
             </div>
@@ -177,40 +177,40 @@
           <legend class="mb-1.5 text-sm font-medium">On</legend>
           <label v-for="s in scopes" :key="s.uuid"
                  class="flex cursor-pointer items-start gap-2.5 rounded-md border px-3 py-2.5"
-                 :class="scope === s.uuid ? 'border-slate-900 bg-slate-50 dark:bg-slate-800' : 'border-slate-200 dark:border-slate-800'">
-            <input v-model="scope" type="radio" name="i3x-access-scope" :value="s.uuid" class="mt-1 accent-slate-900">
+                 :class="scope === s.uuid ? 'border-primary bg-accent' : 'border-border'">
+            <input v-model="scope" type="radio" name="i3x-access-scope" :value="s.uuid" class="mt-1 accent-primary">
             <span class="flex flex-1 flex-col gap-0.5">
               <span class="text-sm font-medium">{{ s.title }}</span>
-              <span class="text-xs text-slate-500 dark:text-slate-400">{{ s.covers }}</span>
+              <span class="text-xs text-muted-foreground">{{ s.covers }}</span>
             </span>
           </label>
         </fieldset>
 
         <fieldset class="flex flex-col gap-2">
           <legend class="mb-1.5 text-sm font-medium">Allow</legend>
-          <label class="flex cursor-pointer items-start gap-2.5 rounded-md border border-slate-200 dark:border-slate-800 px-3 py-2.5">
-            <input v-model="browse" type="checkbox" class="mt-1 accent-slate-900">
+          <label class="flex cursor-pointer items-start gap-2.5 rounded-md border border-border px-3 py-2.5">
+            <input v-model="browse" type="checkbox" class="mt-1 accent-primary">
             <span class="flex flex-1 flex-col gap-0.5">
               <span class="text-sm font-medium">Browse in i3X</span>
-              <span class="text-xs text-slate-500 dark:text-slate-400">Read its values and history through i3X.</span>
+              <span class="text-xs text-muted-foreground">Read its values and history through i3X.</span>
             </span>
           </label>
-          <label class="flex cursor-pointer items-start gap-2.5 rounded-md border border-slate-200 dark:border-slate-800 px-3 py-2.5">
-            <input v-model="build" type="checkbox" class="mt-1 accent-slate-900">
+          <label class="flex cursor-pointer items-start gap-2.5 rounded-md border border-border px-3 py-2.5">
+            <input v-model="build" type="checkbox" class="mt-1 accent-primary">
             <span class="flex flex-1 flex-col gap-0.5">
               <span class="text-sm font-medium">Build datasets from it</span>
-              <span class="text-xs text-slate-500 dark:text-slate-400">{{ buildText }}</span>
+              <span class="text-xs text-muted-foreground">{{ buildText }}</span>
             </span>
           </label>
         </fieldset>
 
         <div v-for="o in overlaps" :key="o.uuid"
-             class="flex items-start gap-2.5 rounded-md border bg-slate-50 dark:bg-slate-800 px-3 py-2.5 text-sm">
-          <i class="fa-solid fa-circle-info mt-0.5 text-slate-500 dark:text-slate-400"></i>
+             class="flex items-start gap-2.5 rounded-md border bg-muted px-3 py-2.5 text-sm">
+          <i class="fa-solid fa-circle-info mt-0.5 text-muted-foreground"></i>
           <span>{{ o.text }}</span>
         </div>
 
-        <p v-if="error" class="rounded-md bg-red-50 dark:bg-red-950 px-3 py-2 text-sm text-red-700 dark:text-red-300">{{ error }}</p>
+        <p v-if="error" class="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{{ error }}</p>
 
         <DialogFooter>
           <Button variant="outline" :disabled="busy" @click="view = 'list'">Cancel</Button>
@@ -368,9 +368,9 @@ function routeTitle (r) {
 
 function chipClass (r) {
   switch (r.reason) {
-    case 'direct': return 'border-slate-900 bg-slate-900 text-slate-50'
-    case 'all':    return 'border-slate-100 dark:border-slate-800 bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-50'
-    default:       return 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-950 dark:text-slate-50'
+    case 'direct': return 'border-primary bg-primary text-primary-foreground'
+    case 'all':    return 'border-muted bg-muted text-foreground'
+    default:       return 'border-border bg-background text-foreground'
   }
 }
 

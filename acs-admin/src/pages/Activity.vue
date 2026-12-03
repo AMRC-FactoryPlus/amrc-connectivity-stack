@@ -12,11 +12,11 @@
             <CardTitle class="text-sm font-medium">
               <div v-if="topic.device"
                   class="text-xs line-clamp-1"
-                  :class="pendingDeletions[topic.path] ? 'text-white' : 'text-gray-500 dark:text-slate-400'">{{topic.node}}/{{topic.group}}
+                  :class="pendingDeletions[topic.path] ? 'text-white' : 'text-muted-foreground'">{{topic.node}}/{{topic.group}}
               </div>
               <div v-else
                   class="text-xs line-clamp-1"
-                  :class="pendingDeletions[topic.path] ? 'text-white' : 'text-gray-400 dark:text-slate-500'">{{topic.group}}
+                  :class="pendingDeletions[topic.path] ? 'text-white' : 'text-muted-foreground'">{{topic.group}}
               </div>
             </CardTitle>
             <div class="flex-0 p-1 px-2 flex items-center justify-center text-xs" :class="topic.device ? 'ml-auto' : ''">
@@ -29,7 +29,7 @@
             </div>
             <div class="text-xs">
               <div class="text-xs mt-2 line-clamp-1"
-                  :class="pendingDeletions[topic.path] ? 'text-white' : 'text-gray-400 dark:text-slate-500'">{{dayjs(
+                  :class="pendingDeletions[topic.path] ? 'text-white' : 'text-muted-foreground'">{{dayjs(
                   updatedTimes.find(e => e.path === topic.path).lastUpdated).fromNow()}}
               </div>
             </div>
@@ -39,7 +39,7 @@
     </div>
     <div class="flex flex-col gap-2 items-center justify-center flex-1 animate-pulse" v-else>
       <div class="text-2xl font-semibold leading-none tracking-tight">Loading...</div>
-      <div class="text-sm text-slate-500 dark:text-slate-400">The activity monitor is loading</div>
+      <div class="text-sm text-muted-foreground">The activity monitor is loading</div>
     </div>
   </div>
 </template>
@@ -172,15 +172,15 @@ export default {
           if (this.flashTimeouts[path]) {
             clearTimeout(this.flashTimeouts[path])
             if (this.$refs[path] && this.$refs[path][0]) {
-              this.$refs[path][0].classList.remove('bg-gray-200', 'dark:bg-slate-700');
+              this.$refs[path][0].classList.remove('bg-accent');
             }
           }
 
           // Apply flash effect and set a new timeout
           if (this.$refs[path] && this.$refs[path][0]) {
-            this.$refs[path][0].classList.add('bg-gray-200', 'dark:bg-slate-700');
+            this.$refs[path][0].classList.add('bg-accent');
             this.flashTimeouts[path] = setTimeout(() => {
-              this.$refs[path][0].classList.remove('bg-gray-200', 'dark:bg-slate-700');
+              this.$refs[path][0].classList.remove('bg-accent');
               // Clean up after the timeout executes
               delete this.flashTimeouts[path]
             }, 200)

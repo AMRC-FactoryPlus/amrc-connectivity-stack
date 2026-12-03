@@ -2,15 +2,15 @@
   <div class="flex h-full flex-col gap-4 p-4">
     <!-- Toolbar -->
     <div class="flex flex-wrap items-center justify-between gap-3">
-      <div class="flex items-center gap-2 text-sm text-gray-500 dark:text-slate-400">
+      <div class="flex items-center gap-2 text-sm text-muted-foreground">
         <span>Wall clock</span>
-        <span class="font-mono text-slate-950 dark:text-slate-50">{{ wallClockLabel }}</span>
+        <span class="font-mono text-foreground">{{ wallClockLabel }}</span>
       </div>
       <div class="flex items-center gap-2">
-        <div class="inline-flex items-center justify-center rounded-md bg-slate-100 dark:bg-slate-800 p-1 text-gray-500 dark:text-slate-400">
+        <div class="inline-flex items-center justify-center rounded-md bg-muted p-1 text-muted-foreground">
           <button v-for="f in filters" :key="f"
             class="rounded-sm px-3 py-1.5 text-sm font-medium transition-all"
-            :class="filter === f ? 'bg-white dark:bg-slate-900 text-slate-950 dark:text-slate-50 shadow-sm' : ''"
+            :class="filter === f ? 'bg-background text-foreground shadow-sm' : ''"
             @click="filter = f">{{ f }}</button>
         </div>
         <Button v-if="mayControlAny" size="sm" variant="outline" :disabled="!anyRunning" @click="engine.actions.stopAll">

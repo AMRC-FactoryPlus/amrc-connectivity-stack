@@ -40,13 +40,13 @@
               <div class="font-semibold text-xl">Bridge Details</div>
             </div>
             <Button v-if="selectedBridge.uuid" title="Go to deployment" size="xs" class="flex gap-1 ml-auto" @click="goToDeployment" variant="ghost">
-              <i class="fa-solid fa-external-link text-gray-400 dark:text-slate-500"></i>
+              <i class="fa-solid fa-external-link text-muted-foreground"></i>
             </Button>
             <Button v-if="selectedBridge.uuid" title="Edit Bridge" size="xs" class="flex gap-1" @click="editBridge" variant="ghost">
-              <i class="fa-solid fa-pen text-gray-400 dark:text-slate-500"></i>
+              <i class="fa-solid fa-pen text-muted-foreground"></i>
             </Button>
             <Button v-if="selectedBridge.uuid && canDelete" title="Delete Bridge" size="xs" class="flex gap-1" @click="deleteBridge" variant="ghost">
-              <i class="fa-solid fa-trash text-red-400 dark:text-red-200"></i>
+              <i class="fa-solid fa-trash text-destructive"></i>
             </Button>
           </div>
         </div>
@@ -105,7 +105,7 @@
             :title="selectedBridge.deployment.createdAt"
           />
         </div>
-        <div v-else class="p-4 text-gray-400 dark:text-slate-500 text-center">
+        <div v-else class="p-4 text-muted-foreground text-center">
           <p>Select a bridge to view details</p>
         </div>
       </div>

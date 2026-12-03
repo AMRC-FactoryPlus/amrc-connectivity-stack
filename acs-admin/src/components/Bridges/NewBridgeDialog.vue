@@ -12,7 +12,7 @@
       <div class="flex flex-col justify-center gap-4 flex-1 fix-inset">
         <!-- Bridge Name -->
         <div class="flex flex-col gap-2">
-          <label class="text-sm font-medium">Bridge Name <span class="text-red-500 dark:text-red-300">*</span></label>
+          <label class="text-sm font-medium">Bridge Name <span class="text-destructive">*</span></label>
           <Input
             placeholder="e.g. Building 1 Bridge"
             v-model="v$.name.$model"
@@ -22,7 +22,7 @@
 
         <!-- Bridge Type Selection -->
         <div class="flex flex-col gap-2">
-          <label class="text-sm font-medium">Bridge Type <span class="text-red-500 dark:text-red-300">*</span></label>
+          <label class="text-sm font-medium">Bridge Type <span class="text-destructive">*</span></label>
           <div class="grid grid-cols-2 gap-2">
             <Button 
               :variant="bridgeType === 'outgoing' ? 'default' : 'outline'"
@@ -32,8 +32,8 @@
               <div class="flex gap-2 items-center w-full pl-3">
                 <i class="fa-solid fa-arrows-up-to-line text-xl mr-2"></i>
                 <div class="flex flex-col">
-                  <div class="text-sm text-left" :class="bridgeType === 'outgoing' ? 'text-gray-200' : 'text-gray-900 dark:text-slate-50'">Outgoing</div>
-                  <div class="text-gray-400 dark:text-slate-500 text-xs text-left">
+                  <div class="text-sm text-left" :class="bridgeType === 'outgoing' ? 'text-primary-foreground' : 'text-foreground'">Outgoing</div>
+                  <div class="text-muted-foreground text-xs text-left">
                     Forward messages from this cluster to a remote broker
                   </div>
                 </div>
@@ -47,8 +47,8 @@
               <div class="flex gap-2 items-center w-full pl-3">
                 <i class="fa-solid fa-arrows-down-to-line text-xl mr-2"></i>
                 <div class="flex flex-col">
-                  <div class="text-sm text-left" :class="bridgeType === 'incoming' ? 'text-gray-200' : 'text-gray-900 dark:text-slate-50'">Incoming</div>
-                  <div class="text-gray-400 dark:text-slate-500 text-xs text-left">
+                  <div class="text-sm text-left" :class="bridgeType === 'incoming' ? 'text-primary-foreground' : 'text-foreground'">Incoming</div>
+                  <div class="text-muted-foreground text-xs text-left">
                     Allow a remote cluster to publish messages into this UNS
                   </div>
                 </div>
@@ -59,9 +59,9 @@
 
         <!-- Edge Cluster Selection -->
         <div v-if="bridgeType === 'outgoing'" class="flex flex-col gap-1">
-          <label class="text-sm font-medium">Edge Cluster <span class="text-red-500 dark:text-red-300">*</span></label>
+          <label class="text-sm font-medium">Edge Cluster <span class="text-destructive">*</span></label>
           <Select v-model="selectedClusterUuid">
-            <SelectTrigger :class="{'border-red-500 dark:border-red-400': v$.selectedClusterUuid.$error}">
+            <SelectTrigger :class="{'border-destructive': v$.selectedClusterUuid.$error}">
               <SelectValue>
                 {{ selectedCluster?.name ?? 'Select a cluster...' }}
               </SelectValue>
@@ -80,8 +80,8 @@
 
         <!-- Topics List -->
         <div v-if="bridgeType === 'outgoing'" class="flex flex-col gap-1">
-          <label class="text-sm font-medium">Topic Filters <span class="text-red-500 dark:text-red-300">*</span></label>
-          <p class="text-sm text-gray-500 dark:text-slate-400">
+          <label class="text-sm font-medium">Topic Filters <span class="text-destructive">*</span></label>
+          <p class="text-sm text-muted-foreground">
             {{ bridgeType === 'outgoing' 
               ? 'Topics to subscribe to and forward to the remote broker' 
               : 'Topics the remote cluster can publish to' }}
@@ -94,7 +94,7 @@
                 class="flex-1"
               />
               <Button variant="ghost" size="icon" @click="removeTopic(index)" :disabled="topics.length === 1">
-                <i class="fa-solid fa-trash text-gray-400 dark:text-slate-500"></i>
+                <i class="fa-solid fa-trash text-muted-foreground"></i>
               </Button>
             </div>
             <Button variant="outline" @click="addTopic" class="w-full">
@@ -106,12 +106,12 @@
 
         <!-- Outgoing Bridge: Remote Broker Configuration -->
         <template v-if="bridgeType === 'outgoing'">
-          <div class="rounded-lg border border-gray-300 dark:border-slate-700 p-5 bg-gray-100 dark:bg-slate-800">
+          <div class="rounded-lg border border-border p-5 bg-muted">
             <h4 class="font-medium mb-3">Remote Broker Configuration</h4>
             
             <div class="grid grid-cols-2 gap-4">
               <div class="flex flex-col gap-1">
-                <label class="text-sm font-medium">Remote Host <span class="text-red-500 dark:text-red-300">*</span></label>
+                <label class="text-sm font-medium">Remote Host <span class="text-destructive">*</span></label>
                 <Input
                   placeholder="e.g. mqtt.example.com"
                   v-model="v$.remoteHost.$model"
@@ -119,7 +119,7 @@
                 />
               </div>
               <div class="flex flex-col gap-1">
-                <label class="text-sm font-medium">Remote Port <span class="text-red-500 dark:text-red-300">*</span></label>
+                <label class="text-sm font-medium">Remote Port <span class="text-destructive">*</span></label>
                 <Input
                   type="number"
                   placeholder="8883"
@@ -149,16 +149,16 @@
                   v-model="caFile"
                 />
               </div>
-              <p class="text-xs text-gray-500 dark:text-slate-400 col-span-2">
+              <p class="text-xs text-muted-foreground col-span-2">
                 Optional. Provide the ConfigMap name and certificate filename to use a custom CA.
                 Required when the remote broker uses a certificate signed by a private CA (e.g. corporate TLS inspection).
               </p>
             </div>
 
             <div v-if="secretsBlocked"
-                class="flex gap-2.5 rounded-md bg-amber-50 dark:bg-amber-950 ring-1 ring-inset ring-amber-200 dark:ring-amber-900 p-3 mt-4">
-              <i class="fa-solid fa-lock text-xs text-amber-700 dark:text-amber-300 mt-0.5"></i>
-              <div class="text-xs leading-relaxed text-amber-800 dark:text-amber-200">
+                class="flex gap-2.5 rounded-md bg-warning/10 ring-1 ring-inset ring-warning/30 p-3 mt-4">
+              <i class="fa-solid fa-lock text-xs text-warning mt-0.5"></i>
+              <div class="text-xs leading-relaxed text-warning">
                 You can't save the broker username and password on this cluster, so those fields
                 are turned off. Ask an administrator for the Manage secrets permission on this cluster.
               </div>
@@ -166,7 +166,7 @@
 
             <div class="grid grid-cols-2 gap-4 mt-4">
               <div class="flex flex-col gap-1">
-                <label class="text-sm font-medium">Username <span class="text-red-500 dark:text-red-300">*</span></label>
+                <label class="text-sm font-medium">Username <span class="text-destructive">*</span></label>
                 <Input
                   v-model="v$.remoteUsername.$model"
                   :v="v$.remoteUsername"
@@ -175,7 +175,7 @@
                 />
               </div>
               <div class="flex flex-col gap-1">
-                <label class="text-sm font-medium">Password <span class="text-red-500 dark:text-red-300">*</span></label>
+                <label class="text-sm font-medium">Password <span class="text-destructive">*</span></label>
                 <Input
                   type="password"
                   v-model="v$.remotePassword.$model"
@@ -191,9 +191,9 @@
         <!-- Incoming Bridge: Info Box -->
         <template v-if="bridgeType === 'incoming'">
           <Alert>
-            <AlertDescription class="text-xs text-gray-700 dark:text-slate-200">
+            <AlertDescription class="text-xs text-muted-foreground">
               Incoming bridges are configured on the source (remote) cluster, but you need to create a KerberosKey for it to use. Run the following command to create the KerberosKey:
-              <pre class="block mt-3 p-4 bg-gray-100 dark:bg-slate-800 text-gray-800 dark:text-slate-100 rounded text-sm font-mono overflow-x-auto"><code>kubectl apply -f - &lt;&lt;EOF
+              <pre class="block mt-3 p-4 bg-muted text-foreground rounded text-sm font-mono overflow-x-auto"><code>kubectl apply -f - &lt;&lt;EOF
 apiVersion: factoryplus.app.amrc.co.uk&#47;v1
 kind: KerberosKey
 metadata:

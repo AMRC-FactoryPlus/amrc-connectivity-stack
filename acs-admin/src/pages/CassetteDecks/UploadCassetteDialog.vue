@@ -11,15 +11,15 @@
 
       <div
         class="flex flex-col items-center gap-2.5 rounded-lg border border-dashed p-8 text-center transition-colors"
-        :class="dragOver ? 'border-slate-900 bg-slate-50 dark:bg-slate-800' : 'border-slate-300 dark:border-slate-700 bg-gray-50 dark:bg-slate-800'"
+        :class="dragOver ? 'border-primary bg-accent' : 'border-border bg-muted'"
         @dragover.prevent="dragOver = true"
         @dragleave="dragOver = false"
         @drop.prevent="onDrop"
       >
         <template v-if="!doc">
-          <i class="fa-solid fa-file-arrow-up text-2xl text-gray-400 dark:text-slate-500"></i>
+          <i class="fa-solid fa-file-arrow-up text-2xl text-muted-foreground"></i>
           <div class="text-sm font-medium">Drop a .json recording here</div>
-          <div class="text-xs text-gray-500 dark:text-slate-400">
+          <div class="text-xs text-muted-foreground">
             Up to 64 MB. Channels and duration are read from the file.
           </div>
           <Button size="sm" variant="outline" class="mt-1" @click="$refs.file.click()">
@@ -29,9 +29,9 @@
             @change="onPick">
         </template>
         <template v-else>
-          <i class="fa-solid fa-file-circle-check text-2xl text-green-600 dark:text-green-400"></i>
+          <i class="fa-solid fa-file-circle-check text-2xl text-success"></i>
           <div class="font-mono text-sm font-medium">{{ doc.cassette.name }}</div>
-          <div class="text-xs text-gray-500 dark:text-slate-400">
+          <div class="text-xs text-muted-foreground">
             {{ mmss(doc.cassette.duration_ms) }} &middot;
             {{ doc.channels.length }} channels &middot;
             {{ doc.cassette.source ?? 'unknown' }}
@@ -40,12 +40,12 @@
         </template>
       </div>
 
-      <div v-if="error" class="text-sm text-red-500 dark:text-red-300">{{ error }}</div>
+      <div v-if="error" class="text-sm text-destructive">{{ error }}</div>
 
       <div class="flex flex-col gap-1.5">
         <label class="text-sm font-medium">Description</label>
         <input v-model="description"
-          class="flex h-9 w-full rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-2 text-sm placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950 dark:focus-visible:ring-slate-300"
+          class="flex h-9 w-full rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           placeholder="e.g. Roughing pass with a coolant fault at 01:40">
       </div>
 

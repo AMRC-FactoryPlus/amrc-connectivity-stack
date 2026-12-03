@@ -19,126 +19,47 @@ The central chart does not install Edge Agents, so to collect data from a device
 
 ## Architecture
 
-The graph shows the components the chart enables by default, one edge cluster and the main connections between them. Arrows show the direction a request or a message travels. Dotted arrows are lookups and checks rather than data.
+The graph groups the components the chart enables by default, with one edge cluster, and shows the main connections between the groups. Arrows show the direction a request or a message travels. Dotted arrows are lookups and checks rather than data.
 
 ```mermaid
-flowchart TB
-    DEV["Industrial device"]
+flowchart LR
+    DEV["Industrial devices"]
 
-    subgraph edgecluster["Edge cluster"]
+    subgraph edge["Edge cluster"]
         direction TB
-        subgraph pod["Edge Agent pod"]
-            DRV["Driver<br/>edge-*"]
-            EA["Edge Agent<br/>acs-edge"]
-        end
-        FLUX["Flux"]
-        ESYNC["Edge Sync<br/>acs-edge-sync"]
-        EKRB["KerberosKey operator<br/>acs-krb-keys-operator"]
-        EMON["Edge monitor<br/>acs-monitor"]
+        EAP["Edge Agent pod<br/>Edge Agent and drivers"]
+        EOPS["Flux, Edge Sync, edge monitor<br/>and KerberosKey operator"]
     end
 
     subgraph central["Central cluster"]
         direction TB
-        subgraph data["Messaging and history"]
-            MQTT["MQTT broker<br/>acs-mqtt"]
-            ING["acs-ingest<br/>historians and UNS ingester"]
-            INFLUX[("InfluxDB<br/>buckets default and uns")]
-        end
-        subgraph control["Configuration, discovery and permissions"]
-            DIR["Directory<br/>acs-directory"]
-            CDB["ConfigDB<br/>acs-configdb"]
-            AUTH["Auth<br/>acs-auth"]
-            CMD["Command Escalation<br/>acs-cmdesc"]
-            PW["Placement watcher<br/>acs-placement-watcher"]
-            SS["Service setup Job<br/>acs-service-setup"]
-            PG[("PostgreSQL")]
-        end
-        subgraph ident["Identity"]
-            KDC["Kerberos KDC<br/>acs-identity"]
-            KRBOP["KerberosKey operator<br/>acs-krb-keys-operator"]
-            KC["Keycloak<br/>acs-keycloak"]
-            UADM["User Admin<br/>acs-user-admin"]
-        end
-        subgraph products["Data services"]
-            I3X["i3X API<br/>acs-i3x"]
-            DA["Data Access<br/>acs-data-access"]
-            FILES["Files<br/>acs-files"]
-        end
-        subgraph edgemgmt["Edge management"]
-            CM["Cluster Manager<br/>acs-cluster-manager"]
-            GIT["Git server<br/>acs-git"]
-            GD["Gateway Depot<br/>acs-gateway-depot"]
-            CMON["Central monitor<br/>acs-monitor"]
-        end
-        subgraph ui["User interfaces"]
-            ADMIN["Admin<br/>acs-admin"]
-            GRAF["Grafana"]
-            VIS["Visualiser<br/>acs-visualiser"]
-        end
+        MQTT["MQTT broker"]
+        HIST["acs-ingest and InfluxDB"]
+        CORE["Directory, ConfigDB, Auth<br/>and Command Escalation"]
+        IDN["Kerberos KDC and Keycloak"]
+        DATA["i3X API, Data Access and Files"]
+        EM["Cluster Manager, Git server<br/>and Gateway Depot"]
+        UI["Admin, Grafana and Visualiser"]
     end
 
-    DEV -->|"device protocol"| DRV
-    DRV -->|"local driver broker"| EA
-    EA -->|"Sparkplug B"| MQTT
-    EA -.->|"reads its config"| CDB
-    EA -.->|"finds services"| DIR
+    PEOPLE["People and applications"]
 
-    MQTT -->|"Sparkplug"| ING
-    ING -->|"UNS/v1 JSON"| MQTT
-    ING -->|"writes"| INFLUX
-    MQTT -->|"births and deaths"| DIR
-    MQTT -.->|"MQTT permissions"| AUTH
-    MQTT -.->|"Kerberos"| KDC
-
-    MQTT -->|"UNS live values"| I3X
-    INFLUX -->|"uns bucket"| I3X
-    CDB -->|"devices and placements"| I3X
-    INFLUX --> DA
-    CDB -->|"dataset definitions"| DA
-    INFLUX --> GRAF
-
-    PW -->|"ISA-95 tags in Edge Agent config"| CDB
-    CMD -->|"Sparkplug commands"| MQTT
-    SS -->|"loads configuration"| CDB
-    SS --> AUTH
-    SS -->|"service addresses"| DIR
-    SS -->|"edge Helm charts"| GIT
-    CDB --> PG
-    AUTH --> PG
-    DIR --> PG
-    KC --> PG
-
-    KC -.->|"users and groups"| AUTH
-    KC -->|"sign-in"| ADMIN
-    KC -->|"sign-in"| GRAF
-    KC -->|"sign-in"| VIS
-    KRBOP --> KDC
-    UADM --> KDC
-
-    ADMIN --> CDB
-    ADMIN --> AUTH
-    ADMIN --> CMD
-    ADMIN --> I3X
-    ADMIN --> DA
-    ADMIN --> FILES
-    ADMIN --> CM
-    ADMIN --> GD
-    ADMIN --> UADM
-    VIS -->|"MQTT over WebSocket"| MQTT
-
-    GD --> CM
-    CM -->|"cluster repositories"| GIT
-    FLUX -->|"pulls manifests and charts"| GIT
-    ESYNC -->|"reads deployments"| CDB
-    ESYNC --> FLUX
-    FLUX -->|"installs"| pod
-    EKRB --> KDC
-    EMON -->|"health as Sparkplug"| MQTT
-    EMON -.->|"config reload requests"| CMD
-    CMON -->|"watches edge monitors"| MQTT
+    DEV -->|"device protocol"| EAP
+    EAP -->|"Sparkplug B"| MQTT
+    EAP -.->|"config and service lookups"| CORE
+    EOPS -->|"pulls charts and manifests"| EM
+    MQTT --> HIST
+    HIST -->|"UNS JSON"| MQTT
+    MQTT -->|"live values"| DATA
+    HIST -->|"history"| DATA
+    UI --> CORE
+    UI --> DATA
+    IDN -.->|"sign-in"| UI
+    PEOPLE --> UI
+    PEOPLE --> DATA
 ```
 
-The component names under each box are the directories in this repository. [Components](../reference/components.md) lists every component, including the optional ones that the chart leaves off by default.
+The sections below describe each group. [Components](../reference/components.md) lists every component with its directory in this repository, including the optional ones that the chart leaves off by default.
 
 ## The services every other service depends on
 

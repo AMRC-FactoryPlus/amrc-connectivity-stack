@@ -2,7 +2,7 @@
  * End-to-end integration test: bake the SPI jar into a real Keycloak
  * container and assert it loads, that admins can configure 'factoryplus'
  * as a federation provider, and that user lookups against the null store
- * (the Phase 1 default) return no users without breaking the federation
+ * (used when no auth.url is set) return no users without breaking the federation
  * chain.
  *
  * Requires Docker. Runs in the Maven 'verify' phase (failsafe), not the
@@ -172,7 +172,7 @@ class FactoryPlusFederationIT {
     void federation_remains_healthy_after_registration() {
         // Originally this test asserted realm.users().search(...) returned
         // empty when the null store was wired. With UserQueryProvider
-        // implemented (Phase 4), every call into the admin user search
+        // implemented, every call into the admin user search
         // endpoints returns 400 "Cannot parse the JSON" - a known issue
         // caused by the admin-client 26.0.5 / Keycloak server 26.1.1
         // version skew. (admin-client 26.1.x doesn't exist on Maven
@@ -202,11 +202,11 @@ class FactoryPlusFederationIT {
 
     @Test
     void federation_accepts_wiremock_auth_url_configuration() {
-        // Phase 2 IT: prove that the SPI accepts the auth.url config and
+        // Prove that the SPI accepts the auth.url config and
         // wires up an FPAuthBackedUserStore pointing at it. Full
         // end-to-end search through Keycloak admin REST needs
-        // UserQueryProvider which is a Phase 5 task; until then the
-        // FPAuthBackedUserStore behaviour itself is covered by the 10
+        // the admin client fix described above; until then the
+        // FPAuthBackedUserStore behaviour itself is covered by the
         // Wiremock unit tests in FPAuthBackedUserStoreTest.
 
         try (Keycloak admin = adminClient()) {

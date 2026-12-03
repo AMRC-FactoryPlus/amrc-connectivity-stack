@@ -125,6 +125,10 @@ spec:
               value: {{ .Values.i3x.catchUp.maxGapMs | int | toString | quote }}
             - name: I3X_INFLUX_REFRESH_MS
               value: {{ .Values.i3x.catchUp.refreshMs | int | toString | quote }}
+            - name: I3X_HISTORY_MAX_VALUES
+              value: {{ .Values.i3x.history.maxValues | int | toString | quote }}
+            - name: I3X_HISTORY_MAX_RANGE_MS
+              value: {{ .Values.i3x.history.maxRangeMs | int | toString | quote }}
             - name: STALL_TIMEOUT
               value: {{ .Values.i3x.stallTimeout | default 0 | quote }}
             - name: CONNECT_TIMEOUT

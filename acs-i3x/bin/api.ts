@@ -34,6 +34,16 @@ function positiveInt(name: string, dflt: number): number {
     return dflt;
 }
 
+/** A non-negative integer setting, where 0 turns a limit off. */
+function nonNegativeInt(name: string, dflt: number): number {
+    const v = env[name];
+    if (v === undefined || v === "") return dflt;
+    const n = Number(v);
+    if (Number.isInteger(n) && n >= 0) return n;
+    console.warn(`Ignoring ${name}=${v}: not a non-negative integer, using ${dflt}`);
+    return dflt;
+}
+
 // Init Factory+ service client (RxClient adds notify-v2 Observables on ConfigDB)
 const fplus = await new RxClient({ env }).init();
 
@@ -92,6 +102,8 @@ const history = new History({
     objectTree,
     // Flux queries in flight across the whole process.
     influxConcurrency: positiveInt("I3X_INFLUX_CONCURRENCY", 4),
+    // Most values one history read returns per element.
+    historyMaxValues: positiveInt("I3X_HISTORY_MAX_VALUES", 10_000),
     // Current values read from InfluxDB are kept for the next read.
     valueCache,
 });
@@ -150,6 +162,8 @@ const api = await new WebAPI({
         history,
         subscriptions,
         maxDepthCap: parseInt(env.I3X_MAX_DEPTH_CAP || "0"),
+        // Longest range one history read covers, in ms; 0 for no cap.
+        historyMaxRangeMs: nonNegativeInt("I3X_HISTORY_MAX_RANGE_MS", 0),
         debug: fplus.debug,
     }),
 }).init();

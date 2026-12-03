@@ -35,6 +35,7 @@ function stack() {
             getValues: async () => new Map(),
             getCompositionValue: async () => null,
             getCurrentValue: async () => null,
+            planHistory: async () => null,
             streamHistory: async function* () {},
         } as any,
     });

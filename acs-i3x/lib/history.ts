@@ -56,6 +56,12 @@ interface HistoryOpts {
     /** A semaphore to share with other users of InfluxDB. */
     semaphore?: Semaphore;
     /**
+     * Most values one history read returns for one leaf. A read with
+     * more values in its range returns the earliest this many, and its
+     * plan says it was truncated. Default 10,000.
+     */
+    historyMaxValues?: number;
+    /**
      * Where to keep current values read from InfluxDB, so the next
      * read of the same metric does not need a Flux query.
      */
@@ -122,9 +128,63 @@ const CSV_DIALECT = {
     annotations: ["datatype", "group", "default"],
 };
 
+/**
+ * What a leaf's history read will return, worked out before any value
+ * is read (see History.planHistory).
+ */
+export interface HistoryPlan {
+    /** Values in the range, over all the leaf's series. */
+    count: number;
+    /** True when `count` is more than the read will return. */
+    truncated: boolean;
+    /**
+     * The leaf's series with values in the range, each as its tags
+     * other than those every history query already filters on.
+     */
+    series: Array<Record<string, string>>;
+}
+
 export interface StreamOpts {
     /** Stops the stream and closes the InfluxDB request. */
     signal?: AbortSignal;
+    /** The read's plan, if the caller has made it already. */
+    plan?: HistoryPlan | null;
+}
+
+/**
+ * Columns of a Flux result that are not tags of the series, and the
+ * tags every history query filters on already.
+ */
+const NOT_SERIES_TAGS = new Set([
+    "result", "table", "_start", "_stop", "_time", "_value", "_field",
+    "_measurement", "topLevelInstance", "path",
+]);
+
+/** Values sent on in one batch from a merged read. */
+const MERGE_BATCH = 1000;
+
+/**
+ * An RFC 3339 UTC time from InfluxDB, with its fraction padded to
+ * nanoseconds, so that two of them compare correctly as strings.
+ * InfluxDB leaves trailing zeros out of the fraction.
+ */
+function timeKey(time: string): string {
+    const m = /^([^.Z]*)(?:\.(\d*))?Z$/.exec(time);
+    if (!m) return time;
+    return `${m[1]}.${(m[2] ?? "").padEnd(9, "0")}Z`;
+}
+
+/** The earliest `max` values of two lists already in time order. */
+function mergeEarliest(a: I3xVqt[], b: I3xVqt[], max: number): I3xVqt[] {
+    const out: I3xVqt[] = [];
+    let i = 0, j = 0;
+    while (out.length < max && (i < a.length || j < b.length)) {
+        if (j >= b.length || (i < a.length && timeKey(a[i].timestamp) <= timeKey(b[j].timestamp)))
+            out.push(a[i++]);
+        else
+            out.push(b[j++]);
+    }
+    return out;
 }
 
 export class History {
@@ -140,8 +200,11 @@ export class History {
     private bulkMeasurementFilterMax: number;
     private semaphore: Semaphore;
     private valueCache?: HistoryOpts["valueCache"];
+    /** Most values a history read returns for one leaf. */
+    readonly historyMaxValues: number;
 
     constructor(opts: HistoryOpts) {
+        this.historyMaxValues = opts.historyMaxValues ?? 10_000;
         this.bucket = opts.influxBucket;
         this.org = opts.influxOrg;
         this.objectTree = opts.objectTree;
@@ -557,7 +620,14 @@ export class History {
     }
 
     /**
-     * Build a Flux query for historical data of a leaf metric.
+     * Build a Flux query for historical data of a leaf metric: its
+     * earliest `historyMaxValues` values in the range, for each of its
+     * series, or for the one series `series` names (see HistoryPlan).
+     *
+     * There is no sort(). InfluxDB already returns each series in time
+     * order, and sort() is a blocking step: InfluxDB would hold every
+     * value in the range in memory before sending the first. limit()
+     * passes values on as they come.
      *
      * Returns null when the elementId has no MetricMeta. Without meta we
      * have no measurement name and no topLevelInstance to filter on, so
@@ -568,15 +638,94 @@ export class History {
         elementId: string,
         startTime: string,
         endTime: string,
+        series?: Record<string, string>,
+    ): string | null {
+        return this.buildHistoryQuery(elementId, startTime, endTime,
+            `  |> limit(n: ${this.historyMaxValues})`, series);
+    }
+
+    /**
+     * Build the query that counts a leaf's values in the range, a row
+     * per series with the series' tags. InfluxDB counts in its storage
+     * engine without holding the values in memory.
+     */
+    buildCountQuery(elementId: string, startTime: string, endTime: string): string | null {
+        return this.buildHistoryQuery(elementId, startTime, endTime, `  |> count()`);
+    }
+
+    /** A history query over the range, ending with `final`. */
+    private buildHistoryQuery(
+        elementId: string,
+        startTime: string,
+        endTime: string,
+        final: string,
+        series?: Record<string, string>,
     ): string | null {
         const meta = this.objectTree.getMetricMeta(elementId);
         if (!meta) return null;
         const path = this.seriesPath(meta);
         if (path === undefined) return null;
 
+        const steps = [];
+        if (series) steps.push(this.seriesFilter(series));
+        steps.push(final);
         return this.buildSeriesQuery(meta, path,
             `  |> range(start: ${startTime}, stop: ${endTime})`,
-            `  |> sort(columns: ["_time"])`);
+            steps.join("\n"));
+    }
+
+    /**
+     * A filter that keeps one series of a leaf: each tag equal to its
+     * value, and each tag left empty absent. The tag names and values
+     * come from InfluxDB and are quoted with fluxString.
+     */
+    private seriesFilter(series: Record<string, string>): string {
+        const tests = Object.entries(series).map(([tag, value]) => value === ""
+            ? `not exists r[${fluxString(tag)}]`
+            : `r[${fluxString(tag)}] == ${fluxString(value)}`);
+        return `  |> filter(fn: (r) => ${tests.length ? tests.join(" and ") : "true"})`;
+    }
+
+    /**
+     * Work out what a leaf's history read will return, before it
+     * reads any value: how many values the range holds, whether that
+     * is more than one read returns, and the series they are in.
+     * Null for a composition or an id without MetricMeta, which have
+     * no history to read. A failure rejects.
+     *
+     * A leaf has several series when a tag of its values changed over
+     * time, such as its unit, its schema or its device's place in the
+     * hierarchy. InfluxDB returns the series one after another, so a
+     * read of more than one merges them (see streamHistory).
+     */
+    async planHistory(elementId: string, startTime: string, endTime: string): Promise<HistoryPlan | null> {
+        if (this.objectTree.getObject(elementId)?.isComposition) return null;
+        const query = this.buildCountQuery(elementId, startTime, endTime);
+        if (query === null) return null;
+
+        const rows = await this.query<Record<string, unknown>>(query);
+        /* Every tag any series has, so a filter for one series can say
+         * which tags it does not have. */
+        const tags = new Set<string>();
+        for (const row of rows) {
+            for (const [k, v] of Object.entries(row)) {
+                if (!NOT_SERIES_TAGS.has(k) && v !== "" && v != null) tags.add(k);
+            }
+        }
+        let count = 0;
+        const series: Array<Record<string, string>> = [];
+        for (const row of rows) {
+            const n = Number(row._value);
+            if (!(n > 0)) continue;
+            count += n;
+            const s: Record<string, string> = {};
+            for (const tag of [...tags].sort()) {
+                const v = row[tag];
+                s[tag] = v === "" || v == null ? "" : String(v);
+            }
+            series.push(s);
+        }
+        return { count, truncated: count > this.historyMaxValues, series };
     }
 
     /**
@@ -613,12 +762,18 @@ export class History {
     }
 
     /**
-     * A leaf's history over `[startTime, endTime]`, read from InfluxDB
-     * as it arrives, a batch of values per network read. A long range
-     * of a fast metric is millions of rows, so the caller writes each
-     * batch out before asking for the next, and InfluxDB waits while
-     * it does. Holds one of the process's InfluxDB slots until the
-     * stream ends or is closed early with return().
+     * A leaf's history over `[startTime, endTime]` in time order, at
+     * most its earliest `historyMaxValues` values, read from InfluxDB
+     * as it arrives, a batch of values per network read. The caller
+     * writes each batch out before asking for the next, and InfluxDB
+     * waits while it does. Holds one of the process's InfluxDB slots
+     * until the stream ends or is closed early with return().
+     *
+     * Uses `opts.plan`, or makes the plan first (see planHistory). A
+     * leaf with one series is streamed as InfluxDB sends it. A leaf
+     * with several is read a series at a time, each to the limit, and
+     * the earliest values of them all are sent once the last is read:
+     * at most twice the limit is held in memory.
      *
      * Yields nothing for a composition or an id without MetricMeta,
      * which have no series to read. A failure, or the InfluxDB timeout,
@@ -634,19 +789,39 @@ export class History {
         // Only support history on leaf metrics (those with MetricMeta).
         // Composition objects would return all child metrics mixed together
         // which is not useful. The reference implementation behaves the same.
-        const obj = this.objectTree.getObject(elementId);
-        if (obj?.isComposition) return;
-
         // No MetricMeta means we cannot identify a metric series for this
         // elementId. Return no data rather than guessing at a filter: a
         // leaf with no meta is indistinguishable from an unknown element.
-        const query = this.buildFluxQuery(elementId, startTime, endTime);
-        if (query === null) return;
+        // planHistory returns null for both.
+        const plan = opts.plan !== undefined
+            ? opts.plan
+            : await this.planHistory(elementId, startTime, endTime);
+        if (!plan || plan.count === 0) return;
 
+        const max = this.historyMaxValues;
         const release = await this.semaphore.acquire();
         try {
             if (opts.signal?.aborted) return;
-            yield* this.streamRows(query, opts.signal);
+            if (plan.series.length <= 1) {
+                const query = this.buildFluxQuery(elementId, startTime, endTime);
+                if (query === null) return;
+                yield* this.streamRows(query, opts.signal, max);
+                return;
+            }
+
+            let merged: I3xVqt[] = [];
+            for (const series of plan.series) {
+                const query = this.buildFluxQuery(elementId, startTime, endTime, series);
+                if (query === null) return;
+                const values: I3xVqt[] = [];
+                for await (const batch of this.streamRows(query, opts.signal, max)) {
+                    for (const v of batch) values.push(v);
+                }
+                merged = mergeEarliest(merged, values, max);
+            }
+            for (let i = 0; i < merged.length; i += MERGE_BATCH) {
+                yield merged.slice(i, i + MERGE_BATCH);
+            }
         } finally {
             release();
         }
@@ -670,11 +845,13 @@ export class History {
 
     /**
      * Run a history query and yield its rows as VQTs, a batch per
-     * chunk read from InfluxDB. Only the waits for InfluxDB are timed,
-     * each against the query timeout, not the time the consumer takes.
-     * Ending early, by `signal` or return(), closes the request.
+     * chunk read from InfluxDB, stopping after `max` rows. Only the
+     * waits for InfluxDB are timed, each against the query timeout, not
+     * the time the consumer takes. Ending early, by `signal`, return()
+     * or reaching `max`, closes the request, so InfluxDB stops reading.
      */
-    private async *streamRows(query: string, signal?: AbortSignal): AsyncGenerator<I3xVqt[]> {
+    private async *streamRows(query: string, signal: AbortSignal | undefined, max: number): AsyncGenerator<I3xVqt[]> {
+        let sent = 0;
         const abort = new AbortController();
         const onAbort = () => abort.abort();
         signal?.addEventListener("abort", onAbort);
@@ -737,19 +914,28 @@ export class History {
                 parser.next(step.value);
                 if (failed) throw failed;
                 if (batch.length) {
-                    const out = batch;
+                    const out = batch.length > max - sent ? batch.slice(0, max - sent) : batch;
                     batch = [];
+                    sent += out.length;
                     yield out;
+                    /* limit() stops InfluxDB sending, not reading: it
+                     * reads the rest of the range unless we close. */
+                    if (sent >= max) return;
                 }
             }
             parser.complete();
             if (failed) throw failed;
-            if (batch.length) yield batch;
+            if (batch.length) yield batch.slice(0, max - sent);
         } finally {
             signal?.removeEventListener("abort", onAbort);
-            /* Closes the request if we stop before the end. */
-            abort.abort();
+            /* Closes the request if we stop before the end. Close the
+             * response before aborting: aborting a request whose
+             * response has all arrived, but has not been read to its
+             * end, makes its socket emit an error that nothing
+             * handles, which stops the process. A read cut at the limit
+             * stops there, as limit() ends the response at the limit. */
             await chunks.return?.(undefined).catch(() => {});
+            abort.abort();
         }
     }
 }

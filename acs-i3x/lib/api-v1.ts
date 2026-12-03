@@ -17,9 +17,9 @@ import { Slicer } from "./slicer.js";
 import type { ObjectTree, Visible } from "./object-tree.js";
 import type { Grants } from "./access.js";
 import type { ValueCache, LazyValue } from "./value-cache.js";
-import type { History } from "./history.js";
+import type { History, HistoryPlan } from "./history.js";
 import type { SubscriptionManager } from "./subscriptions.js";
-import type { I3xObject, I3xVqt } from "./types/i3x.js";
+import type { I3xObject, I3xResponseDetail, I3xVqt } from "./types/i3x.js";
 import validator from 'validator';
 
 /** What APIv1 needs from Access. */
@@ -41,6 +41,12 @@ interface APIv1Opts {
      * clamped and the response is returned with HTTP 206.
      */
     maxDepthCap?: number;
+    /**
+     * Server-imposed cap on the time range of one history read, in ms.
+     * 0 means no cap (default). A longer range is read from its start
+     * for this long, and the response is returned with HTTP 206.
+     */
+    historyMaxRangeMs?: number;
     /**
      * The service-client Debug object. Used to build the module
      * logger; omitted in tests, where logging is silenced.
@@ -318,21 +324,38 @@ function closeSignal(res: Response): AbortSignal {
  */
 const HISTORY_LOOKAHEAD = 2;
 
+/** A length of time in ms in words, in the largest whole unit. */
+function duration(ms: number): string {
+    const units: Array<[string, number]> = [["day", 86_400_000], ["hour", 3_600_000],
+        ["minute", 60_000], ["second", 1000]];
+    for (const [name, size] of units) {
+        if (ms % size === 0) return `${ms / size} ${name}${ms === size ? "" : "s"}`;
+    }
+    return `${ms} ms`;
+}
+
+/** An id's history plan, or why it could not be made. */
+type PlanResult = { plan: HistoryPlan | null } | { error: any };
+
 /**
  * The JSON of a POST /objects/history response, with each id's values
  * read from InfluxDB as they are sent. An id whose query fails before
  * any of its values are sent gets an error item, as when the body was
  * built in memory; a failure after that throws, so streamText leaves
- * the JSON visibly incomplete. The top-level `success` goes last, as
- * it is only known once every query has run.
+ * the JSON visibly incomplete. An id whose plan failed gets an error
+ * item without a query. The top-level `success` goes last, as it is
+ * only known once every query has run, then `detail`, the
+ * responseDetail of a partial response.
  */
 async function* historyBulkJson(
     history: History,
     ids: string[],
     shown: Array<I3xObject | undefined>,
+    plans: Array<PlanResult | undefined>,
     startTime: string,
     endTime: string,
     signal: AbortSignal,
+    detail?: I3xResponseDetail,
 ): AsyncGenerator<string> {
     const pending: Array<{
         rows: AsyncGenerator<I3xVqt[]>;
@@ -340,7 +363,10 @@ async function* historyBulkJson(
     } | undefined> = [];
     const start = (i: number) => {
         if (i >= ids.length || !shown[i] || pending[i]) return;
-        const rows = history.streamHistory(ids[i], startTime, endTime, { signal });
+        const planned = plans[i];
+        if (planned && "error" in planned) return;
+        const rows = history.streamHistory(ids[i], startTime, endTime,
+            { signal, plan: planned?.plan ?? null });
         const first = rows.next();
         /* Handled when its turn comes; this stops an early failure
          * counting as unhandled meanwhile. */
@@ -359,6 +385,13 @@ async function* historyBulkJson(
             if (!obj) {
                 allSuccess = false;
                 yield JSON.stringify(failedItem("elementId", id, 404, `Element not found: ${id}`));
+                continue;
+            }
+            const planned = plans[i];
+            if (planned && "error" in planned) {
+                allSuccess = false;
+                const err = planned.error;
+                yield JSON.stringify(failedItem("elementId", id, err?.status ?? 500, err?.message ?? String(err)));
                 continue;
             }
             /* Left in `pending` until it is done, so the finally below
@@ -386,7 +419,9 @@ async function* historyBulkJson(
             pending[i] = undefined;
             yield (started ? "" : head) + "]}}";
         }
-        yield `],"success":${allSuccess}}`;
+        yield `],"success":${allSuccess}`
+            + (detail ? `,"responseDetail":${JSON.stringify(detail)}` : "")
+            + "}";
     } finally {
         for (const p of pending) p?.rows.return(undefined).catch(() => {});
     }
@@ -437,6 +472,7 @@ export class APIv1 {
     private history: History;
     private subscriptions: SubscriptionManager;
     private maxDepthCap: number;
+    private historyMaxRangeMs: number;
     private log: (msg: string, ...args: any[]) => void;
 
     /**
@@ -449,6 +485,7 @@ export class APIv1 {
         this.history = opts.history;
         this.subscriptions = opts.subscriptions;
         this.maxDepthCap = opts.maxDepthCap ?? 0;
+        this.historyMaxRangeMs = opts.historyMaxRangeMs ?? 0;
         this.log = opts.debug?.bound("api-v1") ?? (() => {});
 
         this.routes = Router();
@@ -578,11 +615,20 @@ export class APIv1 {
 
     /**
      * GET /info — returns spec version, server name/version, and capability flags.
+     * Beside the flags i3X 1.0 defines, `query` gives the server's own
+     * limits, so a client that gets an HTTP 206 can tell what was cut:
+     * `maxDepthCap` when set, `historyMaxValues` always (a history
+     * element with that many values may have more) and
+     * `historyMaxRangeMs` when set.
      **/
     get_info(_req: Request, res: Response): void {
         const query: Record<string, any> = { history: true };
         if (this.maxDepthCap > 0) {
             query.maxDepthCap = this.maxDepthCap;
+        }
+        query.historyMaxValues = this.history.historyMaxValues;
+        if (this.historyMaxRangeMs > 0) {
+            query.historyMaxRangeMs = this.historyMaxRangeMs;
         }
         res.json({
             specVersion: I3X_SPEC_VERSION,
@@ -810,6 +856,15 @@ export class APIv1 {
      * built in memory: each id's values are sent as InfluxDB returns
      * them (see historyBulkJson). Everything that decides the status
      * is checked before anything is sent.
+     *
+     * Two server limits bound what one request can cost, as i3X 1.0
+     * allows ("Implementations MAY require query limits or windows"):
+     * each id returns at most `history.historyMaxValues` values, its
+     * earliest, and with `historyMaxRangeMs` set a longer range is read
+     * from its start for that long. A response either limit cut short
+     * is HTTP 206 with a top-level `responseDetail`, never a silently
+     * incomplete 200. Each id's values are counted first (see
+     * History.planHistory) so the status is known before the body.
      */
     async history_objects(req: Request, res: Response, next: NextFunction): Promise<void> {
         const { startTime, endTime } = req.body;
@@ -824,8 +879,36 @@ export class APIv1 {
         const visible = visibleTo(res);
         /* A hidden object answers as one that does not exist. */
         const shown = ids.map(id => this.objectTree.getObject(id, visible));
+
+        let stop = endTime;
+        const maxRange = this.historyMaxRangeMs;
+        const from = Date.parse(startTime);
+        const rangeCut = maxRange > 0 && Date.parse(endTime) - from > maxRange;
+        if (rangeCut) stop = new Date(from + maxRange).toISOString();
+
+        const plans: Array<PlanResult | undefined> = await Promise.all(ids.map((id, i) => shown[i]
+            ? this.history.planHistory(id, startTime, stop).then(plan => ({ plan }), error => ({ error }))
+            : undefined));
+        const cut = plans.filter(p => p && "plan" in p && p.plan?.truncated).length;
+
+        const notes: string[] = [];
+        if (rangeCut) {
+            notes.push(`The range was read to ${stop}, the server's limit of ${duration(maxRange)} `
+                + "per request. Read the rest by asking again from that time.");
+        }
+        if (cut) {
+            const max = this.history.historyMaxValues;
+            notes.push(`${cut} of the elements had more than ${max} values in the range, `
+                + `so each returned its first ${max}. Read the rest of an element by asking `
+                + "again from just after the last timestamp it returned.");
+        }
+        const detail = notes.length ? responseDetail(206, notes.join(" ")) : undefined;
+        if (detail) res.status(206);
+        this.log("POST /objects/history: %d ids, %d cut to %d values%s",
+            ids.length, cut, this.history.historyMaxValues, rangeCut ? ", range cut" : "");
+
         await streamText(res,
-            historyBulkJson(this.history, ids, shown, startTime, endTime, closeSignal(res)),
+            historyBulkJson(this.history, ids, shown, plans, startTime, stop, closeSignal(res), detail),
             { lateFailure: "end" });
     }
 

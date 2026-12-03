@@ -459,6 +459,13 @@ onBeforeUnmount(() => {
           </button>
         </div>
         <div class="ml-auto flex flex-wrap items-center gap-2">
+          <!-- The stream hides from its own header, so this shows only
+               to bring it back. -->
+          <Button v-if="view === 'table' && !show_stream" variant="outline" size="sm" class="h-9 gap-2"
+              @click="toggle_stream">
+            <i class="fa-solid fa-eye text-xs" aria-hidden="true"></i>
+            Show stream
+          </Button>
           <div role="group" aria-label="View" class="inline-flex gap-0.5 rounded-lg border bg-slate-50 p-0.5 dark:border-graphite-800 dark:bg-graphite-900">
             <button v-for="v in VIEWS" :key="v.key" type="button" :aria-pressed="view === v.key"
                 class="inline-flex h-8 items-center gap-2 rounded-md px-3 text-sm font-medium transition-colors"
@@ -467,11 +474,6 @@ onBeforeUnmount(() => {
               <i :class="`fa-solid fa-${v.icon} text-xs`" aria-hidden="true"></i>{{ v.label }}
             </button>
           </div>
-          <Button v-if="view === 'table'" variant="outline" size="sm" class="h-9 gap-2" :aria-pressed="show_stream"
-              @click="toggle_stream">
-            <i :class="show_stream ? 'fa-solid fa-eye-slash' : 'fa-solid fa-eye'" class="text-xs" aria-hidden="true"></i>
-            {{ show_stream ? 'Hide stream' : 'Show stream' }}
-          </Button>
           <Button variant="outline" size="sm" class="h-9 gap-2" @click="paused = !paused">
             <i :class="paused ? 'fa-solid fa-play' : 'fa-solid fa-pause'" class="text-xs" aria-hidden="true"></i>
             {{ paused ? 'Resume' : 'Pause' }}
@@ -499,10 +501,11 @@ onBeforeUnmount(() => {
       <ActivityCards v-else-if="view === 'cards'" ref="cards" :rows="shown" :paused="paused"/>
       <div v-else class="flex flex-wrap items-start gap-4">
         <ActivityTable ref="table" class="flex-[999_1_36rem] min-w-0" :rows="shown" :paused="paused"/>
-        <div v-if="show_stream" class="flex min-w-0 flex-[1_1_22rem] flex-col gap-4 lg:sticky lg:top-0" :class="controls ? 'lg:max-h-[calc(100vh-7rem)]' : 'lg:max-h-[calc(100vh-4rem)]'">
+        <div class="flex min-w-0 flex-[1_1_22rem] flex-col gap-4 lg:sticky lg:top-0" :class="controls ? 'lg:max-h-[calc(100vh-7rem)]' : 'lg:max-h-[calc(100vh-4rem)]'">
           <ActivityRate class="shrink-0" :bands="bands" :total="total" :place="place"
               :end="series.end" :step="SERIES_STEP_MS" @pick="pick_site"/>
-          <ActivityStream class="min-h-64 flex-1" :events="stream" :flashes="flashes" @flashes="flashes = $event"/>
+          <ActivityStream v-if="show_stream" class="min-h-64 flex-1" :events="stream" :flashes="flashes"
+              @flashes="flashes = $event" @hide="toggle_stream"/>
         </div>
       </div>
     </div>

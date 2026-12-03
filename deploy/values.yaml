@@ -106,9 +106,11 @@ identity:
     manualInit: false
   krbKeysOperator:
     # -- A comma-separated list of namespaces that the KerberosKey Operator should watch for
-    # KerberosKey resources in, in addition to the release namespace and `addon-*` (every
-    # `addon-<name>` namespace is always watched so optional add-on services get their identity
-    # provisioned with no core-side configuration). Entries may be glob patterns.
+    # KerberosKey resources in. Left empty, the operator watches the release namespace. A
+    # non-empty list replaces the release namespace, so include the release namespace in the
+    # list if you still want it watched. Every `addon-<name>` namespace is always watched as
+    # well, so optional add-on services get their identity provisioned with no core-side
+    # configuration. Entries may be glob patterns.
     namespaces: ""
 
     image:
@@ -332,8 +334,9 @@ briefcase:
 openid:
   # -- Whether or not to deploy the Keycloak OIDC server
   enabled: true
-  # -- Realm name created in Keycloak. Must match the realm used in
-  # the Grafana OAuth ConfigMap (deploy/templates/grafana/grafana-ini.yaml).
+  # -- Realm name created in Keycloak. The Grafana OAuth settings
+  # (deploy/templates/grafana/grafana-ini.yaml) build their URLs from
+  # this value.
   realm: factory_plus
   # -- Keycloak login theme set on the realm. The "factory-plus" theme
   # ships in the acs-keycloak image and renders ACS-branded login,
@@ -424,13 +427,15 @@ serviceSetup:
     helmChart:
       # Chart to deploy an edge cluster
       #cluster: null
-    # Stable UUIDs for the Grafana role groups in F+. These groups are
-    # created by service-setup (see lib/grafana-groups.js) as subclasses
-    # of Class.Principal. To grant a user a Grafana role, an admin adds
-    # their principal to one of these groups via the F+ ACL editor;
-    # the SPI's fp_groups claim picks this up on next login (within
-    # cache TTL) and Grafana's role_attribute_path translates it to
-    # the matching Grafana role.
+    # Stable UUIDs for the Grafana role permissions in F+. Service-setup
+    # creates each one as a Permission object (see
+    # acs-service-setup/lib/grafana-permissions.js). To give a user a
+    # Grafana role, an admin grants their principal the matching
+    # permission with a Wildcard target in the F+ ACL editor. The
+    # Keycloak SPI puts the user's permission UUIDs in the
+    # fp_permissions claim, which picks the grant up on the user's next
+    # login (within the SPI's cache TTL), and Grafana's
+    # role_attribute_path turns it into the matching Grafana role.
     #
     # Customise per deployment if needed, but DO NOT change once a
     # production cluster has grants attached - the UUIDs are referenced
@@ -457,13 +462,14 @@ serviceSetup:
     # docs/guides/operate/upgrade-to-v7.md.
     splitDrivers: {}
 
-    # OIDC clients to provision in Keycloak. Each entry generates a
-    # LocalSecret holding the client_secret in keycloak-clients/<key>.
+    # OIDC clients to provision in Keycloak. For each enabled entry
+    # that is not builtin, Helm adds a key named after the entry to the
+    # keycloak-clients Secret, holding that client's client_secret.
     # Every client automatically gets the fp_principal_uuid and
-    # fp_groups protocol mappers attached - JWT consumers read F+
-    # identity directly from the token. Per-client Keycloak roles are
-    # no longer used; permissions are driven from F+ ACLs via
-    # fp_groups.
+    # fp_permissions protocol mappers attached, so JWT consumers read
+    # F+ identity directly from the token. Permissions come from F+
+    # ACLs through the fp_permissions claim, not from per-client
+    # Keycloak roles.
     #
     # By default the client's URLs are derived from the entry name and
     # acs.baseUrl: rootUrl/baseUrl/webOrigins all become
@@ -496,9 +502,9 @@ serviceSetup:
     # A fresh service account holds NO grants: an unattended display
     # will authenticate but see nothing until an admin grants its
     # principal the relevant permissions. Example:
-    #   polyptic-kiosk:
+    #   wall-kiosk:
     #     enabled: true
-    #     name: Polyptic kiosk
+    #     name: Wall kiosk
     #     serviceAccountsEnabled: true
     #     standardFlowEnabled: false
     #
@@ -1283,7 +1289,7 @@ openmetadataStorage:
 # subchart, installed with this) and served over SFTP at
 # openmetadata-sftp:22 under /shares/<name>. Add an SFTP Drive service
 # in OpenMetadata pointing there. Requires openmetadata.enabled. See
-# acs-openmetadata/README.md.
+# docs/services/openmetadata-smb.md.
 openmetadataSmb:
   enabled: false
   # -- Secret holding the SMB login, with keys username, password and

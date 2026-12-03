@@ -186,11 +186,7 @@ data:
       "templating": {
         "list": [
           {
-            "current": {
-              "selected": false,
-              "text": "MK1_FactoryPlus_Wall",
-              "value": "MK1_FactoryPlus_Wall"
-            },
+            "current": {},
             "datasource": {
               "type": "influxdb",
               "uid": "influxdb-influxql"
@@ -438,11 +434,7 @@ data:
       "templating": {
         "list": [
           {
-            "current": {
-              "selected": false,
-              "text": "Stratasys_J835",
-              "value": "Stratasys_J835"
-            },
+            "current": {},
             "datasource": {
               "type": "influxdb",
               "uid": "influxdb-influxql"
@@ -695,11 +687,7 @@ data:
       "templating": {
         "list": [
           {
-            "current": {
-              "selected": false,
-              "text": "AMRC-Wales-Power_Monitoring",
-              "value": "AMRC-Wales-Power_Monitoring"
-            },
+            "current": {},
             "datasource": {
               "type": "influxdb",
               "uid": "influxdb-influxql"

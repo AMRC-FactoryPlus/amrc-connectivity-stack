@@ -3,7 +3,7 @@
  *
  * Edge Scout constants shared by the Addresses panel, its composable and
  * the driver custom UI host. The UUIDs match the table in
- * docs/design/edge-scout.md and
+ * docs/reference/edge-scout.md ("UUIDs") and
  * acs-service-setup/lib/uuids.js.
  */
 

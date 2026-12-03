@@ -14,13 +14,19 @@
 # continues to the end of the line. Useful config variables are:
 #
 # registry	Choose the container registry to push images to.
-# This default to GHCR which you won't be able to push to.
+# This defaults to GHCR, which you won't be able to push to.
 #
-# tag		Choose a tag for the images.
-# This defaults to deriving a tag from `git describe`.
+# version	Choose the version part of the image tags.
+# This defaults to the latest Git tag (`git describe --tags --abbrev=0`).
+# The image tag is `version` followed by `suffix`, so setting `tag`
+# itself in config.mk has no effect.
 #
 # base_version	The version of the ACS base images.
-# These are not usually build by ACS builds. Set to `v3.0.0`.
+# These are not usually built by ACS builds. Set it to BASE_JS_VERSION
+# from .github/workflows/publish.yml (`v4.1.0`) for JavaScript and
+# PostgreSQL services, and to BASE_EX_VERSION (`v1.0.0`) for Elixir
+# services. Set the Elixir value in the Elixir component's own
+# `config.mk`, because the two differ.
 #
 # helm.version	The version to use for the Helm chart.
 # Use this if `tag` ends up as an invalid semver; Helm is strict here.

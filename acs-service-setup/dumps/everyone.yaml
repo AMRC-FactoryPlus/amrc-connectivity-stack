@@ -11,13 +11,13 @@ version: 2
 grants:
   !u Auth.Class.Principal:
     !u UUIDs.Permission.ConfigDB.ReadConfig:
-      # The ISA-95 vocabulary: the Manager UI offers it in the
+      # The ISA-95 vocabulary: the Admin offers it in the
       # placement dropdowns for device configurers.
       !u UUIDs.App.ISA95Vocabulary: false
       # Placements are no more sensitive than the vocabulary, and the
-      # Manager UI shows them beside every device.
+      # Admin shows them beside every device.
       !u UUIDs.App.ISA95Placement: false
-      # Engineering units: the Manager UI offers them when editing
+      # Engineering units: the Admin offers them when editing
       # metrics, and i3X resolves units through them.
       !u UUIDs.App.EngineeringUnit: false
       # The Admin UI names datasets, devices and people from these.

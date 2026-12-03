@@ -3,7 +3,7 @@
   mounts each configured SMB share read-only through csi-driver-smb
   (the csi-driver-smb subchart) and serves it over SFTP
   inside the cluster, so OpenMetadata's SFTP connector can catalogue it.
-  See acs-openmetadata/README.md.
+  See docs/services/openmetadata-smb.md.
 */}}
 {{- if and .Values.openmetadata.enabled .Values.openmetadataSmb.enabled }}
 {{- $smb := .Values.openmetadataSmb }}

@@ -12,7 +12,7 @@
  *    recognised way of writing a UNECE unit (see unece_match) becomes
  *    a unit, or an alias of the unit with that code if there is one;
  *  - a new unit's symbol is the string most used for it here, so the
- *    Manager UI writes new metrics the way existing ones are written
+ *    Admin writes new metrics the way existing ones are written
  *    and their series keep one unit tag; the OPC UA name is an alias;
  *  - an empty vocabulary also gets a common set of units.
  *

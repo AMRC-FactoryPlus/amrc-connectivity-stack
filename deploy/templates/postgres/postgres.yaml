@@ -18,7 +18,7 @@ spec:
 
   env:
     # These secrets should never be used in normal operation. Create
-    # database accounts for me1 users and grant them appropriate
+    # database accounts for your own users and grant them appropriate
     # access.
     - name: POSTGRES_PASSWORD
       valueFrom:

@@ -467,7 +467,7 @@ configs:
             $.location.building or $.latest_temperature"
           icon: "code"
           placeholder: "e.g. $.location.building"
-      # Rendered by the Manager in place of the per-metric fields. Generated
+      # Rendered by the Admin in place of the per-metric fields. Generated
       # from edge-pathfindr/ui/metric-panel.html by
       # edge-pathfindr/tools/inline-ui.js; edit that file, not this one.
       # edge-pathfindr/test/ui-sync.test.js fails if the two diverge.

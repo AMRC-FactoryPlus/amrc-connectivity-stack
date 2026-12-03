@@ -1,5 +1,5 @@
 # Simulator edge driver (edge-sim): cassette playback for demos and
-# testing. Registers the driver with the Manager, the Cassette storage
+# testing. Registers the driver with the Admin, the Cassette storage
 # class and Application, and the cmdesc command definition for the
 # player transport. No principals are bound to ControlPlayer here;
 # that happens per deployment.

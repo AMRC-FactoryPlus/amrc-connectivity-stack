@@ -2,7 +2,7 @@
 name = "amrc.factoryplus.edge_driver"
 version = "0.1.0"
 description = "An Edge Agent driver library for Factory+."
-authors = [{ name = "KavanPrice", email = "kavanprice@gmail.com" }]
+authors = [{ name = "AMRC", email = "info@amrc.co.uk" }]
 license = "MIT"
 readme = "README.md"
 requires-python = ">=3.13"

@@ -2,15 +2,14 @@
   - Copyright (c) University of Sheffield AMRC 2026.
   -->
 
-<!-- The right-hand toolbar shared by the timeline and the list:
-     Tree | Timeline | List, New dataset. -->
+<!-- The right-hand toolbar of the Data Explorer's views:
+     Hierarchy | Datasets, New dataset. -->
 <template>
   <div class="flex items-center gap-2">
     <Tabs :model-value="view" @update:model-value="v => emit('update:view', v)">
       <TabsList>
-        <TabsTrigger value="tree"><i class="fa-solid fa-sitemap mr-1.5"></i>Tree</TabsTrigger>
-        <TabsTrigger value="timeline"><i class="fa-solid fa-bars-staggered mr-1.5"></i>Timeline</TabsTrigger>
-        <TabsTrigger value="list"><i class="fa-solid fa-list mr-1.5"></i>List</TabsTrigger>
+        <TabsTrigger value="tree"><i class="fa-solid fa-sitemap mr-1.5"></i>Hierarchy</TabsTrigger>
+        <TabsTrigger value="timeline"><i class="fa-solid fa-bars-staggered mr-1.5"></i>Datasets</TabsTrigger>
       </TabsList>
     </Tabs>
     <Button v-if="may.create" size="sm" @click="router.push('/datasets/new')">

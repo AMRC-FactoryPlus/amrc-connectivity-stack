@@ -6,7 +6,7 @@
   <SheetContent v-if="groupDetails" class="gap-6 flex flex-col overflow-auto">
     <SheetHeader>
       <SheetTitle title="Name">{{groupDetails.name}}</SheetTitle>
-      <SheetTitle title="Group Class" class="text-gray-500 dark:text-slate-400">{{ groupDetails.class?.name ?? "Group" }} - Group</SheetTitle>
+      <SheetTitle title="Group Class" class="text-muted-foreground">{{ groupDetails.class?.name ?? "Group" }} - Group</SheetTitle>
       <SheetDescription>
         <Copyable :text="groupDetails.uuid">{{groupDetails.uuid}}</Copyable>
       </SheetDescription>

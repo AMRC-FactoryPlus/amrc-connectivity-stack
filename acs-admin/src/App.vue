@@ -5,8 +5,8 @@
 <template>
   <Toaster visible-toasts="5" rich-colors class="pointer-events-auto"/>
   <SidebarProvider>
-    <Sidebar v-if="!l.fullscreen && s.loaded" class="bg-white dark:bg-slate-800 z-20">
-      <SidebarHeader class="border-b border-slate-200 dark:border-slate-800 h-16">
+    <Sidebar v-if="!l.fullscreen && s.loaded" class="z-20">
+      <SidebarHeader class="border-b border-sidebar-border h-16">
         <SidebarMenu>
           <SidebarMenuItem>
             <div class="flex items-center gap-2.5 h-12 pl-2">
@@ -15,7 +15,7 @@
               </div>
               <div class="flex flex-col gap-0.5 leading-none">
                 <h1 class="font-bold text-base h-4">ACS {{acs_version}}</h1>
-                <h2 class="text-gray-500 dark:text-slate-400 text-sm">{{s.username}}</h2>
+                <h2 class="text-sidebar-foreground/60 text-sm">{{s.username}}</h2>
               </div>
             </div>
           </SidebarMenuItem>
@@ -49,7 +49,7 @@
 
     <SidebarInset>
       <header v-if="!l.fullscreen && s.loaded"
-          class="flex justify-between items-center border-b border-slate-200 dark:border-slate-800 px-4 h-16 flex-shrink-0 lg:px-6 sticky top-0 bg-white dark:bg-slate-800 z-10">
+          class="flex justify-between items-center border-b border-border px-4 h-16 flex-shrink-0 lg:px-6 sticky top-0 bg-background z-10">
         <div class="flex items-center justify-center gap-2">
           <i :class="`fa-solid fa-${$route.meta.icon}`"></i>
           <h3 class="text-lg font-bold tracking-tight">{{$route.meta.name}}</h3>

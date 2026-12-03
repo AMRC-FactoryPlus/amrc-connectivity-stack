@@ -6,7 +6,7 @@
   <SheetContent v-if="principal" class="gap-6 flex flex-col overflow-auto">
     <SheetHeader>
       <SheetTitle title="Name">{{principal.name}}</SheetTitle>
-      <SheetTitle title="Principal Class" class="text-gray-500 dark:text-slate-400">{{ principal.class.name ?? "Principal" }} - Principal</SheetTitle>
+      <SheetTitle title="Principal Class" class="text-muted-foreground">{{ principal.class.name ?? "Principal" }} - Principal</SheetTitle>
       <SheetDescription v-if="principal.kerberos">
         <Copyable :text="principal.kerberos">{{principal.kerberos}}</Copyable>
       </SheetDescription>

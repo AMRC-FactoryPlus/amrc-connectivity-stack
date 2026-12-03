@@ -17,7 +17,7 @@
           <div class="flex items-center justify-center gap-2">
             <CollapsibleTrigger as-child>
               <div @click.stop.prevent class="flex items-center justify-center size-5 group/collapsible-trigger">
-                <i class="group-hover/collapsible-trigger:text-gray-500 dark:group-hover/collapsible-trigger:text-slate-400 fa-solid fa-chevron-right text-xs transition-transform duration-75 group-data-[state=open]/collapsible:rotate-90"></i>
+                <i class="group-hover/collapsible-trigger:text-sidebar-foreground text-sidebar-foreground/50 fa-solid fa-chevron-right text-xs transition-transform duration-75 group-data-[state=open]/collapsible:rotate-90"></i>
               </div>
             </CollapsibleTrigger>
             <i :class="`fa-solid fa-cube`"></i>

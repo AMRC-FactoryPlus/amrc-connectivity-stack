@@ -6,7 +6,7 @@
   <SheetContent v-if="permissionDetails" class="gap-6 flex flex-col overflow-auto">
     <SheetHeader>
       <SheetTitle title="Name">{{ permissionDetails.name }}</SheetTitle>
-      <SheetTitle title="Permission Class" class="text-gray-500 dark:text-slate-400">{{ permissionDetails.class?.name ?? "Permission" }} - Permission</SheetTitle>
+      <SheetTitle title="Permission Class" class="text-muted-foreground">{{ permissionDetails.class?.name ?? "Permission" }} - Permission</SheetTitle>
       <SheetDescription>
         <Copyable :text="permissionDetails.uuid">{{permissionDetails.uuid}}</Copyable>
       </SheetDescription>

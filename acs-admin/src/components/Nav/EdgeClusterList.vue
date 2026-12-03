@@ -15,7 +15,7 @@
           <div class="flex items-center justify-center gap-2">
             <CollapsibleTrigger as-child>
               <div title="Show nodes for this cluster" @click.stop.prevent class="flex items-center justify-center size-5 group/collapsible-trigger">
-                <i class="group-hover/collapsible-trigger:text-gray-900 dark:group-hover/collapsible-trigger:text-slate-50 text-gray-500 dark:text-slate-400 fa-solid fa-chevron-right text-xs transition-transform duration-75 group-data-[state=open]/collapsible-cluster:rotate-90"></i>
+                <i class="group-hover/collapsible-trigger:text-sidebar-foreground text-sidebar-foreground/50 fa-solid fa-chevron-right text-xs transition-transform duration-75 group-data-[state=open]/collapsible-cluster:rotate-90"></i>
               </div>
             </CollapsibleTrigger>
             <i :class="`fa-solid fa-circle-nodes`"></i>
@@ -30,7 +30,7 @@
       </CollapsibleContent>
     </Collapsible>
   </SidebarMenuItem>
-  <Button v-if="can_new_cluster(access.check)" @click="newCluster" class="flex items-center justify-center gap-1 text-gray-400 dark:text-slate-500 my-1" variant="ghost" size="sm">
+  <Button v-if="can_new_cluster(access.check)" @click="newCluster" class="flex items-center justify-center gap-1 text-sidebar-foreground/50 my-1" variant="ghost" size="sm">
     <i class="fa-solid fa-plus"></i>
     <span>New Cluster</span>
   </Button>

@@ -1,12 +1,12 @@
 # Async driver
 
-This page is the reference for `AsyncDriver`, the driver class for devices that send data when they choose and cannot be asked for a value. It is for developers writing a JavaScript driver. Read [Driver and Handler](driver.md) first, because an async handler also implements everything described there, including writes and Edge Scout.
+`AsyncDriver` is the driver class for devices that send data when they choose and cannot be asked for a value. Read [Driver and Handler](driver.md) first, because an async handler also implements everything that page describes, including writes and Edge Scout.
 
-The handler does not need to be clever. It subscribes to the device, if the device needs that before it sends anything, and passes each value to the driver as it arrives. The Edge Agent decides what to publish (report by exception happens in the Edge Agent). A device that answers a request for a value needs a [polled driver](polled.md) instead.
+An async handler subscribes to the device, if the device needs a subscription before it sends anything, and passes each value to the driver as it arrives. The handler needs no logic about what to publish, because the Edge Agent decides that and does the report by exception. A device that answers a request for a value needs a [polled driver](polled.md) instead.
 
 ## Outline
 
-The basic structure of a driver using this class looks like this:
+A driver built on `AsyncDriver` has this shape:
 
 ```js
 import { AsyncDriver } from "@amrc-factoryplus/edge-driver";
@@ -37,7 +37,7 @@ drv.run();
 
 ## `AsyncDriver` class
 
-An `AsyncDriver` object represents the whole driver process, and handles communication with the Edge Agent. It extends the `Driver` class described in [Driver and Handler](driver.md), and the handler can call the methods documented there and below.
+An `AsyncDriver` object represents the whole driver process and handles communication with the Edge Agent. `AsyncDriver` extends the `Driver` class in [Driver and Handler](driver.md), so the handler can call the methods documented there as well as those below.
 
 ### `constructor`
 
@@ -48,9 +48,9 @@ const driver = new AsyncDriver({
 });
 ```
 
-The `env` property is documented in [Driver and Handler](driver.md#constructor).
+[Driver and Handler](driver.md#constructor) documents the `env` property.
 
-The `handler` property gives the handler class to use. This must support the `Handler` interface documented in [Driver and Handler](driver.md). `AsyncDriver` needs no other methods, but in practice the handler implements `subscribe`, because that is how it learns which addresses the Edge Agent wants and when to start sending.
+The `handler` property gives the handler class to use, which must support the `Handler` interface in [Driver and Handler](driver.md). `AsyncDriver` needs no other methods. In practice the handler implements `subscribe`, because `subscribe` is how the handler learns which addresses the Edge Agent wants and when to start sending.
 
 ### `data`
 
@@ -58,8 +58,8 @@ The `handler` property gives the handler class to use. This must support the `Ha
 driver.data(spec, buffer);
 ```
 
-The handler calls this to pass a value to the Edge Agent. `buffer` is a `Buffer` holding the data.
+The handler calls `data` to pass a value to the Edge Agent. `buffer` is a `Buffer` holding the data.
 
-`spec` says which address the data is for. Pass the same value the library gave the handler in `subscribe`, which is what `parseAddr` returned (or the address string, for a handler with no `parseAddr`). The library looks the spec up in a `Map`, so an object spec must be the same object, not an equal copy. A spec the driver is not expecting, such as one for an address the Edge Agent has since dropped, is ignored.
+`spec` says which address the data is for. Pass the same value the library gave the handler in `subscribe`, which is what `parseAddr` returned (or the address string, for a handler with no `parseAddr`). The library looks the spec up in a `Map`, so an object spec must be the same object, not an equal copy. The driver ignores a spec it is not expecting, such as one for an address the Edge Agent has since dropped.
 
-This method returns a Promise which resolves when the data has been written to the Edge Agent's broker. Usually you do not need to await it.
+`data` returns a Promise that resolves when the data has been written to the Edge Agent's broker. You usually do not need to await the Promise.

@@ -1,6 +1,6 @@
 # Factory+ service client (Java)
 
-`java-service-client` is the Java client for the Factory+ services that ACS runs. It signs in with Kerberos, finds each service through the Directory, and wraps the parts of the Auth, ConfigDB and Directory APIs that the Java components of ACS need. This page is for developers working on those components or writing a new Java service.
+`java-service-client` is the Java client for the Factory+ services that ACS runs. The client signs in with Kerberos, finds each service through the Directory, and wraps the parts of the Auth, ConfigDB and Directory APIs that the Java components of ACS need.
 
 | | |
 |---|---|
@@ -10,7 +10,7 @@
 | Package | `io.github.amrc-factoryplus:java-service-client`, Java package `uk.co.amrc.factoryplus` |
 | Published | GitHub Packages (Maven), at each ACS release, with the ACS version number |
 
-The MQTT broker's Kerberos plugin (`acs-mqtt`), the experimental MetaDB (`acs-metadb`) and the Keycloak user storage provider (`acs-keycloak-spi`) use it. It covers less than the [JavaScript service client](../js-service-client/README.md), which is the main client library.
+The MQTT broker's Kerberos plugin (`acs-mqtt`), the experimental MetaDB (`acs-metadb`) and the Keycloak user storage provider (`acs-keycloak-spi`) use the Java client. The [JavaScript service client](../js-service-client/README.md) is the main client library and covers more than the Java client.
 
 This directory sits beside `lib/java-base-pom`, the parent POM that every Java project in ACS inherits. The parent POM sets the Java release (17), the versions of the shared dependencies and plugins, and where Maven finds and puts the ACS packages.
 
@@ -47,11 +47,11 @@ For a local build, build the parent POM and the client into `lib/mvn` first, fro
 make -C lib
 ```
 
-This runs `mvn deploy` in `lib/java-base-pom` and then in `lib/java-service-client`. The makefiles run Maven from `/usr`, as Linux package managers install it. On other systems, set `JAVA_HOME` and `M2_HOME` (or `MVN` for the path of the `mvn` binary) in `config.mk` at the top of the repository or on the `make` command line.
+`make -C lib` runs `mvn deploy` in `lib/java-base-pom` and then in `lib/java-service-client`. The makefiles run Maven from `/usr`, as Linux package managers install it. On other systems, set `JAVA_HOME` and `M2_HOME` (or `MVN` for the path of the `mvn` binary) in `config.mk` at the top of the repository or on the `make` command line.
 
 ## Usage
 
-This fetches the general information entry of one ConfigDB object:
+The example below fetches the general information entry of one ConfigDB object:
 
 ```java
 import java.util.UUID;
@@ -70,7 +70,7 @@ JSONObject info = fplus.configdb()
     .blockingGet();
 ```
 
-Every call returns an RxJava `Single`, `Observable` or `Completable`. `blockingGet()` waits for the answer, which suits a script, and a service subscribes instead. Call `start()` once before anything else.
+Every call returns an RxJava `Single`, `Observable` or `Completable`. A script can wait for the answer with `blockingGet()`, and a service subscribes instead. Call `start()` once before anything else.
 
 ## Configuration
 
@@ -100,7 +100,7 @@ Without a keytab or a password, the client uses the Kerberos credentials cache, 
 | `http()` | `FPHttpClient`: the signed-in HTTP client. `http().request(service, method)` builds a request to any Factory+ service by its UUID, and `authWebsocket` opens a signed-in WebSocket. |
 | `gss()`, `gssClient()`, `gssServer()` | The Kerberos layer: client credentials, server credentials and password checks. |
 
-`FPNotifyV2` is a Notify v2 connection to one service, for watches that `FPConfigDB` does not wrap. `FPUuid` holds well-known UUIDs in `App`, `Class`, `Service` and `Schema` groups. A service that answers with an unexpected status raises `FPServiceException`. The client logs through SLF4J, so the application chooses the logging back end.
+`FPNotifyV2` is a Notify v2 connection to one service, for watches that `FPConfigDB` does not wrap. `FPUuid` holds well-known UUIDs in `App`, `Class`, `Service` and `Schema` groups. When a service answers with an unexpected status, the client raises `FPServiceException`. The client logs through SLF4J, so the application chooses the logging back end.
 
 The Javadoc comments in `src/main/java/uk/co/amrc/factoryplus/` describe each method.
 
@@ -122,11 +122,9 @@ Then run `/open setup.jsh` in JShell. The script imports the client, creates `fp
 mvn test
 ```
 
-The JUnit tests in `src/test/java/` need no cluster. No CI workflow runs them on pull requests. They run when a release builds the package.
+The JUnit tests in `src/test/java/` need no cluster. No CI workflow runs them on pull requests, but they run when a release builds the package.
 
 ## Related
 
-- [Factory+ service client (JavaScript)](../js-service-client/README.md): the main client library, with the full set of services.
 - [Authentication](../../docs/reference/authentication.md): how ACS services sign in.
-- [Notify v2](../../docs/reference/notify-v2.md): the change-notification protocol behind the watch methods.
 - [Releasing ACS](../../docs/development/releasing.md): how a release publishes this package.

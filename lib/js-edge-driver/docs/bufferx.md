@@ -1,6 +1,6 @@
 # Buffer conversion functions
 
-This page is the reference for `BufferX`, a set of functions that turn a number or a JSON value into a `Buffer` and back. It is for developers writing a JavaScript driver, whose handler returns each value to the Edge Agent as a `Buffer`.
+`BufferX` is a set of functions that turn a number or a JSON value into a `Buffer` and back. A JavaScript driver uses them because its handler returns each value to the Edge Agent as a `Buffer`.
 
 ```js
 import { BufferX } from "@amrc-factoryplus/edge-driver";
@@ -9,7 +9,7 @@ const buf = BufferX.fromDoubleLE(24.5);
 const val = BufferX.toDoubleLE(buf);
 ```
 
-The functions below are provided. In this list `%e` stands for either `BE` or `LE`, for big-endian or little-endian byte order, so `fromInt16%e` means `fromInt16BE` and `fromInt16LE`. Each function uses the `Buffer` method of the same type (`writeInt16BE`, `readInt16BE` and so on), whose documentation in Node.js gives the full details.
+In the lists below, `%e` stands for either `BE` or `LE`, for big-endian or little-endian byte order, so `fromInt16%e` means `fromInt16BE` and `fromInt16LE`. Each function uses the `Buffer` method of the same type (`writeInt16BE`, `readInt16BE` and so on), and the Node.js documentation for that method gives the full details.
 
 To build a `Buffer` from a value:
 

@@ -1,6 +1,6 @@
 # Driver and Handler
 
-This page is the reference for the parts that every driver built with the JavaScript driver library shares: the `Driver` methods a handler can call, and the `Handler` interface the library calls. It is for developers writing a JavaScript driver. The [library README](../README.md) explains what a driver is, and [PolledDriver](polled.md) and [AsyncDriver](async.md) cover what differs between the two driver classes.
+Every driver built with the JavaScript driver library uses the same `Driver` methods and implements the same `Handler` interface. A handler calls the `Driver` methods, and the library calls the `Handler` interface. The [library README](../README.md) explains what a driver is. [PolledDriver](polled.md) and [AsyncDriver](async.md) cover what differs between the two driver classes.
 
 ## Outline
 
@@ -42,29 +42,17 @@ const drv = new PolledDriver({
 drv.run();
 ```
 
-A handler class is required. It implements the driver functionality
-and must support the interface required by the driver class in use.
-Then a driver object is created, passing it the handler class. Every
-time the Edge Agent sends a new config, the library will create a new
-handler and then close the old one. The driver will then call the
-`connect` method on the handler which should attempt to connect to the
-southbound device. The handler reports connection status and received
-data by calling methods on the driver.
+A driver needs a handler class, which implements the driver functionality and must support the interface that the driver class in use requires. The program creates a driver object and passes it the handler class.
 
-The driver object needs the process environment to reach the Edge
-Agent, and reads the standard variables listed under
-[`constructor`](#constructor).
+Every time the Edge Agent sends a new config, the library creates a new handler and then closes the old one. The driver then calls the handler's `connect` method, which should try to connect to the southbound device. The handler reports connection status and received data by calling methods on the driver.
 
-The documented API is detailed below. Any other methods or properties
-are not documented and must not be relied on.
+The driver object needs the process environment to reach the Edge Agent, and reads the standard variables listed under [`constructor`](#constructor).
+
+A driver must not rely on any method or property that the sections below don't document.
 
 ## `Driver` class
 
-A `Driver` object represents the whole driver process, and handles
-communication with the Edge Agent. The library does not export the
-`Driver` class itself. Create a `PolledDriver` or an `AsyncDriver`,
-which both extend it. The handler can call the methods documented
-below.
+A `Driver` object represents the whole driver process and handles communication with the Edge Agent. The library does not export the `Driver` class itself, so create a `PolledDriver` or an `AsyncDriver`. Both classes extend `Driver`, and the handler can call the methods documented below.
 
 ### `constructor`
 
@@ -75,14 +63,9 @@ const driver = new PolledDriver({
 });
 ```
 
-The `env` property should be `process.env`, or a suitable substitute.
-The keys `EDGE_MQTT`, `EDGE_USERNAME` and `EDGE_PASSWORD` will be used
-to initiate communication with the Edge Agent. The key `VERBOSE` will be
-used to configure the logger.
+Set `env` to `process.env`, or a suitable substitute. The library uses the keys `EDGE_MQTT`, `EDGE_USERNAME` and `EDGE_PASSWORD` to start communication with the Edge Agent, and the key `VERBOSE` to configure the logger.
 
-The `handler` property specifies the handler class to implement the
-functionality of this driver. This must support the interface required
-by the driver class in use, which adds to the `Handler` interface below.
+The `handler` property gives the handler class that implements this driver. The class must support the interface that the driver class in use requires, which adds to the `Handler` interface below.
 
 ### `debug`
 
@@ -91,9 +74,7 @@ driver.debug.log(channel, message);
 const log = driver.debug.bound(channel);
 ```
 
-This property is a [Debug object](./debug.md) configured from the
-environment. The handler class should use this for logging, usually
-through a function from `bound`.
+`debug` is a [Debug object](./debug.md) configured from the environment. The handler class should use `debug` for logging, usually through a function from `bound`.
 
 ### `run`
 
@@ -101,9 +82,7 @@ through a function from `bound`.
 driver.run();
 ```
 
-This method starts the communication with the Edge Agent and returns
-at once. The process keeps running while the connection to the Edge
-Agent's broker is open.
+`run` starts the communication with the Edge Agent and returns at once. The process keeps running while the connection to the Edge Agent's broker is open.
 
 ### `connUp`
 
@@ -111,9 +90,7 @@ Agent's broker is open.
 driver.connUp();
 ```
 
-This should be called by the handler to report that the connection to
-the southbound device has been successfully established. If the handler
-`connect` method returns a Promise then this method should not be used.
+The handler calls `connUp` to report that the connection to the southbound device is established. If the handler's `connect` method returns a Promise, the handler should not call `connUp`.
 
 ### `connFailed`
 
@@ -121,11 +98,7 @@ the southbound device has been successfully established. If the handler
 driver.connFailed();
 ```
 
-This should be called by the handler to report that the connection to
-the southbound device has failed. The handler should not call this
-unless it has previously returned `UP` from the `connect` method. The
-handler should not attempt to reconnect or produce any more data until
-the driver has reconnected.
+The handler calls `connFailed` to report that the connection to the southbound device has failed. The handler should not call `connFailed` unless its `connect` method has already returned `UP`. After the call, the handler should not try to reconnect or produce any more data until the driver has reconnected.
 
 ### `connUnauth`
 
@@ -133,9 +106,7 @@ the driver has reconnected.
 driver.connUnauth();
 ```
 
-This should be called by the handler to report an authentication problem
-with the southbound device. This should only be called in the same
-circumstances as `connFailed`.
+The handler calls `connUnauth` to report an authentication problem with the southbound device. Call `connUnauth` only in the same circumstances as `connFailed`.
 
 ### `reconnect`
 
@@ -143,13 +114,11 @@ circumstances as `connFailed`.
 driver.reconnect = 5000;
 ```
 
-This property can be set by the handler to adjust the reconnection
-delay, in milliseconds. The default is 5000 (5 seconds).
+The handler can set `reconnect` to change the reconnection delay, in milliseconds. The default is 5000 (5 seconds).
 
 ## `Handler` interface
 
-The handlers for both driver classes need to implement this
-interface, in addition to anything the driver class itself requires.
+The handlers for both driver classes need to implement this interface, in addition to anything the driver class itself requires.
 
 ### `create`
 
@@ -157,13 +126,9 @@ interface, in addition to anything the driver class itself requires.
 const handler = HandlerClass.create(driver, conf);
 ```
 
-This is a static method called to construct a handler object. The method
-is passed the driver object this handler belongs to and the
-configuration received from the Edge Agent. The method should validate
-the configuration and return `undefined` if it is invalid. Otherwise it
-should construct and return a handler object.
+`create` is a static method that constructs a handler object. The library passes it the driver object the handler belongs to and the configuration received from the Edge Agent. The method should validate the configuration and return `undefined` if the configuration is invalid. Otherwise the method should construct and return a handler object.
 
-This method should not attempt to connect to the southbound device.
+`create` should not try to connect to the southbound device.
 
 ### `connect`
 
@@ -172,19 +137,11 @@ handler.connect();
 const status = await handler.connect();
 ```
 
-This is called by the driver to initiate connection to the southbound
-device. This method may either return `undefined` or a Promise to a
-string.
+The driver calls `connect` to start a connection to the southbound device. The method returns either `undefined` or a Promise to a string.
 
-An undefined return value means the handler reports through the
-callback API, so the connect method must later call one of the `conn...`
-methods on the Driver to report the connection status. A Promise return value must resolve to
-a string, one of `"UP"`, `"CONN"`, or `"AUTH"`, to report the connection
-status directly.
+If `connect` returns `undefined`, the handler reports through the callback API, and the method must later call one of the `conn...` methods on the Driver to report the connection status. If `connect` returns a Promise, the Promise must resolve to one of the strings `"UP"`, `"CONN"` or `"AUTH"`, which reports the connection status directly.
 
-If the connection is reported as having failed the driver will call
-`connect` again after a delay. The handler is responsible for ensuring
-any previous connection is cleaned up properly.
+If the connection is reported as failed, the driver calls `connect` again after a delay. The handler is responsible for cleaning up any previous connection properly.
 
 ### `validAddrs`
 
@@ -192,12 +149,9 @@ any previous connection is cleaned up properly.
 const valid = HandlerClass.validAddrs.has(addr);
 ```
 
-This property is optional.
+`validAddrs` is optional.
 
-If a handler class has this property, it should be a Set of strings
-indicating valid addresses. This is only suitable for drivers which have
-a fixed set of constant addresses, but can be used instead of a
-`parseAddr` method which only validates.
+If a handler class has `validAddrs`, the property should be a Set of strings listing the valid addresses. `validAddrs` suits only drivers that have a fixed set of constant addresses, but it can replace a `parseAddr` method that only validates.
 
 ### `parseAddr`
 
@@ -205,22 +159,13 @@ a fixed set of constant addresses, but can be used instead of a
 const spec = handler.parseAddr(addr);
 ```
 
-This method is optional.
+`parseAddr` is optional.
 
-This method parses an address string and returns a data structure
-suitable for the handler's internal purposes, or `undefined` if the
-address is not valid. The library passes this value (the "spec") to the
-handler's other methods in place of the address. This method may be called at any
-time, including before the handler has connected.
+`parseAddr` parses an address string and returns a data structure for the handler's own use, or `undefined` if the address is not valid. The library passes this value (the "spec") to the handler's other methods in place of the address. The library may call `parseAddr` at any time, including before the handler has connected.
 
-The string should be validated for syntax, but no IO can be performed.
-This method should be a pure function: it should produce the same result
-every time for the same argument. If this method is not provided then
-address strings are passed through as they are.
+The method should check the syntax of the string, but cannot perform any IO. `parseAddr` should be a pure function: it should produce the same result every time for the same argument. Without a `parseAddr` method, the library passes address strings through as they are.
 
-If any address in a new address list is not valid, the library rejects
-the whole list and reports the status `ADDR` to the Edge Agent until a
-good list arrives.
+If any address in a new address list is not valid, the library rejects the whole list and reports the status `ADDR` to the Edge Agent until a good list arrives.
 
 ### `subscribe`
 
@@ -228,14 +173,9 @@ good list arrives.
 await handler.subscribe(specs);
 ```
 
-This method is optional.
+`subscribe` is optional.
 
-If this method exists it will be called whenever the Edge Agent has
-changed the list of addresses it is interested in, once the handler is
-connected. The method is passed an Array of specs as returned from
-`parseAddr`. The handler can use this to set up subscriptions to the
-southbound device. If it resolves to a false value, the library treats
-the connection as failed and reconnects.
+Once the handler is connected, the library calls `subscribe` whenever the Edge Agent changes the list of addresses it is interested in. The method gets an Array of specs as returned from `parseAddr`, and the handler can use them to set up subscriptions on the southbound device. If `subscribe` resolves to a false value, the library treats the connection as failed and reconnects.
 
 ### `cmd`
 
@@ -243,17 +183,11 @@ the connection as failed and reconnects.
 await handler.cmd(address, data);
 ```
 
-This method is optional.
+`cmd` is optional.
 
-If this method exists it is called whenever the Edge Agent writes a
-value to the device as raw bytes. The method is passed the address
-string, exactly as it appears in the address list (not the parsed spec),
-and the value as a `Buffer`. It is the responsibility of the handler to
-decode the buffer for that address.
+If the handler has a `cmd` method, the library calls it whenever the Edge Agent writes a value to the device as raw bytes. The method gets the address string exactly as it appears in the address list (not the parsed spec), and the value as a `Buffer`. The handler is responsible for decoding the buffer for that address.
 
-Only one of `cmd` and `write` is called. If the handler class sets
-`typedWrites`, the driver subscribes to typed writes and `cmd` is never
-called.
+The library calls only one of `cmd` and `write`. If the handler class sets `typedWrites`, the driver subscribes to typed writes and never calls `cmd`.
 
 ### `typedWrites`
 
@@ -264,13 +198,9 @@ class MyHandler {
 }
 ```
 
-This property is optional, and needs an Edge Agent from ACS 7.0.0 or
-later.
+`typedWrites` is optional, and needs an Edge Agent from ACS 7.0.0 or later.
 
-If a handler class sets this static property to `true`, the driver
-subscribes to typed writes and calls `write` instead of `cmd`. Without
-it the driver behaves as before, even if the handler has a method
-called `write` for its own use.
+If a handler class sets this static property to `true`, the driver subscribes to typed writes and calls `write` instead of `cmd`. Without `typedWrites`, the driver calls `cmd`, even if the handler has a method called `write` for its own use.
 
 ### `write`
 
@@ -278,11 +208,7 @@ called `write` for its own use.
 await handler.write(spec, type, value);
 ```
 
-This method is called only when the handler class sets `typedWrites`.
-It receives each typed write instead of `cmd`. The method is passed the
-address spec as returned from
-`parseAddr`, the metric's Sparkplug type as a string (`"Int16"`,
-`"Float"`, `"String"` and so on) and the value as a JS value:
+The library calls `write` only when the handler class sets `typedWrites`, and then calls `write` for each typed write in place of `cmd`. The method gets the address spec as returned from `parseAddr`, the metric's Sparkplug type as a string (`"Int16"`, `"Float"`, `"String"` and so on) and the value as a JS value:
 
 Type|Value
 ---|---
@@ -293,14 +219,9 @@ Float, Double|number, which may be NaN or infinite
 String, Text, UUID|string
 DateTime|number of milliseconds since the epoch
 
-If the write fails, throw (or return a rejected Promise). The driver
-reports it to the Edge Agent, as the answer to the write when the Edge
-Agent is waiting for one and on the address's `err` topic when it is
-not. An error
-whose `code` property is `RO`, `CMD` or another code from the protocol
-is reported with that code, and any other error as `ERR`. A typed write
-that doesn't fit its type, or that names an address not in the current
-address configuration, is reported as `CMD` without calling the method.
+If the write fails, throw an error (or return a rejected Promise). The driver reports the failure to the Edge Agent as the answer to the write when the Edge Agent is waiting for one, and on the address's `err` topic when it is not.
+
+An error whose `code` property is `RO`, `CMD` or another code from the protocol is reported with that code, and any other error as `ERR`. If a typed write doesn't fit its type, or names an address not in the current address configuration, the driver reports `CMD` without calling `write`.
 
 ### `close`
 
@@ -309,16 +230,11 @@ await handler.close();
 handler.close(done);
 ```
 
-This method is optional.
+`close` is optional.
 
-If this method exists it is called when a new configuration is received,
-immediately before the library drops the old handler object. The method should
-perform any cleanup (closing connections, etc.) needed before
-reconnecting.
+If the handler has a `close` method, the library calls it when a new configuration arrives, immediately before the library drops the old handler object. The method should do any cleanup needed before reconnecting, such as closing connections.
 
-The method supports both Promise-based and callback-based APIs. The
-method is passed a callback, which can be called to indicate cleanup is
-finished. Alternatively the method can return a Promise.
+`close` supports both Promise-based and callback-based APIs. The library passes the method a callback, which the method can call to signal that cleanup is finished. Alternatively the method can return a Promise.
 
 ### `scouts`
 
@@ -329,15 +245,9 @@ class MyHandler {
 }
 ```
 
-This property is optional, and needs an Edge Agent from ACS 7.6.0 or
-later.
+`scouts` is optional, and needs an Edge Agent from ACS 7.6.0 or later.
 
-If a handler class sets this static property to `true`, the driver
-tells the Edge Agent that it can list its device's addresses, and calls
-`scout` when an operator presses Scan in the Admin UI. Without it the
-driver answers every scan with `UNSUPPORTED`, even if the handler has a
-method called `scout`. The answer comes from the class, so a driver
-whose configuration failed still answers correctly.
+If a handler class sets this static property to `true`, the driver tells the Edge Agent that it can list its device's addresses. The driver then calls `scout` when an operator presses Scan in the Admin UI. Without `scouts`, the driver answers every scan with `UNSUPPORTED`, even if the handler has a method called `scout`. The answer comes from the class, so a driver whose configuration failed still answers correctly.
 
 ### `scout`
 
@@ -345,12 +255,7 @@ whose configuration failed still answers correctly.
 const end = await handler.scout(req, out);
 ```
 
-This method is called only when the handler class sets `scouts`. It
-lists the addresses the southbound device offers. The protocol is the
-[Scouting](../../../docs/reference/edge-driver-protocol.md#scouting)
-section of the driver protocol, and the library
-does all of it except producing items: the subscription, the hello,
-`seq`, batching, the limits, the time limit, cancel and errors.
+The library calls `scout` only when the handler class sets `scouts`. The method lists the addresses the southbound device offers. The [Scouting](../../../docs/reference/edge-driver-protocol.md#scouting) section of the driver protocol defines the exchange. The library does all of the protocol except producing items: the subscription, the hello, `seq`, batching, the limits, the time limit, cancel and errors.
 
 `req` has these properties:
 
@@ -379,10 +284,7 @@ Each item is an object, as the protocol describes:
   type: "Double", access: "rw", unit: "rpm" }
 ```
 
-The `id` must come from the device alone, never from the scan's root,
-so a node has the same `id` in a full scan and in a branch scan. A
-value's `address` must be in the form the driver's own address parser
-accepts and prints.
+The `id` must come from the device alone, never from the scan's root, so a node has the same `id` in a full scan and in a branch scan. A value's `address` must be in the form the driver's own address parser accepts and prints.
 
 Return an object with these properties, all optional:
 
@@ -400,12 +302,9 @@ import { ScoutError } from "@amrc-factoryplus/edge-driver";
 throw new ScoutError("OPTIONS", `Root ${req.root} does not exist`);
 ```
 
-The codes are `OPTIONS` for a bad `root`, `folder_id` or option, and
-`CONN` or `AUTH` when the device can't be reached or refuses the
-driver. Anything else thrown ends the scan with `ERR` and its message.
+Use `OPTIONS` for a bad `root`, `folder_id` or option, and `CONN` or `AUTH` when the device can't be reached or refuses the driver. Anything else thrown ends the scan with `ERR` and its message.
 
-The library also keeps to the limits itself, so a handler that misses
-one still ends the scan correctly:
+The library also keeps to the limits itself, so a handler that misses one still ends the scan correctly:
 
 * At the item cap `out.add` rejects, and the scan ends truncated with
   reason `items`.
@@ -417,8 +316,7 @@ one still ends the scan correctly:
 * Items without an `id`, and `sample` unless `limits.samples` is set,
   are left out.
 
-After the scan has stopped, `scout` has 2 s to return before the
-library ends the scan without it. Only one scan runs at a time.
+After the scan has stopped, `scout` has 2 s to return before the library ends the scan without it. Only one scan runs at a time.
 
 ### `reads`
 
@@ -429,14 +327,9 @@ class MyHandler {
 }
 ```
 
-This property is optional, and needs an Edge Agent from ACS 7.6.0 or
-later.
+`reads` is optional, and needs an Edge Agent from ACS 7.6.0 or later.
 
-If a handler class sets this static property to `true`, the driver
-tells the Edge Agent that it can read live values, and calls
-`read_values` while an operator has Live values turned on in the Admin
-UI's Addresses panel. Without it the driver answers every read with
-`UNSUPPORTED`.
+If a handler class sets this static property to `true`, the driver tells the Edge Agent that it can read live values. The driver then calls `read_values` while an operator has Live values turned on in the Admin UI's Addresses panel. Without `reads`, the driver answers every read with `UNSUPPORTED`.
 
 ### `read_values`
 
@@ -444,11 +337,7 @@ UI's Addresses panel. Without it the driver answers every read with
 const values = await handler.read_values(addresses, signal);
 ```
 
-This method is called only when the handler class sets `reads`, and
-only while the driver is `UP`. `addresses` is a list of 1 to 40 unique
-addresses in the driver's own form. Read them on the connection the
-handler already has, never on a new session or client, and return a
-list of objects:
+The library calls `read_values` only when the handler class sets `reads`, and only while the driver is `UP`. `addresses` is a list of 1 to 40 unique addresses in the driver's own form. Read them on the connection the handler already has, never on a new session or client, and return a list of objects:
 
 Property|Meaning
 ---|---
@@ -458,20 +347,12 @@ Property|Meaning
 `ts`|The source timestamp, as ms since the epoch or a `Date`, or null
 `error`|A short reason the address couldn't be read, or null
 
-The order does not matter. An address left out of the list is answered
-with the error "The driver gave no value". Values are cut to 1024
-characters and errors to 256.
+The order of the list does not matter. The library answers an address left out of the list with the error "The driver gave no value", and cuts values to 1024 characters and errors to 256.
 
-Reads run beside a scan, never inside it. A handler that hasn't
-answered in 4 s is abandoned and `signal` aborts, and the Edge Agent
-records a timeout for that round. Throw `ScoutError` with `CONN` when
-the device can't be reached. Anything else thrown answers the read
-with `ERR` and its message.
+Reads run beside a scan, never inside one. If the handler hasn't answered in 4 s, the library abandons the read and `signal` aborts. The Edge Agent records a timeout for that round. Throw `ScoutError` with `CONN` when the device can't be reached. Anything else thrown answers the read with `ERR` and its message.
 
 ## Related
 
-- [PolledDriver](polled.md) and [AsyncDriver](async.md): the two driver
-  classes.
 - [Edge Agent driver protocol](../../../docs/reference/edge-driver-protocol.md):
   the specification the library implements.
 - [Edge Scout for driver authors](../../../docs/development/edge-scout-for-drivers.md):

@@ -1,6 +1,6 @@
 # Factory+ Rx service client (JavaScript)
 
-`@amrc-factoryplus/rx-client` extends the [Factory+ service client](../js-service-client/README.md) so that a JavaScript service can follow changes in ConfigDB, Auth and Data Access as they happen, as `rxjs` Observables. Most central ACS services are built on it.
+`@amrc-factoryplus/rx-client` extends the [Factory+ service client](../js-service-client/README.md) so that a JavaScript service can follow changes in ConfigDB, Auth and Data Access as they happen, as `rxjs` Observables. Most central ACS services are built on `RxClient`.
 
 | | |
 |---|---|
@@ -10,7 +10,7 @@
 | Package | `@amrc-factoryplus/rx-client` |
 | Published | Not published. Use it from this repository. |
 
-`RxClient` is a `ServiceClient` with three of its service interfaces replaced by extended versions. Everything the service client does still works, and the extended interfaces add methods that return Observables. Each Observable keeps a WebSocket open to the service's change-notify endpoint (`/notify/v2`) while something is subscribed, and emits a new value whenever the data changes, so a service reacts to changes without polling. If the WebSocket drops, the client tries again after 5 to 7 seconds and the Observable carries on.
+`RxClient` is a `ServiceClient` with its `ConfigDB`, `Auth` and `DataAccess` interfaces replaced by extended versions. Everything the service client does still works, and the extended interfaces add methods that return Observables. While something is subscribed, each Observable keeps a WebSocket open to the service's change-notify endpoint (`/notify/v2`). The Observable emits a new value whenever the data changes, so a service reacts to changes without polling. If the WebSocket drops, the client tries again after 5 to 7 seconds and the Observable carries on.
 
 ## Install
 
@@ -114,11 +114,8 @@ npm install
 npm test
 ```
 
-Lint with `make lint`. No CI workflow runs these tests on their own. A change here runs the tests of the services that use the library, such as `acs-files-tests.yaml` and `service-setup-tests.yaml`, and the import check on every pull request. [Testing](../../docs/development/testing.md) has the details.
+Lint with `make lint`. No CI workflow runs these tests on their own. A change here runs the tests of the services that use the library, such as `acs-files-tests.yaml` and `service-setup-tests.yaml`, and the import check runs on every pull request. [Testing](../../docs/development/testing.md) lists the workflows.
 
 ## Related
 
-- [Factory+ service client](../js-service-client/README.md): the options and the methods this client inherits.
-- [Change-notify API (notify v2)](../../docs/reference/notify-v2.md): the protocol behind every Observable here.
 - [Writing a central service](../../docs/development/writing-a-service.md): a service built on `RxClient`.
-- [Shared libraries](../../docs/development/libraries.md): the other libraries in `lib/`.

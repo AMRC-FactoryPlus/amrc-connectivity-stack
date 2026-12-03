@@ -1,6 +1,6 @@
 # Edge Agent driver library (JavaScript)
 
-`@amrc-factoryplus/edge-driver` is the library for writing an ACS Edge Agent driver in JavaScript. A driver is the program that talks to a device in its own protocol and hands the values to the Edge Agent, and this library does the Edge Agent side of that for you, so you only write the code that talks to the device.
+`@amrc-factoryplus/edge-driver` is the library for writing an ACS Edge Agent driver in JavaScript. A driver is the program that talks to a device in its own protocol and hands the values to the Edge Agent. The library handles the Edge Agent side of a driver, so you write only the code that talks to the device.
 
 | | |
 |---|---|
@@ -10,15 +10,15 @@
 | Package | `@amrc-factoryplus/edge-driver` |
 | Published | npm, from GitHub releases tagged `js/edge-driver/v<version>`. The latest is 0.1.1, which comes before typed writes and Edge Scout. |
 
-The JavaScript drivers in this repository are built on it: `edge-ads`, `edge-bacnet`, `edge-ftp`, `edge-modbus`, `edge-openprotocol`, `edge-pathfindr`, `edge-rtde`, `edge-sim`, `edge-test` and `edge-tplink-smartplug`. The same protocol has a [Rust library](../rs-edge-driver/README.md) and a [Python library](../py-edge-driver/README.md). [Writing a driver](../../docs/development/writing-a-driver.md) compares the three and walks through a complete JavaScript driver.
+The JavaScript drivers in this repository are built on the library: `edge-ads`, `edge-bacnet`, `edge-ftp`, `edge-modbus`, `edge-openprotocol`, `edge-pathfindr`, `edge-rtde`, `edge-sim`, `edge-test` and `edge-tplink-smartplug`. The same protocol has a [Rust library](../rs-edge-driver/README.md) and a [Python library](../py-edge-driver/README.md). [Writing a driver](../../docs/development/writing-a-driver.md) compares the three libraries. The guide also walks through a complete JavaScript driver, from the handler to the Docker image and the driver definition.
 
 ## How a driver works
 
-Data moves along a south to north line. The device the driver reads from is south of it, and the Edge Agent and the rest of ACS are north. Data normally flows from south to north.
+The device the driver reads from is south of the driver, and the Edge Agent and the rest of ACS are north of it. Data normally flows from south to north.
 
-The Edge Agent runs each driver as a separate container in the Edge Agent's pod, and talks to it over a small MQTT broker inside that pod. The library connects to that broker, takes part in the protocol and calls methods on a **handler**, a class that you write and that does the device work.
+The Edge Agent runs each driver as a separate container in the Edge Agent's pod and talks to the driver over a small MQTT broker inside that pod. The library connects to that broker, takes part in the protocol and calls methods on a **handler**, a class you write that does the device work.
 
-The Edge Agent asks for data by **address**. An address is a string in a form the driver defines (a register number, a tag name, a URL path), which identifies one source of data on the device. An administrator enters addresses in the Admin when they configure a device, and the Edge Agent passes them to the driver unchanged. The driver's main job is to read an address when asked, or when the device sends a value, and return the data as a `Buffer`. The Edge Agent can then pick several metrics out of one `Buffer` by **path**, if the device's configuration says how the data is laid out.
+The Edge Agent asks for data by **address**. An address is a string in a form the driver defines (a register number, a tag name, a URL path), which identifies one source of data on the device. An administrator enters addresses in the Admin when they configure a device, and the Edge Agent passes them to the driver unchanged. The driver's main job is to read an address when asked, or when the device sends a value, and return the data as a `Buffer`. If the device's configuration says how the data is laid out, the Edge Agent can then pick several metrics out of one `Buffer` by **path**.
 
 The driver's own settings, such as host names, ports and credentials, come from the connection configuration in the Admin. The Edge Agent sends them when the driver starts and again whenever they change. Each time, the library creates a new handler from the new settings and then calls the old handler's `close` method, if it has one.
 
@@ -44,7 +44,7 @@ The npm version does not yet have typed writes or Edge Scout, so a driver that n
 
 ## Usage
 
-This is a complete driver that answers each poll with the current time as a 64-bit float:
+The example below is a complete driver that answers each poll with the current time as a 64-bit float:
 
 ```js
 import { BufferX, PolledDriver } from "@amrc-factoryplus/edge-driver";
@@ -125,13 +125,10 @@ npm ci
 npm test
 ```
 
-The tests use the Node.js test runner. One test runs a mosquitto broker in Docker and is skipped when Docker is not available. Set `SCOUT_MOSQUITTO=1` to make it fail instead of skip, as CI does.
+The tests use the Node.js test runner. One test runs a mosquitto broker in Docker and skips when Docker is not available. To make that test fail instead of skip, as CI does, set `SCOUT_MOSQUITTO=1`.
 
 CI runs the lint and the tests on Node.js 24 in `js-edge-driver-tests.yaml` when this library changes, and `edge-js-drivers.yaml` and the Edge Agent's tests run the drivers that use it. [Testing](../../docs/development/testing.md) lists the workflows.
 
 ## Related
 
-- [Writing a driver](../../docs/development/writing-a-driver.md): a complete JavaScript driver, from the handler to the Docker image and the driver definition.
-- [Edge Agent driver protocol](../../docs/reference/edge-driver-protocol.md): the specification of the protocol.
 - [Edge Scout for driver authors](../../docs/development/edge-scout-for-drivers.md): how to add address scanning to a driver.
-- [Edge Agent and drivers](../../docs/concepts/edge-agent-and-drivers.md): where drivers fit in ACS.

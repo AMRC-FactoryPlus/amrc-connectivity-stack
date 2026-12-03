@@ -1,6 +1,6 @@
 # Factory+ service client (JavaScript)
 
-`@amrc-factoryplus/service-client` is the JavaScript client for the Factory+ services that ACS runs (the Directory, ConfigDB, Auth, Files and the rest). Almost every JavaScript service in this repository uses it (the Edge Agent drivers use the [driver library](../js-edge-driver/README.md) instead), and so can your own Node.js program or browser app when it needs to read from or write to an ACS install.
+`@amrc-factoryplus/service-client` is the JavaScript client for the Factory+ services that ACS runs (the Directory, ConfigDB, Auth, Files and the rest). Almost every JavaScript service in this repository uses the client. The exceptions are the Edge Agent drivers, which use the [driver library](../js-edge-driver/README.md) instead. Your own Node.js program or browser app can also use the client to read from or write to an ACS install.
 
 | | |
 |---|---|
@@ -10,7 +10,7 @@
 | Package | `@amrc-factoryplus/service-client` |
 | Published | npm, from GitHub releases tagged `js/service-client/v<version>` |
 
-The client does three jobs for you. It finds each service's URL by asking the Directory, so you only configure one URL. It signs in to each service with Kerberos, a user name and password, or a Keycloak token, and keeps the service tokens it gets back. It wraps each service's HTTP API in a class with one method per operation, so you call `fplus.ConfigDB.get_config(app, obj)` instead of building the request yourself.
+You configure only the Directory's URL, and the client asks the Directory for the URL of every other service. The client signs in to each service with Kerberos, a user name and password, or a Keycloak token, and keeps the service tokens it gets back. Each service's HTTP API has a class with one method per operation, so you call `fplus.ConfigDB.get_config(app, obj)` instead of building the request yourself.
 
 If you write a service that needs to follow changes as they happen, use [`@amrc-factoryplus/rx-client`](../js-rx-client/README.md), which extends this client with `rxjs` Observables. If you want to call the APIs from the command line instead, read [Call the ACS APIs](../../docs/guides/access/call-the-apis.md).
 
@@ -27,7 +27,7 @@ Inside this repository, depend on the library by path, as every service does:
 }
 ```
 
-The second entry installs the in-tree Kerberos module. [Shared libraries](../../docs/development/libraries.md) explains why each service declares it itself.
+The `optionalDependencies` entry installs the in-tree Kerberos module, and [Shared libraries](../../docs/development/libraries.md) explains why each service declares the module itself.
 
 Outside this repository, install the package from npm:
 
@@ -35,9 +35,9 @@ Outside this repository, install the package from npm:
 npm install @amrc-factoryplus/service-client
 ```
 
-Kerberos sign-in needs a native GSSAPI module. The client loads `@amrc-factoryplus/gssapi` if it is installed and the upstream `gssapi.js` (an optional dependency of this package) if it is not (`lib/deps.js`). Both need the Kerberos development headers to build (`libkrb5-dev` on Debian and Ubuntu). If you sign in with a password or a Keycloak token instead, you can install without them by adding `--omit=optional`.
+Kerberos sign-in needs a native GSSAPI module. The client loads `@amrc-factoryplus/gssapi` if it is installed and the upstream `gssapi.js` (an optional dependency of this package) if it is not (`lib/deps.js`). Both modules need the Kerberos development headers to build (`libkrb5-dev` on Debian and Ubuntu). If you sign in with a password or a Keycloak token instead, you can install without them by adding `--omit=optional`.
 
-The published versions come from separate library releases, so they can lag behind the code in this directory, and the `version` in `package.json` here is not the published version (the release workflow sets it from the tag).
+The published versions come from separate library releases, so they can lag behind the code in this directory. The `version` in `package.json` here is not the published version, because the release workflow sets the version from the tag.
 
 ## Usage
 
@@ -55,7 +55,7 @@ for (const uuid of devices) {
 }
 ```
 
-Run it with the Directory URL of your install and a credential, for example a user name and password:
+Run the program with the Directory URL of your install and a credential, for example a user name and password:
 
 ```sh
 export DIRECTORY_URL=https://directory.acs.example.com
@@ -64,13 +64,13 @@ export SERVICE_PASSWORD='...'
 node list-devices.js
 ```
 
-Or with a Kerberos ticket, by leaving out `SERVICE_USERNAME` and `SERVICE_PASSWORD` and running `kinit` first. The client then uses the credentials cache that `KRB5CCNAME` names, or the default one. [Call a service with a Kerberos ticket](../../docs/guides/access/call-the-apis.md#call-a-service-with-a-kerberos-ticket) shows the `krb5.conf` a workstation needs.
+To use a Kerberos ticket instead, leave out `SERVICE_USERNAME` and `SERVICE_PASSWORD` and run `kinit` first. The client then uses the credentials cache that `KRB5CCNAME` names, or the default one. [Call a service with a Kerberos ticket](../../docs/guides/access/call-the-apis.md#call-a-service-with-a-kerberos-ticket) shows the `krb5.conf` a workstation needs.
 
-The user you sign in as needs permission to list the class members and read the entries. ConfigDB answers 403 otherwise, and the method throws a `ServiceError`.
+The user you sign in as needs permission to list the class members and read the entries. Without that permission, ConfigDB answers 403 and the method throws a `ServiceError`.
 
 ## Options
 
-Pass options to `new ServiceClient({ ... })` as one object. If you pass `env` (usually `process.env`), the client reads the environment variables in the second column, and any option you also pass directly wins over the environment (`lib/service-client.js`).
+Pass options to `new ServiceClient({ ... })` as one object. If you pass `env` (usually `process.env`), the client reads the environment variables in the second column. An option you also pass directly wins over the environment (`lib/service-client.js`).
 
 | Option | Environment variable | Meaning |
 |---|---|---|
@@ -90,11 +90,11 @@ Pass options to `new ServiceClient({ ... })` as one object. If you pass `env` (u
 | `cache` | | Default HTTP cache mode for every request, such as `"no-cache"`. |
 | `ws_timeout` | | How long, in milliseconds, to wait for a WebSocket to a service to open. The default is 20 seconds. |
 
-The service-side code in ACS also passes `bootstrap_uuids` and its own settings through this object, which is why every service interface can read all the options.
+The service-side code in ACS also passes `bootstrap_uuids` and its own settings through this object, so every service interface can read all the options.
 
 ## API
 
-`ServiceClient` creates one object for each service the first time you use it, and keeps it. Each one wraps that service's HTTP API.
+`ServiceClient` creates one object for each service the first time you use that service, and keeps the object. Each object wraps that service's HTTP API.
 
 | Property | Class | What it does |
 |---|---|---|
@@ -124,7 +124,7 @@ The package also exports:
 
 The JSDoc comments in `lib/` are the full reference for each method.
 
-Some parts are kept only for older code. `ConfigDB.watcher()` loads `@amrc-factoryplus/sparkplug-app` and `rxjs`, which this package does not install, so use the notify interface in `@amrc-factoryplus/rx-client` instead. `MQTT.sparkplug_app()` also needs `@amrc-factoryplus/sparkplug-app` installed. `Directory.register_service_url()` is not needed, because service setup registers service URLs. `init()` does nothing and returns the client, and the services in this repository still call it.
+Some parts are kept only for older code. `ConfigDB.watcher()` loads `@amrc-factoryplus/sparkplug-app` and `rxjs`. Use the notify interface in `@amrc-factoryplus/rx-client` instead, because this package installs neither of them. `MQTT.sparkplug_app()` also needs `@amrc-factoryplus/sparkplug-app` installed. `Directory.register_service_url()` is not needed, because service setup registers service URLs. `init()` does nothing and returns the client, and the services in this repository still call it.
 
 ## Logging
 
@@ -160,8 +160,6 @@ Lint with `make lint`, which runs `npx eslint lib`. No CI workflow runs these te
 
 ## Related
 
-- [Call the ACS APIs](../../docs/guides/access/call-the-apis.md): signing in from a workstation with a ticket, a password or a token.
 - [Authentication reference](../../docs/reference/authentication.md): which credentials each service accepts.
 - [Change-notify API (notify v2)](../../docs/reference/notify-v2.md): the WebSocket interface that `rx-client` uses to follow changes.
 - [Writing a central service](../../docs/development/writing-a-service.md): a complete service built on this library.
-- [Shared libraries](../../docs/development/libraries.md): the other libraries in `lib/`.

@@ -1,6 +1,6 @@
 # Rx utilities (JavaScript)
 
-`@amrc-factoryplus/rx-util` holds the `rxjs` operators and helpers that the ACS JavaScript services share, such as retry with backoff, cached shared sequences and a Kubernetes resource watcher. Use it when you write or change a service that works with Observables, before you write an operator of your own.
+`@amrc-factoryplus/rx-util` holds the `rxjs` operators and helpers that the ACS JavaScript services share, such as retry with backoff, cached shared sequences and a Kubernetes resource watcher. Before you write an operator of your own in a service that works with Observables, check this library for one.
 
 | | |
 |---|---|
@@ -30,7 +30,7 @@ import * as rxx from "@amrc-factoryplus/rx-util";
 
 ## Usage
 
-In a service with an [`RxClient`](../js-rx-client/README.md) called `fplus` and a logger called `log`, this keeps a sequence of the current set of devices running, retries with backoff when it errors or ends, and shares the latest value with every subscriber:
+In a service with an [`RxClient`](../js-rx-client/README.md) called `fplus` and a logger called `log`, the code below keeps a sequence of the current set of devices running. The sequence retries with backoff when it errors or ends, and shares the latest value with every subscriber:
 
 ```js
 const devices = rxx.rx(
@@ -66,7 +66,7 @@ All the exports come from `lib/index.js`. Where a function has a `snake_case` al
 
 ### Sets of items (`lib/starts-stops.js`)
 
-These help a service run one task per item in a changing set, for example one watch per device.
+The exports in `lib/starts-stops.js` help a service run one task per item in a changing set, for example one watch per device.
 
 | Export | What it does |
 |---|---|
@@ -76,7 +76,7 @@ These help a service run one task per item in a changing set, for example one wa
 
 ### Kubernetes (`lib/k8s-watcher.js`)
 
-`k8sWatch(opts)` (`k8s_watch`) lists and then watches one kind of Kubernetes resource and emits an immutable Map of the current objects after each change. It retries with `forever` if the watch fails. The options are:
+`k8sWatch(opts)` (`k8s_watch`) lists and then watches one kind of Kubernetes resource and emits an immutable Map of the current objects after each change. `k8sWatch` retries with `forever` if the watch fails, and takes these options:
 
 | Option | Meaning |
 |---|---|
@@ -89,7 +89,7 @@ These help a service run one task per item in a changing set, for example one wa
 | `debounce` | How long to wait for changes to settle before emitting, in milliseconds (100 by default). |
 | `errors` | A function called with each error. |
 
-`acs-edge-sync/lib/nodes.js` uses it to follow the nodes of an edge cluster. `K8sWatcher` is the class behind it.
+`acs-edge-sync/lib/nodes.js` uses `k8sWatch` to follow the nodes of an edge cluster. `K8sWatcher` is the class behind `k8sWatch`.
 
 ### Values (`lib/optional.js`, `lib/response.js`)
 
@@ -102,10 +102,8 @@ Follow the [code style](../../docs/development/code-style.md) of the files aroun
 
 ## Test
 
-This library has no tests of its own, so `npm test` fails with "no test specified". A change here runs the tests of the services that use it, such as `acs-files-tests.yaml` and `service-setup-tests.yaml`. [Testing](../../docs/development/testing.md) lists the workflows.
+This library has no tests of its own, so `npm test` fails with "no test specified". A change here runs the tests of the services that use the library, such as `acs-files-tests.yaml` and `service-setup-tests.yaml`. [Testing](../../docs/development/testing.md) lists the workflows.
 
 ## Related
 
-- [Factory+ Rx service client](../js-rx-client/README.md): the Observables most services feed into these operators.
 - [Writing a central service](../../docs/development/writing-a-service.md): a service built with `rxjs` and these helpers.
-- [Shared libraries](../../docs/development/libraries.md): the other libraries in `lib/`.

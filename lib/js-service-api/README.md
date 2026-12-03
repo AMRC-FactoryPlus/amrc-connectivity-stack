@@ -1,6 +1,6 @@
 # Factory+ service API framework (JavaScript)
 
-`@amrc-factoryplus/service-api` is the server half of a Factory+ HTTP service. Every JavaScript service in ACS that serves an HTTP API, such as ConfigDB, Auth, the Directory and Files, builds it with this library, so the sign-in rules, the `/ping` and `/token` routes and the change-notify WebSocket work the same way on every service. Use it when you write a new service.
+`@amrc-factoryplus/service-api` is the server half of a Factory+ HTTP service. Every JavaScript service in ACS that serves an HTTP API, such as ConfigDB, Auth, the Directory and Files, builds the API with this library. Because the services share the library, the sign-in rules, the `/ping` and `/token` routes and the change-notify WebSocket work the same way on every service. Use the library when you write a new service.
 
 | | |
 |---|---|
@@ -10,14 +10,14 @@
 | Package | `@amrc-factoryplus/service-api` |
 | Published | npm has an old version (0.0.2). Use it from this repository. |
 
-`WebAPI` is an [Express 5](https://expressjs.com/) server with the Factory+ parts added. It checks the credentials on every request before your routes run, and accepts four kinds:
+`WebAPI` is an [Express 5](https://expressjs.com/) server with the Factory+ parts added. `WebAPI` checks the credentials on every request before your routes run, and accepts these kinds of credential:
 
-- **Basic**, a user name and password, checked against the Kerberos KDC. A user name without `@` gets the service's realm added.
-- **Negotiate**, a Kerberos (GSSAPI) ticket.
-- **Bearer** with a service token from the service's own `POST /token` route. A token lasts 3 hours.
-- **Bearer** with a Keycloak access token (a JWT), when `OIDC_DISCOVERY_URL` is set.
+- `Basic`: a user name and password, checked against the Kerberos KDC. A user name without `@` gets the service's realm added.
+- `Negotiate`: a Kerberos (GSSAPI) ticket.
+- `Bearer` with a service token from the service's own `POST /token` route. A token lasts 3 hours.
+- `Bearer` with a Keycloak access token (a JWT), when `OIDC_DISCOVERY_URL` is set.
 
-After a successful check, `req.auth` holds the caller's identity: a Kerberos name such as `jane.smith@ACS.EXAMPLE.COM`, or a principal UUID for a Keycloak token. A request with no valid credentials gets 401, and if the service cannot reach Keycloak to check a token it answers 503. Your routes decide what the caller may do, usually by checking their permissions with the Auth service ([`fplus.Auth.check_acl`](../js-service-client/README.md#api)).
+After a successful check, `req.auth` holds the caller's identity: a Kerberos name such as `jane.smith@ACS.EXAMPLE.COM`, or a principal UUID for a Keycloak token. A request with no valid credentials gets 401. If the service cannot reach Keycloak to check a token, the service answers 503. Your routes decide what the caller may do, usually by checking their permissions with the Auth service ([`fplus.Auth.check_acl`](../js-service-client/README.md#api)).
 
 ## Install
 
@@ -38,7 +38,7 @@ The Kerberos checks need a native GSSAPI module, which the library takes from th
 
 ## Usage
 
-This is the shape of a service's entry point, `bin/api.js`, cut down from `acs-configdb/bin/api.js`:
+A service's entry point, `bin/api.js`, has this shape, cut down from `acs-configdb/bin/api.js`:
 
 ```js
 import { RxClient }             from "@amrc-factoryplus/rx-client";
@@ -90,7 +90,7 @@ api.run();
 
 ### `WebAPI`
 
-`new WebAPI(opts)`, then `await api.init()` to build the Express app, then `api.run()` to start listening. `api.app` is the Express app and `api.http` is the Node.js HTTP server.
+Create the server with `new WebAPI(opts)`, call `await api.init()` to build the Express app, and then call `api.run()` to start listening. `api.app` is the Express app and `api.http` is the Node.js HTTP server.
 
 | Option | Default | Meaning |
 |---|---|---|
@@ -112,7 +112,7 @@ api.run();
 | `forward_jwt` | `true` | When a caller signs in with a Keycloak token, send the same token on the service's own calls to other services, so they act as the caller. Set `false` for a service that checks permissions itself and then acts with its own rights. |
 | `oidc_discovery_url` | `OIDC_DISCOVERY_URL` | The Keycloak OpenID discovery URL. Without it, the service does not accept Keycloak tokens. |
 
-The ACS services pass most of these from environment variables in `bin/api.js` (`REALM`, `HOSTNAME`, `SERVER_KEYTAB`, `PORT`, `CACHE_MAX_AGE` and others), and the Helm chart sets those variables. Two variables are read by the library itself: `OIDC_DISCOVERY_URL` and `NOTIFY_MAX_BUFFER`.
+The ACS services pass most of these from environment variables in `bin/api.js` (`REALM`, `HOSTNAME`, `SERVER_KEYTAB`, `PORT`, `CACHE_MAX_AGE` and others), and the Helm chart sets those variables. The library reads two variables itself: `OIDC_DISCOVERY_URL` and `NOTIFY_MAX_BUFFER`.
 
 `WebAPI` also sets CORS headers on every response, logs each request with its status, and answers any route it does not know with 404.
 
@@ -134,7 +134,7 @@ notify.run();
 
 The handlers in `acs-auth/lib/notify.js` (WATCH) and `acs-configdb/lib/notify.js` (WATCH and SEARCH) are working examples.
 
-When a client reads more slowly than updates arrive, `Notify` holds back its updates once more than `max_buffer` bytes are waiting to be sent, and then sends only the latest state. The default is the `NOTIFY_MAX_BUFFER` environment variable, or 8 MiB.
+When a client reads more slowly than updates arrive, `Notify` holds back its updates once more than `max_buffer` bytes are waiting to be sent, and then sends only the latest state. The default `max_buffer` is the `NOTIFY_MAX_BUFFER` environment variable, or 8 MiB.
 
 [Change-notify API (notify v2)](../../docs/reference/notify-v2.md) is the specification of the protocol.
 
@@ -165,11 +165,8 @@ npm install
 npm test
 ```
 
-No CI workflow runs these tests on their own. A change here runs the tests of the services that use the library (for example `acs-files-tests.yaml`), and the import check on every pull request. [Testing](../../docs/development/testing.md) lists the workflows.
+No CI workflow runs these tests on their own. A change here runs the tests of the services that use the library (for example `acs-files-tests.yaml`), and the import check runs on every pull request. [Testing](../../docs/development/testing.md) lists the workflows.
 
 ## Related
 
-- [Writing a central service](../../docs/development/writing-a-service.md): a complete service built on this library.
 - [Authentication reference](../../docs/reference/authentication.md): the credentials each ACS service accepts.
-- [Change-notify API (notify v2)](../../docs/reference/notify-v2.md): the WebSocket protocol `Notify` serves.
-- [Factory+ service client](../js-service-client/README.md): the client side, for calling other services.

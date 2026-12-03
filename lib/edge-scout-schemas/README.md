@@ -1,18 +1,20 @@
 # Edge Scout schemas
 
-This package holds the JSON Schemas for every Edge Scout message, and
-the fixtures that every implementation tests against, so the Edge
-Agent, the three driver libraries, the drivers and the Admin UI all
-agree on the same files. The protocol is in the
-[Scouting](../../docs/reference/edge-driver-protocol.md#scouting) section
-of the driver protocol, the rest of the feature is in the
-[Edge Scout reference](../../docs/reference/edge-scout.md), and the
-design is in [Edge Scout](../../docs/design/edge-scout.md).
+`@amrc-factoryplus/edge-scout-schemas` holds the JSON Schemas for
+every Edge Scout message and the fixtures that every implementation
+tests against. The Edge Agent, the three driver libraries, the drivers
+and the Admin UI all use these same files.
 
-It lives in `lib`, beside the other shared libraries, because the
-Docker builds pass `lib` as a build context (`mk/acs.docker.mk`) and
-the service-setup image cannot read `acs-edge/`. Services depend on it
-with `file:../lib/edge-scout-schemas`.
+The [Scouting](../../docs/reference/edge-driver-protocol.md#scouting)
+section of the driver protocol describes the protocol. The rest of the
+feature is in the [Edge Scout reference](../../docs/reference/edge-scout.md),
+and the design is in [Edge Scout](../../docs/design/edge-scout.md).
+
+The package lives in `lib`, beside the other shared libraries, because
+the Docker builds pass `lib` as a build context (`mk/acs.docker.mk`).
+The service-setup image cannot read `acs-edge/`, so the schemas cannot
+live there. Services depend on the package with
+`file:../lib/edge-scout-schemas`.
 
 ## Schemas
 
@@ -60,7 +62,7 @@ checks them in code:
   ConfigDB's 100kb body limit.
 * A snapshot starts with a header, ends with an end line whose `items`
   count matches, and has no repeated `id`. `check_snapshot` checks
-  this.
+  these snapshot rules.
 
 ## Fixtures
 
@@ -86,7 +88,7 @@ have. Compare items by `id`, including each `parent`, because item
 order is not significant. `test/reference-merge.js` is a plain
 in-memory merge that passes every case, for reference.
 
-## Using it
+## Use the schemas
 
 From Node, with ajv:
 
@@ -119,8 +121,10 @@ npm install
 npm test
 ```
 
-The tests check that every schema compiles in ajv's strict mode, that
-the status schema compiles on its own as ConfigDB loads it, that every
-valid fixture passes and every invalid one fails, that every merge
-fixture matches the reference merge, and that the largest status entry
-the schema allows fits ConfigDB's limit. They need Node 22 or later.
+The tests need Node 22 or later. They check that:
+
+* every schema compiles in ajv's strict mode
+* the status schema compiles on its own, as ConfigDB loads it
+* every valid fixture passes and every invalid one fails
+* every merge fixture matches the reference merge
+* the largest status entry the schema allows fits ConfigDB's limit

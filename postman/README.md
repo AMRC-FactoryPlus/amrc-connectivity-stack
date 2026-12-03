@@ -1,6 +1,6 @@
 # Factory+ Postman collection
 
-This folder holds a Postman collection of requests for the ACS HTTP APIs, set up to sign you in through the install's Keycloak. It is for operators and developers who want to try or test the APIs by hand.
+The Factory+ Postman collection holds requests for the ACS HTTP APIs and signs you in through the install's Keycloak. Use the collection to try or test the APIs by hand.
 
 The collection has 128 requests in these folders, under `postman/collections/Factory+/` in this folder (`postman/postman/collections/Factory+/` from the repository root):
 
@@ -16,19 +16,19 @@ The collection has 128 requests in these folders, under `postman/collections/Fac
 | `cluster-manager` | 7 | The Cluster Manager at `clusters.<baseUrl>` |
 | `i3x` | 23 | i3X 1.0: namespaces, types, objects and subscriptions |
 
-There are no requests yet for Data Access, Gateway Depot, User Admin or the MetaDB. Services such as the historians and Edge Agents speak only MQTT and have no HTTP API.
+Services such as the historians and Edge Agents speak only MQTT and have no HTTP API, so the collection has no requests for them.
 
 ## Before you begin
 
 - An ACS install at v6.0.0 or later, with `openid.enabled: true` (the default). Earlier releases do not accept Keycloak tokens.
-- A Factory+ user name and password on that install. See [Manage users and permissions](../docs/guides/access/manage-users-and-permissions.md).
+- A Factory+ user name and password on that install. [Manage users and permissions](../docs/guides/access/manage-users-and-permissions.md) shows how to create a user and set a password.
 - Postman.
 
 ## Open the collection
 
-The collection is stored in Postman's file format for collections kept in a Git repository: one YAML file per request, with the collection settings in `postman/collections/Factory+/.resources/definition.yaml`. There is no single JSON file to import. Open it with Postman's support for working from a local copy of a repository, pointed at your clone of this repository.
+The collection is stored in Postman's file format for collections kept in a Git repository: one YAML file per request, with the collection settings in `postman/collections/Factory+/.resources/definition.yaml`. There is no single JSON file to import. Open the collection with Postman's support for working from a local copy of a repository, and point Postman at your clone of this repository.
 
-## Point it at your install
+## Point the collection at your install
 
 1. Open the collection's **Variables**.
 2. Set `scheme` to `https`, or `http` if your install has `acs.secure: false`.
@@ -58,11 +58,11 @@ Every request inherits the collection's token, so open a request and send it. Fi
 ## Known gaps
 
 - Six requests in the `i3x` folder use single-object routes, such as `GET /v1/objects/:elementId`, that i3X 1.0 does not serve. They return `404`. Use the bulk routes instead, for example `POST /v1/objects/list` and `POST /v1/objects/value`.
-- The collection does not cover Data Access, Gateway Depot, User Admin or the MetaDB.
+- The collection has no requests yet for Data Access, Gateway Depot, User Admin or the MetaDB.
 
 ## Change the collection
 
-Edits you make in Postman, while it works from your clone of this repository, become changes to the YAML files, which you commit like any other change. Please keep:
+While Postman works from your clone of this repository, your edits in Postman become changes to the YAML files. Commit them like any other change, and keep:
 
 - OAuth 2.0 at collection level, rather than on each request.
 - The `{{scheme}}://<service>.{{domain}}<path>` URL pattern.
@@ -70,5 +70,4 @@ Edits you make in Postman, while it works from your clone of this repository, be
 
 ## Related
 
-- [Call the ACS APIs](../docs/guides/access/call-the-apis.md)
 - [Authentication reference](../docs/reference/authentication.md)

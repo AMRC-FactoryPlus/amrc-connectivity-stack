@@ -1,6 +1,6 @@
 # Factory+ PostgreSQL client (JavaScript)
 
-`@amrc-factoryplus/pg-client` is the database layer that the ACS services which keep their data in PostgreSQL use, which are Auth, ConfigDB and the Directory. It adds query logging, transactions with retries, a schema version check and recovery from dead connections on top of [`node-postgres`](https://node-postgres.com/).
+`@amrc-factoryplus/pg-client` is the database layer for the ACS services that keep their data in PostgreSQL: Auth, ConfigDB and the Directory. The library adds query logging, transactions with retries, a schema version check and recovery from dead connections on top of [`node-postgres`](https://node-postgres.com/).
 
 | | |
 |---|---|
@@ -63,25 +63,25 @@ await db.txn({ isolation: "serializable" }, async query => {
 
 - `await db.init()` checks the schema version, if one was given, and returns the `DB`.
 - `await db.query(sql, params)` runs one query on a connection from the pool and returns the `node-postgres` result.
-- `await db.txn(opts, work)` begins a transaction, calls `work(query)`, and commits when `work` returns, or rolls back if it throws. `opts` can override `isolation`, `readonly` and `deferrable` and can be left out (`db.txn(work)`). A serialization failure (SQLSTATE `40001`) runs `work` again on a new transaction, up to four times in all. So `work` must be safe to repeat.
+- `await db.txn(opts, work)` begins a transaction, calls `work(query)`, and commits when `work` returns, or rolls back if it throws. `opts` can override `isolation`, `readonly` and `deferrable` and can be left out (`db.txn(work)`). A serialization failure (SQLSTATE `40001`) runs `work` again on a new transaction, up to four times in all, so `work` must be safe to repeat.
 - `db.pool` is the `node-postgres` pool, for anything else, such as a listening connection.
 
 The module also exports `Pg` (the native `node-postgres` module, or the JavaScript one without the bindings) and `is_connection_error(err)`.
 
 ## Connection recovery
 
-A connection which fails is never reused. `DB.query` and `DB.txn` hand a client back to the pool with the error whenever a query fails for any reason other than an ordinary SQL error, and the pool closes it. The next query opens a new connection.
+The library never reuses a connection that has failed. Whenever a query fails for any reason other than an ordinary SQL error, `DB.query` and `DB.txn` hand the client back to the pool with the error, and the pool closes the connection. The next query opens a new connection.
 
-A server which vanishes without closing its connections (a node reboot, a network partition) sends no error at all, so two timeouts turn silence into a failure:
+A server that vanishes without closing its connections (a node reboot, a network partition) sends no error at all, so the library uses timeouts to turn silence into a failure:
 
 | Option | Environment variable | Default | Meaning |
 |---|---|---|---|
 | `connect_timeout` | `PG_CONNECT_TIMEOUT_MS` | 30000 | How long to wait for a connection, new or from the pool |
 | `query_timeout` | `PG_QUERY_TIMEOUT_MS` | 60000 | How long to wait for the reply to one query |
 
-Both are in milliseconds and 0 means wait for ever. A service which runs a single query for longer than a minute needs a larger `query_timeout`.
+Both timeouts are in milliseconds, and 0 means wait for ever. A service that runs a single query for longer than a minute needs a larger `query_timeout`.
 
-`DB.txn` starts again on a new connection when `begin` fails on a dead one. It does not repeat a transaction which fails part way through.
+`DB.txn` starts again on a new connection when `begin` fails on a dead one. `DB.txn` does not repeat a transaction that fails part way through.
 
 If the server refuses the connection or its name does not resolve, the library logs the failure and tries again every 10 seconds, so a service started before its database waits for it.
 
@@ -98,9 +98,8 @@ npm install --no-package-lock
 PGHOST=localhost PGUSER=postgres PGPASSWORD=... PGDATABASE=postgres npm test
 ```
 
-CI runs these tests, against a PostgreSQL server, in `acs-configdb-tests.yaml` whenever this library or ConfigDB changes. [Testing](../../docs/development/testing.md) has the details.
+In CI, `acs-configdb-tests.yaml` runs these tests against a PostgreSQL server whenever this library or ConfigDB changes. [Testing](../../docs/development/testing.md) covers running the database tests locally.
 
 ## Related
 
 - [Shared libraries](../../docs/development/libraries.md): the other libraries in `lib/`.
-- [Testing](../../docs/development/testing.md): running the database tests locally.

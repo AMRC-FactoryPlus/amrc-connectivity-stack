@@ -1,6 +1,6 @@
 # Factory+ service client (Python)
 
-`amrc.factoryplus.service_client` is a Python client for the Factory+ services that ACS runs. It finds each service through the Directory, signs in with Kerberos or a password, and wraps the parts of the Auth, ConfigDB, Directory and Cluster Manager APIs that the Python services in ACS need.
+`amrc.factoryplus.service_client` is a Python client for the Factory+ services that ACS runs. The client finds each service through the Directory and signs in with Kerberos or a password. The library wraps the parts of the Auth, ConfigDB, Directory and Cluster Manager APIs that the Python services in ACS need.
 
 | | |
 |---|---|
@@ -10,7 +10,7 @@
 | Package | `amrc.factoryplus.service_client` |
 | Published | Not published. Install it from this repository. |
 
-`acs-user-admin` and `acs-krb-keys-operator` use it. It was taken out of `acs-krb-keys-operator` so that both could share it, and it covers less than the [JavaScript service client](../js-service-client/README.md), which is the main client library. Add to it what a Python service needs.
+`acs-user-admin` and `acs-krb-keys-operator` use the library. The code was taken out of `acs-krb-keys-operator` so that both services could share it. The Python library covers less than the [JavaScript service client](../js-service-client/README.md), which is the main client library. When a Python service needs more, add it to this library.
 
 ## Install
 
@@ -23,11 +23,11 @@ The package is not on PyPI. In this repository, depend on it by path, as `acs-us
 
 The Dockerfiles of `acs-user-admin` and `acs-krb-keys-operator` copy the library into the image from the `lib` build context and install it with pip from `requirements.txt`.
 
-It depends on `requests`, `requests-cache` and `requests-kerberos`.
+The library depends on `requests`, `requests-cache` and `requests-kerberos`.
 
 ## Usage
 
-This prints the name of every device in ConfigDB:
+The following script prints the name of every device in ConfigDB:
 
 ```python
 import os
@@ -42,7 +42,7 @@ for uuid in fplus.configdb.class_members(uuids.Class.Device):
     print(uuid, info and info.get("name"))
 ```
 
-Run it with `DIRECTORY_URL` set to the Directory of your install, for example `https://directory.acs.example.com`, and either `SERVICE_USERNAME` and `SERVICE_PASSWORD` or a Kerberos ticket from `kinit`.
+Run the script with `DIRECTORY_URL` set to the Directory of your install, for example `https://directory.acs.example.com`, and either `SERVICE_USERNAME` and `SERVICE_PASSWORD` or a Kerberos ticket from `kinit`.
 
 ## Options
 
@@ -56,7 +56,7 @@ Pass options as keyword arguments, or pass `env=os.environ` to read them from th
 | `root_principal` | `ROOT_PRINCIPAL` | Read from the environment and kept in the options. Nothing in the library uses it. |
 | | `VERBOSE` | Any value that is not empty sets the library's logger to `DEBUG`. |
 
-The client signs in to each service once, at its `/token` route, and sends the token it gets back on later requests. It asks for a new token when a service answers 401.
+The client signs in to each service once, at its `/token` route, and sends the token it gets back on later requests. The client asks for a new token when a service answers 401.
 
 ## API
 
@@ -88,6 +88,5 @@ The tests in `tests/` use `pytest` with mocks and need no cluster. No CI workflo
 
 ## Related
 
-- [Factory+ service client (JavaScript)](../js-service-client/README.md): the main client library, with the full set of services.
 - [Call the ACS APIs](../../docs/guides/access/call-the-apis.md): signing in from a workstation.
 - [Shared libraries](../../docs/development/libraries.md): the other libraries in `lib/`.

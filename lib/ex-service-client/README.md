@@ -1,6 +1,6 @@
 # Factory+ service client (Elixir)
 
-`FPlus` is the client for Factory+ services that Elixir services in ACS use. It signs in with Kerberos, connects to the MQTT broker and calls the HTTP services, and this page is for developers writing an Elixir service.
+`FPlus` is the Factory+ service client for Elixir services in ACS. The client signs in with Kerberos, connects to the MQTT broker and calls the HTTP services.
 
 | | |
 |---|---|
@@ -10,16 +10,18 @@
 | Package | Mix project `:fplus`, module `FPlus` |
 | Published | Not published to Hex. Use it from this repository by path or by git. |
 
-`acs-ingest` uses it. Services in this repository depend on it by path, which also brings in the [Sparkplug library](../ex-sparkplug/README.md) and the [kerlberos fork](../erl-kerlberos/FORK.md):
+`acs-ingest` uses the client. A service in this repository depends on the client by path:
 
 ```elixir
 {:fplus, path: "../lib/ex-service-client"}
 ```
 
-An application outside this repo takes all three from git. The client
-refers to the other two by relative path, which doesn't exist in its
-checkout, so declare them alongside it with `override: true`, at the
-same ref:
+The path dependency also brings in the [Sparkplug library](../ex-sparkplug/README.md), which decodes the payloads the client receives, and the [kerlberos fork](../erl-kerlberos/FORK.md), the Kerberos library with the patches ACS carries.
+
+An application outside this repository takes all three from git. The
+client refers to the Sparkplug library and kerlberos by relative paths
+that don't exist in the application's checkout, so declare the two
+alongside the client with `override: true`, at the same ref:
 
 ```elixir
 @acs "https://github.com/AMRC-FactoryPlus/amrc-connectivity-stack.git"
@@ -30,7 +32,7 @@ same ref:
 {:kerlberos, git: @acs, ref: @ref, sparse: "lib/erl-kerlberos", manager: :rebar3, override: true}
 ```
 
-## Using it
+## Use the client
 
 Add the whole client to the application's supervision tree, reading its
 options from the environment ACS pods are given (`DIRECTORY_URL`,
@@ -45,11 +47,12 @@ children = [
 :ok = FPlus.CmdEsc.rebirth(FPlus.http(MyApp.FPlus), %{group: "Site_1", node: "Edge_1"})
 ```
 
-This starts `FPlus.Credentials`, `FPlus.HTTP` and `FPlus.MQTT`. The
-principal comes from the keytab, and the MQTT broker from the Directory
-unless `MQTT_URL` is set. `CONFIGDB_URL` and `AUTHN_URL` override the
-Directory too. `mqtt: false` leaves MQTT out. The sections below
-describe each part, which can also be started on its own.
+The `FPlus` child starts `FPlus.Credentials`, `FPlus.HTTP` and
+`FPlus.MQTT`. The principal comes from the keytab. The client finds the
+MQTT broker through the Directory unless `MQTT_URL` is set, and
+`CONFIGDB_URL` and `AUTHN_URL` override the Directory in the same way.
+Setting `mqtt: false` leaves MQTT out. Each part can also be started
+on its own, as the sections below show.
 
 ## Design
 
@@ -62,18 +65,18 @@ describe each part, which can also be started on its own.
   run in the caller's process. They are named after the JS client's
   methods.
 
-## What it covers
+## What the client covers
 
-- **Credentials** (`FPlus.Credentials`): Kerberos login from a keytab
+- Credentials (`FPlus.Credentials`): Kerberos login from a keytab
   or a password, renewal before the TGT expires, service-ticket caching,
   and the GSS-API tokens that authenticate to a service.
-- **MQTT** (`FPlus.MQTT`): an MQTT 5 connection to the broker,
+- MQTT (`FPlus.MQTT`): an MQTT 5 connection to the broker,
   authenticated with Kerberos, with subscriptions that survive
   reconnects.
-- **HTTP** (`FPlus.HTTP`): requests to Factory+ services, with service
+- HTTP (`FPlus.HTTP`): requests to Factory+ services, with service
   discovery through the Directory and bearer tokens from Kerberos, plus
   `FPlus.Directory` and `FPlus.CmdEsc` (rebirth requests).
-- **The whole client** (`FPlus`): one child spec, with options from the
+- The whole client (`FPlus`): one child spec, with options from the
   environment.
 
 ## Credentials
@@ -91,17 +94,17 @@ children = [
 :ok = FPlus.Credentials.verify(context, reply)
 ```
 
-The process logs in after it starts, so a KDC that is down doesn't stop
-the application starting, and `initiate/4` returns `{:error, :unavailable}`
-until it has logged in. Each token can be used once, so make a new one
-for every connection attempt.
+The `FPlus.Credentials` process logs in after it starts, so a KDC that
+is down doesn't stop the application starting. Until the process has
+logged in, `initiate/4` returns `{:error, :unavailable}`. Each token can
+be used once, so make a new one for every connection attempt.
 
 Without the `:kdc` option, kerlberos finds the KDC from `KRB5_CONFIG`
-(as ACS pods set it), or `/etc/krb5.conf`, and asks DNS only when those
-name no KDC, as MIT Kerberos does. It sends to the KDC by TCP first
-when `udp_preference_limit` says to, as ACS's `krb5.conf` does. Both
-are patches in the fork, which its [FORK.md](../erl-kerlberos/FORK.md)
-lists.
+(as ACS pods set it) or `/etc/krb5.conf`. Like MIT Kerberos, kerlberos
+asks DNS only when those files name no KDC. When `udp_preference_limit`
+says to, as ACS's `krb5.conf` does, kerlberos sends to the KDC by TCP
+first. Both behaviours are patches in the fork, and the fork's
+[FORK.md](../erl-kerlberos/FORK.md) lists them.
 
 ## MQTT
 
@@ -122,10 +125,12 @@ receive do
 end
 ```
 
-The connection is made after the process starts. Each attempt
+`FPlus.MQTT` connects after the process starts. Each attempt
 authenticates with a fresh token and checks the broker's reply before
-the connection is used. Failed attempts and dropped connections are
-retried with backoff. Subscriptions are held in a registry owned by the
+the connection is used, and the process retries failed attempts and
+dropped connections with backoff.
+
+Subscriptions are held in a registry owned by the
 subscribing processes, so they are made again on every reconnect and end
 when the subscriber exits. Messages are delivered at QoS 0. Publishing is
 QoS 0 only for now, and subscriptions aren't removed from the broker
@@ -152,28 +157,31 @@ children = [
   FPlus.HTTP.request(MyApp.HTTP, FPlus.Service.configdb(), :get, "v1/app")
 ```
 
-`FPlus.HTTP.request/5` finds the service through the Directory, gets a
-bearer token from the service's `/token` endpoint and makes the request
-in the calling process, and decodes JSON responses. The token exchange
-authenticates with Kerberos (`Negotiate`) and checks the service's
-reply. Service URLs and tokens are cached, each fetched once at a time
-however many callers ask, and a refused token is replaced and the
-request retried once. Requests go through a Finch pool.
+`FPlus.HTTP.request/5` finds the service through the Directory and
+gets a bearer token from the service's `/token` endpoint. The function
+then makes the request in the calling process and decodes JSON
+responses. The token exchange authenticates with Kerberos (`Negotiate`)
+and checks the service's reply.
+
+The client caches service URLs and tokens, and fetches each one only
+once at a time however many callers ask. When a service refuses a
+token, the client replaces the token and retries the request once.
+Requests go through a Finch pool.
 
 ## Building
 
-- **Kerberos** comes from the in-tree kerlberos fork
+- Kerberos comes from the in-tree kerlberos fork
   (`lib/erl-kerlberos`), which Mix builds with rebar3. Install rebar3
   for Mix once with `mix local.rebar`.
-- **MQTT** is emqtt. emqtt lists `quicer`, a QUIC library built from
-  Microsoft's msquic with cmake, as a hard dependency, though it only
-  uses it for MQTT over QUIC. `mix.exs` sets `BUILD_WITHOUT_QUIC` and
+- MQTT comes from emqtt. emqtt lists `quicer`, a QUIC library built
+  from Microsoft's msquic with cmake, as a hard dependency, though emqtt
+  only uses `quicer` for MQTT over QUIC. `mix.exs` sets `BUILD_WITHOUT_QUIC` and
   stubs `quicer`, so building needs no cmake. Services that depend on
   this project get the same automatically.
-- **Known advisory:** emqtt pulls in `cowlib` 2.21.0 and `gun` 2.7.0,
+- Known advisory: emqtt pulls in `cowlib` 2.21.0 and `gun` 2.7.0,
   which have CVE-2026-43966 (medium, HTTP response splitting). emqtt
-  only uses them for MQTT over WebSocket, which this client does not
-  use. Update them when a fixed release appears.
+  only uses the two for MQTT over WebSocket, which this client does not
+  use. Update `cowlib` and `gun` when a fixed release appears.
 
 ## Development
 
@@ -185,12 +193,13 @@ mix credo
 ```
 
 Tests tagged `:acs_local` need a running ACS install on the same
-machine, so they are excluded by default. They log in as `admin` with
-its password and as `sv1warehouse` from its keytab, authenticate to the
-broker, and receive the cluster's Sparkplug traffic. `sv1warehouse` is
-the Sparkplug historian's principal, so its `KerberosKey` and keytab
-exist only while `historians.sparkplug.enabled` is on, which is the
-default. The tests expect the install to have these settings:
+machine, so they are excluded by default. These tests log in as
+`admin` with its password and as `sv1warehouse` from its keytab, then
+authenticate to the broker and receive the cluster's Sparkplug traffic.
+
+`sv1warehouse` is the Sparkplug historian's principal, so its
+`KerberosKey` and keytab exist only while `historians.sparkplug.enabled`
+is on. The chart turns the Sparkplug historian on by default. The tests expect the install to have these settings:
 
 - Base domain `acs.localhost` and realm `ACS.LOCALHOST`, with the
   Directory at `http://directory.acs.localhost/`.
@@ -214,9 +223,9 @@ rm /tmp/sv1warehouse.keytab
 ```
 
 The first Kerberos login can take about 10 seconds. With the `:kdc`
-option the tests use, kerlberos tries the KDC over UDP first, and a
-local cluster that only exposes the KDC over TCP makes it wait for the
-UDP attempt to time out. Later logins take milliseconds. In a cluster,
+option that the tests use, kerlberos tries the KDC over UDP first, so a
+local cluster that only exposes the KDC over TCP makes kerlberos wait
+for the UDP attempt to time out. Later logins take milliseconds. In a cluster,
 the `krb5.conf` that ACS provides has kerlberos use TCP.
 
 CI runs the format check, credo, a compile with warnings as errors and
@@ -224,7 +233,5 @@ the tests in `elixir.yaml`.
 
 ## Related
 
-- [Sparkplug B library (Elixir)](../ex-sparkplug/README.md): decodes the Sparkplug payloads this client receives.
-- [kerlberos fork](../erl-kerlberos/FORK.md): the Kerberos library and the patches ACS carries.
 - [Factory+ service client (JavaScript)](../js-service-client/README.md): the main client library, which this one names its functions after.
 - [Authentication](../../docs/reference/authentication.md): how ACS services sign in.

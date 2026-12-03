@@ -6,18 +6,18 @@
      status, its update rate, a sparkline of the last ten minutes and
      when it last sent. The page calls flash() on each update. -->
 <template>
-  <div class="grid gap-3 grid-cols-[repeat(auto-fill,minmax(16rem,1fr))]">
+  <div class="grid gap-3 grid-cols-[repeat(auto-fill,minmax(20rem,1fr))]">
     <article v-for="row in rows" :key="row.uuid" :ref="el => set_ref(row.uuid, el)"
         class="flex flex-col gap-3 rounded-lg border px-4 pt-4 pb-3 transition-colors duration-700"
         :class="CARD[row.status]">
       <div class="flex items-center justify-between">
         <StatusDot :status="row.status" :still="paused"/>
         <span class="text-xs text-slate-500" :title="`${row.count} updates since you opened this page`">
-          <span class="text-base font-semibold text-slate-900 tabular-nums">{{ row.rate }}</span> /min
+          <span class="text-base font-semibold text-slate-900 tabular-nums">{{ row.rate_text }}</span> /min
         </span>
       </div>
       <div class="min-w-0">
-        <h3 class="text-base font-semibold leading-tight line-clamp-1" :title="row.name">
+        <h3 class="text-base font-semibold leading-tight line-clamp-2 break-words" :title="row.name">
           <RouterLink :to="row.explorer" class="hover:underline">{{ row.name }}</RouterLink>
         </h3>
         <p class="mt-1 text-xs text-slate-500 line-clamp-1" :title="row.location">{{ row.location }}</p>
@@ -28,7 +28,7 @@
             :class="BAR[row.status]" :style="{ height: h }"></span>
       </div>
       <div class="flex justify-between gap-2 border-t border-slate-100 pt-2.5 text-xs text-slate-500">
-        <span class="tabular-nums">{{ row.count }} since opened</span>
+        <span class="tabular-nums">{{ row.count_text }} since opened</span>
         <span class="tabular-nums whitespace-nowrap">{{ row.ago }}</span>
       </div>
     </article>

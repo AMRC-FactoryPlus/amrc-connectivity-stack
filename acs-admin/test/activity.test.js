@@ -9,8 +9,8 @@
 import { describe, it, expect } from 'vitest'
 
 import {
-  KEEP_MS, MAX_TIMES, STALE_MS, Status,
-  ago, buckets, new_stats, prune, rate, record, seen_at, status_of,
+  KEEP_MS, MAX_TIMES, RATE_WINDOW_MS, STALE_MS, Status,
+  ago, buckets, compact, new_stats, prune, rate, record, seen_at, status_of,
 } from '../src/lib/activity.js'
 
 const T = 1_800_000_000_000
@@ -24,12 +24,19 @@ function steady (every, span, now = T) {
 }
 
 describe('rate', () => {
-  it('counts the updates in the last minute', () => {
-    expect(rate(steady(2 * S, 5 * 60 * S), T)).toBe(30)
+  it('scales the updates in the last 5 s to a minute', () => {
+    expect(RATE_WINDOW_MS).toBe(5 * S)
+    expect(rate(steady(S, 5 * 60 * S), T)).toBe(60)
+    expect(rate(steady(S / 2, 5 * 60 * S), T)).toBe(120)
   })
 
-  it('is 0 for a device that has not sent for a minute', () => {
-    expect(rate(steady(2 * S, 60 * S, T - 2 * 60 * S), T)).toBe(0)
+  it('drops to 0 once a device has been silent for 5 s', () => {
+    expect(rate(steady(S, 60 * S, T - 6 * S), T)).toBe(0)
+  })
+
+  it('leaves out updates after now, so a paused page stays still', () => {
+    const st = steady(S, 60 * S)
+    expect(rate(st, T - 10 * S)).toBe(60)
   })
 })
 
@@ -106,6 +113,14 @@ describe('keeping history', () => {
     for (let i = 0; i < MAX_TIMES + 10; i++) record(st, T + i)
     expect(st.times).toHaveLength(MAX_TIMES)
     expect(st.times[0]).toBe(T + 10)
+  })
+})
+
+describe('compact', () => {
+  it('shortens counts over a thousand', () => {
+    expect(compact(624)).toBe('624')
+    expect(compact(2143)).toBe('2.1K')
+    expect(compact(15_200)).toBe('15.2K')
   })
 })
 

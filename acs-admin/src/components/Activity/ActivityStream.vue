@@ -8,21 +8,16 @@
 <template>
   <aside aria-label="Live stream" class="flex min-w-0 flex-col overflow-hidden rounded-lg border bg-white">
     <div class="flex flex-col gap-2.5 border-b px-4 py-3">
-      <div class="flex items-center justify-between gap-2">
-        <h3 class="text-base font-semibold">Live stream</h3>
-        <span class="text-xs text-slate-500">{{ paused ? 'Paused' : 'Newest first' }}</span>
-      </div>
-      <div class="flex flex-wrap items-center gap-2 text-sm text-slate-600">
-        Showing
-        <span v-if="device" class="inline-flex h-7 items-center gap-1 rounded-full bg-slate-900 pl-3 pr-1 font-semibold text-white">
+      <h3 class="text-base font-semibold">Live stream</h3>
+      <div v-if="device" class="flex flex-wrap items-center gap-2 text-sm text-slate-600">
+        <span class="inline-flex h-7 items-center gap-1 rounded-full bg-slate-900 pl-3 pr-1 font-semibold text-white">
           {{ device.name }}
           <button type="button" class="inline-flex size-5 items-center justify-center rounded-full text-slate-300 hover:bg-slate-700"
               aria-label="Show all devices" @click="$emit('select', null)">
             <i class="fa-solid fa-xmark text-[10px]" aria-hidden="true"></i>
           </button>
         </span>
-        <strong v-else class="text-slate-900">all devices</strong>
-        <RouterLink v-if="device" :to="device.explorer" class="ml-auto text-xs font-medium text-slate-700 underline">
+        <RouterLink :to="device.explorer" class="ml-auto text-xs font-medium text-slate-700 underline">
           Open in Explorer
         </RouterLink>
       </div>
@@ -40,7 +35,8 @@
     </div>
 
     <ol class="min-h-0 flex-1 overflow-y-auto">
-      <li v-for="e in events" :key="e.key" class="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-2.5 border-b border-slate-100 px-4 py-2">
+      <li v-for="e in events" :key="e.key" class="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-2.5 border-b border-slate-100 px-4 py-2"
+          :class="{ arrived: e.fresh }">
         <time class="pt-px font-mono text-xs text-slate-500">{{ e.time }}</time>
         <div class="min-w-0">
           <div class="truncate text-sm font-semibold">{{ e.device }}</div>
@@ -67,11 +63,26 @@ export default {
     device: { type: Object, default: null },
     /* Its current values: [{ id, name, value, quality }]. */
     points: { type: Array, default: () => [] },
-    /* [{ key, time, device, points: [{ id, name, value, quality }], more }] */
+    /* [{ key, time, fresh, device, points: [{ id, name, value, quality }], more }]
+     * `fresh` updates flash green as they come in. */
     events: { type: Array, required: true },
-    paused: { type: Boolean, default: false },
   },
 
   emits: ['select'],
 }
 </script>
+
+<style scoped>
+.arrived {
+  animation: arrived 0.8s ease-out;
+}
+
+@keyframes arrived {
+  from { background-color: rgb(220 252 231); }
+  to { background-color: transparent; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .arrived { animation: none; }
+}
+</style>

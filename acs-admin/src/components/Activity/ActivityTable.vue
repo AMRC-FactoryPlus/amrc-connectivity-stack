@@ -36,7 +36,7 @@
             </div>
           </td>
           <td class="px-3.5 py-2.5 text-right tabular-nums" :title="`${row.count} updates since you opened this page`">
-            <strong>{{ row.rate }}</strong><span class="text-slate-500">/min</span>
+            <strong>{{ row.rate_text }}</strong><span class="text-slate-500">/min</span>
           </td>
           <td class="whitespace-nowrap px-3.5 py-2.5 text-right text-xs text-slate-600 tabular-nums">{{ row.ago }}</td>
         </tr>

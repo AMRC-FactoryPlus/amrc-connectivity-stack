@@ -7,7 +7,7 @@
  *
  * The page keeps one of these per device, outside Vue's reactivity, as
  * a busy i3X stream sends many updates a second. The page redraws once
- * a second from them instead. Everything here is plain functions
+ * soon after each update, and once a second, from them instead. Everything here is plain functions
  * of the stats and the time, so the page and the tests share them. */
 
 /** How long to keep message times. The sparkline's ten minutes. */
@@ -18,6 +18,12 @@ export const STALE_MS = 5 * 60_000
 
 /** No device is quiet before this, however fast it usually sends. */
 export const QUIET_MIN_MS = 30_000
+
+/** The rate counts updates over this window and scales it to a
+ * minute, so it follows a device that speeds up or stops within
+ * seconds. A device that sends less often than this reads 0 or 12
+ * by turns. */
+export const RATE_WINDOW_MS = 5_000
 
 /** Most message times kept for one address, so a very busy device
  * can't take all the memory. */
@@ -73,15 +79,25 @@ export function prune (stats, now) {
   if (i) stats.times.splice(0, i)
 }
 
-function count_since (times, from) {
+/* Times in (from, to]. Times after `to` are left out, so a paused
+ * page stays still. */
+function count_between (times, from, to) {
   let n = 0
-  for (let i = times.length - 1; i >= 0 && times[i] > from; i--) n++
+  for (let i = times.length - 1; i >= 0 && times[i] > from; i--)
+    if (times[i] <= to) n++
   return n
 }
 
-/** Updates in the last minute. */
+const COMPACT = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 })
+
+/** A count in a few characters: 2143 is 2.1K. */
+export function compact (n) {
+  return COMPACT.format(n)
+}
+
+/** Updates a minute, from the last RATE_WINDOW_MS. */
 export function rate (stats, now) {
-  return count_since(stats.times, now - 60_000)
+  return Math.round(count_between(stats.times, now - RATE_WINDOW_MS, now) * 60_000 / RATE_WINDOW_MS)
 }
 
 /**

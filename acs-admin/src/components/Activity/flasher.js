@@ -5,7 +5,7 @@
 /* Colour an element for a moment when its device sends. This touches
  * the element's classes directly rather than going through Vue, as a
  * busy i3X stream sends many updates a second and the page redraws
- * only once a second. */
+ * at most five times a second. */
 
 export class Flasher {
   constructor () {
@@ -19,17 +19,13 @@ export class Flasher {
     else this.els.delete(id)
   }
 
-  /* Add `cls` to the element for `ms`. A new flash on the same element
-   * replaces the old one. The element should carry `duration-700` and a
-   * transition, so the colour comes at once and fades out. */
+  /* Add `cls` to the element for `ms`. While it is lit, further flashes
+   * are dropped, so a device that sends many times a second blinks
+   * rather than staying lit. The element should carry `duration-700`
+   * and a transition, so the colour comes at once and fades out. */
   flash (id, cls, ms) {
     const el = this.els.get(id)
-    if (!el) return
-    const old = this.timers.get(id)
-    if (old) {
-      clearTimeout(old.timer)
-      el.classList.remove(...old.cls)
-    }
+    if (!el || this.timers.has(id)) return
     const classes = cls.split(' ')
     el.classList.remove('duration-700')
     el.classList.add(...classes)

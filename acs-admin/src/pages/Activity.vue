@@ -1,5 +1,5 @@
 <!--
-  - Copyright (c) University of Sheffield AMRC 2025.
+  - Copyright (c) University of Sheffield AMRC 2026.
   -->
 
 <!-- Live Activity: every device i3X shows the user, and how it is
@@ -9,8 +9,11 @@
      Both views read from i3X alone: the devices and their ISA-95 paths,
      the names of their data points, their values, and a subscription
      that streams each change. i3X shows each person only the devices
-     they may read. Update times are kept outside Vue's reactivity and
-     the page redraws once a second (lib/activity.js). -->
+     they may read. A device shows once it sends an update after the
+     page opens, as the MQTT page did, so the page lists what is
+     sending now. Update times are kept outside Vue's reactivity, and the
+     page redraws soon after each update and once a second
+     (lib/activity.js). -->
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -22,10 +25,10 @@ import StatusDot from '@components/Activity/StatusDot.vue'
 import { useI3xClient, REL } from '@/composables/useI3xClient.js'
 import { useI3xLive } from '@/composables/useI3xLive.js'
 import { serviceClientReady } from '@store/useServiceClientReady.js'
-import { devices_from_tree, path_label, HAS_CHILDREN, ISA95_LEVEL_TYPE } from '@/lib/datasets/i3x-devices.js'
+import { devices_from_tree, path_label, HAS_CHILDREN, ISA95_LEVEL_TYPE, NO_PATH } from '@/lib/datasets/i3x-devices.js'
 import { apply_items, device_points, device_status, format_value, leaf_owners } from '@/lib/home/device-data.js'
 import {
-  Status, STATUS_LABEL, ago, buckets, clock, new_stats, prune, rate, record, seen_at, status_of,
+  Status, STATUS_LABEL, ago, buckets, clock, compact, new_stats, prune, rate, record, seen_at, status_of,
 } from '@/lib/activity.js'
 
 const VIEWS = [
@@ -33,6 +36,7 @@ const VIEWS = [
   { key: 'table', label: 'Table', icon: 'table-list' },
 ]
 const VIEW_KEY = 'acs-admin.activity.view'
+const STREAM_KEY = 'acs-admin.activity.stream'
 
 /* i3X takes this many ids in one bulk call. */
 const PER_CALL = 500
@@ -48,12 +52,12 @@ const SORT = 5 * 1000
 const MAX_EVENTS = 500
 const SHOW_EVENTS = 60
 const SHOW_POINTS = 3
-/* More locations than this get a menu, not a row of chips. */
-const MAX_CHIPS = 8
 
+/* A short blink, so a device that sends often blinks often rather than
+ * staying lit. */
 const FLASH = {
-  cards: ['!bg-green-50 !border-green-300', 600],
-  table: ['shadow-[inset_3px_0_0_#22c55e]', 800],
+  cards: ['!bg-green-100 !border-green-400', 180],
+  table: ['shadow-[inset_3px_0_0_#22c55e]', 180],
 }
 
 const route = useRoute()
@@ -68,6 +72,7 @@ const devices = shallowRef(null)
 const error = ref(null)
 const now = ref(Date.now())
 const paused = ref(false)
+const show_stream = ref(localStorage.getItem(STREAM_KEY) !== 'hidden')
 const place = ref('all')
 const selected = ref(null)
 const order = shallowRef([])
@@ -75,7 +80,7 @@ const cards = ref(null)
 const table = ref(null)
 
 /* Outside reactivity: these change with every update, and the page
- * reads them on its once-a-second redraw. */
+ * reads them when it redraws. */
 let values = new Map()
 let owners = new Map()
 let children = new Map()
@@ -113,9 +118,29 @@ const live = useI3xLive(items => {
     }
   }
   if (events.length > MAX_EVENTS) events.splice(0, events.length - MAX_EVENTS)
+  redraw_soon()
 }, { maxDepth: 0, name: 'ACS Admin Live Activity', tag: 'activity' })
 
+/* Updates come many a second. Redraw on the next frame, once for all
+ * that arrive before it, so the page moves with the stream. The 1 s
+ * tick still runs, so the times move on while nothing arrives. A hidden
+ * tab has no frames, so it does no work. */
+let redraw = null
+function redraw_soon () {
+  if (redraw || paused.value) return
+  redraw = requestAnimationFrame(() => {
+    redraw = null
+    if (!paused.value) now.value = Date.now()
+  })
+}
+
 const explorer = uuid => ({ path: '/explorer', query: { object: uuid } })
+
+/* The ISA-95 path starts at the enterprise, which every device shares.
+ * The site is the level under it, and the location leaves the
+ * enterprise out. */
+const site_of = path => path?.[1] ?? path?.[0] ?? NO_PATH
+const location_of = path => path?.length > 1 ? path.slice(1).join(' / ') : path_label(path)
 
 const rows = computed(() => {
   const t = now.value
@@ -125,27 +150,34 @@ const rows = computed(() => {
     return {
       uuid: d.uuid,
       name: d.name,
-      location: path_label(d.path),
+      site: site_of(d.path),
+      location: location_of(d.path),
       explorer: explorer(d.uuid),
       status: status_of(st, t, state === 'offline'),
       rate: rate(st, t),
       count: st.count,
+      rate_text: compact(rate(st, t)),
+      count_text: compact(st.count),
       ago: ago(st.last == null ? null : t - st.last),
     }
   })
 })
 
+/* Devices that have sent since the page opened. The rest stay hidden. */
+const heard = computed(() => rows.value.filter(r => r.count > 0))
+
 const places = computed(() => {
   const counts = new Map()
-  for (const r of rows.value) counts.set(r.location, (counts.get(r.location) ?? 0) + 1)
-  return [...counts.keys()].sort().map(p => ({ key: p, label: p, n: counts.get(p) }))
+  for (const r of heard.value) counts.set(r.site, (counts.get(r.site) ?? 0) + 1)
+  return [...counts.keys()].sort((a, b) => (a === NO_PATH) - (b === NO_PATH) || a.localeCompare(b))
+    .map(p => ({ key: p, label: p, n: counts.get(p) }))
 })
 
 /* In rate order, as last sorted, with a sparkline each. */
 const shown = computed(() => {
   const rank = new Map(order.value.map((u, i) => [u, i]))
-  const list = rows.value
-    .filter(r => place.value === 'all' || r.location === place.value)
+  const list = heard.value
+    .filter(r => place.value === 'all' || r.site === place.value)
     .sort((a, b) => (rank.get(a.uuid) ?? Infinity) - (rank.get(b.uuid) ?? Infinity) || a.name.localeCompare(b.name))
   const bars = list.map(r => buckets(stats_of(r.uuid), now.value))
   const max = Math.max(1, ...bars.flat())
@@ -156,13 +188,14 @@ const shown = computed(() => {
 })
 
 const summary = computed(() => {
-  const n = s => rows.value.filter(r => r.status === s).length
+  const n = s => heard.value.filter(r => r.status === s).length
   return {
-    total: rows.value.length,
-    parts: [Status.Live, Status.Quiet, Status.Stale, Status.Offline, Status.NoData]
+    total: heard.value.length,
+    silent: rows.value.length - heard.value.length,
+    parts: [Status.Live, Status.Quiet, Status.Stale, Status.Offline]
       .map(s => ({ status: s, n: n(s), label: STATUS_LABEL[s].toLowerCase() }))
       .filter(p => p.n || p.status === Status.Live),
-    rate: rows.value.reduce((t, r) => t + r.rate, 0),
+    rate: compact(heard.value.reduce((t, r) => t + r.rate, 0)),
   }
 })
 
@@ -189,6 +222,7 @@ const stream = computed(() => {
     out.push({
       key: e.key,
       time: clock(e.t),
+      fresh: t - e.t < 500,
       device: by.get(e.uuid)?.name ?? e.uuid.slice(0, 8),
       points: e.items.slice(0, SHOW_POINTS).map(it => ({
         id: it.elementId, name: point_name(it.elementId), value: format_value(it.value), quality: it.quality,
@@ -203,6 +237,11 @@ function set_view (v) {
   view.value = v
   localStorage.setItem(VIEW_KEY, v)
   router.replace({ query: { ...route.query, view: v } })
+}
+
+function toggle_stream () {
+  show_stream.value = !show_stream.value
+  localStorage.setItem(STREAM_KEY, show_stream.value ? 'shown' : 'hidden')
 }
 
 function sort_rows () {
@@ -260,17 +299,24 @@ async function load_values (uuids) {
   }
 }
 
+/* The page shows once it has the devices and their values. The point
+ * names, which only the stream and the current values use, follow in
+ * the background: they take a bulk call for each level of every
+ * device's schema. */
 async function follow () {
   const list = await load_devices()
   if (gone) return
   const uuids = list.map(d => d.uuid)
-  await load_trees(uuids)
   await load_values(uuids)
   if (gone) return
   devices.value = list
   now.value = Date.now()
   if (!order.value.length) sort_rows()
   await live.watch(uuids)
+  if (gone) return
+  load_trees(uuids)
+    .then(() => { now.value = Date.now() })
+    .catch(e => console.warn('Live Activity: point names did not load from i3X', e))
 }
 
 let tick = null
@@ -306,6 +352,7 @@ onBeforeUnmount(() => {
   clearInterval(tick)
   clearInterval(sorter)
   clearInterval(repair)
+  cancelAnimationFrame(redraw)
 })
 </script>
 
@@ -323,18 +370,29 @@ onBeforeUnmount(() => {
             </button>
           </div>
           <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-slate-600">
-            <span><strong class="text-slate-900 tabular-nums">{{ summary.total }}</strong> devices</span>
+            <span><strong class="text-slate-900 tabular-nums">{{ summary.total }}</strong> sending</span>
             <span v-for="p in summary.parts" :key="p.status" class="inline-flex items-center gap-1.5">
               <StatusDot :status="p.status" still hide_label/>
               <strong class="text-slate-900 tabular-nums">{{ p.n }}</strong> {{ p.label }}
             </span>
             <span><strong class="text-slate-900 tabular-nums">{{ summary.rate }}</strong> updates a minute</span>
+            <span v-if="summary.silent" class="text-slate-500"
+                title="Devices that have sent nothing since you opened this page are left out">
+              {{ summary.silent }} silent, hidden
+            </span>
           </div>
         </div>
-        <Button variant="outline" size="sm" class="h-9 gap-2" @click="paused = !paused">
-          <i :class="paused ? 'fa-solid fa-play' : 'fa-solid fa-pause'" class="text-xs" aria-hidden="true"></i>
-          {{ paused ? 'Resume' : 'Pause' }}
-        </Button>
+        <div class="flex items-center gap-2">
+          <Button v-if="view === 'table'" variant="outline" size="sm" class="h-9 gap-2" :aria-pressed="show_stream"
+              @click="toggle_stream">
+            <i :class="show_stream ? 'fa-solid fa-eye-slash' : 'fa-solid fa-eye'" class="text-xs" aria-hidden="true"></i>
+            {{ show_stream ? 'Hide stream' : 'Show stream' }}
+          </Button>
+          <Button variant="outline" size="sm" class="h-9 gap-2" @click="paused = !paused">
+            <i :class="paused ? 'fa-solid fa-play' : 'fa-solid fa-pause'" class="text-xs" aria-hidden="true"></i>
+            {{ paused ? 'Resume' : 'Pause' }}
+          </Button>
+        </div>
       </div>
 
       <p v-if="error" role="alert" class="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{{ error }}</p>
@@ -347,35 +405,30 @@ onBeforeUnmount(() => {
         You can see these devices but not their live values. Ask an administrator for i3X access to them.
       </p>
 
-      <template v-if="places.length > 1">
-        <div v-if="places.length <= MAX_CHIPS" role="group" aria-label="Filter by location" class="flex flex-wrap gap-2">
-          <button v-for="c in [{ key: 'all', label: 'All locations', n: rows.length }, ...places]" :key="c.key"
-              type="button" :aria-pressed="place === c.key"
-              class="inline-flex h-8 items-center gap-2 rounded-full border px-3 text-sm transition-colors"
-              :class="place === c.key ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'"
-              @click="place = c.key">
-            {{ c.label }}
-            <span class="text-xs tabular-nums" :class="place === c.key ? 'text-slate-300' : 'text-slate-500'">{{ c.n }}</span>
-          </button>
-        </div>
-        <label v-else class="flex items-center gap-2 text-sm text-slate-600">
-          Location
-          <select v-model="place" class="h-9 rounded-md border bg-white px-2 text-sm text-slate-900">
-            <option value="all">All locations ({{ rows.length }})</option>
-            <option v-for="p in places" :key="p.key" :value="p.key">{{ p.label }} ({{ p.n }})</option>
-          </select>
-        </label>
-      </template>
+      <div v-if="places.length > 1 || place !== 'all'" role="group" aria-label="Filter by site" class="flex flex-wrap gap-2">
+        <button v-for="c in [{ key: 'all', label: 'All sites', n: heard.length }, ...places]" :key="c.key"
+            type="button" :aria-pressed="place === c.key"
+            class="inline-flex h-8 items-center gap-2 rounded-full border px-3 text-sm transition-colors"
+            :class="place === c.key ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'"
+            @click="place = c.key">
+          {{ c.label }}
+          <span class="text-xs tabular-nums" :class="place === c.key ? 'text-slate-300' : 'text-slate-500'">{{ c.n }}</span>
+        </button>
+      </div>
 
       <p v-if="!rows.length && !error" class="rounded-lg border px-4 py-10 text-center text-sm text-slate-500">
         i3X shows you no devices.
+      </p>
+      <p v-else-if="!shown.length && !error" class="rounded-lg border px-4 py-10 text-center text-sm text-slate-500">
+        {{ paused ? 'Paused.' : 'Waiting for a device to send.' }}
+        None of your {{ rows.length }} devices has sent an update since you opened this page.
       </p>
       <ActivityCards v-else-if="view === 'cards'" ref="cards" :rows="shown" :paused="paused"/>
       <div v-else class="flex flex-wrap items-start gap-4">
         <ActivityTable ref="table" class="flex-[999_1_36rem] min-w-0" :rows="shown" :selected="selected" :paused="paused"
             @select="selected = $event"/>
-        <ActivityStream class="flex-[1_1_22rem] lg:sticky lg:top-0 lg:max-h-[calc(100vh-7rem)]"
-            :device="picked" :points="picked_points" :events="stream" :paused="paused"
+        <ActivityStream v-if="show_stream" class="flex-[1_1_22rem] lg:sticky lg:top-0 lg:max-h-[calc(100vh-7rem)]"
+            :device="picked" :points="picked_points" :events="stream"
             @select="selected = $event"/>
       </div>
     </div>

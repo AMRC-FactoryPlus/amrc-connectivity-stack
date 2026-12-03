@@ -122,6 +122,31 @@ const seed = () => {
   const surface = new URL(window.location.hash.slice(1), window.location.origin)
     .searchParams.get('surface') ?? ''
 
+  /* The Datasets fixtures, for the datasets surfaces and for the nav
+   * surface on the Datasets page. */
+  const seed_datasets = () => {
+    const ds = useDatasetsStore()
+    ds.start = async () => {}
+    ds.stop = () => {}
+    Object.assign(ds, {
+      metadataReady: true, structureReady: true, statusReady: true,
+      i3xLevels: dsfx.levels, i3xDevices: dsfx.i3xDevices, i3xReady: true, status: dsfx.status,
+    })
+    stub(useDeviceStore(), dsfx.configdb)
+    stub(useNodeStore(), [])
+    stub(useISA95Store(), dsfx.vocabulary)
+    const i3x = dsfx.make_i3x()
+    const prefix = '/preview-i3x/'
+    homefx.serve_stream(prefix, i3x.items)
+    s.client = {
+      service_url: async () => new URL(prefix, window.location.origin).toString(),
+      Fetch: { fetch: i3x.fetch, service_token: async () => 'preview' },
+      DataAccess: dsfx.data_access,
+      Directory: { fetch: async () => [404] },
+      ConfigDB: {},
+    }
+  }
+
   /* The navigation for one user: `acl` is none, empty, device, root
    * or loading (nav-fixtures.js). Root also sees the cluster tree.
    * Home, the Visualiser and Live Activity run on home-fixtures.js: i3X shows the one
@@ -161,8 +186,11 @@ const seed = () => {
       Directory: { fetch: async () => [404] },
       ConfigDB: {},
     }
+    // The real Datasets pages and ⌘K search, on the Datasets fixtures.
+    if (query.get('page') === 'datasets') seed_datasets()
     return
   }
+
   /* The edge cluster page, with its Delete cluster button. `delete` and
    * `reporting` are described in cluster-fixtures.js. */
   if (surface === 'edge-cluster') {
@@ -206,28 +234,9 @@ const seed = () => {
    * to CNC-05's spindle with three metrics pinned; `fresh=1` starts
    * with nothing open and nothing pinned. */
   if (surface.startsWith('datasets')) {
-    const ds = useDatasetsStore()
-    ds.start = async () => {}
-    ds.stop = () => {}
-    Object.assign(ds, {
-      metadataReady: true, structureReady: true, statusReady: true,
-      i3xLevels: dsfx.levels, i3xDevices: dsfx.i3xDevices, i3xReady: true, status: dsfx.status,
-    })
-    stub(useDeviceStore(), dsfx.configdb)
-    stub(useNodeStore(), [])
-    stub(useISA95Store(), dsfx.vocabulary)
     useAccessStore().check = navfx.USERS.root.check()
     useAccessStore().start = async () => {}
-    const i3x = dsfx.make_i3x()
-    const prefix = '/preview-i3x/'
-    homefx.serve_stream(prefix, i3x.items)
-    s.client = {
-      service_url: async () => new URL(prefix, window.location.origin).toString(),
-      Fetch: { fetch: i3x.fetch, service_token: async () => 'preview' },
-      DataAccess: dsfx.data_access,
-      Directory: { fetch: async () => [404] },
-      ConfigDB: {},
-    }
+    seed_datasets()
     return
   }
 

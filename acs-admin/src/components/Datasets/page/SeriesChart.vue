@@ -18,6 +18,7 @@ import { GridComponent, TooltipComponent } from 'echarts/components'
 import { CanvasRenderer } from 'echarts/renderers'
 import { fmt_time } from '@/lib/datasets/model.js'
 import { y_range, gap_joins } from '@/lib/datasets/series.js'
+import { useTheme } from '@/composables/useTheme.js'
 
 use([CanvasRenderer, LineChart, GridComponent, TooltipComponent])
 
@@ -37,6 +38,12 @@ const props = defineProps({
 
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 const num = v => typeof v === 'number' ? (Math.abs(v) >= 1000 ? v.toFixed(0) : +v.toPrecision(4)) : v
+
+const theme = useTheme()
+// The line's ink: near-black in light, matching --foreground; near-white
+// in dark, for the same reason. ECharts options are plain JS, not CSS, so
+// they can't read the --foreground token directly.
+const line_color = computed(() => theme.resolvedTheme.value === 'dark' ? '#f1f5f9' : '#0f172a')
 
 const option = computed(() => ({
   animation: false,
@@ -62,8 +69,8 @@ const option = computed(() => ({
     showSymbol: props.rows.length < 3,
     symbolSize: 3,
     connectNulls: false,
-    lineStyle: { color: '#0f172a', width: 1.25 },
-    itemStyle: { color: '#0f172a' },
+    lineStyle: { color: line_color.value, width: 1.25 },
+    itemStyle: { color: line_color.value },
     emphasis: { disabled: true },
   }, {
     // Gaps, joined faintly so the line reads on.
@@ -73,7 +80,7 @@ const option = computed(() => ({
     showSymbol: false,
     connectNulls: false,
     silent: true,
-    lineStyle: { color: '#0f172a', width: 1.25, opacity: 0.35, type: 'dashed' },
+    lineStyle: { color: line_color.value, width: 1.25, opacity: 0.35, type: 'dashed' },
     emphasis: { disabled: true },
     tooltip: { show: false },
   }],

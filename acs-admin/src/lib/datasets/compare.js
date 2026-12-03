@@ -167,7 +167,10 @@ export function fmt_hmm (ms) {
  * Line styles
  * ------------------------------------------------------------------ */
 
-// Slate shades and dash patterns, so runs differ without colour.
+// Slate shades and dash patterns, so runs differ without colour. Dark
+// mode's shades are the same ink-weight hierarchy inverted (near-white
+// down to mid-grey), not a separate palette, so a run's dash pattern
+// means the same thing in both themes.
 export const LINE_STYLES = [
     { color: '#0f172a', type: 'solid',  dash: null },
     { color: '#64748b', type: [6, 3],   dash: '6 3' },
@@ -175,9 +178,17 @@ export const LINE_STYLES = [
     { color: '#334155', type: [10, 3, 2, 3], dash: '10 3 2 3' },
 ]
 
+export const LINE_STYLES_DARK = [
+    { color: '#f1f5f9', type: 'solid',  dash: null },
+    { color: '#94a3b8', type: [6, 3],   dash: '6 3' },
+    { color: '#64748b', type: [2, 2],   dash: '2 2' },
+    { color: '#cbd5e1', type: [10, 3, 2, 3], dash: '10 3 2 3' },
+]
+
 /** The style of the i-th run. Past four, styles repeat lighter. */
-export function line_style (i) {
-    const base = LINE_STYLES[i % LINE_STYLES.length]
-    const round = Math.floor(i / LINE_STYLES.length)
+export function line_style (i, dark = false) {
+    const styles = dark ? LINE_STYLES_DARK : LINE_STYLES
+    const base = styles[i % styles.length]
+    const round = Math.floor(i / styles.length)
     return { ...base, opacity: Math.max(0.35, 1 - round * 0.3) }
 }

@@ -46,7 +46,7 @@
         </thead>
         <tbody>
           <tr v-for="(row, i) in runRows" :key="row.uuid" class="border-b border-border last:border-0">
-            <td class="px-4 py-2.5"><LineSwatch :line-style="line_style(i)"/></td>
+            <td class="px-4 py-2.5"><LineSwatch :line-style="line_style(i, theme.resolvedTheme.value === 'dark')"/></td>
             <td class="px-4 py-2.5 max-w-xs">
               <RouterLink v-if="row.r" :to="`/datasets/${row.uuid}`" class="block truncate font-medium text-foreground hover:underline" :title="row.name">
                 {{ row.name }}
@@ -130,6 +130,7 @@
 <script setup>
 import { ref, reactive, computed, watch, markRaw, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { useTheme } from '@/composables/useTheme.js'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import TagChips from '@/components/Datasets/TagChips.vue'
@@ -153,6 +154,7 @@ import {
 const ds = useDatasetsStore()
 const route = useRoute()
 const router = useRouter()
+const theme = useTheme()
 
 /* Hide what the user's ACL can't do. */
 const access = useAccessStore()
@@ -304,7 +306,7 @@ const lines = computed(() => {
     if (!s || !is_numeric(s) || !r?.from) return
     out.push({
       name: display_name(r),
-      style: line_style(i),
+      style: line_style(i, theme.resolvedTheme.value === 'dark'),
       pairs: downsample(align(s.points, Date.parse(r.from)), 2000),
     })
   })

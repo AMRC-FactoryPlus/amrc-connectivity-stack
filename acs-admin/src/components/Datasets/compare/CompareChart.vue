@@ -16,6 +16,7 @@ import { LineChart } from 'echarts/charts'
 import { GridComponent, TooltipComponent, DataZoomComponent } from 'echarts/components'
 import { CanvasRenderer } from 'echarts/renderers'
 import { fmt_hmm } from '@/lib/datasets/compare.js'
+import { useTheme } from '@/composables/useTheme.js'
 
 use([CanvasRenderer, LineChart, GridComponent, TooltipComponent, DataZoomComponent])
 
@@ -31,6 +32,13 @@ const props = defineProps({
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 const num = v => typeof v === 'number' ? (Math.abs(v) >= 1000 ? v.toFixed(0) : +v.toPrecision(4)) : v
 
+const theme = useTheme()
+// Matches main.css's --muted-foreground/--border, light and dark: ECharts
+// options are plain JS, not CSS, so they can't read the tokens directly.
+const axis_text = computed(() => theme.resolvedTheme.value === 'dark' ? '#888888' : '#64748b')
+const axis_line = computed(() => theme.resolvedTheme.value === 'dark' ? '#333333' : '#e2e8f0')
+const split_line = computed(() => theme.resolvedTheme.value === 'dark' ? '#1a1a1a' : '#f1f5f9')
+
 const option = computed(() => ({
   animation: false,
   grid: { left: 56, right: 24, top: 28, bottom: 40 },
@@ -40,18 +48,18 @@ const option = computed(() => ({
     name: 'Time since start',
     nameLocation: 'middle',
     nameGap: 26,
-    nameTextStyle: { color: '#64748b', fontSize: 12 },
-    axisLabel: { formatter: v => fmt_hmm(v), color: '#64748b' },
-    axisLine: { lineStyle: { color: '#e2e8f0' } },
+    nameTextStyle: { color: axis_text.value, fontSize: 12 },
+    axisLabel: { formatter: v => fmt_hmm(v), color: axis_text.value },
+    axisLine: { lineStyle: { color: axis_line.value } },
     splitLine: { show: false },
   },
   yAxis: {
     type: 'value',
     scale: true,
     name: props.unit || '',
-    nameTextStyle: { color: '#64748b', fontSize: 12 },
-    axisLabel: { color: '#64748b' },
-    splitLine: { lineStyle: { color: '#f1f5f9' } },
+    nameTextStyle: { color: axis_text.value, fontSize: 12 },
+    axisLabel: { color: axis_text.value },
+    splitLine: { lineStyle: { color: split_line.value } },
   },
   tooltip: {
     trigger: 'axis',

@@ -76,8 +76,9 @@ export function useCassetteDecks () {
     .map(d => {
       const node = nodes.data.find(n => n.uuid === d.deviceInformation?.node)
       const addr = node?.sparkplugAddress
-      const address = addr
-        ? `${addr.group_id}/${addr.node_id}/${d.deviceInformation.sparkplugName}`
+      /* The Edge Agent publishes the device under its name. */
+      const address = addr && d.name
+        ? `${addr.group_id}/${addr.node_id}/${d.name}`
         : null
       const schema = schemas.data
         .find(sc => sc.uuid === d.deviceInformation?.schema)

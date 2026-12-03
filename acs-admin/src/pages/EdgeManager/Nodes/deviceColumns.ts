@@ -104,9 +104,10 @@ export const deviceColumns: ColumnDef<Device>[] = [
         header: () => null,
         cell: ({row}) => {
             const addr = row.original._nodeAddress
-            const sparkplugName = row.original.deviceInformation?.sparkplugName
-            if (!addr || !sparkplugName) return null
-            const addressStr = `${addr.group_id}/${addr.node_id}/${sparkplugName}`
+            /* The Edge Agent publishes the device under its name. */
+            const deviceId = row.original.name
+            if (!addr || !deviceId) return null
+            const addressStr = `${addr.group_id}/${addr.node_id}/${deviceId}`
             return h(RebirthButton, {
                 address: addressStr,
                 name: row.original.name,

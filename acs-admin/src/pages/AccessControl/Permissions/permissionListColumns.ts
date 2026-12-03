@@ -40,7 +40,7 @@ export const columns: ColumnDef<Permission>[] = [
         }),
 
         cell: ({row}) => {
-            return h('span', {class: 'max-w-[500px] truncate text-gray-500'}, row.getValue('class'))
+            return h('span', {class: 'max-w-[500px] truncate text-muted-foreground'}, row.getValue('class'))
         },
         filterFn: (row, id, value) => {
             return value.includes(row.getValue(id))
@@ -54,7 +54,7 @@ export const columns: ColumnDef<Permission>[] = [
         }),
 
         cell: ({row}) => {
-            return h('span', {class: 'max-w-[500px] truncate text-gray-500'}, row.getValue('uuid'))
+            return h('span', {class: 'max-w-[500px] truncate text-muted-foreground'}, row.getValue('uuid'))
         },
         filterFn: (row, id, value) => {
             return value.includes(row.getValue(id))

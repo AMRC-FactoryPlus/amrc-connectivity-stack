@@ -33,7 +33,7 @@ export const columns: ColumnDef<Principal>[] = [
         cell: ({row}) => {
             return h('div', {class: 'max-w-[500px] truncate'}, [
                 h('div', {class: 'max-w-[500px] truncate font-medium'}, row.getValue('name')),
-                h('div', {class: 'max-w-[500px] truncate text-gray-400'}, row.original.class?.name ?? "UNKNOWN"),
+                h('div', {class: 'max-w-[500px] truncate text-muted-foreground'}, row.original.class?.name ?? "UNKNOWN"),
             ])
         },
         filterFn: (row, id, value) => {
@@ -48,7 +48,7 @@ export const columns: ColumnDef<Principal>[] = [
         }),
 
         cell: ({row}) => {
-            return h('span', {class: 'max-w-[500px] truncate text-gray-500'}, row.getValue('uuid'))
+            return h('span', {class: 'max-w-[500px] truncate text-muted-foreground'}, row.getValue('uuid'))
         },
         filterFn: (row, id, value) => {
             return value.includes(row.getValue(id))

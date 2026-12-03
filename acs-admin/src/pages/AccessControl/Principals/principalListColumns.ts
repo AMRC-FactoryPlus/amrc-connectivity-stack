@@ -63,7 +63,7 @@ export const columns: ColumnDef<PrincipalMapping>[] = [{
         // kerberos name; show a muted placeholder rather than a blank.
         return krb
             ? h('span', {class: 'max-w-[500px] truncate font-medium'}, krb)
-            : h('span', {class: 'max-w-[500px] truncate italic text-gray-400'}, 'No identity')
+            : h('span', {class: 'max-w-[500px] truncate italic text-muted-foreground'}, 'No identity')
     },
     filterFn: (row, id, value) => {
         return value.includes(row.getValue(id))
@@ -76,7 +76,7 @@ export const columns: ColumnDef<PrincipalMapping>[] = [{
     }),
 
     cell: ({row}) => {
-        return h('span', {class: 'max-w-[500px] truncate text-gray-500'}, row.getValue('uuid'))
+        return h('span', {class: 'max-w-[500px] truncate text-muted-foreground'}, row.getValue('uuid'))
     },
     filterFn: (row, id, value) => {
         return value.includes(row.getValue(id))

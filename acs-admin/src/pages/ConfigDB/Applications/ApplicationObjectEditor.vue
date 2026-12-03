@@ -46,7 +46,7 @@
             <div class="font-semibold text-xl">{{object.name}}</div>
           </div>
           <Button title="Go to object" size="xs" class="flex items-center justify-center gap-2 mr-2" @click="goToObject" variant="ghost">
-            <i class="fa-solid fa-external-link text-gray-400 dark:text-slate-500"></i>
+            <i class="fa-solid fa-external-link text-muted-foreground"></i>
           </Button>
         </div>
         <div class="space-y-4 p-4">

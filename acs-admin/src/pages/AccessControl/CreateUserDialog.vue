@@ -32,7 +32,7 @@
             v-model="v$.principal.$model"
             :v="v$.principal"
         />
-        <p class="text-xs text-gray-500 dark:text-slate-400">The Kerberos realm is added for you</p>
+        <p class="text-xs text-muted-foreground">The Kerberos realm is added for you</p>
       </div>
       <div class="flex flex-col gap-1">
         <label class="text-sm font-medium">Password</label>
@@ -48,7 +48,7 @@
             <i class="fa-solid fa-arrows-rotate"></i>
           </Button>
         </div>
-        <Copyable v-if="isGeneratedPassword" :text="password" class="text-xs text-gray-500 dark:text-slate-400">
+        <Copyable v-if="isGeneratedPassword" :text="password" class="text-xs text-muted-foreground">
           Generated: <span class="font-mono">{{ password }}</span> (click to copy)
         </Copyable>
       </div>

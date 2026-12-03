@@ -30,7 +30,7 @@ export const columns: ColumnDef<ApplicationMapping>[] = [{
     cell: ({row}) => {
         return h('div', {class: 'max-w-[500px] truncate'}, [
             h('div', {class: 'max-w-[500px] truncate font-medium'}, row.getValue('name')),
-            h('div', {class: 'max-w-[500px] truncate text-gray-400'}, row.original.uuid ?? "UNKNOWN")
+            h('div', {class: 'max-w-[500px] truncate text-muted-foreground'}, row.original.uuid ?? "UNKNOWN")
         ])
     },
     filterFn: (row, id, value) => {
@@ -46,7 +46,7 @@ export const columns: ColumnDef<ApplicationMapping>[] = [{
     cell: ({row}) => {
         return h('div', {class: 'max-w-[500px] truncate'}, [
             h('div', {class: 'max-w-[500px] truncate font-medium'}, row.getValue('class')),
-            h('div', {class: 'max-w-[500px] truncate text-gray-400'}, row.original.class?.uuid ?? "UNKNOWN")
+            h('div', {class: 'max-w-[500px] truncate text-muted-foreground'}, row.original.class?.uuid ?? "UNKNOWN")
         ])
     },
     filterFn: (row, id, value) => {

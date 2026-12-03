@@ -114,7 +114,7 @@ function handleDelete() {
       <DropdownMenuGroup v-if="canRemove">
         <DropdownMenuItem @click="handleDelete" class="cursor-pointer">
           <div class="flex items-center justify-center gap-2">
-            <i class="fa-solid fa-fw fa-trash text-red-500 dark:text-red-400"></i>
+            <i class="fa-solid fa-fw fa-trash text-destructive"></i>
             Revoke Permission
           </div>
         </DropdownMenuItem>

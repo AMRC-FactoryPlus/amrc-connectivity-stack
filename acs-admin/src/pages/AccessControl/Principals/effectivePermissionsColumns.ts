@@ -37,7 +37,7 @@ export const columns: ColumnDef<EffectivePermission>[] = [{
     cell: ({row}) => {
         return h('div', {class: 'max-w-[500px] truncate'}, [
             h('div', {class: 'max-w-[500px] truncate font-medium'}, row.getValue('permission')),
-            h('div', {class: 'max-w-[500px] truncate text-gray-400'}, row.original.permission?.class?.name ?? "UNKNOWN")
+            h('div', {class: 'max-w-[500px] truncate text-muted-foreground'}, row.original.permission?.class?.name ?? "UNKNOWN")
         ])
     },
 }, {
@@ -56,7 +56,7 @@ export const columns: ColumnDef<EffectivePermission>[] = [{
         }
         return h('div', {class: 'max-w-[500px] truncate'}, [
             h('div', {class: 'max-w-[500px] truncate font-medium'}, row.getValue('target')),
-            h('div', {class: 'max-w-[500px] truncate text-gray-400'}, row.original.target?.class?.name ?? "UNKNOWN")
+            h('div', {class: 'max-w-[500px] truncate text-muted-foreground'}, row.original.target?.class?.name ?? "UNKNOWN")
         ])
     },
 }]

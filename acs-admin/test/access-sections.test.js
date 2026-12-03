@@ -82,7 +82,7 @@ MINIMAL.edge_node = [
 const keys = c => nav_sections(c).map(s => s.key)
 
 /* Sections with the same rule, which always show together. */
-const SAME_RULE = { activity: 'explorer', explorer: 'activity' }
+const SAME_RULE = { activity: 'datasets', datasets: 'activity' }
 const NAV = Sections.filter(s => s.nav !== false).map(s => s.key)
 
 describe('navigation sections', () => {

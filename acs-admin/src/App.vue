@@ -23,14 +23,14 @@
         </div>
         <div class="flex items-center justify-center gap-1">
           <button v-if="can_explore" type="button" @click="open_search"
-              class="mr-2 hidden h-9 w-56 items-center gap-2 rounded-md border bg-white px-3 text-sm text-slate-400 hover:bg-slate-50 sm:flex">
+              class="mr-2 hidden h-9 w-56 items-center gap-2 rounded-md border bg-white px-3 text-sm text-slate-400 hover:bg-slate-50 sm:flex dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-800">
             <i class="fa-solid fa-magnifying-glass text-xs"></i>
             <span>Search devices</span>
-            <kbd class="ml-auto rounded border bg-slate-50 px-1.5 font-sans text-[11px] text-slate-500">{{ search_keys }}</kbd>
+            <kbd class="ml-auto rounded border bg-slate-50 px-1.5 font-sans text-[11px] text-slate-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">{{ search_keys }}</kbd>
           </button>
           <Button title="Toggle fullscreen" variant="ghost" size="icon" @click="l.toggleFullscreen"><i class="fa-solid fa-expand"></i></Button>
-          <Badge variant="outline" class="ml-2 gap-1 font-mono font-medium text-slate-700" title="ACS version">
-            <span class="text-slate-400">ACS</span>{{ acs_version.replace(/^\((.*)\)$/, '$1') }}
+          <Badge variant="outline" class="ml-2 gap-1 font-mono font-medium text-slate-700 dark:border-slate-700 dark:text-slate-300" title="ACS version">
+            <span class="text-slate-400 dark:text-slate-500">ACS</span>{{ acs_version.replace(/^\((.*)\)$/, '$1') }}
           </Badge>
         </div>
       </header>

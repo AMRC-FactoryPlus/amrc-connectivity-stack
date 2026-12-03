@@ -9,8 +9,8 @@
 import { describe, it, expect } from 'vitest'
 
 import {
-  KEEP_MS, MAX_TIMES, RATE_WINDOW_MS, STALE_MS, Status,
-  ago, buckets, compact, new_stats, prune, rate, record, seen_at, status_of,
+  KEEP_MS, MAX_TIMES, RATE_WINDOW_MS, SERIES_STEPS, STALE_MS, Status,
+  ago, buckets, compact, new_stats, nice_max, prune, rate, rate_series, record, seen_at, status_of,
 } from '../src/lib/activity.js'
 
 const T = 1_800_000_000_000
@@ -107,6 +107,42 @@ describe('buckets', () => {
     const st = new_stats()
     record(st, T + 5 * S)
     expect(buckets(st, T).every(n => n === 0)).toBe(true)
+  })
+})
+
+describe('rate_series', () => {
+  it('adds up each group of devices, every 5 s for ten minutes, ending with their rates', () => {
+    const north = [steady(S, 15 * 60 * S), steady(S / 2, 15 * 60 * S)]
+    const south = [steady(2 * S, 15 * 60 * S)]
+    const out = rate_series(new Map([['North', north], ['South', south]]), T, T - 60 * 60 * S)
+    expect(out.get('North')).toHaveLength(SERIES_STEPS)
+    expect(SERIES_STEPS * RATE_WINDOW_MS).toBe(KEEP_MS)
+    expect(out.get('North').at(-1)).toBe(rate(north[0], T) + rate(north[1], T))
+    expect(out.get('South').at(-1)).toBe(rate(south[0], T))
+    expect(out.get('North').every(v => v === 180)).toBe(true)
+  })
+
+  it('leaves empty the steps that started before the stream did', () => {
+    const st = new_stats()
+    for (let t = T - 12 * S; t <= T; t += S) record(st, t)
+    const out = rate_series(new Map([['Site', [st]]]), T, T - 12 * S - 1).get('Site')
+    expect(out.slice(0, -2).every(v => v === null)).toBe(true)
+    expect(out.slice(-2)).toEqual([60, 60])
+  })
+
+  it('is all empty before any update', () => {
+    const out = rate_series(new Map([['Site', [new_stats()]]]), T, null).get('Site')
+    expect(out.every(v => v === null)).toBe(true)
+  })
+})
+
+describe('nice_max', () => {
+  it('rounds up to a near round number', () => {
+    expect(nice_max(2412)).toBe(2500)
+    expect(nice_max(5064)).toBe(6000)
+    expect(nice_max(6100)).toBe(8000)
+    expect(nice_max(180)).toBe(200)
+    expect(nice_max(0)).toBe(10)
   })
 })
 

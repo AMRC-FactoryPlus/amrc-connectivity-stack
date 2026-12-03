@@ -21,6 +21,7 @@ import { Button } from '@components/ui/button'
 import ActivityCards from '@components/Activity/ActivityCards.vue'
 import ActivityTable from '@components/Activity/ActivityTable.vue'
 import ActivityStream from '@components/Activity/ActivityStream.vue'
+import ActivityRate from '@components/Activity/ActivityRate.vue'
 import { query_with } from '@/lib/display-query.js'
 import { useI3xClient, REL } from '@/composables/useI3xClient.js'
 import { useI3xLive } from '@/composables/useI3xLive.js'
@@ -28,7 +29,8 @@ import { serviceClientReady } from '@store/useServiceClientReady.js'
 import { devices_from_tree, path_label, HAS_CHILDREN, ISA95_LEVEL_TYPE, NO_PATH } from '@/lib/datasets/i3x-devices.js'
 import { apply_items, device_points, device_status, format_value, leaf_owners } from '@/lib/home/device-data.js'
 import {
-  RATE_WINDOW_MS, ago, buckets, clock, compact, new_stats, prune, rate, record, seen_at, status_of,
+  RATE_WINDOW_MS, SERIES_STEPS, SERIES_STEP_MS,
+  ago, buckets, clock, compact, new_stats, prune, rate, rate_series, record, seen_at, status_of,
 } from '@/lib/activity.js'
 
 const VIEWS = [
@@ -54,6 +56,9 @@ const SORT = RATE_WINDOW_MS
 const MAX_EVENTS = 500
 const SHOW_EVENTS = 60
 const SHOW_POINTS = 3
+/* Sites the rate graph draws a band each for. With more, the busiest
+ * keep theirs and the rest share one as Other sites. */
+const GRAPH_SITES = 5
 
 /* A short blink, so a device that sends often blinks often rather than
  * staying lit. */
@@ -90,6 +95,9 @@ const order = shallowRef([])
  * has none yet, at first or when it first sends, gets one worked out
  * at each redraw from the updates since the stream started. */
 const rates = shallowRef(new Map())
+/* Each site's updates a minute over the last ten minutes, for the
+ * graph, worked out with the rates. `end` is when the last step ends. */
+const series = shallowRef({ end: null, sites: new Map() })
 const cards = ref(null)
 const table = ref(null)
 
@@ -205,6 +213,33 @@ const shown = computed(() => {
   }))
 })
 
+/* Updates a minute from every device that has sent, and the graph's
+ * bands: one a site, in the order of the chips, the first at the
+ * bottom. */
+const total = computed(() => heard.value.reduce((n, r) => n + r.rate, 0))
+const bands = computed(() => {
+  const empty = () => new Array(SERIES_STEPS).fill(null)
+  const all = places.value.map(p => ({
+    key: p.key,
+    label: p.label,
+    values: series.value.sites.get(p.key) ?? empty(),
+    rate: heard.value.filter(r => r.site === p.key).reduce((n, r) => n + r.rate, 0),
+  }))
+  if (all.length <= GRAPH_SITES) return all
+  const keep = new Set(all.slice().sort((a, b) => b.rate - a.rate).slice(0, GRAPH_SITES - 1).map(b => b.key))
+  const rest = all.filter(b => !keep.has(b.key))
+  return [...all.filter(b => keep.has(b.key)), {
+    key: 'other', label: `${rest.length} other sites`, other: true,
+    rate: rest.reduce((n, b) => n + b.rate, 0),
+    values: empty().map((_, i) => rest.every(b => b.values[i] == null) ? null
+      : rest.reduce((n, b) => n + (b.values[i] ?? 0), 0)),
+  }]
+})
+
+function pick_site (key) {
+  place.value = place.value === key ? 'all' : key
+}
+
 const picked = computed(() => rows.value.find(r => r.uuid === selected.value) ?? null)
 
 const point_name = id => names.get(id) ?? id.slice(0, 8)
@@ -279,6 +314,12 @@ function rerate () {
   if (started == null) return
   const t = Date.now()
   rates.value = new Map([...stats].filter(([, st]) => st.count).map(([u, st]) => [u, rate(st, t, started)]))
+  const groups = new Map()
+  for (const r of heard.value) {
+    if (!groups.has(r.site)) groups.set(r.site, [])
+    groups.get(r.site).push(stats_of(r.uuid))
+  }
+  series.value = { end: t, sites: rate_series(groups, t, started) }
   sort_rows()
 }
 
@@ -450,9 +491,12 @@ onBeforeUnmount(() => {
       <div v-else class="flex flex-wrap items-start gap-4">
         <ActivityTable ref="table" class="flex-[999_1_36rem] min-w-0" :rows="shown" :selected="selected" :paused="paused"
             @select="selected = $event"/>
-        <ActivityStream v-if="show_stream" class="flex-[1_1_22rem] lg:sticky lg:top-0 lg:max-h-[calc(100vh-7rem)]"
-            :device="picked" :points="picked_points" :events="stream"
-            @select="selected = $event"/>
+        <div v-if="show_stream" class="flex min-w-0 flex-[1_1_22rem] flex-col gap-4 lg:sticky lg:top-0 lg:max-h-[calc(100vh-7rem)]">
+          <ActivityRate class="shrink-0" :bands="bands" :total="total" :place="place"
+              :end="series.end" :step="SERIES_STEP_MS" @pick="pick_site"/>
+          <ActivityStream class="min-h-64 flex-1" :device="picked" :points="picked_points" :events="stream"
+              @select="selected = $event"/>
+        </div>
       </div>
     </div>
     <div v-else role="status"

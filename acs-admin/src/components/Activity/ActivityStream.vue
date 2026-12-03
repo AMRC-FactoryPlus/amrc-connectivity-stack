@@ -82,7 +82,9 @@ export default {
   to { background-color: transparent; }
 }
 
-:global(.dark) .arrived {
+/* Scoped, so .arrived gets this component's attribute and .dark is
+ * the page's, from App.vue. */
+.dark .arrived {
   animation-name: arrived-dark;
 }
 

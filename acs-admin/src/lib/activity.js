@@ -155,6 +155,47 @@ export function buckets (stats, now, n = 20, size = 30_000) {
   return out
 }
 
+/** Steps in the message rate graph, and how long each is: ten
+ * minutes, at the rate's own 5 s. */
+export const SERIES_STEPS = 120
+export const SERIES_STEP_MS = RATE_WINDOW_MS
+
+/**
+ * Updates a minute for each group of devices, oldest first, in
+ * SERIES_STEPS steps of SERIES_STEP_MS ending now. `groups` maps a key,
+ * such as a site, to the stats of its devices. The last step is the
+ * sum of the devices' rates. A step that started before `from`, when
+ * the stream started, is null: scaling part of one up to a minute
+ * turns the first burst of updates into a spike.
+ */
+export function rate_series (groups, now, from, n = SERIES_STEPS, size = SERIES_STEP_MS) {
+  const start = now - n * size
+  const full = i => from != null && start + i * size >= from
+  const out = new Map()
+  for (const [key, list] of groups) {
+    const sum = new Array(n).fill(0)
+    /* Each step takes the times in (its start, its end], as rate()
+     * does, so the last step matches the rates in the table. */
+    for (const st of list)
+      for (let i = st.times.length - 1; i >= 0; i--) {
+        const t = st.times[i]
+        if (t <= start) break
+        if (t <= now) sum[Math.ceil((t - start) / size) - 1]++
+      }
+    out.set(key, sum.map((c, i) => full(i) ? Math.round(c * 60_000 / size) : null))
+  }
+  return out
+}
+
+/** A round number at or above `n`, for the top of a graph, close
+ * enough that the graph fills most of its height. Half of it is round
+ * too, for the middle line. */
+export function nice_max (n) {
+  if (!(n > 0)) return 10
+  const p = 10 ** Math.floor(Math.log10(n))
+  return [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].map(m => m * p).find(v => v >= n)
+}
+
 /** "just now", "12s ago", "4m ago", "2h ago", or "no data" for null. */
 export function ago (ms) {
   if (ms == null) return 'no data'

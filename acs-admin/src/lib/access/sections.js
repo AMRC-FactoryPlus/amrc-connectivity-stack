@@ -112,11 +112,12 @@ export const Sections = [
     blurb: 'Watch Sparkplug traffic move across the network as a graph.',
     can: c => c.can_any(MQTT.ReadWholeNamespace),
   }, {
-    /* Subscribes to the whole Sparkplug namespace. */
+    /* Reads devices and their values from i3X, as the Explorer does,
+     * so it shows each person the devices they may read. */
     key: 'activity', group: 'data', title: 'Live Activity', href: '/activity', icon: 'table-cells',
     noun: 'live device activity',
-    blurb: 'A live tile for every Sparkplug topic as data arrives.',
-    can: c => c.can_any(MQTT.ReadWholeNamespace),
+    blurb: 'How each of your devices is sending, as cards or a table with a live stream.',
+    can: c => c.can_any(READ_OBJECT),
   }, {
     /* The Directory returns the alerts of the types or devices the
      * user may read. */

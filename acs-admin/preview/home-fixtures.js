@@ -19,7 +19,8 @@ const levels = [
   { elementId: 'l-site', displayName: 'North site', parentId: 'l-ent' },
   { elementId: 'l-shop', displayName: 'Machine shop', parentId: 'l-site' },
   { elementId: 'l-asm', displayName: 'Assembly', parentId: 'l-site' },
-  { elementId: 'l-test', displayName: 'Test cell', parentId: 'l-site' },
+  { elementId: 'l-south', displayName: 'South site', parentId: 'l-ent' },
+  { elementId: 'l-test', displayName: 'Test cell', parentId: 'l-south' },
 ].map(l => ({ ...l, typeElementId: LEVEL, isComposition: false }))
 
 /* Every device, with the area it sits in, its message rate a second in

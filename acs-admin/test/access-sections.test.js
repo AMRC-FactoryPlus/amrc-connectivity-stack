@@ -58,7 +58,7 @@ const NAMES = read(App.Info, App.Registration)
 /* The smallest ACL for each section. */
 const MINIMAL = {
   explorer:      any(READ_OBJECT),
-  activity:      any(MQTT.ReadWholeNamespace),
+  activity:      any(READ_OBJECT),
   visualiser:    any(MQTT.ReadWholeNamespace),
   alerts:        any(Directory.ReadDeviceAlerts),
   cassettes:     [...members(EdgeSim.CassetteClass), ...NAMES, ...read(EdgeSim.CassetteApp)],
@@ -83,7 +83,7 @@ MINIMAL.edge_node = [
 const keys = c => nav_sections(c).map(s => s.key)
 
 /* Sections with the same rule, which always show together. */
-const SAME_RULE = { activity: 'visualiser', visualiser: 'activity' }
+const SAME_RULE = { activity: 'explorer', explorer: 'activity' }
 const NAV = Sections.filter(s => s.nav !== false).map(s => s.key)
 
 describe('navigation sections', () => {
@@ -120,12 +120,12 @@ describe('navigation sections', () => {
     expect(keys(ready(EVERYONE))).toEqual(['home', 'units'])
   })
 
-  it('shows the Explorer and Datasets for Device data on one device', () => {
-    expect(keys(ready(DEVICE_DATA))).toEqual(['home', 'explorer', 'datasets', 'units'])
+  it('shows the Explorer, Datasets and Live Activity for Device data on one device', () => {
+    expect(keys(ready(DEVICE_DATA))).toEqual(['home', 'explorer', 'datasets', 'activity', 'units'])
   })
 
-  it('shows the Explorer for Browse in i3X alone, and Datasets for Build datasets alone', () => {
-    expect(keys(ready([{ permission: READ_OBJECT, target: DEVICE }]))).toEqual(['home', 'explorer'])
+  it('shows the Explorer and Live Activity for Browse in i3X alone, and Datasets for Build datasets alone', () => {
+    expect(keys(ready([{ permission: READ_OBJECT, target: DEVICE }]))).toEqual(['home', 'explorer', 'activity'])
     expect(keys(ready([{ permission: BUILD_DATASETS, target: DEVICE }]))).toEqual(['home', 'datasets'])
   })
 
@@ -177,7 +177,7 @@ describe('menu groups and the rail', () => {
 
   it('leaves out a group the user can open nothing in', () => {
     expect(nav_groups(ready(DEVICE_DATA)).map(g => [g.key, g.items.map(i => i.key)])).toEqual([
-      ['data', ['explorer', 'datasets']],
+      ['data', ['explorer', 'datasets', 'activity']],
       ['config', ['units']],
     ])
   })
@@ -203,7 +203,7 @@ describe('menu groups and the rail', () => {
   })
 
   it('counts the menu pages the user can open', () => {
-    expect(nav_reach(ready(DEVICE_DATA))).toEqual({ can: 3, of: NAV.length - 1 })
+    expect(nav_reach(ready(DEVICE_DATA))).toEqual({ can: 4, of: NAV.length - 1 })
     expect(nav_reach(make_checker({ status: Status.Loading })).can).toBe(null)
   })
 

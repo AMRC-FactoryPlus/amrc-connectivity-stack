@@ -64,6 +64,56 @@ The **Data** group in the Admin menu now holds every page for looking at data: *
 
 Opening the Admin from an address the browser had saved from an earlier sign-in sometimes stopped on "The sign-in reply did not match this tab's request." until you pressed **Sign in**. The Admin now ignores an old reply once and starts a new sign-in, so you arrive signed in.
 
+### Upgrading: rename `poll_interval` to `poll_int` in Edge Agent values
+
+The edge-agent chart now sets the Edge Agent's `POLL_INT` from the `poll_int` value, which defaults to 10. `POLL_INT` is the number of seconds between the agent's retries while it cannot fetch its identity or configuration. Before, the chart read `poll_interval`, which the chart's own values did not set, so the agent used its built-in default of 30 seconds.
+
+**Check before the upgrade.** If you set `poll_interval` in the values of an Edge Agent, rename it to `poll_int`, because the chart no longer reads `poll_interval`.
+
+### The Let's Encrypt certificate covers User Admin and the MetaDB
+
+With `acs.letsEncrypt.enabled`, the certificate the chart requests now lists `user-admin.<baseUrl>` while `userAdmin.enabled` is on, and `metadb.<baseUrl>` while `metadb.enabled` is on. The certificate no longer lists `data.<baseUrl>`, which no route serves, so that name no longer needs a DNS record. If you added `user-admin.<baseUrl>` to `acs.letsEncrypt.additionalDnsNames`, you can take it out.
+
+Every name on the certificate must pass the HTTP-01 challenge. If you run the MetaDB with Let's Encrypt, check before the upgrade that `metadb.<baseUrl>` has a public DNS record, which a wildcard record covers.
+
+### The ISA-95 page can create the first Enterprise
+
+On a fresh install, the **Enterprise** buttons on the **ISA-95** page now open a name field for the first Enterprise. Before, the buttons did nothing while the hierarchy was empty. The Admin creates a device only under an Enterprise, so a new install could not create devices until someone made an ISA-95 Enterprise object in the ConfigDB by hand.
+
+### New connections start on the JSON payload format
+
+The Admin's new-connection dialog now starts **Payload Format** on **JSON**, which most drivers send. Before, the dialog started on **Defined by Protocol**, which the Edge Agent cannot decode, so a new connection gave no data until someone changed the setting. Drivers that send raw bytes, such as Modbus and Test, still need **Buffer**. An existing connection with no stored format still opens on **Defined by Protocol**, so saving it does not change what it publishes.
+
+### The Admin addresses devices by the ID the Edge Agent publishes
+
+The Edge Agent publishes each device under the device's name, unchanged. The **Sparkplug Device ID** on the device page, the rebirth button in a node's device list, the cassette deck addresses and the device list in **Datasets** now use that name too. Before, they used a copy of the name made when the device was created, title-cased and with spaces changed to underscores. For a device named `press 1` they used `Press_1`, which the Edge Agent never published, so the rebirth button did not reach the device.
+
+### Correct form hints for the BACnet and RTDE drivers
+
+The BACnet connection form now asks for an **Object Address** such as `2,1`, made of the object type, the instance and an optional property that defaults to 85 (Present Value), and a **JSON Path** such as `$.value`. Before, the form asked for a device ID and an object ID such as `analog-value:1`, which the driver does not read.
+
+The RTDE form's port hint now names the primary (30001) and secondary (30002) client interfaces, which the driver reads, and says that 30003 and 30004 do not work. Before, the hint named the wrong interface for each port and recommended 30004, the RTDE port, whose format the driver cannot read.
+
+### Unreleased drivers are tagged Hidden, not Retired
+
+In the connection dialog, a hidden driver that has an image, such as **Test (Rust)**, is now tagged **Hidden**, because it has not been released yet. Hidden built-in drivers, which are retired, are still tagged **Retired**.
+
+### Python drivers reconnect after 5 seconds
+
+A driver built on `lib/py-edge-driver` now waits 5 seconds by default before it reconnects to its device, as the JavaScript and Rust libraries do. Before, the default `reconnect_delay` of 500 went to `asyncio.sleep`, which takes seconds, so the driver waited more than 8 minutes after a device dropped.
+
+### Git pull entries without credentials work
+
+The Git server now treats a pull entry with no `auth` object as a public repository. Before, one such entry stopped automatic pulls for every repository, so every pull entry needed `auth: {}`.
+
+### Requests that hung now get an answer
+
+The Directory's `GET` and `PUT` routes for `/v1/service/<uuid>/advertisment` and `/v1/service/<uuid>/advertisment/<owner>` now answer `403`, and the Git server answers `404` to `GET /v1/status/<uuid>` for a repository it does not know. Before, these requests got no answer until the client timed out.
+
+### Local builds work without setting `base_version`
+
+For contributors: `make` now builds service images on the same base image versions as CI, `v4.1.0` for JavaScript and PostgreSQL services and `v1.0.0` for Elixir services. Before, `base_version` defaulted to the latest ACS tag, which names no base image, so a local build failed unless `config.mk` set `base_version`.
+
 ## v7.12.0
 
 ### Switching recording off now keeps a metric out of both historians

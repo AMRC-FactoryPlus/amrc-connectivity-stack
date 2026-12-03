@@ -48,13 +48,7 @@ Each service's `Dockerfile` takes the base image version as the `base_version` b
 
 ## Develop
 
-To build a service image on your machine, tell `make` which base image version to use. `mk/acs.js.mk` and `mk/acs.ex.mk` default `base_version` to the latest Git tag of the repository, such as `v7.12.0`, and the default does not work because no base image has that tag. Put the line below in a `config.mk` in the repository root:
-
-```make
-base_version=v4.1.0
-```
-
-For an Elixir service, put `base_version=v1.0.0` in a `config.mk` in that service's own folder, which overrides the root one. [Makefile fragments](../mk/README.md) explains `config.mk` and the other `make` settings.
+A service built on your machine with `make` uses the same base images as CI, because `mk/acs.js.mk` defaults `base_version` to `v4.1.0` and `mk/acs.ex.mk` defaults it to `v1.0.0`. When you raise `BASE_JS_VERSION` or `BASE_EX_VERSION` in `publish.yml`, raise the matching default too. To build a service against other base images, such as ones you built yourself, set `base_version` in a `config.mk` in that service's own folder. [Makefile fragments](../mk/README.md) explains `config.mk` and the other `make` settings.
 
 To build the base images themselves, run `make` in this folder. `make` builds all six and pushes them to `ghcr.io/amrc-factoryplus`, tagged with the latest Git tag unless you set `version`. Only maintainers can push to that registry, so set `registry` to your own registry and `version` to the version you want:
 

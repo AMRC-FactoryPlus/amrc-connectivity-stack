@@ -17,10 +17,7 @@ Each time the Edge Agent polls, the driver sends one BACnet ReadProperty request
 
 The driver is read-only and never writes to the device.
 
-The driver's status is Experimental because of these gaps:
-
-- The Admin's address hints are wrong for this driver. The address field is labelled **Device ID** and asks for a number such as `1234`, and the path field is labelled **Object ID** and asks for a form such as `analog-value:1`. The driver does not read addresses that way, so follow [Addresses](#addresses) below, not the hints.
-- The driver has no automated tests, so the address and payload format below come from the code, not from a test against a device.
+The driver's status is Experimental because the driver has no automated tests, so the address and payload format below come from the code, not from a test against a device.
 
 ## Configuration
 
@@ -75,9 +72,9 @@ The BACnet standard defines the object type numbers. The common ones are:
 
 So `2,1` is the present value of Analog Value 1, and `0,3,85` is the present value of Analog Input 3.
 
-Type these into the field the Admin labels **Device ID**. The device itself is the connection's **Hostname/IP**.
+Type these into the field the Admin labels **Object Address**. The device itself is the connection's **Hostname/IP**.
 
-The driver sends the first value of each answer as a JSON object holding the BACnet application tag and the value, such as `{"type": 4, "value": 21.5}`. Set each metric's path, in the field the Admin labels **Object ID**, to `$.value`.
+The driver sends the first value of each answer as a JSON object holding the BACnet application tag and the value, such as `{"type": 4, "value": 21.5}`. Set each metric's path, in the field the Admin labels **JSON Path**, to `$.value`.
 
 An address whose type or instance is not a number of 0 or more is rejected. One bad address makes the driver reject the connection's whole address list, so the connection reports `ADDR` and none of its metrics gets a value until the address is fixed.
 

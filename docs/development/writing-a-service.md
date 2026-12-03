@@ -227,10 +227,7 @@ eslint= bin lib
 include ${mk}/acs.js.mk
 ```
 
-`make build` lints the code, then builds the image and pushes it. The defaults point at a registry that outside contributors cannot write to and at a base image tag that does not exist, so before you run `make build`, set these in `config.mk`:
-
-- `registry`, to a registry you can push to
-- `base_version=v4.1.0`, the version of the JavaScript base images
+`make build` lints the code, then builds the image and pushes it. The default registry is one that outside contributors cannot write to, so before you run `make build`, set `registry` in `config.mk` to a registry you can push to.
 
 Commit your work first, because the build refuses to run while the service's directory has uncommitted changes. [Develop ACS](README.md) explains `config.mk` and the GNU make version you need.
 

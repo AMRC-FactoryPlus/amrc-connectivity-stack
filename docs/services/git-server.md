@@ -96,7 +96,7 @@ A pulled branch always matches the remote, because the server ignores any local 
 If a `merge` branch sits at the same commit as the pulled branch before a pull, the server moves the `merge` branch to the pulled commit after the pull. Otherwise the server leaves the `merge` branch alone. The `merge` branch therefore follows the remote until a local administrator makes their own commits on it, and from then on the administrator merges from the pulled branch by hand. To make the `merge` branch follow the remote again, hard-reset it to the pulled branch.
 
 > [!WARNING]
-> In v7.12.0, every `pull` entry must have an `auth` object, even for a public repository. The server reads `auth.secretRef` from each pull entry without checking that `auth` is there, so a pull entry with no `auth` object can stop automatic pulls for every repository. For a public repository, give an empty `auth` object (`auth: {}`).
+> In v7.12.0, every `pull` entry must have an `auth` object, even for a public repository. The server reads `auth.secretRef` from each pull entry without checking that `auth` is there, so a pull entry with no `auth` object can stop automatic pulls for every repository. For a public repository, give an empty `auth` object (`auth: {}`). Releases after 7.12.0 treat a pull entry with no `auth` object as a public repository.
 
 ## Mirror a private repository
 
@@ -191,7 +191,7 @@ The server's base URL can also be found through the Directory, under the service
 | `GET` | `/v1/storage` | A JSON array of the UUIDs of every repository that has storage on disk. A repository that is in the ConfigDB but has never been used is not listed. A repository that was removed from the ConfigDB but is still listed keeps its contents and history if it is created again | Manage repo storage on the null UUID |
 | `DELETE` | `/v1/storage/:uuid` | Deletes the storage of a repository for good. If the repository is still in the ConfigDB, or is created again, it starts empty | Manage repo storage on the null UUID |
 | `GET` | `/v1/status` | A JSON array of the UUIDs of every configured repository | Authentication only |
-| `GET` | `/v1/status/:uuid` | The repository's branches, as an object mapping each branch name to its commit SHA-1. In v7.12.0 a request for a UUID that is not a configured repository gets no response, so set a timeout on the client | Authentication only |
+| `GET` | `/v1/status/:uuid` | The repository's branches, as an object mapping each branch name to its commit SHA-1. In v7.12.0 a request for a UUID that is not a configured repository gets no response, so set a timeout on the client. Releases after 7.12.0 answer `404` | Authentication only |
 
 The server also offers both `/v1/status` paths through the [change-notify interface](../reference/notify-v2.md), so a client can watch them.
 

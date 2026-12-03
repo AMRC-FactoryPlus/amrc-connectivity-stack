@@ -36,7 +36,7 @@ A pod whose name starts with `edge-agent-` reaches the `Running` status, which c
 4. Select **Create Connection**.
 
 > [!WARNING]
-> **Payload Format** starts as **Defined by Protocol**. A connection to a driver with that setting sends no data, because the Edge Agent has no way to read the driver's values with it. The Test driver sends raw bytes, so choose **Buffer**.
+> **Payload Format** starts as **Defined by Protocol** (**JSON** in releases after 7.12.0). A connection left on **Defined by Protocol** sends no data, because the Edge Agent has no way to read the driver's values with it. The Test driver sends raw bytes, so choose **Buffer** on every release.
 
 Check: the tab now reads **1 Connection** and lists `Test Connection`.
 
@@ -98,7 +98,7 @@ Check: the Admin says **Origin Map updated successfully**.
 
 Open **Monitor > Live Activity** (**Data > Live Activity** in releases after 7.12.0).
 
-Check: a tile for `Sine_Wave`, the device's Sparkplug name, appears, and the count in its corner rises as the device sends. If the page is empty, wait a few seconds, because the page adds a tile only when a device sends after you open the page.
+Check: a tile for `Sine Wave`, the device's Sparkplug device ID, appears, and the count in its corner rises as the device sends. If the page is empty, wait a few seconds, because the page adds a tile only when a device sends after you open the page.
 
 In releases after 7.12.0 the page lists every device you may read as a card named `Sine Wave`, and the number of updates on the card rises as the device sends.
 
@@ -112,7 +112,7 @@ Check: expand `my-org` until you reach the `Sine Wave` device and select its `Va
 
 1. Open `http://grafana.acs.example.com` and select **Sign in with Factory+**. If you are still signed in to the Admin, Grafana signs you in without asking for the password again.
 2. Open **Dashboards**, then the **Factory+** folder, then **By Device**.
-3. In the **Device** list at the top, choose `Sine_Wave`, which is the device's Sparkplug name.
+3. In the **Device** list at the top, choose `Sine Wave`.
 
 Check: the dashboard draws the sine wave. The historian writes to InfluxDB in batches at least every 10 seconds, so the newest points can take that long to appear.
 
@@ -120,7 +120,7 @@ Check: the dashboard draws the sine wave. The historian writes to InfluxDB in ba
 
 | What you see | What to check |
 |---|---|
-| Nothing for `Sine_Wave` in Live Activity, and no value in the Explorer | The connection's **Payload Format**. Select `Test Connection` on the **Connections** tab, set **Buffer**, then select **Save Connection**. |
+| Nothing for `Sine Wave` in Live Activity, and no value in the Explorer | The connection's **Payload Format**. Select `Test Connection` on the **Connections** tab, set **Buffer**, then select **Save Connection**. |
 | Values that are far too large or too small | The metric's **Type** does not match the packing in the address. `bd` needs **DoubleBE**, and `ld` needs **DoubleLE**. |
 | No `edge-agent-` pod on the edge machine | `Cell 01` reports in, as in [Connect an edge cluster](connect-an-edge-cluster.md#step-6-check-that-the-edge-cluster-reports-in), and its **Nodes** tab lists `Cell Gateway`. |
 | Anything else | The Edge Agent log, on the edge machine as root: `kubectl logs -n <namespace> <pod> -c edge-agent`, with the namespace and pod name from `kubectl get pods -A`. |

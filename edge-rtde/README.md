@@ -35,7 +35,7 @@ The driver reads the standard driver environment variables, which the edge-agent
 
 Set the connection's **Payload Format** to **JSON**.
 
-The port description on the Admin's form does not match Universal Robots' own port numbers. On a UR controller, the ports are:
+On a UR controller, the ports are:
 
 - 30001, the primary client interface
 - 30002, the secondary client interface
@@ -43,7 +43,7 @@ The port description on the Admin's form does not match Universal Robots' own po
 - 30004, the RTDE interface
 - 29999, the dashboard server
 
-The section names the parser produces (`jointData`, `cartesianInfo`, `masterboardData` and the rest) are the sub-packages of the robot state message that the primary and secondary interfaces send. The driver definition defaults to 30001. Do not use 30004, because the RTDE interface only streams after the client sends a set-up handshake, and this driver sends nothing.
+The section names the parser produces (`jointData`, `cartesianInfo`, `masterboardData` and the rest) are the sub-packages of the robot state message that the primary and secondary interfaces send, so use 30001 or 30002. The driver definition defaults to 30001, and the port description on the Admin's form names both. The real-time interface on 30003 sends another format, which the parser cannot read. Do not use 30004 either, because the RTDE interface only streams after the client sends a set-up handshake, and this driver sends nothing.
 
 The connection reports `UP` once the TCP connection is open, and `CONN` when the socket reports an error. After an error the driver tries again every 5 seconds.
 

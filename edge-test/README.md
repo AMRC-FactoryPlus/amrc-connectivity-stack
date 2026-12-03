@@ -41,7 +41,7 @@ The driver has no settings of its own on the connection form, and reads the stan
 | Field in the Admin | Value |
 |---|---|
 | **Driver** | **Test** |
-| **Payload Format** | **Buffer**. The form starts on **Defined by Protocol**, and with that format the device gets no values. |
+| **Payload Format** | **Buffer**, because the driver sends raw bytes. The form starts on **JSON**, so change the setting. |
 | **Poll Interval (ms)** | How often the Edge Agent asks for values. The form's default is 1000. |
 
 The driver has no connection fields (the form's schema is empty).

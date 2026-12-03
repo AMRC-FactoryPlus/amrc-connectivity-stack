@@ -38,7 +38,7 @@ The JavaScript drivers are built on [`lib/js-edge-driver`](../../lib/js-edge-dri
 
 ### Payload format for each driver
 
-The Edge Agent decodes what a driver sends with the **Payload Format** set on the connection in the Admin, so the format must match what the driver publishes. The Admin's new-connection form starts on **Defined by Protocol**, which no driver uses. A device left on **Defined by Protocol** gets no values. The [Edge Agent driver protocol](edge-driver-protocol.md#data-packet-formats) explains how the Edge Agent decodes each format.
+The Edge Agent decodes what a driver sends with the **Payload Format** set on the connection in the Admin, so the format must match what the driver publishes. The Admin's new-connection form starts on **JSON**. The form also offers **Defined by Protocol**, which no driver uses, and a device on **Defined by Protocol** gets no values. The [Edge Agent driver protocol](edge-driver-protocol.md#data-packet-formats) explains how the Edge Agent decodes each format.
 
 | Driver | Payload Format | Why |
 |---|---|---|
@@ -60,10 +60,10 @@ Each driver's README gives the metric path that goes with its format.
 
 The Experimental drivers and the reason for each:
 
-- `edge-bacnet`: the Admin's address hints for BACnet ask for a device ID and an object ID such as `analog-value:1`, but the driver reads the address as numbers in the form `type,instance[,propertyId]` and takes the device from the connection's host. Follow the driver's form, not the hints.
+- `edge-bacnet`: the driver has no automated tests and has not been tested against a BACnet device, so its address and payload formats come from the code.
 - `edge-focas`: the driver has not been tested against a real FANUC controller.
 - `edge-openprotocol`: the image is built, but the driver has no driver definition. The Admin's driver list therefore does not offer it.
-- `edge-rtde`: the driver connects to the controller and parses the state stream it sends, but never sends the RTDE set-up handshake. The port descriptions in its driver definition also do not match Universal Robots' numbering. On a UR controller, 30001 is the primary interface and 30004 is RTDE. Check the driver against a controller before you rely on it.
+- `edge-rtde`: the driver parses the robot state stream from a UR controller's primary (30001) or secondary (30002) client interface, but nobody has checked its values against a controller. The driver never sends the RTDE set-up handshake, so the RTDE interface on 30004 does not work. Check the driver against a controller before you rely on it.
 
 ## Other entries in the driver list
 

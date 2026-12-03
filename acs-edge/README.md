@@ -37,7 +37,7 @@ The agent reads its settings from environment variables. In a deployed agent the
 | `EDGE_MQTT` | Yes, `mqtt://localhost`, or `mqtt://0.0.0.0` when `externalIPs` is set | None, required | The address the driver broker listens on. Only `mqtt://` URLs work, and the port defaults to 1883. |
 | `EDGE_PASSWORDS` | Yes, `/usr/app/driver-passwords` | None | A directory with one file per driver, named after the driver id and holding that driver's password with no trailing newline. |
 | `EDGE_DEBUG_USER` | Only when `driverDebugUser` is set | None | A driver broker username that may publish and subscribe to every topic, for watching the driver traffic. The debug user needs a password file in `EDGE_PASSWORDS` like any driver. |
-| `POLL_INT` | Yes, from `poll_interval` | 30 | Seconds between retries while the agent cannot fetch its identity or configuration. |
+| `POLL_INT` | Yes, from `poll_int` | 30 | Seconds between retries while the agent cannot fetch its identity or configuration. |
 | `DRIVER_FILE_LIMIT` | Yes, from `driverFileLimit` | 10485760 | The largest file, in bytes, the agent fetches from the Files service for a driver to write to its device (`edge-ftp`). |
 | `DEBUG` | Yes, from `debug` | Off | `true` prints the agent's debug log. |
 | `VERBOSE` | Yes, from `verbosity` | None | The service client's debug channels, such as `ALL,!token,!service,!sparkplug`. |

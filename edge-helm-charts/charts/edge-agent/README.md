@@ -50,7 +50,7 @@ Edge Sync merges three sets of values, the last one winning: Edge Sync's own (`c
 |---|---|---|
 | `debug` | `false` | Sets `DEBUG` in the agent. `true` makes the agent print its debug log. |
 | `verbosity` | `ALL,!token,!service,!sparkplug` | Sets `VERBOSE` in the agent and in every driver. |
-| `poll_interval` | Not set (the agent uses 30) | Sets `POLL_INT`, the seconds between the agent's retries while it cannot fetch its identity or configuration. `values.yaml` has `poll_int: 10`, which no template reads, so set `poll_interval` instead. |
+| `poll_int` | `10` | Sets `POLL_INT`, the seconds between the agent's retries while it cannot fetch its identity or configuration. |
 | `driverFileLimit` | `10485760` | The largest file, in bytes, the agent fetches from the Files service for a driver to write (`edge-ftp`). The agent holds the file in memory several times while sending the file, so raise `limits.memory` with `driverFileLimit`. |
 | `limits.cpu` | `100m` | The agent container's CPU request. The chart sets no CPU limit. |
 | `limits.memory` | `200Mi` | The agent container's memory request and limit. |

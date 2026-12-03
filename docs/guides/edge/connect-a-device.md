@@ -40,7 +40,7 @@ Check: the nodes tab lists the node. On the edge cluster, `kubectl -n fplus-edge
 1. On the nodes tab, select the node to open its page.
 2. Open the connections tab and select **Add Connection**.
 3. In **Connection Name**, type a name such as `Press PLC`.
-4. In **Driver**, choose the driver. Drivers tagged **Split** run in their own container beside the Edge Agent. Drivers tagged **Retired** are kept only for existing connections, so do not choose them for new ones.
+4. In **Driver**, choose the driver. Drivers tagged **Split** run in their own container beside the Edge Agent. Drivers tagged **Retired** are kept only for existing connections, so do not choose them for new ones. Releases after 7.12.0 tag a driver that has not been released yet, such as **Test (Rust)**, as **Hidden** instead, and those are not for new connections either.
 5. Fill in the driver's own fields, such as the host, port or endpoint. These fields come from the driver, and its README describes each one.
 
    Password fields are write-only. The Admin sends what you type to the Cluster Manager. The Cluster Manager seals the value for the edge cluster, so nobody can read it back later. If the Admin says **You can't save passwords on this cluster**, your account lacks the Create secrets permission on the cluster.
@@ -51,7 +51,7 @@ Check: the nodes tab lists the node. On the edge cluster, `kubectl -n fplus-edge
    - Drivers that return raw bytes, such as Modbus and Test, need **Buffer**.
    - Drivers that pass on what the device sends, such as MQTT, REST and UDP, need the format your device uses.
 
-   **Payload Format** starts as **Defined by Protocol**, which gives the Edge Agent no decoder for the data the driver sends. With no decoder the connection produces no data, so always change the setting.
+   **Payload Format** starts as **Defined by Protocol**, which gives the Edge Agent no decoder for the data the driver sends. With no decoder the connection produces no data, so always change the setting. Releases after 7.12.0 start on **JSON**, which suits most drivers but not those that need **Buffer** or the device's own format.
 
 7. If the driver polls, set **Poll Interval (ms)**. The default is `1000`, so the Edge Agent reads the device once a second.
 8. If the driver reads a device attached to the host, such as a serial port, open **Host paths** and add the path, for example `/dev/ttyUSB0`.
@@ -63,7 +63,7 @@ Check: the connections tab lists the connection. For a split driver, the Edge Ag
 
 1. Open the devices tab on the node page and select **Add Device**.
 2. In **Device Name**, type a name such as `Press 1`. The Edge Agent publishes the device under this name, unchanged, as its Sparkplug device ID and in its UNS topics, so the name must be unique on the node and may use only letters, numbers, spaces, hyphens, underscores and dots.
-3. Under **ISA-95 Placement**, choose where the device sits, from the Enterprise down as far as you need. If the Admin says **There is no ISA-95 vocabulary yet**, create an Enterprise on the **ISA-95** page first. That page is **Data > ISA-95** (**Configuration > ISA-95** after v7.12.0).
+3. Under **ISA-95 Placement**, choose where the device sits, from the Enterprise down as far as you need. If the Admin says **There is no ISA-95 vocabulary yet**, create an Enterprise on the **ISA-95** page first. That page is **Data > ISA-95** (**Configuration > ISA-95** after v7.12.0). In 7.12.0 the page's **Enterprise** button does nothing while the hierarchy is empty, so create the first Enterprise as a ConfigDB object, as step 1 of [Connect an edge cluster](../../getting-started/connect-an-edge-cluster.md#step-1-create-an-isa-95-enterprise) does.
 4. Select **Create Device**.
 
 Check: the Admin says **Created Press 1**, and the devices tab lists the device.

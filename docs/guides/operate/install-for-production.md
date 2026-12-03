@@ -119,6 +119,8 @@ The certificate lists `acs.example.com` and the `visualiser`, `auth`, `admin`, `
 - `user-admin.acs.example.com` is not on the list, although the Admin's **Create User** dialog calls it from the browser. The example above adds it with `acs.letsEncrypt.additionalDnsNames`.
 - `data.acs.example.com` is on the list although no service uses it, so it needs a public DNS record too. A wildcard record covers it.
 
+Releases after 7.12.0 put `user-admin` on the list while User Admin is enabled, and `metadb` while the MetaDB is enabled, and leave `data` off. On those releases, leave `user-admin.acs.example.com` out of `additionalDnsNames`.
+
 The chart installs cert-manager into the ACS namespace under the name `cert-manager`. If your cluster already runs cert-manager, use Option 1 instead.
 
 Check, after the install: `kubectl -n factory-plus get certificate` shows the certificate as `READY` `True`.

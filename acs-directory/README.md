@@ -47,7 +47,7 @@ An init container, `db-init`, creates or migrates the database with `sql/migrate
 
 ## Interfaces
 
-- HTTP, `/v1`: devices and Sparkplug addresses (`/search`, `/device`, `/address`), schemas (`/schema`), service discovery (`/service`), alerts (`/alert`) and links (`/link`). The routes are in `lib/api_v1.js`, and `api/openapi.yaml` describes them. Advertising a service over HTTP (`/service/<uuid>/advertisment`) is not supported, so services are registered by dump or by Sparkplug birth.
+- HTTP, `/v1`: devices and Sparkplug addresses (`/search`, `/device`, `/address`), schemas (`/schema`), service discovery (`/service`), alerts (`/alert`) and links (`/link`). The routes are in `lib/api_v1.js`, and `api/openapi.yaml` describes them. Advertising a service over HTTP (`/service/<uuid>/advertisment`) is not supported, and those routes answer `403`, so services are registered by dump or by Sparkplug birth.
 - HTTP, `/load`: loads a dump of service advertisements. Only the root principal may call it.
 - MQTT: `directory-mqtt` subscribes to the Sparkplug namespace. When a device, the use of a schema, a service, an alert type or a link relation changes, `directory-mqtt` publishes a `Last_Changed` notice in its own node's data, so clients know when to ask the HTTP API again.
 - Grants: the Directory checks the permissions in `lib/uuids.js` (`Perm`), which service setup defines in `acs-service-setup/dumps/`.

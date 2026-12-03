@@ -64,7 +64,7 @@ Pick one of these ways to give ACS its TLS certificate.
 | `acs.letsEncrypt.enabled` | `false` | Request a certificate from Let's Encrypt through cert-manager. |
 | `acs.letsEncrypt.email` | `''` | The email address for the Let's Encrypt account. The chart passes it to the cert-manager `Issuer` as it is, and does not check that it is set. |
 | `acs.letsEncrypt.staging` | `false` | Use the Let's Encrypt staging server, for testing the set-up. Browsers do not trust the staging server's certificates. |
-| `acs.letsEncrypt.additionalDnsNames` | `[]` | Extra full host names to add to the certificate, as a list, for example `[user-admin.acs.example.com]`. Each one must pass the HTTP-01 challenge like the names the chart adds. |
+| `acs.letsEncrypt.additionalDnsNames` | `[]` | Extra full host names to add to the certificate, as a list, for example `[portal.acs.example.com]`. Each one must pass the HTTP-01 challenge like the names the chart adds. |
 
 The certificate the chart requests lists a fixed set of names plus one for each optional service you turn on. [Hostnames and ports](hostnames-and-ports.md#hostnames) shows which names are on the certificate. Every name on the certificate must resolve publicly, because one name that fails the challenge stops the whole certificate from being issued or renewed.
 

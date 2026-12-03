@@ -98,7 +98,7 @@ Put `udp_preference_limit = 1` in the `[libdefaults]` section of that `krb5.conf
 
 ### Build the image
 
-To build and push the image, run `make` in this folder ([`mk/README.md`](../mk/README.md) lists the targets). The build uses the Elixir base images from `acs-base-images`, at the version in `base_version`. The base images have their own versions, so the default of `base_version`, the current Git tag, does not work. Set `base_version` to `BASE_EX_VERSION` from `.github/workflows/publish.yml` (`v1.0.0`), on the command line or in this folder's `config.mk`.
+To build and push the image, run `make` in this folder ([`mk/README.md`](../mk/README.md) lists the targets). The build uses the Elixir base images from `acs-base-images`, at the version in `base_version`. The default, `v1.0.0`, is `BASE_EX_VERSION` from `.github/workflows/publish.yml`. To build on other base images, set `base_version` on the command line or in this folder's `config.mk`.
 
 To build into your local Docker without pushing:
 

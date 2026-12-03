@@ -81,7 +81,7 @@ asyncio.run(main())
 - Logging uses the `logging` module. The library logs to the `driver` and `scout` loggers and does not read `VERBOSE`. Configure the level with `logging.basicConfig` or your own handlers.
 - `run()` returns. `await driver.run()` starts the MQTT client in a background thread and returns, so keep the event loop running afterwards, as the example does. The handler is created and connected when the Edge Agent sends the configuration.
 - Handlers subclass `Handler`. `create`, `connect` and `close` are abstract, so a handler must define all three. `parseAddr`, `cmd`, `poll` and the Edge Scout methods are optional.
-- `reconnect_delay` is in seconds. The driver classes take an optional `reconnect_delay`. The library passes the value to `asyncio.sleep`, so the delay is a number of seconds. The default is 500.
+- `reconnect_delay` is in seconds. The driver classes take an optional `reconnect_delay`. The library passes the value to `asyncio.sleep`, so the delay is a number of seconds. The default is 5.
 - No typed writes. The handler's `cmd(address, payload)` receives writes as raw bytes. There is no `typedWrites` or `write` method, so a Python driver cannot take typed writes.
 - Edge Scout. Scanning and live values work as in JavaScript, with the Python names below.
 

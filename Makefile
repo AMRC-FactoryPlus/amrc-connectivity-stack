@@ -22,11 +22,11 @@
 # itself in config.mk has no effect.
 #
 # base_version	The version of the ACS base images.
-# These are not usually built by ACS builds. Set it to BASE_JS_VERSION
-# from .github/workflows/publish.yml (`v4.1.0`) for JavaScript and
-# PostgreSQL services, and to BASE_EX_VERSION (`v1.0.0`) for Elixir
-# services. Set the Elixir value in the Elixir component's own
-# `config.mk`, because the two differ.
+# These are not usually built by ACS builds. The defaults, `v4.1.0`
+# for JavaScript and PostgreSQL services and `v1.0.0` for Elixir
+# services, match BASE_JS_VERSION and BASE_EX_VERSION in
+# .github/workflows/publish.yml. To override it, set it in a
+# component's own `config.mk`, because the two differ.
 #
 # helm.version	The version to use for the Helm chart.
 # Use this if `tag` ends up as an invalid semver; Helm is strict here.

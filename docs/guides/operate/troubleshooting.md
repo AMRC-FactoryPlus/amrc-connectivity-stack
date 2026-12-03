@@ -134,7 +134,7 @@ kubectl -n factory-plus get challenges
 
 Cause: one of the names on the certificate cannot be reached from the internet on port 80, often because the name has no public DNS record. Let's Encrypt checks every name, and one failure stops the whole certificate. If `kubectl` reports `no matches for kind "Certificate"`, the cert-manager CRDs are not installed.
 
-Fix: add the missing DNS record, or turn off the service whose name is failing. A wildcard record covers all names, including `data.<baseUrl>`. For the CRDs, apply `https://github.com/cert-manager/cert-manager/releases/download/v1.14.4/cert-manager.crds.yaml`.
+Fix: add the missing DNS record, or turn off the service whose name is failing. A wildcard record covers all names, including `data.<baseUrl>`, which 7.12.0 puts on the certificate although nothing is served there (releases after 7.12.0 leave `data` off). For the CRDs, apply `https://github.com/cert-manager/cert-manager/releases/download/v1.14.4/cert-manager.crds.yaml`.
 
 ### Sign-in fails, and services log `Auth unavailable: OIDC discovery failed`
 
@@ -204,7 +204,7 @@ Check: read the Edge Agent's log on the edge cluster, where `<node>` is the node
 kubectl -n fplus-edge logs deployment/edge-agent-<node> -c edge-agent
 ```
 
-Cause: the connection's or device's **Payload Format** is "Defined by Protocol", which is the default in the connection form. A driver sends a payload for the Edge Agent to decode, and with that format the Edge Agent has no decoder, so the agent drops every value. The log has a line saying the device "will produce no data".
+Cause: the connection's or device's **Payload Format** is "Defined by Protocol", which is the default in the connection form (releases after 7.12.0 default to JSON). A driver sends a payload for the Edge Agent to decode, and with that format the Edge Agent has no decoder, so the agent drops every value. The log has a line saying the device "will produce no data".
 
 Fix: set the payload format to the format the driver sends. For the Test driver the format is **Buffer**, and for most other drivers **JSON**.
 

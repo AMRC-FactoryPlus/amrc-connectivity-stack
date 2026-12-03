@@ -8,7 +8,7 @@ You create an ISA-95 Enterprise first, because every device needs a place in the
 
 ACS places every device in an ISA-95 hierarchy of Enterprise, Site, Area, Work Center and Work Unit. A device's place becomes the address of its data in the Unified Namespace (UNS). A fresh install has no hierarchy, and the Admin does not let you create a device until an Enterprise exists.
 
-On a fresh install the **ISA-95** page shows **No ISA-95 hierarchy yet**, and its **Enterprise** button does not open anything while the hierarchy is empty. Create the first Enterprise as a ConfigDB object instead.
+On a fresh install the **ISA-95** page shows **No ISA-95 hierarchy yet**, and its **Enterprise** button does not open anything while the hierarchy is empty. Create the first Enterprise as a ConfigDB object instead. (In releases after 7.12.0 the **Enterprise** button opens a name field for the first Enterprise, so you can create the Enterprise on the ISA-95 page.)
 
 Give the Enterprise the same name as `acs.organisation` in your values file. The setup Job, which runs on every install and upgrade, places any device that has no placement under an Enterprise with that name, so the matching name keeps those devices in the Enterprise you create.
 

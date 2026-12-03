@@ -41,9 +41,9 @@ The "Present when" column gives the values key that creates the route, and wheth
 | `influxdb.<baseUrl>` | The InfluxDB 2 web interface and API | `influxdb2.enabled` (on) | Yes |
 | `mqtt.<baseUrl>` | MQTT over WebSocket on the web port, and MQTT over TLS on port 8883 (see [Ports](#ports)) | `mqtt.enabled` (on) | Yes |
 | `openid.<baseUrl>` | Keycloak, for browser sign-in and tokens | `openid.enabled` (on) | Yes |
-| `user-admin.<baseUrl>` | The User Admin API, which the Admin calls from the browser to create users | `userAdmin.enabled` (on) | **No** |
+| `user-admin.<baseUrl>` | The User Admin API, which the Admin calls from the browser to create users | `userAdmin.enabled` (on) | Yes |
 | `visualiser.<baseUrl>` | The standalone Visualiser | `visualiser.enabled` (on) | Yes |
-| `metadb.<baseUrl>` | The MetaDB API | `metadb.enabled` (off) | No |
+| `metadb.<baseUrl>` | The MetaDB API | `metadb.enabled` (off) | Yes |
 | `openmetadata.<baseUrl>` | OpenMetadata | `openmetadata.enabled` (off) | Yes |
 
 These names also need DNS records pointing at the load balancer, although no web route serves them:
@@ -51,10 +51,6 @@ These names also need DNS records pointing at the load balancer, although no web
 | Hostname | Why it is needed |
 |---|---|
 | `kdc.<baseUrl>` and `kadmin.<baseUrl>` | The `krb5.conf` on every edge cluster names `kdc.<baseUrl>` as the Kerberos KDC and `kadmin.<baseUrl>` as the admin server. Another ACS install that lists this realm in `identity.crossRealm`, with `domain` set to this install's base domain, also looks for the KDC and admin server at these names. The wildcard record covers both. |
-| `data.<baseUrl>` | Only with Let's Encrypt. The certificate request lists this name, and every name on the certificate must pass the HTTP-01 challenge. The name therefore needs a DNS record even though nothing is served there. |
-
-> [!NOTE]
-> With Let's Encrypt, `user-admin.<baseUrl>` is not on the certificate the chart requests, although the route is on by default. You can add it to the certificate with `acs.letsEncrypt.additionalDnsNames`.
 
 If you bring your own certificate instead (the default, `acs.tlsSecretName: factoryplus-tls`), the certificate must cover every hostname you have turned on. In practice you need a wildcard certificate for `*.<baseUrl>` that also lists `<baseUrl>`. The [Helm values reference](helm-values.md#tls-and-certificates) covers the TLS settings.
 

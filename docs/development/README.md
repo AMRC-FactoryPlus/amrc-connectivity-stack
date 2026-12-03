@@ -130,12 +130,10 @@ The shared Makefiles build an image and push it in one step, so you need a regis
 
 ```make
 registry=registry.example.com/my-org
-base_version=v4.1.0
 suffix=-ab1
 ```
 
 - `registry` replaces the default, `ghcr.io/amrc-factoryplus`, which only the ACS release workflow can push to.
-- `base_version` is the version of the ACS base images that the JavaScript and PostgreSQL service Dockerfiles build from. Without `base_version`, the build asks for base images tagged with the latest ACS release, which do not exist. `v4.1.0` is the value of `BASE_JS_VERSION` at the top of `.github/workflows/publish.yml` in ACS 7.12.0, so check that file for the current value. Elixir services use `BASE_EX_VERSION` instead, which you set in the service's own `config.mk` as [the Makefile reference](../../mk/README.md#settings) describes.
 - `suffix` is added to the image tag so your image does not look like a release. Without a suffix, the tag is the latest Git tag.
 
 Commit your change first, because the build refuses to run when the component's folder has uncommitted changes. The build also runs ESLint, which needs the dependencies you installed in step 4. Then sign in to your registry and run the build. On macOS, use `gmake` in place of `make`.

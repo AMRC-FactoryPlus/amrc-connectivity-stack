@@ -200,7 +200,7 @@ those integrations or try to find them.
 
 ## Project Overview
 
-The AMRC Connectivity Stack (ACS) is a Kubernetes-deployed implementation of the [Factory+](https://factoryplus.app.amrc.co.uk) framework for industrial connectivity and data management. It consists of central cluster services (MQTT broker, Directory, Auth, ConfigDB, Historians, Manager UI) and edge agents that collect data from industrial devices.
+The AMRC Connectivity Stack (ACS) is a Kubernetes-deployed implementation of the [Factory+](https://factoryplus.app.amrc.co.uk) framework for industrial connectivity and data management. It consists of central cluster services (MQTT broker, Directory, Auth, ConfigDB, data ingestion, Admin UI) and edge agents that collect data from industrial devices.
 
 ## Repository Structure
 
@@ -218,7 +218,8 @@ The AMRC Connectivity Stack (ACS) is a Kubernetes-deployed implementation of the
 
 - `acs-*` - Central cluster services (Auth, ConfigDB, Directory, etc.)
 - `edge-*` - Edge protocol translators (Modbus, BACnet, ADS, etc.)
-- `historian-*`, `uns-ingester-*` - Data ingestion services
+- `acs-ingest` - Data ingestion into InfluxDB (replaced the old `historian-*` and `uns-ingester-*` services)
+- `docs/` - User and contributor documentation, indexed in `docs/README.md`, with design records in `docs/design/`
 - `deploy/` - Helm chart for Kubernetes deployment
 - `mk/` - Makefile fragments
 

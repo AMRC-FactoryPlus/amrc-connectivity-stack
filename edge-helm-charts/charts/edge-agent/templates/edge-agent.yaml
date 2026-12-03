@@ -140,7 +140,7 @@ spec:
             - name: VERBOSE
               value: {{ .Values.verbosity | quote }}
             - name: POLL_INT
-              value: {{ .Values.poll_interval | quote }}
+              value: {{ .Values.poll_int | quote }}
             - name: DRIVER_FILE_LIMIT
               value: {{ .Values.driverFileLimit | int | quote }}
             - name: DIRECTORY_URL

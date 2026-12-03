@@ -1,33 +1,56 @@
+{{- $ns := .Release.Namespace }}
+{{- $docs := printf "https://github.com/AMRC-FactoryPlus/amrc-connectivity-stack/blob/v%s/docs" .Chart.Version }}
+{{- $mqtt := "" }}
+{{- if and .Values.mqtt.enabled .Values.acs.secure .Values.traefik.ports.mqttsecure.expose }}
+{{- $mqtt = printf "mqtts://mqtt.%s:%v" .Values.acs.baseUrl .Values.traefik.ports.mqttsecure.exposedPort }}
+{{- else if and .Values.mqtt.enabled (not .Values.acs.secure) .Values.traefik.ports.mqtt.expose }}
+{{- $mqtt = printf "mqtt://mqtt.%s:%v" .Values.acs.baseUrl .Values.traefik.ports.mqtt.exposedPort }}
+{{- end }}
+{{- $step := 0 }}
+ACS {{ .Chart.Version }} is {{ .Release.IsInstall | ternary "installing" "upgrading" }} in namespace {{ $ns }}. Setup takes several minutes.
+{{- if and .Release.IsInstall .Values.traefik.enabled }}
+{{- $step = add1 $step }}
 
-*****************************************************************
-*** PLEASE BE PATIENT: ACS may take a few minutes to install ***
-*****************************************************************
+{{ $step }}. Point DNS at ACS. Find the load balancer address in the EXTERNAL-IP column:
 
-Thanks for installing the AMRC Connectivity Stack (ACS), the AMRC's open-source implementation of the Factory+ framework.
+   kubectl -n {{ $ns }} get service acs-traefik
 
-Ensure that you familiarise yourself with the components and concepts of Factory+ (https://factoryplus.app.amrc.co.uk)
-before continuing. This chart installs a full end-to-end deployment of Factory+ and there are a lot of moving parts.
+   Then create DNS records for *.{{ .Values.acs.baseUrl }} and {{ .Values.acs.baseUrl }} that point at that address.
+{{- end }}
+{{- $step = add1 $step }}
 
-Make sure that you read the release notes for this version of the chart before continuing: github.com/AMRC-FactoryPlus/amrc-connectivity-stack/blob/main/ReleaseNotes.md
+{{ $step }}. Wait for setup to finish. Helm can return before the service-setup Job has
+   configured ACS, so wait for the newest one to complete:
 
-╔══════════════════╗
-   🚀 Get Started
-╚══════════════════╝
+   JOB=$(kubectl -n {{ $ns }} get jobs -o name --sort-by=.metadata.creationTimestamp \
+     | grep service-setup | tail -n 1)
+   kubectl -n {{ $ns }} wait --for=condition=complete "$JOB" --timeout=30m
+{{- $step = add1 $step }}
 
-1. Get your admin password (you may need to wait until all services are running):
+{{ $step }}. Get the admin password, and sign in as admin:
 
-echo $(kubectl get secret admin-password -o jsonpath="{.data.password}" -n {{.Release.Namespace}} | base64 --decode)
+   kubectl -n {{ $ns }} get secret admin-password -o jsonpath='{.data.password}' | base64 --decode; echo
 
-2. View the readme to get started: github.com/AMRC-FactoryPlus/amrc-connectivity-stack/blob/main/README.md
+{{- if .Values.admin.enabled }}
+{{- $step = add1 $step }}
 
+{{ $step }}. Open the Admin: {{ include "amrc-connectivity-stack.external-url" (list . "admin") }}
+{{- end }}
 
-╔══════════════╗
-   🌐 Services
-╚══════════════╝
+{{- if or .Values.grafana.enabled .Values.i3x.enabled $mqtt }}
 
-Admin: {{ .Values.acs.secure | ternary "https://" "http://" }}admin.{{.Values.acs.baseUrl}} ({{.Values.acs.baseUrl}} redirects there)
-Visualiser: {{ .Values.acs.secure | ternary "https://" "http://" }}visualiser.{{.Values.acs.baseUrl}}
-MQTT: {{ .Values.acs.secure | ternary "mqtts://" "mqtt://" }}mqtt.{{.Values.acs.baseUrl}}:{{ .Values.acs.secure | ternary "8883" "1883" }}
-Grafana: {{ .Values.acs.secure | ternary "https://" "http://" }}grafana.{{.Values.acs.baseUrl}}
-Auth: {{ .Values.acs.secure | ternary "https://" "http://" }}auth.{{.Values.acs.baseUrl}}/editor
-Config Store: {{ .Values.acs.secure | ternary "https://" "http://" }}configdb.{{.Values.acs.baseUrl}}
+Other services:
+{{- if .Values.grafana.enabled }}
+   Grafana:  {{ include "amrc-connectivity-stack.external-url" (list . "grafana") }}
+{{- end }}
+{{- if .Values.i3x.enabled }}
+   i3X API:  {{ include "amrc-connectivity-stack.external-url" (list . "i3x") }}
+{{- end }}
+{{- if $mqtt }}
+   MQTT:     {{ $mqtt }}
+{{- end }}
+{{- end }}
+
+Next steps:
+   Connect an edge cluster: {{ $docs }}/getting-started/connect-an-edge-cluster.md
+   Release notes:           {{ $docs }}/reference/release-notes.md

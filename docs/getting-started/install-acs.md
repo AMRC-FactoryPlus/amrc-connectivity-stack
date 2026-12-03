@@ -1,104 +1,197 @@
-# Installation
-## Prerequisites
+# Install ACS
 
-Ensure that you have `kubectl` access to an existing Kubernetes cluster and familiarise yourself with the concepts of both Kubernetes and [Factory+](https://factoryplus.app.amrc.co.uk) before continuing. This chart installs a full end-to-end deployment of Factory+ onto a central cluster and there are a lot of moving parts.
+This page installs ACS on a test Kubernetes cluster with Helm and ends with you signed in to the ACS Admin web console as `admin`. It is the second page of the [getting-started path](README.md), for an operator who has worked through [Before you begin](before-you-begin.md).
 
-## Getting started
+This guide is written for ACS 7.12.0. The examples use the base URL `acs.example.com`, the realm `ACS.EXAMPLE.COM` and the organisation `my-org`, so put your own values in their place.
 
-This chart can be installed onto a local Kubernetes cluster for development or testing by following the instructions below. For production deployments, please ensure that the deployment is secured as per the [TLS / Production Deployment](#production-deployment) section of this guide.
+> [!WARNING]
+> This install serves every page, API and MQTT connection over plain HTTP, with no TLS. It is for a test network only. To install ACS for real use, follow [Install ACS for production](../guides/operate/install-for-production.md).
 
-### Install Helm
+## Step 1: Write a values file
 
-Helm is a package manager for Kubernetes that allows you to easily install and manage applications on Kubernetes. It must be installed on the machine that you'll be using to deploy ACS _from_. To install Helm, follow the instructions [here](https://helm.sh/docs/intro/install/).
-
-### Install Kubectl
-
-Kubectl is a command-line tool for controlling Kubernetes clusters. It must be installed on the machine that you'll be using to deploy ACS _from_. To install Kubectl, follow the instructions [here](https://kubernetes.io/docs/tasks/tools/install-kubectl/).
-
-### Configure DNS
-
-This Chart creates a load balancer on your Kubernetes cluster that exposes all services at various subdomains. Please ensure that you have both a wildcard DNS `A Record` configured to direct all `*.<baseURL>` requests and a root `A Record` to direct all `<baseURL>` requests to your load balancer IP.
-
-### Configure TLS
-
-If `acs.letsEncrypt.enabled` is true (default) then ACS will utilise `cert-manager` and Let's Encrypt to automatically issue and renew TLS certificates for your ACS installation. Please note that the cluster's DNS will need to be resolvable via the internet for this to work. If you intend on utilising Let's Encrypt to handle certificates for you then you need to ensure that the cert-manager CRDs are installed onto your cluster.
-
-```bash
-kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.14.4/cert-manager.crds.yaml
-```
-
-> Please ensure that you set a valid email address in `acs.letsEncrypt.email` before installing.
-
-#### Bringing your own certificate
-If you'd prefer to use your own certificate, create a wildcard TLS secret in your namespace with the name of `acs.tlsSecretName` (`factoryplus-tls` by default) and set the `acs.letsEncrypt.enabled` value to `false`.
-
-#### Development (insecure) deployment
-
-To deploy a development/testing instance without TLS set:
-
-- `acs.secure` to `false`
-- `acs.letsEncrypt.enabled` to `false`
-- `traefik.ports.mqtt.expose` to `true`
-
-## Install ACS
-
-Now it's time to install the AMRC Connectivity Stack. It's recommended that you utilise a tool like Lens to view the cluster status as it bootstraps to ensure that everything is working as expected. Lens can be downloaded [here](https://k8slens.dev/).
-
-First, add the AMRC Factory+ Helm repository:
-
-```bash
-helm repo add amrc-connectivity-stack https://amrc-factoryplus.github.io/amrc-connectivity-stack/build
-helm repo update
-```
-
-Next, create a `values.yaml` file in a sensible location on your local machine. This file will be used to configure the deployment and can contain many options for customisation and configuration (see [values](#values) for more information). At the very least you should set the following values but remember to change them to match your specific deployment. Please note that this will install a production-ready deployment of ACS with TLS enabled by default. To deploy an insecure development deployment, see the [Development (insecure) deployment](#development-insecure-deployment) section above.
+Create a file called `values.yaml` in your working directory with this content:
 
 ```yaml
 acs:
-  baseUrl: factoryplus.myorganisation.com # Set this to the domain that ACS will be served from. This should be the same as the wildcard DNS entry you created earlier.
-  organisation: MYORGANISATION # Set this to the name of your organisation. It will be used across the deployment for branding and naming.
+  organisation: my-org
+  baseUrl: acs.example.com
+  secure: false
   letsEncrypt:
-    email: factoryplus@myorganisation.co.uk
+    enabled: false
 identity:
-  realm: FACTORYPLUS.MYORGANISATION.COM # Set the identity realm for the deployment. This is used to namespace the identity server and should be unique to your deployment. It is recommended that you use the baseUrl in capitals for this value.
+  realm: ACS.EXAMPLE.COM
+traefik:
+  ports:
+    mqtt:
+      expose: true
+coredns:
+  traefikRedirect:
+    enabled: true
 ```
 
-Before we install, we need to create the `factory-plus` namespace, which is where all ACS services will be deployed to. If a different namespace is chosen by changing the `-n <namespace>` on the helm install command then ensure the namespace exists before installing ACS.
+Each key does one thing:
 
-To create the `factory-plus` namespace, run the following command:
+- `acs.organisation` names your site. The chart's default is `AMRC`, so always set your own.
+- `acs.baseUrl` is the DNS name that every service is served under, such as `admin.acs.example.com`.
+- `acs.secure: false` serves everything over plain HTTP, so you need no certificate.
+- `acs.letsEncrypt.enabled: false` keeps Let's Encrypt off, because it needs HTTPS and public DNS.
+- `identity.realm` is the Kerberos realm of every account.
+- `traefik.ports.mqtt.expose: true` opens MQTT on port 1883, which the chart leaves closed by default. With `acs.secure: false` the broker advertises `mqtt://mqtt.acs.example.com`, so the Edge Agent on your edge cluster publishes its data through this port.
+- `coredns.traefikRedirect.enabled: true` makes the ACS host names resolve inside the cluster to the ACS Traefik, so the services can reach each other by name, for example to fetch sign-in keys from `openid.acs.example.com`.
 
-```bash
-kubectl create namespace factory-plus
+Check: `values.yaml` holds your organisation, base URL and realm from [Before you begin](before-you-begin.md#the-three-values-that-name-your-install).
+
+[Helm values](../reference/helm-values.md) describes the other values you can set, and `deploy/values.yaml` is the full list.
+
+## Step 2: Add the Helm repository
+
+```sh
+helm repo add acs https://amrc-factoryplus.github.io/amrc-connectivity-stack/build
+helm repo update
 ```
 
-Finally, install ACS by running the following command.
+Check:
 
-```bash
-helm install acs amrc-connectivity-stack/amrc-connectivity-stack --version ^3.0.0 -f values.yaml --namespace factory-plus --wait --timeout 30m
+```sh
+helm search repo acs/amrc-connectivity-stack
 ```
 
-If all went to plan you should now have a fully functioning ACS deployment beginning to deploy to your Kubernetes cluster. Note that it can take a few minutes to have all services operational as the containers are pulled and started.
+The `CHART VERSION` column shows `7.12.0` or later.
 
-Take note of the service URLs printed at the end of the installation. You will need these to connect to the various services.
+## Step 3: Install the chart
 
-> ACS should be configured once the `service-setup` job has completed successfully. This job is responsible for setting up the initial configuration of the services and can take a few minutes to complete.
-
-### Get the admin password
-
-Get the password for the admin user by running the following command. Note that it may not return the password until the deployment has finished bootstrapping.
-
-```bash
-echo $(kubectl get secret admin-password -o jsonpath="{.data.password}" -n {{.Release.Namespace}} | base64 --decode)
+```sh
+helm install acs acs/amrc-connectivity-stack --version 7.12.0 \
+  --namespace factory-plus --create-namespace \
+  -f values.yaml --wait --timeout 30m
 ```
 
-Once you have the admin password you can connect to the MQTT broker at the URL supplied to you and subscribe to spBv1.0/#. It's advisable to do this before you start adding devices to the system so that you can see all traffic. The bundled [Visualiser](whats-new-in-v3.md#visualiser) is a great tool to view MQTT traffic (plus it's ACS-aware!), or something like MQTTExplorer may be more useful if you're interested in viewing raw packet contents. MQTTExplorer can be downloaded [here](https://mqtt-explorer.com), however building the tool from [this](https://github.com/thomasnordquist/MQTT-Explorer/pull/712) pull request may be more useful when working with ACS and Sparkplug messages.
+The release name must be `acs`, because several templates refer to the Traefik and InfluxDB services by the names Helm gives them under that release name. The namespace can be any name, and this guide uses `factory-plus`.
 
-## Configure your first edge cluster
+The timeout is long because the services start in a chain. Keycloak, which runs sign-in, is allowed up to 15 minutes to start, and services wait up to 5 minutes for the Kerberos KDC.
 
-Next, log into the manager at the URL supplied to you as the `admin` user and create an `Edge Cluster`. This will provide you with a bootstrap script to run on a fresh Kubernetes cluster at the edge. The bootstrap script handles the installation and configuration of all necessary components to connect the edge cluster to the central cluster (see the [Edge Clusters](whats-new-in-v3.md#edge-clusters) section for more information on this process).
+Check: Helm prints `STATUS: deployed`, followed by the chart's notes.
 
-Once the edge cluster is connected to the central cluster, it will appear in the Manager UI as a target cluster for Nodes. Create a `Node` under your new Edge Cluster, assigning it to the new edge node, and then create a `Device` within that Node. Configure the device by completing the `Information`, `Connection`, and `Schema` tabs until you see a green `VALID` tag in the top right corner. Once you've configured the device you should see MQTT traffic begin to flow.
+> [!NOTE]
+> `--wait` makes Helm wait for the ACS services to start. Helm can still return before ACS is configured, because the setup Job is a plain Job and not a Helm hook, so step 5 waits for that Job.
 
-## Dashboarding
+> [!NOTE]
+> To install from a git checkout of this repository instead of the Helm repository, also set `acs.defaultTag` to the image tag you want, such as `v7.12.0`. The chart version in `deploy/Chart.yaml` is a placeholder that the release workflow replaces, and the image tags follow it.
 
-ACS is much more than just a dashboarding pipeline, but building a simple dashboard is a good way to verify that the architecture is working as expected. Log into Grafana (`grafana.<baseURL>`) with your admin credentials and and create a new dashboard. All ACS data is accessed from the InfluxDB datasource, which will already be configured for you. There are also a number of pre-built dashboards available in the Grafana UI that you can use instantly to start visualising your data.
+## Step 4: Point DNS at ACS
+
+You can do this step in a second terminal while Helm is still waiting.
+
+Find the address of the ACS load balancer:
+
+```sh
+kubectl -n factory-plus get service acs-traefik
+```
+
+The `EXTERNAL-IP` column shows an address, such as `192.0.2.10`. If it shows `<pending>`, see [If something went wrong](#if-something-went-wrong).
+
+In your DNS zone, create two records that point at that address:
+
+- `*.acs.example.com`
+- `acs.example.com`
+
+Check, from your computer:
+
+```sh
+nslookup admin.acs.example.com
+```
+
+The answer is the load balancer address.
+
+## Step 5: Wait for setup to finish
+
+A Job called `service-setup-` followed by eight random characters loads the configuration that the Admin and the other services need: the service registrations, the default permissions, the schema library and the sign-in settings. ACS is ready to use only when this Job has finished. Each install and upgrade creates a new Job, so these commands pick the newest one and wait for it:
+
+```sh
+JOB=$(kubectl -n factory-plus get jobs -o name --sort-by=.metadata.creationTimestamp \
+  | grep service-setup | tail -n 1)
+kubectl -n factory-plus wait --for=condition=complete "$JOB" --timeout=30m
+```
+
+Check: the wait command prints `condition met`.
+
+The Job waits for the Directory, Auth, ConfigDB and Keycloak to start, and it retries until it succeeds (up to 9999 times), restarting the failed container in the same pod. So a setup pod that shows `Init:Error` or `Init:CrashLoopBackOff`, and some restarts, during the first minutes is normal.
+
+To follow the setup log while you wait, run this in a second terminal after setting `JOB` there in the same way:
+
+```sh
+kubectl -n factory-plus logs "$JOB" -c service-setup -f
+```
+
+That part of the setup logs `Finished setup` when it is done. The Job then runs a few shorter steps, such as loading the schema library, before it completes.
+
+## Step 6: Get the admin password
+
+The chart creates a user called `admin` with a random password, which it stores in a Secret:
+
+```sh
+kubectl -n factory-plus get secret admin-password -o jsonpath='{.data.password}' | base64 --decode; echo
+```
+
+Check: the command prints a password. If it says the Secret is not found, the Kerberos services are still starting, so wait a minute and try again.
+
+The `admin` user is the global administrator account, with every permission in ACS. Use it to set ACS up, and create named users for daily work later.
+
+## Step 7: Sign in to the Admin
+
+Open `http://admin.acs.example.com` in your browser. The bare `http://acs.example.com` also takes you there.
+
+The browser goes to the ACS sign-in page, titled **Welcome to ACS!**, which Keycloak serves at `openid.acs.example.com`. Type `admin` in **Username** and the password from step 6 in **Password**, then select **Sign In**.
+
+Check: the Admin Home page opens. Its heading is your base URL, and the line under it starts **Signed in as** and gives the ACS version. The **Edge clusters** list says **No edge clusters yet.**
+
+## Step 8: Find your way around the Admin
+
+The icon rail down the left edge has one icon per area. Hold the pointer over an icon to see its name, and select it to open the area's first page. A panel beside the rail lists the area's pages.
+
+| Area | Pages |
+|---|---|
+| Home | An overview of the install, its edge clusters and active alerts |
+| Monitor | **Explorer**, **Visualiser**, **Live Activity**, **Alerts** |
+| Data | **Datasets**, **Schemas**, **ISA-95**, **Units** |
+| Edge | **Gateway Depot**, **Bridges**, **Cassettes**, and the **Edge Clusters & Devices** tree |
+| Platform | **Access Control**, **ConfigDB**, **Files** |
+
+Releases after 7.12.0 group these pages differently. Their **Data** area holds **Explorer**, **Datasets**, **Visualiser**, **Live Activity** and **Alerts**, and a **Configuration** area holds **Schemas**, **ISA-95** and **Units**. Where a page moves, this guide gives the 7.12.0 place first and the newer place in brackets.
+
+A user sees only the areas and pages they have permission to use, and `admin` sees them all. The panel is hidden on windows narrower than 768 pixels, and some **Add** buttons are hidden below 1024 pixels, so use a browser window at least 1024 pixels wide for this path.
+
+This guide writes a place in the Admin as **Area > Page**, so **Data > ISA-95** means the **ISA-95** page in the **Data** area.
+
+## If something went wrong
+
+| What you see | What to check |
+|---|---|
+| Helm times out, and pods or volumes stay `Pending` | `kubectl -n factory-plus get pvc`. Volumes that stay `Pending` mean the cluster has no default StorageClass. |
+| `acs-traefik` shows `<pending>` under `EXTERNAL-IP` | The cluster has no load balancer, or another service holds ports 80 and 443. On K3s, the bundled Traefik holds them unless K3s was installed with `--disable traefik`. |
+| Pods show `ImagePullBackOff` or `exec format error` | The central images are built for amd64 only. Check the node architecture as in [Before you begin](before-you-begin.md#a-central-cluster-you-can-install-into). |
+| The `service-setup-` Job keeps retrying for a long time | `kubectl -n factory-plus get pods` for pods that are not `Running`, then read their logs. |
+| Service logs contain `OIDC discovery failed` | Pods cannot resolve `openid.acs.example.com`. Check that `coredns.traefikRedirect.enabled` is `true` and that your cluster's CoreDNS reads the `coredns-custom` ConfigMap. |
+| The browser cannot open `admin.acs.example.com` | `nslookup admin.acs.example.com` from your computer, as in step 4. |
+
+[Troubleshooting](../guides/operate/troubleshooting.md) covers more problems.
+
+## Remove the test install
+
+When you have finished with the test install, remove it with these commands.
+
+> [!WARNING]
+> These commands delete every piece of ACS data on the cluster, including the user accounts, the configuration and the history, and you cannot get it back.
+
+```sh
+helm uninstall acs -n factory-plus
+kubectl delete namespace factory-plus
+kubectl delete crd --ignore-not-found kerberos-keys.factoryplus.app.amrc.co.uk \
+  kubegres.kubegres.reactive-tech.io localsecrets.factoryplus.app.amrc.co.uk
+```
+
+`helm uninstall` keeps some volumes and Secrets on purpose, such as the KDC database, the Git repositories, the stored files and the Grafana volume, so that they survive an uninstall. Deleting the namespace removes them. Helm never deletes the custom resource definitions that the chart installed, so the last command removes them, together with the `LocalSecret` definition that appears on the central cluster once you have added an edge cluster.
+
+To remove K3s from the edge machine as well, run `/usr/local/bin/k3s-uninstall.sh` on it.
+
+Next: [Connect an edge cluster](connect-an-edge-cluster.md).

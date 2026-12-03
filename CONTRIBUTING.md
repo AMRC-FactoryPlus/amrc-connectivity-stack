@@ -94,7 +94,7 @@ Match the style of the code around your change. New JavaScript and TypeScript co
 
 The documentation lives in `docs/`, and each component has a README in its own folder. [The documentation index](docs/README.md) shows how the pages are organised.
 
-- Write in plain words, in the second person ("you") for guides and tutorials, with sentence-case headings and one top-level heading per page.
+- Follow [Writing docs](docs/development/writing-docs.md), which sets out the voice, sentence and heading rules, with one top-level heading per page.
 - Use relative links between pages, so they work on GitHub and in a clone.
 - Use example names such as `example.com`, `acs.example.com`, `ACS.EXAMPLE.COM`, `my-org` and `cell-01`, and documentation IP addresses such as `192.0.2.10`, never names or addresses from a real installation.
 - Describe how ACS works now. Changes between versions belong in the [release notes](docs/reference/release-notes.md).

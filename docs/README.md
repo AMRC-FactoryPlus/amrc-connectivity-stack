@@ -113,6 +113,7 @@ How to build, test and change ACS. Start with [Contributing to ACS](../CONTRIBUT
 
 - [Develop ACS](development/README.md) takes you from a fresh clone to a passing test run and an image of your change.
 - [Code style](development/code-style.md) sets out how ACS code is written.
+- [Writing docs](development/writing-docs.md) sets out how ACS docs are written.
 - [Testing ACS](development/testing.md) says how to run the tests for each kind of component.
 - [Shared libraries](development/libraries.md) lists the libraries in `lib/`.
 - [Writing a driver](development/writing-a-driver.md) adds support for a new device protocol.

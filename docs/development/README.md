@@ -176,6 +176,7 @@ Push your branch and open a pull request against `dev`. The pull request templat
 
 - [Testing ACS](testing.md): test commands for every language and the CI workflow list.
 - [Code style](code-style.md): the conventions reviewers check.
+- [Writing docs](writing-docs.md): the voice and structure rules for docs and READMEs.
 - [Shared libraries](libraries.md): what each shared library does.
 - [Writing a driver](writing-a-driver.md) and [Writing a Rust driver](rust-drivers.md).
 - [Driver-supplied configuration UIs](driver-custom-ui.md) and [Edge Scout for driver authors](edge-scout-for-drivers.md): optional driver features.

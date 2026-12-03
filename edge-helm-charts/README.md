@@ -10,7 +10,7 @@ This directory holds the Helm charts that ACS deploys to edge clusters, and the 
 | Image | `ghcr.io/amrc-factoryplus/edge-helm-charts` |
 | Helm values key | `edgeHelm` in `deploy/values.yaml` |
 
-## What it does
+## What the edge Helm charts do
 
 Edge clusters often cannot reach the internet, so they deploy from Git repositories on the ACS Git server on the central cluster, using Flux. These charts reach them in three steps.
 

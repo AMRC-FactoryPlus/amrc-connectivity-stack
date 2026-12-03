@@ -131,7 +131,7 @@ The Edge Agent signs in to the broker as the Kerberos principal `nd1/cell-01/age
 
 The broker delivers the DDATA to every client subscribed to it. The Directory has already recorded `press-01` as online from its DBIRTH. The service that turns the value into history is `acs-ingest`, one pod with three parts.
 
-### 4. acs-ingest stores the value and republishes it
+### 4. acs-ingest stores and republishes the value
 
 - The **Sparkplug historian** writes the value to the InfluxDB bucket `default`. The measurement is the last part of the metric name and a suffix for its type (`Temperature:d` for a float), and the point is tagged with the Sparkplug `group`, `node` and `device`, the metric's `path`, its `unit` and the schema and instance UUIDs from the birth.
 - The **UNS ingester** republishes the value on the Unified Namespace (UNS), a second MQTT topic tree named by the device's ISA-95 position. Because `press-01` has a placement, the value goes out as `{"timestamp":"2026-12-03T10:15:00.000000000Z","value":21.5}` on `UNS/v1/My Org/Site A/Machining/Cell 1/Edge/press-01/Coolant/Temperature`.

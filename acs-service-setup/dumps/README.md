@@ -4,7 +4,7 @@ This folder holds the dump files that service setup loads into the ConfigDB, Aut
 
 A dump is the normal way to put fixed configuration into the services when ACS is installed. Service setup runs as a Kubernetes Job called `service-setup-<random>`, which the chart starts again on every `helm upgrade`, so a dump must give the same result however many times it is loaded.
 
-## What it does
+## What the dump files do
 
 Service setup reads every `.yaml` file in two places:
 

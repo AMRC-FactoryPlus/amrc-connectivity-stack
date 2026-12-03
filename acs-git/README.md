@@ -11,7 +11,7 @@ The Git server (`acs-git`) is the Factory+ service that hosts the Git repositori
 | Helm values key | `git` in `deploy/values.yaml` |
 | Factory+ service | `Git` (`7adf4db0-2e7b-4a68-ab9d-376f4c5ce14b`) |
 
-## What it does
+## What the Git server does
 
 Edge clusters deploy with Flux, which reads what to run from Git repositories, and many edge clusters cannot reach the internet. So ACS runs its own Git server on the central cluster. It holds `shared/helm`, the edge Helm charts that service setup commits on every install and upgrade, and one `cluster/<name>` repository of Flux manifests for each edge cluster, which the Cluster Manager creates.
 

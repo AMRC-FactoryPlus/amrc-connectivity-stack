@@ -11,7 +11,7 @@
 | Helm values key | `userAdmin` in `deploy/values.yaml` |
 | Factory+ service | User Admin, `5989c266-ecb9-4285-bad2-e60f0b772d93` |
 
-## What it does
+## What User Admin does
 
 A person in ACS needs three things: a principal in the KDC with a password, a `HumanUser` object in the ConfigDB with a name, and a Kerberos identity in the Auth service that links the two. This service does all three in one call, so the Admin can offer a single form.
 
@@ -27,7 +27,7 @@ The service never changes a principal that already exists. If the KDC already ho
 
 There is no rollback. If step 5 fails after the KDC has made the principal, the principal stays, the response is a 500 that says to finish the account with Link User in the Admin, and a retry gets a 409.
 
-### What it is allowed to do
+### What User Admin is allowed to do
 
 The service signs in as `op1useradmin`, which the [Kerberos keys operator](../acs-krb-keys-operator/README.md) creates from `deploy/templates/user-admin/krbkeys.yaml`. Its rights are kept narrow:
 

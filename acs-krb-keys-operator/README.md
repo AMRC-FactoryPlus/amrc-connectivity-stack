@@ -10,7 +10,7 @@ The Kerberos keys operator is a Kubernetes operator that turns `KerberosKey` res
 | Image | `ghcr.io/amrc-factoryplus/acs-krb-keys-operator` |
 | Helm values key | `identity.krbKeysOperator` in `deploy/values.yaml`, and `image.krbKeys` in the `edge-cluster` chart |
 
-## What it does
+## What the Kerberos keys operator does
 
 Every ACS service signs in with its own Kerberos principal. Rather than create those principals by hand, the chart declares each one as a `KerberosKey` resource, and this operator creates the principal in the KDC, generates its key and writes the key into a Secret that the service's pod mounts. The ACS chart declares more than 30 of them in `deploy/templates`, nearly all with random keys.
 

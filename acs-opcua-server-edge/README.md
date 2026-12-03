@@ -11,7 +11,7 @@ The edge OPC UA server runs on an edge cluster and publishes values from the ACS
 | Helm values key | Not in the central chart. The `opcua-server` edge chart runs it, and the Admin offers that chart as **OPC UA Server** when you create an edge deployment |
 | Factory+ service | None |
 
-## What it does
+## What the edge OPC UA server does
 
 The server reads a list of MQTT topic filters from its config file and subscribes to them on the central MQTT broker with QoS 1. For each message on a matching UNS topic it takes `value` and `timestamp` from the JSON payload, and keeps the last value of each topic. It then serves each topic as an OPC UA variable, with one folder for each level of the topic path under the server's Objects folder. A variable appears when the first message on its topic arrives.
 

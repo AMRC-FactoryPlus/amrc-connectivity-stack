@@ -11,7 +11,7 @@ The MetaDB is an experimental reimplementation of the ConfigDB that keeps its ob
 | Helm values key | `metadb` in `deploy/values.yaml` (off by default) |
 | Factory+ service | `MetaDB` (`8abf031c-193f-11f1-b047-d762a2934dfc`). With `metadb.asConfigDB` on, it is also registered as the ConfigDB service |
 
-## What it does
+## What MetaDB does
 
 The MetaDB stores everything in an [Apache Jena](https://jena.apache.org/) TDB2 database on a volume. It serves version 2 object and config routes and notify v2 change notifications in the ConfigDB's shape, so that it can stand in as the ConfigDB service. On top of that it accepts SPARQL queries and updates and serves the raw RDF.
 

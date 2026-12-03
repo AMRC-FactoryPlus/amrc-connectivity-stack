@@ -11,7 +11,7 @@ The Files service stores whole files, such as PDFs, CSV exports, CAD models and 
 | Helm values key | `files` in `deploy/values.yaml` (on by default) |
 | Factory+ service | `Files Hosting` (`a2a6efc5-9793-4486-9fd9-7caf9e3b5451`) |
 
-## What it does
+## What the Files service does
 
 Every file is a ConfigDB object of the `File` class or a subclass of it. A client creates the object first, then uploads the content once against the object's UUID. The service writes the content to the volume as a file named after the UUID, and writes an upload record under the `Files Configuration` application on the File object. Downloads and deletes check the caller's permission on that object through the Auth service.
 

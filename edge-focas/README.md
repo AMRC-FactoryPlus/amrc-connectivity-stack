@@ -11,7 +11,7 @@ The FANUC FOCAS driver reads status, positions, speeds, alarms, macro variables,
 | Helm values key | None. The Admin adds the driver to an Edge Agent's deployment as a sidecar container when a connection uses it |
 | Name in the Admin | **FANUC FOCAS** |
 
-## What it does
+## What the FOCAS driver does
 
 Each time the Edge Agent polls, the driver makes one read from the control for each address and passes each answer to the Edge Agent as JSON. The driver speaks the FOCAS protocol itself. It does not use FANUC's
 `Fwlib32.dll` or `libfwlib32.so`, which FANUC sells under licence and

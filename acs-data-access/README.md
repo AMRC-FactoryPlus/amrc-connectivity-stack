@@ -11,7 +11,7 @@ The Data Access service defines, finds and downloads datasets of device history 
 | Helm values key | `dataAccess` in `deploy/values.yaml` |
 | Factory+ service | `Data Access service` (`06cee697-29d3-4972-9479-bc392e24946e`) |
 
-## What it does
+## What Data Access does
 
 Data Access is a stateless WebAPI service. A dataset's definition and metadata live in ConfigDB, under the structural and metadata applications listed below, and its data lives in the InfluxDB buckets the historians write (`default` for the Sparkplug historian, `uns` for the UNS historian). Data Access keeps an in-memory index of every dataset, fed by ConfigDB change notifications, and answers its read routes from that index.
 

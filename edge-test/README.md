@@ -11,7 +11,7 @@ The Test driver makes up its values, so an operator can get live data into ACS w
 | Helm values key | None. The Admin adds the driver to an Edge Agent's deployment as a sidecar container when a connection uses it |
 | Name in the Admin | **Test** |
 
-## What it does
+## What the Test driver does
 
 Each metric address names a wave (sine, sawtooth or constant), its period and peak value, and the way to pack the value into bytes. When the Edge Agent polls, the driver works out the wave's value at that moment and sends it as 4 or 8 raw bytes. The Edge Agent then reads those bytes as the metric's type, in the same way as it reads bytes from a real device, so the rest of ACS cannot tell the data is made up.
 

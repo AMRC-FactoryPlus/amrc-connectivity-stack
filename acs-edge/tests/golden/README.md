@@ -6,7 +6,7 @@ The harness takes a driver fixture (see the [driver fixtures README](../fixtures
 
 ACS 7 removed the built-in REST, MQTT, OPC UA and UDP connections from the Edge Agent, so the built-in side is no longer run. Each built-in run was recorded once, before the code was removed, and is committed in `recorded/`. A split driver is compared with those recordings by the same rules as it was compared with a live built-in run. See "Recorded runs" for what a recording holds and what to do without the built-in code.
 
-## Running it
+## Running the golden tests
 
 From `acs-edge`, after `npm install --save=false --install-links` there and `npm ci` in `lib/js-edge-driver`:
 

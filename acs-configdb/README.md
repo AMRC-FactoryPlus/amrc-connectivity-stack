@@ -11,7 +11,7 @@ ConfigDB is the Factory+ Config Store, the service where almost all ACS configur
 | Helm values key | `configdb` in `deploy/values.yaml` |
 | Factory+ service | `ConfigDB` (`af15f175-78a0-4e05-97c0-2a0bb82b9f3b`) |
 
-## What it does
+## What the ConfigDB does
 
 ConfigDB stores two kinds of data in its own PostgreSQL database (`configdb`, on the chart's shared PostgreSQL server):
 

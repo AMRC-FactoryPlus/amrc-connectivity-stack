@@ -11,7 +11,7 @@ The Pathfindr driver reads asset-tracking data from the [Pathfindr v5 API](https
 | Helm values key | None. The Admin adds the driver to an Edge Agent's deployment as a sidecar container when a connection uses it |
 | Name in the Admin | **Pathfindr** |
 
-## What it does
+## What the Pathfindr driver does
 
 Pathfindr is a cloud service, so the driver talks to it over HTTPS from the edge cluster, signs in with OAuth2 client credentials, and serves each metric out of the API's answers. The generic [REST driver](../edge-rest/README.md) cannot do this, because it offers only no authentication or Basic authentication, and it has no way to stay inside Pathfindr's rate limit.
 

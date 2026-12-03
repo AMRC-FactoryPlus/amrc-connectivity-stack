@@ -22,7 +22,7 @@ Renaming or moving a vocabulary node moves every device placed at or under it, b
 
 **Check:** after you place a device, its badge on the node page no longer says **Not placed**, and once the device has published, it appears under its Enterprise in the Admin's Explorer (**Data > Explorer**) for anyone allowed to read it.
 
-## How it fits together
+## How placement fits together
 
 ```text
  Admin / bulk import / service-setup step

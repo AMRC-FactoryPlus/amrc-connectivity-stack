@@ -88,7 +88,7 @@ Values change over time: analogue values follow a sine wave with noise inside th
 
 Each payload is then read back with the Edge Agent's own code: `reHashConf()` and the `Metrics` index build the metrics, and `parseValueFromPayload()` reads each value, as `Device._handleData()` does. A metric only counts as covered if the parser returns the value the payload was built to hold.
 
-### Running it
+### Running the fixture drivers
 
 The generator imports the agent's TypeScript, so compile it first. From `acs-edge`:
 

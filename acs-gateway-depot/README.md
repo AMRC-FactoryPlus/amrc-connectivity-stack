@@ -11,7 +11,7 @@ The Gateway Depot turns a blank PC into a Factory+ cell gateway without anyone t
 | Helm values key | `gatewayDepot` in `deploy/values.yaml` (on by default) |
 | Factory+ service | `Gateway Depot` (`4e298f74-4ae9-4da6-ba80-7a08de4036a6`) |
 
-## What it does
+## What Gateway Depot does
 
 A person writes the depot stick to a USB drive and boots a blank PC from it. A *scout* on the stick reports the PC's serial number, network ports and disks to this service and waits. Someone approves the PC on the Admin's **Gateway Depot** page, the Ubuntu install runs unattended, and on first boot an *agent* on the gateway starts calling the service for jobs. When someone onboards the gateway, the service creates an edge cluster, asks the [Cluster Manager](../acs-cluster-manager/README.md) for an enrolment token and gives the gateway a job that installs K3s and runs the edge cluster bootstrap. The [reference](../docs/services/gateway-depot.md#how-provisioning-works) describes each stage, and the joining and replacing of gateways.
 

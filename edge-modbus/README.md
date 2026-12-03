@@ -11,7 +11,7 @@ The Modbus driver reads registers, coils and discrete inputs from devices that s
 | Helm values key | None. The Admin adds the driver to an Edge Agent's deployment as a sidecar container when a connection uses it |
 | Name in the Admin | **Modbus** |
 
-## What it does
+## What the Modbus driver does
 
 Each time the Edge Agent polls, the driver reads each address from the device, one read at a time, and passes the bytes the device sent to the Edge Agent unchanged. The Edge Agent then reads each metric's value out of those bytes at the offset in the metric's path, as the metric's type. The driver uses the [`modbus-serial`](https://www.npmjs.com/package/modbus-serial) library, over TCP only.
 

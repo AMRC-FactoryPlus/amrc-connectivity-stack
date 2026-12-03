@@ -11,7 +11,7 @@ The Directory is the Factory+ service that tells clients where every other servi
 | Helm values key | `directory` in `deploy/values.yaml` |
 | Factory+ service | `Directory` (`af4a1d66-e6f7-43c4-8a67-0fa3be2b1cf9`) |
 
-## What it does
+## What the Directory does
 
 The Directory runs as two processes from one image, each in its own Deployment, and both use the Directory's own PostgreSQL database (`directory`, on the chart's shared PostgreSQL server).
 

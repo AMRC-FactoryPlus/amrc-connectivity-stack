@@ -136,7 +136,7 @@ reboot. The driver sets its buffer when it opens the port, so the new
 cap applies the next time the driver starts, for example when the Edge
 Agent is next redeployed or its pod restarts.
 
-## Checking it works
+## Check that the device publishes
 
 - The driver reports `UP` to the Edge Agent once it has opened the
   port, and the device's metrics start to update.

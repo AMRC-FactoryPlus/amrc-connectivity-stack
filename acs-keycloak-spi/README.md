@@ -10,7 +10,7 @@
 | Image | Built into `ghcr.io/amrc-factoryplus/acs-keycloak` |
 | Helm values key | `openid` in `deploy/values.yaml` |
 
-## What it does
+## What the user storage provider does
 
 Keycloak signs people in to the Admin, Grafana and the other browser front ends. With this provider loaded, the Factory+ Auth service is the only place a person's account lives, and Keycloak holds no users of its own. The provider:
 

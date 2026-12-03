@@ -11,7 +11,7 @@ This component checks that Sparkplug nodes are alive and running their current c
 | Helm values key | `monitor` in `deploy/values.yaml` (on by default) for the central monitor. The `edge-cluster` edge chart installs the Edge Monitor (`image.monitor` in `edge-helm-charts/charts/edge-cluster/values.yaml`) |
 | Factory+ service | None. Each program is a Sparkplug node called `Monitor` |
 
-## What it does
+## What the monitors do
 
 Both programs are Sparkplug nodes. Each starts its Sparkplug node first, because that sets the MQTT will (the death message the broker publishes if the connection drops), and then starts watching. For each node it watches, it publishes a Sparkplug device named after the watched node's Node ID, which carries that node's `Offline` alert.
 

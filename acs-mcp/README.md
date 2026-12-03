@@ -10,7 +10,7 @@
 | Image | None. Published once to npm as `@amrc-factoryplus/mcp` 1.0.0 |
 | Helm values key | None |
 
-## What it does
+## What the MCP server does
 
 The server runs on your own computer, started by an MCP client such as Claude Desktop or Cursor, and talks to the client over standard input and output. It signs in to ACS with a username and password, finds the services through the Directory, and offers the client the read-only tools listed under [Interfaces](#interfaces).
 
@@ -33,7 +33,7 @@ Without `INFLUX_URL`, `INFLUX_TOKEN` and `INFLUX_ORG`, the InfluxDB tools answer
 > [!WARNING]
 > An MCP client keeps these values in plain text in its configuration file. Use an account that can only read what the assistant needs, never `admin`, and keep the InfluxDB token read-only.
 
-### Add it to an MCP client
+### Add the server to an MCP client
 
 MCP clients start the server with a minimal environment, so give the full path to `npx` and a `PATH` that contains your Node.js `bin` folder. `which npx` shows the path.
 

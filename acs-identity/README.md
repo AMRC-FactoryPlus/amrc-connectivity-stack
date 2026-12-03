@@ -11,7 +11,7 @@
 | Helm values key | `identity` in `deploy/values.yaml` |
 | Factory+ service | None. The KDC speaks Kerberos, not HTTP, and is not registered in the Directory |
 
-## What it does
+## What ACS Identity does
 
 Every ACS component signs in with Kerberos, so the KDC is the first thing that has to work in an install. This image is MIT Kerberos (`krb5` and `krb5-server`) on Alpine, plus one script, and the chart runs it as the `kdc` Deployment in `deploy/templates/identity/kdc.yaml`. The Deployment has one replica and uses the `Recreate` strategy, so only one pod uses the database at a time.
 

@@ -11,7 +11,7 @@ The Rust test driver is the Rust version of the [Test driver](../edge-test/READM
 | Helm values key | None. The Admin adds the driver to an Edge Agent's deployment as a sidecar container when a connection uses it |
 | Name in the Admin | **Test (Rust)**, hidden |
 
-## What it does
+## What the Rust test driver does
 
 Each address names a wave and the way to pack its value, and each poll returns the wave's value at that moment. For the same address and time it sends the same bytes as the JavaScript [`edge-test`](../edge-test/README.md) driver, so a Test connection can move to it with no change to its addresses.
 

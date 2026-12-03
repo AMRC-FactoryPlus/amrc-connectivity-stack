@@ -11,7 +11,7 @@ The MQTT driver subscribes to topics on a device's own MQTT broker and passes ea
 | Helm values key | None. The Admin adds the driver to an Edge Agent's deployment as a sidecar container when a connection uses it |
 | Name in the Admin | **MQTT** |
 
-## What it does
+## What the MQTT driver does
 
 The driver connects to the broker named on the connection and subscribes to each metric's address as a topic. It passes every message's payload to the Edge Agent unchanged, so the Edge Agent decodes it with the connection's payload format and each metric's path. The driver never reads a payload itself, so its cost per message does not grow with the number of metrics on a topic.
 

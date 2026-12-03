@@ -11,7 +11,7 @@ The FTP driver reads files and directory listings from FTP, FTPS and SFTP server
 | Helm values key | None. The Admin adds the driver to an Edge Agent's deployment as a sidecar container when a connection uses it |
 | Name in the Admin | **FTP / SFTP** |
 
-## What it does
+## What the FTP driver does
 
 Each time the Edge Agent polls, the driver reads each address from the server: a file, a file's details, a directory listing or the newest file matching a pattern. It hands the Edge Agent the bytes for each address, and the Edge Agent picks values out of them with each metric's path.
 

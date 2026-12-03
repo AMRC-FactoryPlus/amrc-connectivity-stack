@@ -11,7 +11,7 @@ The Open Protocol driver receives events from tightening controllers that speak 
 | Helm values key | None |
 | Name in the Admin | None. There is no driver definition for it |
 
-## What it does
+## What the Open Protocol driver does
 
 The driver connects to the controller with the [`node-open-protocol-desoutter`](https://www.npmjs.com/package/node-open-protocol-desoutter) library and subscribes to the controller events that the connection's addresses name, such as the result of the last tightening. When the controller sends an event, the driver passes its data to the Edge Agent as JSON. It also accepts two commands, to select a parameter set and to enable or disable the tool.
 

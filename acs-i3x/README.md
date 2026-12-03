@@ -11,7 +11,7 @@ The i3X service serves ACS devices, their current values and their history throu
 | Helm values key | `i3x` in `deploy/values.yaml` (on by default) |
 | Factory+ service | `i3X REST API` (`018854a1-a312-46d3-b904-c274b59088c7`) |
 
-## What it does
+## What the i3X service does
 
 The service is read-only. It builds an object tree from ConfigDB: each device's origin map gives its type and metrics, its ISA-95 placement gives its place in the hierarchy, and its General Information gives its name. It keeps the tree in an embedded SQLite database, so with `i3x.persistence.enabled` on (the default) a restart serves the stored tree at once and then catches up with ConfigDB. It follows the UNS over MQTT for current values, and reads the `uns` InfluxDB bucket, which the UNS historian writes, for history and for values it has not heard since it started. So a device appears in i3X only when it is on the UNS, which needs an ISA-95 placement.
 

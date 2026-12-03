@@ -10,7 +10,7 @@
 | Image | `ghcr.io/amrc-factoryplus/acs-keycloak` |
 | Helm values key | `openid` in `deploy/values.yaml` |
 
-## What it does
+## What the ACS Keycloak image does
 
 Keycloak is the OpenID Connect provider for the Admin, Grafana, the Visualiser and other browser front ends. The chart runs it as the `openid` Deployment (`deploy/templates/openid/openid.yaml`) at `openid.<acs.baseUrl>`, with the realm `factory_plus` (`openid.realm`). Service setup configures the realm, its clients and the user federation on every install and upgrade (`acs-service-setup/lib/openid.js`). [Access control](../docs/concepts/access-control.md) explains how sign-in fits with Kerberos and the Auth service.
 

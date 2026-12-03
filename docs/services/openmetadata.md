@@ -4,7 +4,7 @@ This page is for operators deciding whether to turn on the OpenMetadata add-on, 
 
 [OpenMetadata](https://open-metadata.org/) is an open-source data catalogue. It records what data assets exist (databases, files, pipelines), what is in them, who owns them and how they relate. The ACS chart can install it beside ACS as an optional add-on. It is off by default.
 
-## What it is in ACS
+## What OpenMetadata is in ACS
 
 OpenMetadata runs as a standalone catalogue inside the ACS release. Nothing in ACS sends metadata to it, and it is not connected to Factory+ identities, ConfigDB or Auth. You add the data sources you want catalogued from OpenMetadata's own web interface, using its connectors.
 

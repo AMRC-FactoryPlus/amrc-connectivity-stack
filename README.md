@@ -18,7 +18,7 @@ Collect, model and share industrial data with an open Factory+ stack on Kubernet
 - **Shares data.** Datasets collect the history of chosen devices for people and applications to download, and the i3X API serves the hierarchy, live values and history to other systems.
 - **Controls access.** One permission model decides who may read and change what, across every service and the MQTT broker, with sign-in through Kerberos or Keycloak.
 
-## How it fits together
+## How ACS fits together
 
 ```mermaid
 flowchart LR

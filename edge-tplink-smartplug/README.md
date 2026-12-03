@@ -11,7 +11,7 @@ The TP-Link smart plug driver reads the relay state and energy meter of TP-Link 
 | Helm values key | None. The Admin adds the driver to an Edge Agent's deployment as a sidecar container when a connection uses it |
 | Name in the Admin | **TP-Link smart plug** |
 
-## What it does
+## What the smart plug driver does
 
 Each time the Edge Agent polls, the driver asks the plug for each address in turn and passes each answer to the Edge Agent as JSON. It talks to the plug with the [`tplink-smarthome-api`](https://www.npmjs.com/package/tplink-smarthome-api) library, over the plug's local protocol, so it needs no cloud account.
 

@@ -11,7 +11,7 @@ The Cluster Manager is the central side of ACS edge management: it sets up each 
 | Helm values key | `clusterManager` in `deploy/values.yaml` (on by default) |
 | Factory+ service | `Cluster manager` (`2706aa43-a826-441e-9cec-cd3d4ce623c2`) |
 
-## What it does
+## What the Cluster Manager does
 
 An edge cluster starts as an `Edge cluster configuration` entry in ConfigDB, which the Admin or the [Gateway Depot](../acs-gateway-depot/README.md) writes. The Cluster Manager watches those entries. For each new or changed cluster it writes the cluster's Sparkplug group, creates the `op1flux/<cluster>` and `op1krbkeys/<cluster>` accounts, creates the cluster's repository on the [Git server](../docs/services/git-server.md) and commits the generated Flux manifests into it, and then marks the cluster `ready`. From then on it serves a bootstrap script for the cluster, which a person (or the Gateway Depot) runs on the edge cluster to install Flux and join it to ACS. [Edge clusters](../docs/concepts/edge-clusters.md) explains the whole process.
 

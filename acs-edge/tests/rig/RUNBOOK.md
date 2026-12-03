@@ -221,7 +221,7 @@ build.
    kubectl get pods -n $EDGE_NS -o wide
    ```
 
-### 2. Build the image and load it into k3s
+### 2. Build the image and load the image into k3s
 
 From the root of this repository, on the commit you are testing:
 

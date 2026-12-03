@@ -11,7 +11,7 @@ The OPC UA driver reads values from OPC UA servers, such as PLCs and machine con
 | Helm values key | None. The Admin adds the driver to an Edge Agent's deployment as a sidecar container when a connection uses it |
 | Name in the Admin | **OPC-UA** |
 
-## What it does
+## What the OPC UA driver does
 
 The driver holds one session to the server and subscribes to each metric's node, so the server sends a value each time it changes. It passes each value to the Edge Agent as `{"value": v, "timestamp": ms}`, already decoded, and the Edge Agent publishes it on Sparkplug. Writes to a metric are written to the node.
 

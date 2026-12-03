@@ -11,7 +11,7 @@ The Edge Agent is the ACS program that runs on an edge cluster, takes the values
 | Helm values key | Not in the central chart. Each Edge Agent is deployed to an edge cluster by the [`edge-agent` edge chart](../edge-helm-charts/charts/edge-agent/README.md) |
 | Factory+ service | None. Each Edge Agent is a Sparkplug edge node |
 
-## What it does
+## What the Edge Agent does
 
 Each Edge Agent is one Sparkplug edge node. You create one in the Admin with **Add Node** on an edge cluster's page, and ACS deploys it to that cluster as a Kubernetes pod. The agent signs in to the central services with its own account, `nd1/<cluster>/<node name>`, asks the Auth service for its UUID and Sparkplug address, then reads its configuration from the ConfigDB entry for its UUID in the **Edge Agent config** application (`aac6f843-cfee-4683-b121-6943bfdf9173`). The Admin writes that entry from the node's connections, devices and origin maps.
 

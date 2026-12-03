@@ -331,11 +331,11 @@ A service with an HTTP API needs more chart resources. `deploy/templates/gateway
 - a Traefik `IngressRoute`, if people outside the cluster call the API
 - an entry in the `service-urls.yaml` dump in `deploy/templates/service-setup.yaml`, which registers the service's URL with the Directory so other services can find it
 
-## 7. Try it on a cluster
+## 7. Try the service on a cluster
 
 Push the image to your own registry with `make build`, then point the service's values block at it with `image.registry`, `image.tag` and `image.pullPolicy: Always` on a test installation. After that, `make deploy` in the service's directory builds and pushes a new image, restarts the Deployment named by `k8s.deployment` and follows its logs. [Develop ACS](README.md#step-7-try-your-image-on-a-test-cluster) gives the commands.
 
-## 8. Document it
+## 8. Document the service
 
 Give the service a `README.md` in the shape of the other component READMEs (what it does, its configuration, its interfaces, how to build and test it), and add it to [Components](../reference/components.md).
 

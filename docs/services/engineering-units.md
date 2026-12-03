@@ -6,7 +6,7 @@ A metric's engineering unit is the `Eng_Unit` string in its origin map, such as 
 
 Different devices often write the same unit in different ways (`kWh`, `kW·h`), and a string on its own does not say which standard unit it means. The **engineering unit vocabulary** in ConfigDB solves this. It says which unit each string means. Each unit is a ConfigDB object with a UNECE Recommendation 20 code, the symbol metrics write it with, and any other ways they write it. Metrics keep their strings, and the vocabulary resolves them.
 
-## How it fits together
+## How engineering units fit together
 
 ```text
  Units page / service-setup upgrade step

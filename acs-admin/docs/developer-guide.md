@@ -24,7 +24,7 @@ npm ci
 
 **Check:** `npm ci` finishes without errors and `node_modules/@amrc-factoryplus/service-client` is a symbolic link to the repository's `lib/js-service-client` folder.
 
-## Run it against a cluster
+## Run the Admin against a cluster
 
 You need an ACS install you can reach from your machine, and a user on it.
 
@@ -50,7 +50,7 @@ With no `OPENID_URL` the Admin shows its own sign-in form, which checks the user
 
 The Explorer page frames the i3X Explorer, which has its own development server. To work on it, run `npm run dev:i3x-explorer` (port 5174) in a second terminal. The Admin's development server sends `/i3x-explorer/` on to it. If port 5174 is taken, run `npm run dev:i3x-explorer -- --port <port>` and set `I3X_EXPLORER_PORT=<port>` for `npm run dev`.
 
-## Run it without a cluster
+## Run the Admin without a cluster
 
 The [design preview](../preview/README.md) renders single screens, such as the schema editor, the ISA-95 page, the Edge Scout panel and the navigation for different users, against fixture data with no sign-in and no services. With a `.env` in place (copied from `.env.example` as above), run `npm run dev` and open `http://localhost:5173/preview/index.html`. Use it to check a layout change, and add a surface to it when you build a new screen.
 
@@ -75,7 +75,7 @@ The [design preview](../preview/README.md) renders single screens, such as the s
 
 The Admin is built with Vue 3, Vite 5, Pinia, Vue Router (hash history), Tailwind CSS 3, RxJS, ECharts and the Monaco editor. The i3X Explorer adds React 18. Most of the Vue code in `acs-admin` uses 2-space indentation, single quotes and no semicolons, which differs from the core services ([code style](../../docs/development/code-style.md)), while some modules in `src/lib/`, such as `oidc.js`, follow the core services' style. Match the file you are editing.
 
-## How it talks to the services
+## How the Admin talks to the services
 
 Sign-in leaves a service client in the `service-client` Pinia store (`src/store/serviceClientStore.js`). It is an `RxClient` from `@amrc-factoryplus/rx-client`, which finds each service through the Directory and adds the user's credentials to every request.
 

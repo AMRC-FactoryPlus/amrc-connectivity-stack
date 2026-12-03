@@ -11,7 +11,7 @@ The UDP driver listens on a UDP port and passes each datagram a device sends to 
 | Helm values key | None. The Admin adds the driver to an Edge Agent's deployment as a sidecar container when a connection uses it |
 | Name in the Admin | **UDP** |
 
-## What it does
+## What the UDP driver does
 
 The driver opens the connection's UDP port and waits for datagrams. It passes each datagram to the Edge Agent unchanged, in the order the host received them, and the Edge Agent picks values out of it with the connection's payload format (Buffer, JSON, Delimited String and others) and each metric's path. The device decides when data arrives, so the driver ignores polls. UDP here only receives, so the driver refuses every write.
 

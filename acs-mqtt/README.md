@@ -11,7 +11,7 @@ The MQTT broker (`acs-mqtt`) is the Factory+ MQTT service: a HiveMQ Community Ed
 | Helm values key | `mqtt` in `deploy/values.yaml` |
 | Factory+ service | `MQTT` (`feb27ba3-bd2c-4916-9269-79a61ebc4a47`) |
 
-## What it does
+## What the MQTT broker does
 
 Every Sparkplug message in ACS passes through this broker: Edge Agents publish their devices' data to it, and the historians, the Directory and the Admin subscribe to it. The image is the `hivemq/hivemq-ce:2025.5` image with HiveMQ's allow-all extension turned off and the ACS extension added in its place, so the broker accepts no client the extension has not checked.
 

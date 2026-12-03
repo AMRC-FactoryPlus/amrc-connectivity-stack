@@ -10,7 +10,7 @@
 | Image | `ghcr.io/amrc-factoryplus/openmetadata-ingestion:2.0.6-patched` |
 | Helm values key | `openmetadata`, `openmetadata-dependencies`, `openmetadataStorage` and `openmetadataSmb` in `deploy/values.yaml` |
 
-## What it does
+## What ACS OpenMetadata does
 
 [OpenMetadata](https://open-metadata.org/) is a data catalogue. ACS can deploy it from two upstream Helm charts, `openmetadata` and `openmetadata-dependencies` (version 2.0.6, from `https://helm.open-metadata.org/`), which `deploy/Chart.yaml` declares as dependencies. Both are off by default (`openmetadata.enabled` and `openmetadata-dependencies.enabled`).
 

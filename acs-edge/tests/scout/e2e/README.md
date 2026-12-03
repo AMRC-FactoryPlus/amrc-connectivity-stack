@@ -11,7 +11,7 @@
 | `old-agent.ts` | A stand-in for an agent of another release: the real `DriverBroker` with that release's ACL, and an `addr` with or without `features`. |
 | `limit.sh` | Runs a command in a cgroup with a CPU and memory limit, for the load case. |
 
-## What it covers
+## What the end-to-end test covers
 
 - The NBIRTH carries `Node Control/Scout`, and each driver's hello is written once.
 - A full OPC UA scan with edge-opcua: the status goes queued, running, done, the snapshot is valid, the Server object is excluded, and the upload survives an expired token.
@@ -25,7 +25,7 @@
 - The agent's size cap (`SCOUT_MAX_BYTES`) and the item cap.
 - The load case: a 49,950-item edge-test-rs scan while edge-mqtt delivers a value every 50 ms. It records DDATA latency from the value's publish to its DDATA, the agent's peak memory and its CPU share, and fails when the 95th percentile latency more than doubles or memory passes 180Mi.
 
-## Running it
+## Running the end-to-end test
 
 It skips unless `SCOUT_E2E=1`. It then needs:
 

@@ -244,7 +244,7 @@ Set `hidden: true` until the image has been published in a release, so the Admin
 
 [`edge-helm-charts/charts/edge-agent/values.yaml`](../../edge-helm-charts/charts/edge-agent/values.yaml) lists short image names under `image`, such as `modbus` for `edge-modbus`. These are only used by drivers that someone deploys by hand through the chart's `drivers` value. Connections made in the Admin use the driver definition's `image` instead.
 
-### Document it
+### Document the driver
 
 Give the driver a `README.md` in the shape of the other driver READMEs, with its connection fields and the address syntax, and add a row to [Drivers](../reference/drivers.md).
 

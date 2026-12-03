@@ -11,7 +11,7 @@ Auth is the Factory+ Authorisation service: it records which principal each Kerb
 | Helm values key | `auth` in `deploy/values.yaml` |
 | Factory+ service | `Auth` (`cab2642a-f7d9-42e5-8845-8f35affe1fd4`). The service client also calls this UUID `Authentication`, an older name kept for compatibility |
 
-## What it does
+## What ACS Auth does
 
 Every ACS service checks each request against Auth before it acts, and caches the answer. Auth works from two sources:
 

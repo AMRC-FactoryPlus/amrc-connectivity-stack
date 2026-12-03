@@ -11,7 +11,7 @@ The RTDE driver reads the robot state stream from Universal Robots (UR) controll
 | Helm values key | None. The Admin adds the driver to an Edge Agent's deployment as a sidecar container when a connection uses it |
 | Name in the Admin | **RTDE** |
 
-## What it does
+## What the RTDE driver does
 
 The driver opens a TCP connection to the controller's host and port and passes everything the controller sends to the parser in the [`ur-rtde`](https://www.npmjs.com/package/ur-rtde) package. Each time the parser decodes a robot state message, the driver publishes the whole state, and each section of it, to the Edge Agent as JSON. The driver never sends anything to the controller, so it only receives what the controller streams to any client that connects.
 

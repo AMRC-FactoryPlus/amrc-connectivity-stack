@@ -11,7 +11,7 @@ Edge Sync runs on every edge cluster and turns the cluster's edge deployments in
 | Helm values key | Not in the central chart. The `edge-cluster` edge chart installs it (`image.edgeSync` in `edge-helm-charts/charts/edge-cluster/values.yaml`) |
 | Factory+ service | None |
 
-## What it does
+## What Edge Sync does
 
 The central chart does not run Edge Sync. Each edge cluster gets one from the `edge-cluster` Helm chart, which Flux installs when the cluster is bootstrapped. It signs in to the central ACS services as `op1sync/<cluster name>`, an account the cluster's Kerberos Keys operator creates. It runs three loops at once (`bin/edge-sync.js`).
 

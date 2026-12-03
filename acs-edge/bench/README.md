@@ -14,7 +14,7 @@ the Factory+ broker is fake, and it only counts the DDATA it is given.
 So a change to parsing, metric handling or Sparkplug encoding shows up
 here.
 
-## Run it
+## Run the benchmark
 
 ```sh
 cd acs-edge

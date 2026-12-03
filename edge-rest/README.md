@@ -11,7 +11,7 @@ The REST driver reads values from devices and services that answer HTTP requests
 | Helm values key | None. The Admin adds the driver to an Edge Agent's deployment as a sidecar container when a connection uses it |
 | Name in the Admin | **REST** |
 
-## What it does
+## What the REST driver does
 
 At each poll, the driver sends an HTTP GET for every address and passes each reply's body to the Edge Agent unchanged. The Edge Agent then picks values out of the body with the connection's payload format and each metric's path, so the same driver reads JSON, XML or text endpoints. A write to a metric is sent to the device as an HTTP POST.
 

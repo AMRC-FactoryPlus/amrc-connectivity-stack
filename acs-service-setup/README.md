@@ -11,7 +11,7 @@ Service setup is the Kubernetes Job that loads the fixed configuration ACS needs
 | Helm values key | `serviceSetup` in `deploy/values.yaml`. The Job always runs |
 | Factory+ service | None |
 
-## What it does
+## What service setup does
 
 The chart starts a new Job called `service-setup-<random>` on every `helm install` and `helm upgrade`. It signs in as the `admin` account, with the password from the `admin-password` Secret, and waits for the services it needs. Every step must give the same result however many times it runs, because the Job runs on every upgrade and retries after any failure.
 

@@ -11,7 +11,7 @@ The Visualiser (`acs-visualiser`) is a web page that draws the live Sparkplug tr
 | Helm values key | `visualiser` in `deploy/values.yaml` |
 | Factory+ service | None. The Visualiser is a client of the other services and does not register a service of its own |
 
-## What it does
+## What the Visualiser does
 
 The Visualiser is served on its own at `visualiser.<baseUrl>`. The Admin's **Visualiser** page shows the same view inside the Admin, from its own copy of the drawing code in `acs-admin/src/lib/visualiser/`, so this standalone page is mainly for full-screen displays.
 

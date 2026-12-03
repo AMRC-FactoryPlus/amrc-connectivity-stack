@@ -2,7 +2,7 @@
 
 This page explains the model behind the objects and classes in ConfigDB: what a class is, what rank means, how ConfigDB stores membership, who owns an object and when ConfigDB lets you delete one. It is for operators who browse the Admin's ConfigDB page or write grants on classes, and for developers who call the ConfigDB API.
 
-## Why it matters
+## Why the object model matters
 
 Almost everything ACS knows about is a ConfigDB object: devices, edge clusters, schemas, people, services, permissions and the nodes of the ISA-95 hierarchy. Classes are how ACS groups those objects, and other services rely on those groups. A grant can target a class and cover every object in it, an Auth group of people is a class of principals, and the ISA-95 levels are classes of hierarchy nodes. So the rules on this page decide, for example, whether a new device is covered by an existing grant.
 

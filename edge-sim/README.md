@@ -11,7 +11,7 @@ The Simulator driver replays **cassettes**, JSON recordings of a device's behavi
 | Helm values key | None. The Admin adds the driver to an Edge Agent's deployment as a sidecar container when a connection uses it |
 | Name in the Admin | **Simulator** |
 
-## What it does
+## What the simulator driver does
 
 Each device on a Simulator connection has a cassette player. The player loads a cassette from ConfigDB, then plays its samples to the Edge Agent, each stamped with the time it would have happened. The full format and transport reference is [Cassette format](docs/cassette-format.md). In short:
 

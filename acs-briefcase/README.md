@@ -11,7 +11,7 @@ The briefcase exporter packages each released dataset as a zip file (a briefcase
 | Helm values key | `briefcase` in `deploy/values.yaml` (off by default) |
 | Factory+ service | None. The exporter has no HTTP API |
 
-## What it does
+## What the Briefcase exporter does
 
 The exporter is a worker with no HTTP interface. It watches ConfigDB for datasets in the `Published dataset` class and compares them with the `Briefcase release` entries it has written. A published dataset with no live briefcase gets one built, and a live briefcase whose dataset is no longer published is withdrawn. Because it compares the two sets each time either changes, a restart or a missed notification does not lose work.
 

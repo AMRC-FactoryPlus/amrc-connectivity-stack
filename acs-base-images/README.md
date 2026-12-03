@@ -11,7 +11,7 @@ This folder builds the container images that the ACS JavaScript, PostgreSQL-back
 | Helm values key | None. The images are not deployed on their own |
 | Factory+ service | None |
 
-## What it does
+## What the base images provide
 
 Each service image is built in two stages: a build stage with compilers and development headers, and a smaller run stage with only what the service needs at run time. These base images supply both stages, so the services share one set of system packages and one place to update them.
 

@@ -10,13 +10,13 @@ The exporter can also deliver each briefcase to a sharing platform outside Facto
 
 The exporter has no HTTP API. It is a worker that watches ConfigDB. It needs the Data Access service and the Files service, which the chart runs by default (`dataAccess.enabled` and `files.enabled`).
 
-## When to turn it on
+## When to turn on the Briefcase exporter
 
 Turn the exporter on when you need to hand a fixed copy of a dataset to someone who has no Factory+ account, for example a research partner at the end of a trial. If everyone who needs the data has an account on your install, they can read the dataset through Data Access instead (see [Use datasets](../guides/data/use-datasets.md)), and you do not need the exporter.
 
 The chart does not run the exporter by default (`briefcase.enabled: false`).
 
-## Turn it on
+## Turn on the Briefcase exporter
 
 1. Set `briefcase.enabled: true` in your values file and upgrade the release (see [Upgrade ACS](../guides/operate/upgrade.md)).
 

@@ -11,7 +11,7 @@ The BACnet driver reads property values from BACnet/IP devices, such as building
 | Helm values key | None. The Admin adds the driver to an Edge Agent's deployment as a sidecar container when a connection uses it |
 | Name in the Admin | **Bacnet** |
 
-## What it does
+## What the BACnet driver does
 
 Each time the Edge Agent polls, the driver sends one BACnet ReadProperty request per address to the device named on the connection, one request at a time, and passes each answer to the Edge Agent as JSON. It uses the [`node-bacnet`](https://www.npmjs.com/package/node-bacnet) library.
 

@@ -11,7 +11,7 @@ ACS Admin (the Admin) is the web console that operators and administrators use t
 | Helm values key | `admin` in `deploy/values.yaml` |
 | Factory+ service | None. The Admin is a client of the other services and does not register a service of its own. |
 
-## What it does
+## What the ACS Admin does
 
 The Admin is a single-page application that nginx serves at `admin.<baseUrl>`. A request for the bare `<baseUrl>` is redirected there, so each install has one Admin address with one sign-in (`deploy/templates/admin/ingress.yaml`).
 

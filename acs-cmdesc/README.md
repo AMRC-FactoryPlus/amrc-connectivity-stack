@@ -11,7 +11,7 @@ Command Escalation (cmdesc) is the Factory+ service that sends Sparkplug command
 | Helm values key | `cmdesc` in `deploy/values.yaml` |
 | Factory+ service | `Command_Escalation` (`78ea7071-24ac-4916-8351-aa3e549d8ccd`) |
 
-## What it does
+## What Command Escalation does
 
 In Factory+, clients do not publish Sparkplug commands (`NCMD` and `DCMD`) to devices themselves. They ask Command Escalation, which checks the request against the caller's grants and, if it is allowed, publishes the command from its own Sparkplug node. Devices only need to accept commands from that one node, and every command passes one permission check.
 

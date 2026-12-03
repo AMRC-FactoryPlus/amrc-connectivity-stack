@@ -4,7 +4,7 @@ This page is for operators who run the [OpenMetadata](openmetadata.md) add-on an
 
 Server names, share names, accounts and domains below are placeholders (`<file-server>`, `<share>`, `<account>`, `<DOMAIN>`). Use your own, and never commit real credentials in plain text.
 
-## What it is
+## What the SMB bridge is
 
 A lot of the data worth cataloguing (CSV exports, test results, reports) lives on SMB/CIFS file shares, but **OpenMetadata has no SMB connector**. Its closest equivalent is the **SFTP Drive connector** (beta), which catalogues directories and files, and reads the schema and sample rows of CSV and TSV files.
 
@@ -16,7 +16,7 @@ SMB file server ──(CIFS, TCP 445)──> csi-driver-smb ──> openmetadata
 OpenMetadata SFTP connector ──(SFTP, port 22, in-cluster)───┘
 ```
 
-## Why it works this way
+## Why the bridge serves the share over SFTP
 
 Three approaches were possible.
 
@@ -78,7 +78,7 @@ csi-driver-smb:
     enabled: false
 ```
 
-## Set it up
+## Set up the SMB bridge
 
 ### Before you begin
 

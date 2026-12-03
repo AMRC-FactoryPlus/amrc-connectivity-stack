@@ -10,7 +10,7 @@
 | Image | `ghcr.io/amrc-factoryplus/opensearch:3.8.0-patched` |
 | Helm values key | `openmetadata-dependencies.opensearch.image` in `deploy/values.yaml` |
 
-## What it does
+## What the OpenSearch image does
 
 OpenSearch is the search index behind OpenMetadata, deployed by the `openmetadata-dependencies` chart when OpenMetadata is on. `deploy/values.yaml` points that chart at this image:
 

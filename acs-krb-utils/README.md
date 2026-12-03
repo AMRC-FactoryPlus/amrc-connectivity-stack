@@ -10,7 +10,7 @@
 | Image | `ghcr.io/amrc-factoryplus/acs-krb-utils` |
 | Helm values key | `shell.image` in `deploy/values.yaml` |
 
-## What it does
+## What the Kerberos shell utilities do
 
 The image installs the Alpine `krb5` and `kstart` packages, so it has `kinit`, `klist` and the other MIT Kerberos client tools, and `k5start`, which keeps a ticket cache fresh from a keytab. It runs as an unprivileged `app` user. Its default command is `sleep 100`, and the chart always gives it a command of its own.
 

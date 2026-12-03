@@ -11,7 +11,7 @@ The ADS driver reads values from Beckhoff TwinCAT PLCs over ADS (Automation Devi
 | Helm values key | None. The Admin adds the driver to an Edge Agent's deployment as a sidecar container when a connection uses it |
 | Name in the Admin | **ADS** |
 
-## What it does
+## What the ADS driver does
 
 The driver connects to the PLC's ADS router and subscribes to each TwinCAT symbol (PLC variable) that a metric names. The PLC then sends the driver a symbol's value when it changes, checked at the cycle time given in the address, and the driver passes each value to the Edge Agent as JSON. The driver uses the [`ads-client`](https://www.npmjs.com/package/ads-client) library, which converts ADS data types to JavaScript values.
 

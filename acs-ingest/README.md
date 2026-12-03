@@ -11,7 +11,7 @@
 | Helm values key | `ingest`, `historians.sparkplug`, `historians.uns` and `unsIngesters.sparkplug` in `deploy/values.yaml` |
 | Factory+ service | None. It is a client of the Directory, ConfigDB, Auth and MQTT broker |
 
-## What it does
+## What ACS Ingest does
 
 The service has three parts, and each one is switched on by its own Helm value:
 

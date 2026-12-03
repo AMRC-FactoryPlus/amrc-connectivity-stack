@@ -11,7 +11,7 @@ The placement watcher keeps each device's hierarchy tags in its Edge Agent confi
 | Helm values key | `placementWatcher` in `deploy/values.yaml` (on by default) |
 | Factory+ service | None. The watcher has no HTTP API |
 
-## What it does
+## What the placement watcher does
 
 A device's placement is a ConfigDB entry in the `ISA-95 placement` application that points at a node of the ISA-95 vocabulary. The watcher follows the placement entries, the vocabulary, the members of each ISA-95 level class and the vocabulary nodes' names through ConfigDB change notifications. It renders every placement into hierarchy tags, and when a device's rendering changes it patches only that device's hierarchy tags in its node's Edge Agent config. The [reference](../docs/services/isa95-placement.md#the-placement-watcher) lists what happens on each kind of change.
 

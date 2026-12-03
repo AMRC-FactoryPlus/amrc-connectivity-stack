@@ -6,7 +6,7 @@
      it is live, and what to do with the pins. -->
 <template>
   <div class="flex flex-wrap items-center justify-between gap-3 rounded-md border border-slate-200 bg-white px-4 py-3 shadow-sm">
-    <div class="min-w-0">
+    <div class="min-w-0 flex-1 basis-80">
       <div class="flex items-center gap-2 text-sm font-semibold text-slate-900">
         {{ count_text }}
         <span v-if="badge === 'live'" class="inline-flex items-center gap-1 text-xs font-normal text-green-700">
@@ -16,7 +16,7 @@
         <span v-else-if="hint" class="text-xs font-normal text-slate-400">{{ hint }}</span>
       </div>
       <div class="truncate text-xs text-slate-500" :title="names">
-        {{ names }} · Full detail, then live. Up to {{ LIMITS.mean }} pins.
+        {{ names }} · Full detail, then live, for the rows on screen.<template v-if="entries.length > LIMITS.mean"> The Data view charts the first {{ LIMITS.mean }}.</template>
       </div>
     </div>
     <div class="flex shrink-0 flex-wrap gap-2">
@@ -46,7 +46,13 @@ const emit = defineEmits(['clear', 'make', 'open'])
 const devices = computed(() => new Set(props.entries.map(e => e.device)).size)
 const count_text = computed(() => {
   const m = props.entries.length
-  return `${m} ${m === 1 ? 'metric' : 'metrics'} pinned on ${devices.value} ${devices.value === 1 ? 'device' : 'devices'}`
+  return `${m.toLocaleString('en-GB')} ${m === 1 ? 'metric' : 'metrics'} pinned on ${devices.value.toLocaleString('en-GB')} ${devices.value === 1 ? 'device' : 'devices'}`
 })
-const names = computed(() => props.entries.map(e => `${e.deviceName} ${e.label}`).join(', '))
+// The first few by name; a pinned level can hold hundreds.
+const NAMES = 12
+const names = computed(() => {
+  const list = props.entries.slice(0, NAMES).map(e => `${e.deviceName} ${e.label}`).join(', ')
+  const rest = props.entries.length - NAMES
+  return rest > 0 ? `${list} and ${rest.toLocaleString('en-GB')} more` : list
+})
 </script>

@@ -38,9 +38,8 @@
       <template v-if="!held">
         <button v-if="pinnable" type="button" data-no-drag
                 class="size-5 shrink-0 place-items-center rounded hover:bg-[rgba(51,51,51,0.08)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3b82f6]"
-                :class="pinned ? 'grid text-[#3b82f6]' : 'hidden text-[#6b7280] group-hover:grid'"
-                :title="pinned ? `Unpin ${row.name}` : `Pin ${row.name}: full detail, then live`"
-                :aria-label="pinned ? `Unpin ${row.name}` : `Pin ${row.name}`" :aria-pressed="pinned"
+                :class="pinned || partPinned ? 'grid text-[#3b82f6]' : 'hidden text-[#6b7280] group-hover:grid'"
+                :title="pinTitle" :aria-label="pinTitle" :aria-pressed="pinned ? true : partPinned ? 'mixed' : false"
                 @click.stop="emit('pin', row)">
           <TreeIcon name="pin" :size="13" :filled="pinned"/>
         </button>
@@ -83,6 +82,8 @@ const props = defineProps({
   // Pinnable: a metric with a line. Pinned: one of the tree's pins.
   pinnable: { type: Boolean, default: false },
   pinned: { type: Boolean, default: false },
+  // Some, not all, of the metrics under a level, device or component are pinned.
+  partPinned: { type: Boolean, default: false },
   // Offer Manage access on hover.
   access: { type: Boolean, default: false },
   // Offer Copy element ID on hover (rows with a real i3X elementId).
@@ -101,6 +102,12 @@ const title = computed(() => {
   if (component.value) return `Component: ${props.row.name}`
   if (props.row.kind === 'metric' && props.row.node?.recorded === false) return `${props.row.name}: not recorded to the historian`
   return props.row.name
+})
+const pinTitle = computed(() => {
+  const n = props.row.name
+  if (props.row.kind === 'metric') return props.pinned ? `Unpin ${n}` : `Pin ${n}: full detail, then live`
+  if (props.pinned) return `Unpin every metric under ${n}`
+  return props.partPinned ? `Pin the rest of the metrics under ${n}` : `Pin every metric under ${n}`
 })
 const domId = computed(() => props.held ? undefined : `tree-row-${props.row.index}`)
 </script>

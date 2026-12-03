@@ -12,6 +12,7 @@ import { describe, it, expect } from 'vitest'
 import {
   build_hierarchy, object_children, tree_rows, sticky_rows, jump_offset, ancestor_indexes, visible_range, subtree_end,
   devices_under, metric_chartable, line_path, fmt_value, ROW_H, CHILD_PAGE_SIZE, CHILD_PAGE_SLACK,
+  metrics_under, search_tree, find_path, reveal_plan, matches_query, query_words,
 } from '../src/lib/datasets/tree.js'
 import { i3x_leaf_id } from '../src/lib/datasets/series.js'
 import { NO_PATH } from '../src/lib/datasets/i3x-devices.js'
@@ -236,5 +237,78 @@ describe('latest values', () => {
     expect(fmt_value(true)).toBe('True')
     expect(fmt_value('O1044')).toBe('O1044')
     expect(fmt_value(null)).toBe('')
+  })
+})
+
+describe('pinning a level or device', () => {
+  const roots = build_hierarchy(LEVELS, DEVICES)
+
+  it('takes every metric with a line under it', () => {
+    // Load is not recorded and Program is text, so only Speed has a line.
+    expect(metrics_under(roots[0]).map(m => m.path)).toEqual(['Spindle/Speed'])
+    expect(metrics_under(roots[1])).toEqual([])
+  })
+
+  it('stops at the cap', () => {
+    const many = { Schema_UUID: 's', ...Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`M${i}`, { Sparkplug_Type: 'Double' }])) }
+    const r = build_hierarchy([], [{ uuid: DEV1, name: 'D', path: ['A'], originMap: many }])
+    expect(metrics_under(r[0], 4)).toHaveLength(4)
+  })
+})
+
+describe('search', () => {
+  const roots = build_hierarchy(LEVELS, DEVICES)
+
+  it('matches words in any order, ignoring case and punctuation', () => {
+    expect(query_words('Line_press  3')).toEqual(['line', 'press', '3'])
+    expect(matches_query('LinePressThree', 'x', 'press line')).toBe(true)
+    expect(matches_query('Cell 9', 'x', 'cell9')).toBe(true)
+    expect(matches_query('Cell 9', 'x', '')).toBe(false)
+  })
+
+  it('finds levels, devices and metrics with their paths', () => {
+    expect(search_tree(roots, 'cnc').map(r => [r.name, r.path.join(' > ')]))
+      .toEqual([['CNC-05', 'Example Engineering > North works > Cell 9']])
+    const speed = search_tree(roots, 'speed')
+    expect(speed.map(r => r.kind)).toEqual(['metric'])
+    expect(speed[0].path).toEqual(['Example Engineering', 'North works', 'Cell 9', 'CNC-05', 'Spindle'])
+  })
+
+  it('matches an elementId as typed, but not a made-up one', () => {
+    expect(search_tree(roots, DEV2.slice(-13)).map(r => r.name)).toEqual(['Robot R2'])
+    expect(search_tree(roots, 'path:')).toEqual([])
+  })
+
+  it('puts names that start with the query first', () => {
+    const r = build_hierarchy([], [
+      { uuid: DEV1, name: 'Old press', path: ['A'] },
+      { uuid: DEV2, name: 'Press 2', path: ['A'] },
+    ])
+    expect(search_tree(r, 'press').map(x => x.name)).toEqual(['Press 2', 'Old press'])
+  })
+
+  it('stops at the most results', () => {
+    const many = Array.from({ length: 80 }, (_, i) => ({ uuid: `d${i}`, name: `Pump ${i}`, path: ['A'] }))
+    expect(search_tree(build_hierarchy([], many), 'pump')).toHaveLength(50)
+  })
+})
+
+describe('revealing a node', () => {
+  it('opens its ancestors and pages far enough to show it', () => {
+    const many = Array.from({ length: 200 }, (_, i) => ({ uuid: `d${i}`, name: `Pump ${i}`, parent: 'ent' }))
+    const roots = build_hierarchy(LEVELS.slice(0, 1), many)
+    const path = find_path(roots, 'd150')
+    expect(path.map(n => n.id)).toEqual(['ent'])
+    const plan = reveal_plan(path, 'd150')
+    expect(plan.open).toEqual(['ent'])
+    const rows = tree_rows(roots, { is_open: id => plan.open.includes(id), limits: plan.limits })
+    expect(rows.some(r => r.id === 'd150')).toBe(true)
+  })
+
+  it('finds a metric inside a device', () => {
+    const roots = build_hierarchy(LEVELS, DEVICES)
+    const id = search_tree(roots, 'speed')[0].id
+    expect(find_path(roots, id).map(n => n.name)).toEqual(['Example Engineering', 'North works', 'Cell 9', 'CNC-05', 'Spindle'])
+    expect(find_path(roots, 'nowhere')).toBe(null)
   })
 })

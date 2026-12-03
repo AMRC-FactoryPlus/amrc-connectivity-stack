@@ -30,6 +30,13 @@ const MAX_DEPTH = 20
 
 // The pins store key for metrics pinned in the tree, not in a dataset.
 export const TREE_PINS = 'tree'
+// Pinning a level, device or component pins every metric under it, as
+// subscribing to one does in the i3X Explorer. More than PIN_CONFIRM at
+// once asks first, and the tree holds at most PIN_MAX pins.
+export const PIN_CONFIRM = 50
+export const PIN_MAX = 1000
+// Results the search lists, as in the i3X Explorer.
+export const SEARCH_MAX = 50
 
 const collator = new Intl.Collator('en-GB', { numeric: true, sensitivity: 'base' })
 const by_name = (a, b) => collator.compare(a.name ?? '', b.name ?? '') || String(a.id).localeCompare(String(b.id))
@@ -269,6 +276,119 @@ export function devices_under (node, cap = Infinity) {
     }
     walk(node)
     return out
+}
+
+/**
+ * The metrics with a line at or under a node, tree order, up to `cap`.
+ * Pinning the node pins these.
+ */
+export function metrics_under (node, cap = Infinity) {
+    const out = []
+    const seen = new Set()
+    const walk = n => {
+        if (out.length >= cap || seen.has(n)) return
+        seen.add(n)
+        if (n.kind === 'metric') {
+            if (metric_chartable(n)) out.push(n)
+            return
+        }
+        for (const c of children_of(n)) walk(c)
+    }
+    walk(node)
+    return out
+}
+
+/*
+ * Search, as the i3X Explorer searches (acs/searchMatch.ts there): case,
+ * spaces and punctuation are ignored, and every typed word must be in
+ * the name, in any order. An element ID matches as typed.
+ */
+const squash = text => String(text ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
+
+/** The words of a query, squashed. Empty for a blank query. */
+export function query_words (query) {
+    return String(query ?? '').split(/[^\p{L}\p{N}]+/u).map(squash).filter(Boolean)
+}
+
+/** Whether a node with this name and elementId matches the query. */
+export function matches_query (name, id, query) {
+    const words = query_words(query)
+    if (!words.length) return false
+    const name_s = squash(name)
+    if (words.every(w => name_s.includes(w))) return true
+    return typeof id === 'string' && id.toLowerCase().includes(String(query).trim().toLowerCase())
+}
+
+/** 0 when the name starts with the whole query run together, else 1. */
+export function match_rank (name, query) {
+    return squash(name).startsWith(query_words(query).join('')) ? 0 : 1
+}
+
+/* A level made from a ConfigDB path has no i3X elementId to match. */
+const real_id = n => n.synthetic ? null : n.id
+
+/**
+ * Nodes whose name or elementId matches the query: levels, devices,
+ * components and metrics, in tree order up to `max`, then the closest
+ * matches first. Each: { id, kind, name, path (ancestor names),
+ * ancestors (ancestor nodes), node }.
+ */
+export function search_tree (roots, query, max = SEARCH_MAX) {
+    if (!query_words(query).length) return []
+    const out = []
+    const seen = new Set()
+    const walk = (n, ancestors) => {
+        if (out.length >= max || seen.has(n)) return
+        seen.add(n)
+        if (matches_query(n.name, real_id(n), query)) {
+            out.push({ id: n.id, kind: n.kind, name: n.name, path: ancestors.map(a => a.name), ancestors, node: n })
+        }
+        if (n.kind === 'metric') return
+        const kids = children_of(n)
+        if (!kids.length) return
+        const under = [...ancestors, n]
+        for (const c of kids) walk(c, under)
+    }
+    for (const r of roots ?? []) walk(r, [])
+    return out.sort((a, b) => match_rank(a.name, query) - match_rank(b.name, query) || collator.compare(a.name ?? '', b.name ?? ''))
+}
+
+/** The nodes above the node with this id, root first, or null if it is not in the tree. */
+export function find_path (roots, id) {
+    const seen = new Set()
+    const walk = (n, ancestors) => {
+        if (seen.has(n)) return null
+        seen.add(n)
+        if (n.id === id) return ancestors
+        if (n.kind === 'metric') return null
+        const under = [...ancestors, n]
+        for (const c of children_of(n)) {
+            const hit = walk(c, under)
+            if (hit) return hit
+        }
+        return null
+    }
+    for (const r of roots ?? []) {
+        const hit = walk(r, [])
+        if (hit) return hit
+    }
+    return null
+}
+
+/**
+ * What to open, and how far to page, so the node at the end of `path`
+ * (from find_path, then the node's id) shows: { open: [ids], limits:
+ * { parent id: children to show } } for children past the first page.
+ */
+export function reveal_plan (path, id) {
+    const open = path.map(n => n.id)
+    const limits = {}
+    for (let i = 0; i < path.length; i++) {
+        const next = path[i + 1]?.id ?? id
+        const at = children_of(path[i]).findIndex(c => c.id === next)
+        if (at >= CHILD_PAGE_SIZE) limits[path[i].id] = at + 1
+    }
+    return { open, limits }
 }
 
 /** Whether a metric row can have a line: recorded and numeric. */

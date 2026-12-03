@@ -58,6 +58,12 @@ export function usePins (uuid) {
       set(keys.value.includes(k) ? keys.value.filter(x => x !== k) : [...keys.value, k])
     },
     unpin (key) { set(keys.value.filter(x => x !== key)) },
+    /** Pin all of these keys, keeping the order they come in. */
+    add (list) {
+      const have = new Set(keys.value)
+      const more = list.filter(k => !have.has(k))
+      if (more.length) set([...keys.value, ...more])
+    },
     /** Drop these keys without a word: used for pins that went stale. */
     forget (list) {
       const drop = new Set(list)

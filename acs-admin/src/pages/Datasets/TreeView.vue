@@ -97,7 +97,7 @@
                :style="{ top: `${row.index * ROW_H}px`, height: `${ROW_H}px`, width: `${fullWidth}px` }">
             <TreeRowLabel :row="row" :label-width="labelW" :selected="row.index === selectedIndex"
                           :active-guide="guideFor(row)"
-                          :pinnable="pinnable(row)" :pinned="isPinned(row)"
+                          :pinnable="pinnable(row)" :pinned="isPinned(row)" :part-pinned="pinState(row) === 'some'"
                           :access="canGive && !!accessFor(row)" :copyable="copyable(row)"
                           :latest="latestText(row)" :unit="row.node?.unit ?? ''"
                           @activate="activate" @pin="togglePin" @access="openAccess" @copy="copyId" @more="showMore"/>
@@ -149,15 +149,35 @@
     </template>
 
     <I3xAccessButton v-if="accessTarget" v-model:open="accessOpen" headless v-bind="accessTarget"/>
+
+    <AlertDialog v-model:open="pinAskOpen">
+      <AlertDialogContent v-if="pinAsk">
+        <AlertDialogHeader>
+          <AlertDialogTitle>Pin all {{ pinAsk.keys.length.toLocaleString('en-GB') }} metrics under {{ pinAsk.name }}?</AlertDialogTitle>
+          <AlertDialogDescription>
+            They are on {{ pinAsk.devices }} {{ pinAsk.devices === 1 ? 'device' : 'devices' }}. Each pinned metric draws at full detail,
+            then live, while its row is on screen. The Data view charts {{ LIMITS.mean }} at a time.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogAction @click="confirmPin">Pin all</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   </div>
 </template>
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useNow, useResizeObserver } from '@vueuse/core'
 import { toast } from 'vue-sonner'
 import { Skeleton } from '@/components/ui/skeleton'
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
+  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 import { useDatasetsStore } from '@store/useDatasetsStore.js'
 import { useISA95Store } from '@store/useISA95Store.js'
 import { useAccessStore } from '@store/useAccessStore.js'
@@ -170,7 +190,7 @@ import {
 } from '@/lib/datasets/timeline.js'
 import { LIMITS, series_key } from '@/lib/datasets/series.js'
 import {
-  ROW_H, TREE_PINS, CHILD_PAGE_SIZE, build_hierarchy, tree_rows, visible_range, sticky_rows, jump_offset,
+  ROW_H, TREE_PINS, CHILD_PAGE_SIZE, PIN_CONFIRM, PIN_MAX, metrics_under, find_path, reveal_plan, build_hierarchy, tree_rows, visible_range, sticky_rows, jump_offset,
   ancestor_indexes, subtree_end, devices_under, metric_chartable, line_path, fmt_value,
 } from '@/lib/datasets/tree.js'
 import { live_badge } from '@/components/Datasets/page/page-logic.js'
@@ -186,6 +206,7 @@ import I3xAccessButton from '@/components/Access/I3xAccessButton.vue'
 const ds = useDatasetsStore()
 const isa95 = useISA95Store()
 const router = useRouter()
+const route = useRoute()
 const access = useAccessStore()
 const canGive = computed(() => can_give_i3x(access.check))
 
@@ -265,6 +286,27 @@ function activate (row) {
   if (row.expandable) setOpen(row, !row.open)
   frame.value?.focus({ preventScroll: true })
 }
+
+/* ⌘K search opens the Tree view with ?select=<elementId>: open the
+ * path to it, page far enough to show it, select it and scroll to it,
+ * held rows and all. Waits for the i3X levels, which give the path. */
+watch(() => [route.query.select, roots.value, loading.value, ds.i3xReady || !!ds.i3xError], async ([id, r, busy, levels]) => {
+  if (typeof id !== 'string' || !id || busy || !levels || !r.length) return
+  router.replace({ query: { ...route.query, select: undefined } })
+  const path = find_path(r, id)
+  if (!path) {
+    toast.error('That is not in the tree', { description: 'It may have moved, or you may not be able to read it.' })
+    return
+  }
+  const plan = reveal_plan(path, id)
+  open.value = { ...(open.value ?? {}), ...Object.fromEntries(plan.open.map(i => [i, true])) }
+  limits.value = { ...limits.value, ...plan.limits }
+  selected.value = id
+  await nextTick()
+  const i = rows.value.findIndex(row => row.key === id)
+  if (i >= 0) frame.value?.scrollTo({ top: jump_offset(rows.value, i) })
+  frame.value?.focus({ preventScroll: true })
+}, { immediate: true })
 
 function showMore (row) {
   limits.value = { ...limits.value, [row.parent]: row.shown + CHILD_PAGE_SIZE * 4 }
@@ -452,21 +494,77 @@ function stripOf (row) {
 const pins = usePins(TREE_PINS)
 const pinSet = computed(() => new Set(pins.keys.value))
 const keyOf = row => series_key(row.device, row.path)
-const isPinned = row => row.kind === 'metric' && pinSet.value.has(keyOf(row))
-const pinnable = row => row.kind === 'metric' && metric_chartable(row.node)
+// A metric row with a line: it draws one, and can be pinned.
+const charts = row => row.kind === 'metric' && metric_chartable(row.node)
+
+/* A level, device or component pins every metric with a line under it,
+ * as subscribing to one does in the i3X Explorer. What is under a node
+ * is worked out once per tree, up to one more than the most pins. */
+const underCache = new WeakMap()
+function under (node) {
+  let hit = underCache.get(node)
+  if (!hit) {
+    hit = metrics_under(node, PIN_MAX + 1).map(m => series_key(m.device, m.path))
+    underCache.set(node, hit)
+  }
+  return hit
+}
+
+// 'all', 'some' or 'none' of what pinning the row pins.
+function pinState (row) {
+  if (row.kind === 'metric') return charts(row) && pinSet.value.has(keyOf(row)) ? 'all' : 'none'
+  const keys = row.node ? under(row.node) : []
+  if (!keys.length) return 'none'
+  let n = 0
+  for (const k of keys) if (pinSet.value.has(k)) n++
+  return n === keys.length ? 'all' : n ? 'some' : 'none'
+}
+const isPinned = row => pinState(row) === 'all'
+const pinnable = row => row.kind === 'metric' ? charts(row) : row.kind !== 'more' && !!row.node && under(row.node).length > 0
+
+// The question before pinning many. Kept after the dialog closes, which
+// happens before Pin all's click is handled.
+const pinAsk = ref(null)
+const pinAskOpen = ref(false)
 
 function togglePin (row) {
-  if (!isPinned(row) && pins.keys.value.length >= LIMITS.mean) {
-    toast.error(`Up to ${LIMITS.mean} metrics can be pinned`, { description: 'Unpin one to pin another.' })
+  if (row.kind === 'metric') {
+    if (!isPinned(row) && pins.keys.value.length >= PIN_MAX) {
+      toast.error(`Up to ${PIN_MAX.toLocaleString('en-GB')} metrics can be pinned`, { description: 'Unpin some to pin another.' })
+      return
+    }
+    pins.toggle(row.device, row.path)
     return
   }
-  pins.toggle(row.device, row.path)
+  const keys = under(row.node)
+  if (pinState(row) === 'all') {
+    pins.forget(keys)
+    return
+  }
+  const more = keys.filter(k => !pinSet.value.has(k))
+  if (keys.length > PIN_MAX || pins.keys.value.length + more.length > PIN_MAX) {
+    toast.error(`Too many metrics to pin under ${row.name}`, {
+      description: `Up to ${PIN_MAX.toLocaleString('en-GB')} metrics can be pinned. Pin a smaller level, or unpin some first.`,
+    })
+    return
+  }
+  if (more.length > PIN_CONFIRM) {
+    pinAsk.value = { name: row.name, keys: more, devices: new Set(more.map(k => k.split('|')[0])).size }
+    pinAskOpen.value = true
+    return
+  }
+  pins.add(more)
+}
+
+function confirmPin () {
+  if (pinAsk.value) pins.add(pinAsk.value.keys)
+  pinAskOpen.value = false
 }
 
 const entryOf = row => ({ key: keyOf(row), device: row.device, path: row.path, type: row.node.type, unit: row.node.unit, elementId: row.id })
 const SOURCE = {}
 const laneEntries = computed(() => onScreen.value
-  .filter(r => pinnable(r) && !isPinned(r))
+  .filter(r => charts(r) && !isPinned(r))
   .slice(0, LIMITS.mean)
   .map(entryOf))
 const pinEntries = computed(() => pinned_entries(pins.keys.value, ds.deviceByUuid))
@@ -475,7 +573,13 @@ const viewRange = () => ({ from: trackView.value.from, to: trackView.value.to })
 const lanes = useChartSeries(SOURCE, laneEntries, {
   view: viewRange, width: () => Math.max(60, Math.round(trackView.value.w / 3)), stream: false,
 })
-const pinned = useChartSeries(SOURCE, pinEntries, { view: viewRange, width: () => Math.max(60, trackView.value.w) })
+// Only the pinned rows on screen are charted here, so a pinned level
+// with hundreds of metrics costs no more than the rows in view.
+const pinnedOnScreen = computed(() => onScreen.value
+  .filter(r => charts(r) && isPinned(r))
+  .slice(0, LIMITS.mean)
+  .map(entryOf))
+const pinned = useChartSeries(SOURCE, pinnedOnScreen, { view: viewRange, width: () => Math.max(60, trackView.value.w) })
 const pinBadge = computed(() => live_badge(pinned.live.value, pinned.stream.value, pinned.liveStatus.value))
 const lineError = computed(() => lanes.error.value ?? pinned.error.value)
 
@@ -486,7 +590,7 @@ const lines = computed(() => {
   const t = trackView.value
   const out = {}
   for (const r of shownRows.value) {
-    if (!pinnable(r)) continue
+    if (!charts(r)) continue
     const k = keyOf(r)
     const src = pinSet.value.has(k) ? pinned : lanes
     const { rows: pts, step } = src.display(k)
@@ -501,7 +605,7 @@ const lines = computed(() => {
   }
   return out
 })
-const lineOf = row => pinnable(row) ? lines.value[keyOf(row)] ?? null : null
+const lineOf = row => charts(row) ? lines.value[keyOf(row)] ?? null : null
 
 /* Latest values, from i3X, for the metric rows on screen. */
 const latest = useTreeLatest(() => onScreen.value.filter(r => r.kind === 'metric').map(r => r.id))

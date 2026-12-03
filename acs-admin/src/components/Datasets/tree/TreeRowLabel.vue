@@ -1,0 +1,106 @@
+<!--
+  - Copyright (c) University of Sheffield AMRC 2026.
+  -->
+
+<!-- One row of the Tree view's names column, drawn as the i3X Explorer
+     draws a tree row (TreeNode.tsx and index.css there): indent guides,
+     chevron, cube or activity icon, name and count pill, 28 px high.
+     Hovering shows Pin (metrics), Manage access (levels and devices)
+     and Copy element ID. A metric row also shows its latest value. -->
+<template>
+  <div class="sticky left-0 z-10 flex shrink-0 items-center border-r border-[#dcdcdc] bg-white px-1"
+       :style="{ width: `${labelWidth}px`, height: `${ROW_H}px` }">
+    <span v-for="i in row.depth" :key="i" aria-hidden="true"
+          class="pointer-events-none absolute inset-y-0 z-[1] w-px"
+          :style="{ left: `${4 + (i - 1) * INDENT + GUIDE_X}px`, background: i - 1 === activeGuide ? 'rgba(59,130,246,0.5)' : 'rgba(220,220,220,0.8)' }"></span>
+
+    <button v-if="row.kind === 'more'" type="button" data-no-drag
+            class="h-6 truncate rounded px-2 text-left text-[13px] text-[#3b82f6] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3b82f6]"
+            :style="{ marginLeft: `${row.depth * INDENT + 8 + 16 + 8}px` }"
+            @click="emit('more', row)">
+      Show {{ row.hidden.toLocaleString('en-GB') }} more
+    </button>
+
+    <div v-else :id="domId" role="treeitem" :aria-level="row.depth + 1" :aria-expanded="row.expandable ? row.open : undefined"
+         :aria-selected="selected" :title="title"
+         class="relative flex h-7 min-w-0 flex-1 cursor-pointer select-none items-center gap-2 rounded-md pr-2"
+         :class="selected
+           ? 'bg-[rgba(59,130,246,0.15)] text-[#3b82f6] shadow-[inset_2px_0_0_#3b82f6]'
+           : held ? 'text-[#333] hover:bg-[rgba(51,51,51,0.06)]' : 'text-[#333] group-hover:bg-[rgba(51,51,51,0.06)]'"
+         :style="{ paddingLeft: `${row.depth * INDENT + 8}px` }"
+         @click="emit('activate', row)">
+      <span class="flex w-4 shrink-0 items-center justify-center text-[#6b7280]">
+        <TreeIcon v-if="row.expandable" name="chevron" class="transition-transform duration-150" :class="row.open && 'rotate-90'"/>
+      </span>
+      <TreeIcon :name="row.kind === 'metric' ? 'activity' : 'cube'" class="shrink-0" :style="{ color: iconColour }"/>
+      <span class="min-w-0 flex-1 truncate text-sm" :class="component && !selected && 'text-[#6d28d9]'">{{ row.name }}</span>
+
+      <template v-if="!held">
+        <button v-if="pinnable" type="button" data-no-drag
+                class="size-5 shrink-0 place-items-center rounded hover:bg-[rgba(51,51,51,0.08)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3b82f6]"
+                :class="pinned ? 'grid text-[#3b82f6]' : 'hidden text-[#6b7280] group-hover:grid'"
+                :title="pinned ? `Unpin ${row.name}` : `Pin ${row.name}: full detail, then live`"
+                :aria-label="pinned ? `Unpin ${row.name}` : `Pin ${row.name}`" :aria-pressed="pinned"
+                @click.stop="emit('pin', row)">
+          <TreeIcon name="pin" :size="13" :filled="pinned"/>
+        </button>
+        <button v-if="access" type="button" data-no-drag
+                class="hidden size-5 shrink-0 place-items-center rounded text-[#6b7280] hover:bg-[rgba(51,51,51,0.08)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3b82f6] group-hover:grid"
+                :title="`Manage access to ${row.name}`" :aria-label="`Manage access to ${row.name}`"
+                @click.stop="emit('access', row)">
+          <TreeIcon name="shield" :size="13"/>
+        </button>
+        <button v-if="copyable" type="button" data-no-drag
+                class="hidden size-5 shrink-0 place-items-center rounded text-[#6b7280] hover:bg-[rgba(51,51,51,0.08)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3b82f6] group-hover:grid"
+                title="Copy element ID" :aria-label="`Copy the element ID of ${row.name}`"
+                @click.stop="emit('copy', row)">
+          <TreeIcon name="copy" :size="13"/>
+        </button>
+        <span v-if="row.kind === 'metric'" class="w-[92px] max-w-[45%] shrink-0 truncate text-right text-[13px] tabular-nums"
+              :class="selected ? 'text-[#3b82f6]' : 'text-[#333]'" :title="latest ? `Latest: ${latest}${unit ? ` ${unit}` : ''}` : undefined">
+          {{ latest }}<span v-if="latest && unit" class="ml-1 text-[11px] text-[#6b7280]">{{ unit }}</span>
+        </span>
+      </template>
+      <span v-if="row.count && row.kind !== 'metric'"
+            class="shrink-0 rounded-full px-1.5 text-[11px] leading-[1.15rem] tabular-nums"
+            :class="component ? 'bg-[rgba(109,40,217,0.15)] text-[#6d28d9]' : 'bg-[rgba(51,51,51,0.07)] text-[#6b7280]'">{{ row.count }}</span>
+    </div>
+  </div>
+</template>
+
+<script setup>
+import { computed } from 'vue'
+import { ROW_H, INDENT, GUIDE_X } from '@/lib/datasets/tree.js'
+import TreeIcon from './TreeIcon.vue'
+
+const props = defineProps({
+  // A tree_rows() row.
+  row: { type: Object, required: true },
+  labelWidth: { type: Number, required: true },
+  selected: { type: Boolean, default: false },
+  // The guide column to draw in blue: the selected row's depth, for rows under it.
+  activeGuide: { type: Number, default: null },
+  // Pinnable: a metric with a line. Pinned: one of the tree's pins.
+  pinnable: { type: Boolean, default: false },
+  pinned: { type: Boolean, default: false },
+  // Offer Manage access on hover.
+  access: { type: Boolean, default: false },
+  // Offer Copy element ID on hover (rows with a real i3X elementId).
+  copyable: { type: Boolean, default: true },
+  latest: { type: String, default: '' },
+  unit: { type: String, default: '' },
+  // Held in the sticky header: no hover actions.
+  held: { type: Boolean, default: false },
+})
+const emit = defineEmits(['activate', 'pin', 'access', 'copy', 'more'])
+
+const component = computed(() => props.row.kind === 'component')
+const iconColour = computed(() => component.value ? '#6d28d9' : props.row.kind === 'metric' ? '#8b5cf6' : '#64748b')
+const title = computed(() => {
+  if (props.held) return `Jump to ${props.row.name}`
+  if (component.value) return `Component: ${props.row.name}`
+  if (props.row.kind === 'metric' && props.row.node?.recorded === false) return `${props.row.name}: not recorded to the historian`
+  return props.row.name
+})
+const domId = computed(() => props.held ? undefined : `tree-row-${props.row.index}`)
+</script>

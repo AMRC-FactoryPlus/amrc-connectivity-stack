@@ -3,11 +3,12 @@
   -->
 
 <!-- The right-hand toolbar shared by the timeline and the list:
-     Timeline | List, New dataset. -->
+     Tree | Timeline | List, New dataset. -->
 <template>
   <div class="flex items-center gap-2">
     <Tabs :model-value="view" @update:model-value="v => emit('update:view', v)">
       <TabsList>
+        <TabsTrigger value="tree"><i class="fa-solid fa-sitemap mr-1.5"></i>Tree</TabsTrigger>
         <TabsTrigger value="timeline"><i class="fa-solid fa-bars-staggered mr-1.5"></i>Timeline</TabsTrigger>
         <TabsTrigger value="list"><i class="fa-solid fa-list mr-1.5"></i>List</TabsTrigger>
       </TabsList>

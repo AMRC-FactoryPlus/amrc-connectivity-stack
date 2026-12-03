@@ -206,7 +206,7 @@ Any Factory+ user who signs in becomes at least a Viewer. Grafana's InfluxDB dat
 
 | Front end | Client | Notes |
 |---|---|---|
-| The Admin | `admin` | Keeps tokens in page memory and renews the access token before it expires. With `openid.enabled: false` it shows its own user name and password form instead. |
+| The Admin | `admin` | Keeps tokens in page memory and renews the access token before it expires. With `openid.enabled: false` it shows its own user name and password form instead. Also accepts `?auth_token=<JWT>` for unattended displays, before the `#` (where Polyptic's credential profiles put it) or in the route's query, and takes it out of the address bar at once. It cannot renew that token, so mint it from a service-account client with a long `accessTokenLifespan`. When it expires or a service refuses it, the Admin goes to the Keycloak sign-in page. The Admin's page refuses to be framed, so a display that frames pages opens it in a window. |
 | Grafana | `grafana` | The local login form is hidden by default. |
 | The Visualiser | `visualiser` | Also accepts `?auth_token=<JWT>` in the URL for unattended displays. Mint such a token from a service-account client with a long `accessTokenLifespan`. |
 

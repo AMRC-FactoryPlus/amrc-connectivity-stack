@@ -1,17 +1,21 @@
 # Edge Scout reference
 
 This page lists the formats, names and permissions Edge Scout uses, for
-anyone who reads or writes them outside the Admin UI. The operator
-guide is [Scanning a device for addresses](edge-scout-scanning.md), the
-guide for driver authors is
-[Adding scouting to a driver](edge-scout-drivers.md), and the design
-and the reasons behind it are in [Edge Scout design](edge-scout.md).
+driver developers, integrators and contributors who read or write them
+outside the Admin UI. Edge Scout lets an administrator list the
+addresses a device offers from the Admin's origin map editor, and it
+needs ACS 7.6.0 or later. The operator guide is
+[Scan a device for addresses](../guides/edge/scan-device-addresses.md),
+the guide for driver authors is
+[Edge Scout for driver authors](../development/edge-scout-for-drivers.md),
+and the design and the reasons behind it are in
+[Edge Scout design](../design/edge-scout.md).
 
-The normative text for the driver protocol is the "Scouting" section of
-[`acs-edge/docs/edge-split.md`](../../../acs-edge/docs/edge-split.md).
-Every message, the status entry and each snapshot line has a JSON
-Schema (draft 2020-12) in
-[`lib/edge-scout-schemas`](../../../lib/edge-scout-schemas/README.md),
+The normative text for the driver protocol is the
+[Scouting](edge-driver-protocol.md#scouting) section of the Edge Agent
+driver protocol. Every message, the status entry and each snapshot line
+has a JSON Schema (draft 2020-12) in
+[`lib/edge-scout-schemas`](../../lib/edge-scout-schemas/README.md),
 with valid and invalid fixtures that every implementation tests
 against. Where this page and the schemas differ, the schemas win.
 
@@ -48,7 +52,8 @@ sequenceDiagram
 
 ## The Node Control/Scout command
 
-The Admin UI starts and stops scans with the node command
+The Admin UI starts and stops scans, and turns live values on and
+off, with the node command
 `Node Control/Scout`, type `String`, sent through the Command
 Escalation service (`CmdEsc.request_cmd`), in the same way as the
 Rebirth button sends `Node Control/Rebirth`. The Edge Agent lists the
@@ -70,14 +75,16 @@ The value is a JSON string, checked against `ncmd.schema.json`:
 
 Key|Meaning
 ---|---
-`version`|Always 1, for both `start` and `cancel`
-`op`|`start` or `cancel`
+`version`|Always 1, for every op
+`op`|`start` or `cancel` for a scan, `watch` or `unwatch` for [live values](#live-values)
 `request`|A new lower-case UUID for each request. The status entry echoes it, so the browser that sent the request can find the answer
 `connection`|The connection's UUID, also lower case
-`root`|Where to start, in the driver's own terms, or null for the device's natural top. Optional
-`folder_id`|For a branch scan, the `id` of the folder to replace. Needs `root`. Optional
-`options`|Driver options, at most 8 KiB as JSON. Optional
-`limits`|Optional caps: `items`, `depth`, `seconds`, `pace_ms` and `samples`. The agent fills in the defaults and clamps to the ceilings below. The Admin UI does not send it
+`root`|`start` only. Where to start, in the driver's own terms, or null for the device's natural top. Optional
+`folder_id`|`start` only. For a branch scan, the `id` of the folder to replace. Needs `root`. Optional
+`options`|`start` only. Driver options, at most 8 KiB as JSON. Optional
+`limits`|`start` only. Optional caps: `items`, `depth`, `seconds`, `pace_ms` and `samples`. The agent fills in the defaults for any it leaves out and clamps to the ceilings below. The Admin UI sends `{"samples": true}`, so every scan it starts records each value
+`lease`|`watch` and `unwatch` only. A UUID that names one panel's live values lease
+`addresses`|`watch` only. 1 to 40 addresses to read
 
 cmdesc answers 200 as soon as it has published the NCMD, whether or not
 the node is up, so the answer says nothing about whether the scan was
@@ -94,7 +101,8 @@ Limit|Default|Ceiling
 ## fpEdge1 protocol additions
 
 These are summaries. The normative text, with every MUST, is the
-"Scouting" section of `edge-split.md`.
+[Scouting](edge-driver-protocol.md#scouting) section of the driver
+protocol.
 
 **The feature key.** Every `addr` packet the Edge Agent publishes
 carries `"features": {"scout": 1}`. `version` stays 1. A driver library
@@ -105,11 +113,11 @@ reads `features` before anything else in the packet and subscribes to
 
 Topic|Direction|Messages
 ---|---|---
-`fpEdge1/<Conn>/scout`|Edge Agent to driver|`hello`, `start`, `cancel`
-`fpEdge1/<Conn>/found/<id>`|driver to Edge Agent|`hello` (on `found/hello`), `accept`, `items`, `progress`, `end`
+`fpEdge1/<Conn>/scout`|Edge Agent to driver|`hello`, `start`, `ack`, `cancel`, `read`
+`fpEdge1/<Conn>/found/<id>`|driver to Edge Agent|`hello` (on `found/hello`), `accept`, `items`, `progress`, `end`, `values`
 
 The driver broker's ACL allows `found/\w+` on publish and `scout` on
-subscribe. Edge Agents before this release refuse both and drop the
+subscribe. Edge Agents before ACS 7.6.0 refuse both and drop the
 driver's connection, which is why the subscription waits for the
 feature key.
 
@@ -119,17 +127,27 @@ feature key.
 {"op": "hello", "version": 1}
 {"op": "start", "id": "3f9c1a2b44e04d0c9a7e5b1f2c3d4e5f", "version": 1,
  "root": null, "folder_id": null, "options": {},
- "limits": {"items": 20000, "depth": 8, "seconds": 120, "pace_ms": 20, "samples": false}}
+ "limits": {"items": 20000, "depth": 8, "seconds": 120, "pace_ms": 20, "samples": true},
+ "window": 4}
+{"op": "ack", "id": "3f9c1a2b44e04d0c9a7e5b1f2c3d4e5f", "seq": 12}
 {"op": "cancel", "id": "3f9c1a2b44e04d0c9a7e5b1f2c3d4e5f"}
 ```
 
 The scan `id` is the scan's UUID without dashes.
 
+**Flow control.** The Edge Agent sends `window` 4 in every `start`. A
+driver that keeps to it repeats `window` in its `accept`, and then
+publishes no `items` message while 4 of its `items` messages are not
+yet covered by an `ack`. The Edge Agent sends an `ack` with the `seq`
+of each `items` message once it has written it into the snapshot. A
+driver that leaves `window` out of its `accept` gets no acks. The three
+driver libraries keep to the window.
+
 **Driver to Edge Agent** (`found.schema.json`):
 
 ```json
-{"seq": 0, "type": "hello", "versions": [1], "supported": true, "library": "rs-edge-driver 0.1.0"}
-{"seq": 0, "type": "accept"}
+{"seq": 0, "type": "hello", "versions": [1], "supported": true, "reads": true, "library": "rs-edge-driver 0.1.0"}
+{"seq": 0, "type": "accept", "window": 4}
 {"seq": 1, "type": "items", "items": [ITEM, ...]}
 {"seq": 2, "type": "progress", "visited": 3400, "found": 1200, "note": "ns=2;s=Line1"}
 {"seq": 9, "type": "end", "exhaustive": true, "truncated": false, "reason": null,
@@ -189,10 +207,10 @@ Code|Set by|Meaning
 `NODRIVER`|Edge Agent|The driver is not connected or not `UP`, it started less than 10 s ago and has not subscribed yet, or the agent is restarting
 `LIBRARY`|Edge Agent|The driver has been `UP` for 10 s without subscribing to `scout`, so its library predates scouting
 `BUSY`|Edge Agent|A scan is already queued or running on this connection
-`LIMIT`|Edge Agent|The agent runs as many scans as it allows and 4 more are queued
+`LIMIT`|Edge Agent|The agent runs as many scans as it allows and 4 more are queued. For a `watch`, the connection already holds 4 leases
 `NOTRUNNING`|Edge Agent|A cancel named a connection with no queued or running scan
 `NOREADS`|Edge Agent|A `watch` named a connection whose driver says in its hello that it cannot read live values
-`TIMEOUT`|Edge Agent|Nothing arrived from the driver for 30 s, or the scan passed `seconds` plus 15 s
+`TIMEOUT`|Edge Agent|Nothing arrived from the driver for 30 s, or the scan passed `seconds` plus 15 s. For a live values read, no answer arrived in 4 s
 `LOST`|Edge Agent|A gap in `seq`
 `INTERRUPTED`|Edge Agent|The agent restarted, or the driver disconnected, left `UP` or sent a new hello during the scan
 `STORE`|Edge Agent|An upload, download or status write failed. The message names the Files or ConfigDB answer
@@ -212,7 +230,7 @@ service-setup copies into `dumps/edge.yaml`. The schema allows no other
 keys.
 
 ```json
-{"version": 1, "node": "9b2e4c6d-1f3a-4b5c-8d7e-6f5a4b3c2d1e", "supported": true,
+{"version": 1, "node": "9b2e4c6d-1f3a-4b5c-8d7e-6f5a4b3c2d1e", "supported": true, "reads": true,
  "scan": "3f9c1a2b-44e0-4d0c-9a7e-5b1f2c3d4e5f",
  "request": "c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e5f",
  "state": "done", "code": null, "message": null,
@@ -238,6 +256,7 @@ Key|Meaning
 `version`|Always 1. Required
 `node`|The UUID of the Edge Agent that wrote the entry. Required. The Admin UI ignores an entry whose `node` is not the node that hosts the connection, because ConfigDB lets any agent write any entry of this app
 `supported`|`true`, `false`, `"library"` (the driver predates scouting) or null when not yet known. Required. The agent writes it only when it changes
+`reads`|`true` or `false` from the driver's hello, saying whether it reads live values, or null when not yet known
 `scan`|The UUID of the latest accepted scan, which is also its snapshot's File object
 `request`|The `request` UUID that started that scan
 `state`|`queued`, `running`, `done`, `failed` or `cancelled`. Saving the snapshot shows as `running`
@@ -269,7 +288,7 @@ object of class `Edge.Class.ScoutResult`. The Edge Agent uploads it with
 `Content-Type: application/octet-stream` and
 `Original-Filename: scout-<uuid>.ndjson.gz`.
 
-```
+```text
 {"version":1,"scan":"3f9c...","connection":"5d0c...","driver":"rs-edge-driver 0.1.0","started":"2026-11-24T10:41:00Z","root":null,"folder_id":null,"options":{}}
 {"id":"ns=2;s=Line1","parent":null,"name":"Line1","kind":"folder"}
 {"id":"ns=2;s=Line1/Speed","parent":"ns=2;s=Line1","name":"Speed","kind":"value","address":"ns=2;s=Line1/Speed",...}
@@ -292,10 +311,11 @@ first line is not a header, the `items` count does not match, or an
 `id` repeats. `check_snapshot` in `lib/edge-scout-schemas` checks all
 of this. Item order is not significant.
 
-Measured sizes: a 20,445-item OPC UA scan from the test server is
-6.8 MB raw (334 bytes an item) and 208 KB gzipped, and a 49,950-item
-edge-test-rs scan is 865 KB gzipped. The test servers' names repeat
-more than real ones, so expect real scans to compress less.
+As a guide to size, in the project's tests a 20,445-item OPC UA scan
+of the test server is 6.8 MB raw (334 bytes an item) and 208 KB
+gzipped, and a 49,950-item edge-test-rs scan is 865 KB gzipped. The
+test servers' names repeat more than real ones, so expect real scans to
+compress less.
 
 ### Retention
 
@@ -338,7 +358,7 @@ They are defined in `acs-service-setup/lib/uuids.js`,
 on the Edge Agent's node. The permission is in `ACS.PermGroup.CmdEsc`,
 and administrators hold that whole group, as well as ConfigDB and
 `Files.Perm.All`, so they can scan and read results with no new grant.
-Nobody else can scan in this release.
+By default nobody else can scan.
 
 **What the Edge Agent holds.** service-setup grants these to
 `Local.Role.EdgeAgent` in `dumps/helm.yaml`:
@@ -349,11 +369,21 @@ Permission|Target|Wild|Why
 `ConfigDB.Perm.WriteConfig`|`Edge.App.ScoutStatus`|no|Write the status entries
 `ConfigDB.Perm.ReadConfig`|`Edge.App.ScoutValues`|no|Read the live values entries
 `ConfigDB.Perm.WriteConfig`|`Edge.App.ScoutValues`|no|Write the live values entries
-`ConfigDB.Perm.CreateObject`|`Edge.Class.ScoutResult`|no|Create one File object per scan
-`ConfigDB.Perm.DeleteObject`|`Edge.Class.ScoutResult`|yes|Delete snapshots that drop out
-`Files.Perm.Upload`|`UUIDs.Special.Null`|no|Upload a snapshot. Files checks Upload against the null UUID, not the file
-`Files.Perm.Download`|`Edge.Class.ScoutResult`|yes|Read the current snapshot back for a branch merge
-`Files.Perm.Delete`|`Edge.Class.ScoutResult`|yes|Delete snapshot content
+`ConfigDB.Perm.CreateSpecificObject`|`Edge.Class.ScoutResult`|no|Create one File object per scan, with a UUID the agent picks
+`ConfigDB.Perm.DeleteObject`|`UUIDs.Special.Mine`|yes|Delete snapshots that drop out
+`Files.Perm.Upload`|`UUIDs.Special.Mine`|yes|Upload a snapshot. Files checks Upload against the file's own UUID
+`Files.Perm.Download`|`UUIDs.Special.Mine`|yes|Read the current snapshot back for a branch merge
+`Files.Perm.Delete`|`UUIDs.Special.Mine`|yes|Delete snapshot content
+
+ConfigDB makes the Edge Agent the owner of each File object it creates,
+and the delete, upload and download grants are on `UUIDs.Special.Mine`,
+so an Edge Agent can fill, read and delete only the snapshots it
+created. ConfigDB
+checks `WriteConfig` against the app, not the entry, so any Edge Agent
+can write any connection's status and values entries. That is why the
+Admin UI ignores a status entry whose `node` is not the node that hosts
+the connection. The agent writes `node` itself, so this check is not a
+security boundary.
 
 The Admin UI reads results with the operator's own credentials, so an
 operator needs `Files.Perm.Download` on the snapshots and ConfigDB read
@@ -362,8 +392,8 @@ access to the status and values apps, which administrators have.
 ## Live values
 
 The Addresses panel can read the value addresses on screen every few
-seconds. The design is in the "Values" section of
-[the Edge Scout design](edge-scout.md#values-added-25-nov-2026).
+seconds. The design is in the [Values](../design/edge-scout.md#values)
+section of the Edge Scout design.
 
 - **Command.** `Node Control/Scout` with `op` `watch` (a `lease` UUID and
   1 to 40 `addresses`) or `unwatch` (the `lease`). A lease lasts 60 s
@@ -410,10 +440,12 @@ Variable|Default|Meaning
 `SCOUT_MAX_BYTES`|33554432 (32 MiB)|Largest snapshot before compression. A scan that reaches it ends truncated with reason `size`
 `SCOUT_MAX_GZ_BYTES`|8388608 (8 MiB)|Largest snapshot after compression, with the same effect
 `SCOUT_READ_INTERVAL_MS`|5000|How often the agent reads live values while a lease is live. Values below 2000 are raised to 2000
+`SCOUT_CPU_SHARE`|0.6|The share of its CPU limit the agent may use, data included, before scan and read work waits. A value above 0 and up to 1 is used, and anything else means the default. The agent reads its limit from its cgroup, takes one CPU when there is none, and counts a limit above one CPU as one CPU
 `SCOUT_SCHEMA_DIR`|the installed `@amrc-factoryplus/edge-scout-schemas`|Where the agent reads the JSON Schemas from. Only for testing
 
 There is no setting that turns scanning off. The edge-agent Helm chart
-does not set these variables yet, so an agent uses the defaults.
+does not set any of these variables, so an agent uses the defaults
+unless its Deployment is edited by hand.
 
 ## DriverDef `scout` key
 
@@ -448,4 +480,4 @@ scout:
 
 Version 2 of the driver custom UI contract lets a driver's own HTML
 panel ask for an address from the scan. It is documented in
-[Driver-supplied configuration UIs](driver-custom-uis.md#contract-version-2-edge-scout).
+[Driver-supplied configuration UIs](../development/driver-custom-ui.md#contract-version-2-edge-scout).

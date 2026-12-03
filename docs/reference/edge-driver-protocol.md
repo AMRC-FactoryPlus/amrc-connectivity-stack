@@ -1,25 +1,32 @@
 # Edge Agent driver protocol
 
-This is the specification of the protocol between the two halves of a
-divided Edge Agent. The top half (the Edge Agent) handles configuration,
-Sparkplug encoding, report-by-exception, and interaction with the rest
-of Factory+. The bottom half (the driver) handles getting data out of
-the southbound device and making it available to the Edge Agent.
+This page is the specification of the protocol between the Edge Agent
+and its drivers, for anyone who writes a driver or works on the Edge
+Agent. It describes ACS v7.12.0. The Edge Agent handles configuration,
+Sparkplug encoding, report-by-exception and everything else that talks
+to the rest of Factory+. A driver gets data out of a southbound device
+and hands it to the Edge Agent. Since ACS 7.0.0 every driver runs as a
+separate program, usually a container beside the Edge Agent in its pod,
+and the two talk over MQTT through a broker inside the Edge Agent.
 
-The protocol was first written in June 2024 as a proposal. In November
-2026 it was checked against the code and updated to describe what the
-Edge Agent (`acs-edge`) and the three driver libraries
-(`lib/js-edge-driver`, `lib/py-edge-driver`, `lib/rs-edge-driver`)
-actually do. Where the code differs from the original proposal, a
-paragraph marked **Implementation** says what the code does. Drivers
-built outside this repository depend on that behaviour, so the
-Implementation notes are the contract for new drivers.
+The three driver libraries (`lib/js-edge-driver`, `lib/py-edge-driver`
+and `lib/rs-edge-driver`) implement the driver side, so a driver built
+on one of them only writes a handler for its device.
+[Drivers](drivers.md) lists the drivers in this repository, and
+[Rust drivers](../development/rust-drivers.md) walks through writing
+one.
+
+The protocol was written as a proposal before the code. A paragraph
+marked **Implementation** says what the Edge Agent (`acs-edge`) and
+the driver libraries do where that differs from, or adds to, the
+proposal. Drivers built outside this repository depend on that
+behaviour, so the Implementation notes are part of the contract.
 
 A driver may also list the addresses its device offers, so an operator
 can pick them in the Admin UI. This is Edge Scout, and it is an
 optional part of the protocol: see [Scouting](#scouting).
 
-### Summary for driver authors
+## Summary for driver authors
 
 What a driver must do, and what it may leave out:
 
@@ -32,7 +39,7 @@ Part|Driver must|Notes
 `poll`|Read the listed addresses and publish data.|Push-only drivers may ignore it.
 `data`|Publish one packet per address on `data/<data topic>`.|See [Data packet formats](#data-packet-formats).
 `cmd`|Optional. Write the payload bytes to the address.|The address is everything after `cmd/`. Subscribe to `cmd` or `write`, not both.
-`write`|Optional. Write the typed value to the address.|Needs an Edge Agent from November 2026 or later. See [Typed writes](#typed-writes).
+`write`|Optional. Write the typed value to the address.|Needs an Edge Agent from ACS 7.0.0 or later. See [Typed writes](#typed-writes).
 `err`|Optional. Report a failed write or an address problem.|The Edge Agent logs it and takes no other action.
 `result`|Required for a driver that subscribes to `write`. Answer a write.|The Edge Agent reports the written value only when the answer says it was written. See [Write results](#write-results).
 `req`/`rsp`|Optional.|Only for the request kinds the agent serves.
@@ -76,8 +83,8 @@ JSON form and is an object with these properties:
 * `features`: Optional. An object naming the optional parts of the
   protocol this Edge Agent serves, each with an integer version. The
   only feature today is `scout`, with version `1`. See
-  [Scouting](#scouting). An Edge Agent from before November 2026 sends
-  no `features` key.
+  [Scouting](#scouting). An Edge Agent from before ACS 7.6.0 sends no
+  `features` key.
 
 **Implementation.** The Edge Agent makes one group per device, named
 after the device, with the device's polling interval. It sends `groups`
@@ -120,7 +127,9 @@ id: one with no container, such as a driver on the External DriverDef,
 logs in under its connection name, so its name is always its id. The
 Admin UI and service-setup both use `driver_ids` in
 `lib/js-service-client/lib/edge-connection.js` for this, and
-service-setup gives existing connections their ids when it runs.
+service-setup gives existing connections their ids when it runs. The
+Edge Agent ignores a message from a driver whose id contains anything
+other than letters, digits, underscores and hyphens.
 
 ### Data packet
 
@@ -162,11 +171,11 @@ packets to Sparkplug metrics.
 
 ## Connection and authentication
 
-The Edge Agent provides an MQTT broker interface for drivers to
-communicate with. Currently (due to likely implementation restrictions)
-this will be an MQTT 3.1.1 broker supporting username/password
-authentication only. Where a driver is run outside of the edge cluster
-the Edge Agent broker port will need to be made available externally.
+The Edge Agent runs an MQTT 3.1.1 broker for its drivers, with
+username and password authentication only. It listens on `mqtt://`
+URLs only. Where a driver runs outside the Edge Agent's pod, the
+broker's port must be made reachable from outside it (the edge-agent
+chart's `externalIPs` value does this).
 
 The driver is an MQTT client. The driver MUST authenticate to the Edge
 Agent broker using its connection name as both username and client-id,
@@ -233,14 +242,21 @@ Driver subscribes|`active`, `conf`, `addr`, `cmd/#`, `write/#`, `poll`, `rsp/\w+
 
 The broker drops a driver's whole connection if it publishes or
 subscribes to anything else, so a driver that subscribes to `write/#`
-only works with an Edge Agent that allows it (November 2026 or later).
-`req/\w+` and `rsp/\w+` arrived in v6.8.0, and `scout` and `found/\w+`
-in the release that added [Scouting](#scouting). Every topic added to
-the protocol from now on comes with a feature in `addr`, and a driver
-uses the topic only after the Edge Agent has advertised that feature on
-the current MQTT session, so a new driver never breaks an older Edge
-Agent's ACL. `scout` and `found/\w+` are the first topics added this
-way.
+only works with an Edge Agent from ACS 7.0.0 or later. The topics
+arrived in these releases:
+
+Topics|First ACS release
+---|---
+`status`, `data`, `err`, `active`, `conf`, `addr`, `cmd/#`, `poll`|Before v6.8.0
+`req/\w+`, `rsp/\w+`|v6.8.0
+`write/#`, `result/\w+`|v7.0.0
+`scout`, `found/\w+`|v7.6.0
+
+A topic added from v7.6.0 onwards comes with a feature in `addr`, and a
+driver uses the topic only after the Edge Agent has advertised that
+feature on the current MQTT session, so a new driver never breaks an
+older Edge Agent's ACL. `scout` and `found/\w+` are the first topics
+added this way.
 
 In these examples the connection name `Conn` will be used. Where
 necessary the data topic name `Data` will also be used.
@@ -377,18 +393,18 @@ name, so the address is the contract:
   to 2^53 because the Edge Agent receives the value as a JS number.
   Other types, including DateTime, have no `cmd` form, and the Edge
   Agent sends no `cmd` for them or for a value that doesn't fit its
-  type. (Before November 2026 a 64-bit write sent 8 uninitialised bytes
-  instead of the value.)
+  type. (An Edge Agent before ACS 7.0.0 sent 8 uninitialised bytes for
+  a 64-bit write instead of the value.)
 * Every write is also published as a [typed write](#typed-writes) on
   `write/<address>`. A driver that subscribes only to `cmd/#` never sees
-  it, and gets exactly the `cmd` messages it always has.
+  it, and gets only the `cmd` messages.
 * The Edge Agent does not wait for a driver that only takes `cmd`. It
   reports the new value in DDATA as soon as the write is published. It
   waits only for a driver that takes [typed writes](#typed-writes),
   which answers each one.
 
-The JS and Python libraries before November 2026 took only the first
-level after `cmd/`, so drivers built on them cannot write to an address
+The JS and Python libraries before ACS 7.0.0 took only the first level
+after `cmd/`, so drivers built on them cannot write to an address
 containing `/`. The Rust library has always taken the whole remainder.
 
 When the Edge Agent publishes to this topic, the driver SHOULD attempt
@@ -471,18 +487,17 @@ connection starts, so an answer meant for an earlier run of the Edge
 Agent can't match.
 
 A driver that only subscribes to `cmd/#` can't answer. The Edge Agent
-sends it no `id` and reports the value straight away, exactly as it
-always has, and so do the built-in connections.
+sends it no `id` and reports the value straight away.
 
-An Edge Agent from before this was added never sends an `id`, so a
-driver that answers writes still works with it: it reports failures on
-`err` as before.
+An Edge Agent from before ACS 7.0.0 never sends an `id`, and refuses a
+subscription to `write/#`, so a driver that takes typed writes cannot
+run against it at all.
 
 The JS and Rust driver libraries support both forms, and the Python
 library only `cmd`. In `lib/js-edge-driver` a
 handler class that sets `static typedWrites = true` gets typed writes
 through its `write(addr, type, value)` method, and any other handler
-gets `cmd` as before. In
+gets `cmd`. In
 `lib/rs-edge-driver` a handler sets `TYPED_WRITES` to `true` and
 implements `Handler::write`. In both, the library answers a write with
 an `id` on `result` when the handler's `write` returns or fails, so a
@@ -581,17 +596,16 @@ the Edge Agent's `DRIVER_FILE_LIMIT` are refused.
 
 The Edge Agent decodes a data packet using the device's payload format
 (`payloadFormat` in the device configuration) and each metric's path.
-"Defined by Protocol" only suits connections built into the Edge Agent
-and gives nothing for a split driver, so every split driver's devices
-must name a real format. There are two kinds of split driver.
+The payload format "Defined by Protocol" gives nothing for a driver, so
+every device must name a real format. There are two kinds of driver.
 
 ### Pass-through drivers (MQTT, REST and similar)
 
 A driver whose southbound data is already a byte payload, such as an
 MQTT message or an HTTP response body, publishes those bytes unchanged
-as the data packet. The device's existing payload format (JSON, XML,
-Delimited String, Buffer and so on) and the metric paths keep working
-exactly as they do for the built-in connection.
+as the data packet. The device's payload format (JSON, XML, Delimited
+String, Buffer and so on) and the metric paths then decode those bytes
+as they arrived from the device.
 
 ### Decoded-value drivers (OPC UA and similar)
 
@@ -618,7 +632,7 @@ Sparkplug type|JSON `value`|Result
 ---|---|---
 Int8, Int16, Int32, UInt8, UInt16, UInt32|number|Exact
 Int64, UInt64|number|Exact up to 2^53. Larger values lose precision, even when sent as a string.
-Float|number|Rounded to 32 bits by Sparkplug, as for the built-in connection
+Float|number|Rounded to 32 bits by Sparkplug
 Double|number|Exact. NaN and infinities can't be sent, because JSON writes them as `null`.
 Boolean|`true` or `false`|Exact
 String, Text|string|Exact, except that the empty string is published as null
@@ -649,8 +663,7 @@ may be sent signed or unsigned: -1 and 65535 are the same register. An
 array of the wrong length, or one holding something that isn't a
 16-bit integer, gives that metric no value. The Edge Agent logs this
 once on the console, and the address's other metrics are read as
-usual. Before this, an array sent to a numeric metric was published as
-0 or null.
+usual.
 
 A String metric given an array or an object gets no value either,
 because the payload format or path is wrong for it, and this is also
@@ -659,13 +672,13 @@ the element itself: `ns=2;s=Alarm[0]`.
 
 ## Gathering data
 
-Each data packet carries one address, but a built-in connection hands
-the Edge Agent all the values of an OPC UA notification or a poll
-together, and each device publishes one Sparkplug DDATA for them. So
-that a split driver doesn't multiply the Sparkplug traffic, the Edge
-Agent gathers the data packets that arrive together and hands them to
-the devices as one group. Each device publishes one DDATA for the
-values in the group that belong to it.
+Each data packet carries one address, but a device reads many
+addresses at once, such as all the values of an OPC UA notification or
+the results of one poll. So that a driver doesn't multiply the
+Sparkplug traffic with one DDATA per value, the Edge Agent gathers the
+data packets that arrive together and hands them to the devices as one
+group. Each device publishes one DDATA for the values in the group that
+belong to it.
 
 * Packets that arrive within 10 milliseconds of the first packet of a
   group join it, and the group is handed on 10 milliseconds after that
@@ -676,7 +689,8 @@ values in the group that belong to it.
 * The wait is there because a driver writes each data packet to its
   socket on its own, and an agent with nothing else to do wakes for
   the first packet and would hand it on before the rest had arrived.
-  Measured with the OPC UA driver and the real agent, DDATA per
+  These figures were measured during development with the OPC UA
+  driver and the real agent, and show the DDATA published per
   notification:
 
   Wait | 66 values | 1,000 values | A lone value is held
@@ -714,13 +728,12 @@ as few socket reads as possible, and SHOULD set `TCP_NODELAY` on its
 connection to the agent. Without it, Nagle's algorithm holds the second
 and later packets of a burst until the agent acknowledges the first,
 which on Linux can take 40 ms, so they miss the first packet's group.
-The Rust driver library's MQTT client (rumqttc 0.24) can't set it yet.
-Nothing else in the protocol changes.
+The Rust driver library sets `TCP_NODELAY`.
 
 With 100 values changing 10 times a second on one device through a
-split driver, the agent publishes 10 DDATA a second, as the built-in
-OPC UA connection does. With 1,000, a burst arrives in two or three
-socket reads, so it publishes 20 to 30 a second rather than 10,000.
+driver, the agent publishes 10 DDATA a second. With 1,000, a burst
+arrives in two or three socket reads, so it publishes 20 to 30 a second
+rather than 10,000.
 
 ## Scouting
 
@@ -728,9 +741,10 @@ Scouting lets the Admin UI ask a running driver to list the addresses
 its device offers, so an operator can pick addresses instead of typing
 them. It is optional. A driver either implements it, answers that it
 can't, or is built on a library from before it existed, and the Edge
-Agent can tell the three apart. The design, the storage of results and
-the Admin UI are described in
-`docs/architecture/edge-management/edge-scout.md`. This section is the
+Agent can tell the three apart. Scouting needs ACS 7.6.0 or later. The
+formats the Edge Agent stores and the permissions it uses are in the
+[Edge Scout reference](edge-scout.md), and the design is in the
+[Edge Scout design](../design/edge-scout.md). This section is the
 contract between the Edge Agent and a driver.
 
 The three driver libraries do all of this section for a driver: the
@@ -741,7 +755,8 @@ use a library must follow it in full.
 Every message on these topics is UTF-8 JSON, published at QoS 0 and
 never retained. A reader MUST ignore keys it does not recognise. JSON
 Schemas for every message, and fixtures that every implementation
-tests against, are in `lib/edge-scout-schemas`.
+tests against, are in
+[`lib/edge-scout-schemas`](../../lib/edge-scout-schemas/README.md).
 
 ### The feature gate
 
@@ -1066,23 +1081,18 @@ handled. When `TIMEOUT`, `LOST` or `AGENT` ends a scan, or the
 Edge Agent's own item or size cap stops it, the Edge Agent also sends
 `cancel`.
 
-**Load on the Edge Agent.** Measured with the Edge Agent held to the
-edge-agent chart's 100m CPU and 200Mi, a 49,950-item edge-test-rs scan
-while edge-mqtt delivered a value every 50 ms:
-
-Scan|Scan time|DDATA latency p50 / p95 / max|Agent CPU|Peak memory
----|---|---|---|---
-Before the window and the CPU budget|57 s|98 / 772 / 2152 ms|0.100 (the limit)|131 MiB
-With them (the default pace)|21 s|12 / 22 / 86 ms|0.057|113 MiB
-
-Without the window and the budget, the scan used the whole CPU quota
-and CFS throttling held up the agent's event loop, so data from that
-agent reached Sparkplug late until the scan ended. With them, the scan
-uses only spare CPU and data latency stays where it was. The baseline
-p95 on a shared machine varies from about 15 ms to a few hundred
-between runs, so the end-to-end load test passes when the p95 during
-the scan is at most max(2 x baseline p95, 100 ms) and memory stays
-under 180Mi.
+**Load on the Edge Agent.** The window and the CPU budget exist so
+that a scan uses only spare CPU and data from the same Edge Agent
+reaches Sparkplug as quickly during a scan as before it. Without them,
+a large scan on an Edge Agent held to the edge-agent chart's 100m CPU
+would use the whole CPU quota, and CFS throttling would hold up the
+agent's event loop and delay its data until the scan ended. The
+end-to-end load test runs a 49,950-item edge-test-rs scan while
+edge-mqtt delivers a value every 50 ms, with the Edge Agent held to
+100m CPU and 200Mi, and passes when the 95th percentile DDATA latency
+during the scan is at most max(2 x baseline p95, 100 ms) and memory
+stays under 180Mi. The design record has the
+[measurements behind this](../design/edge-scout.md#load-on-the-edge-agent).
 
 ### Compatibility
 
@@ -1096,10 +1106,14 @@ With scouting|With scouting, no scouting in the handler|The hello says `supporte
 With scouting|With scouting, scouting in the handler|Scans run
 With live values|Without live values|The hello has no `reads`, so a `watch` is refused with `NOREADS` and the driver never gets a `read`
 
+In this table "before scouting" means an Edge Agent or driver library
+from before ACS 7.6.0.
+
 edge-opcua and edge-mqtt first shipped with ACS 7.0.0 and subscribe to
 `write/#` when they connect, which Edge Agents before 7.0.0 refuse.
 That has nothing to do with scouting, but it means those two drivers
 cannot run on an Edge Agent older than 7.0.0 at all. The end-to-end
-tests check every driver against the ACS 7 Edge Agent from before
-scouting, this release, and a rollback, and check edge-test and
-edge-test-rs against the pre-v6.8.0 ACL as well.
+tests check every driver against an ACS 7 Edge Agent from before
+scouting, a current one and a rollback between them, and check
+edge-test and edge-test-rs against the ACL of an Edge Agent from before
+v6.8.0 as well.

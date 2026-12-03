@@ -1,6 +1,6 @@
 # Rust test driver (edge-test-rs)
 
-The Rust test driver is the Rust version of the [Test driver](../edge-test/README.md). It makes up its values in the same way, and it is the reference layout for contributors who write a Rust driver.
+The Rust test driver is the Rust version of the [Test driver](../edge-test/README.md) and makes up its values in the same way. The driver's layout is the reference for contributors who write a Rust driver.
 
 | | |
 |---|---|
@@ -13,9 +13,9 @@ The Rust test driver is the Rust version of the [Test driver](../edge-test/READM
 
 ## What the Rust test driver does
 
-Each address names a wave and the way to pack its value, and each poll returns the wave's value at that moment. For the same address and time it sends the same bytes as the JavaScript [`edge-test`](../edge-test/README.md) driver, so a Test connection can move to it with no change to its addresses.
+Each address names a wave and the way to pack its value, and each poll returns the wave's value at that moment. For the same address and time, the driver sends the same bytes as the JavaScript [`edge-test`](../edge-test/README.md) driver, so a Test connection can move to it with no change to its addresses.
 
-Its driver definition, **Test (Rust)**, is hidden, so the Admin does not offer it for new connections. An operator who wants made-up data uses the **Test** driver. This driver is used by the Edge Agent's tests and as the example for Rust driver authors. [Writing a Rust driver](../docs/development/rust-drivers.md) covers the build, CI and publishing steps.
+The driver definition, **Test (Rust)**, is hidden, so the Admin does not offer the driver for new connections. An operator who wants made-up data uses the **Test** driver. The Edge Agent's tests use the Rust test driver, and Rust driver authors use it as their example. [Writing a Rust driver](../docs/development/rust-drivers.md) covers the build, CI and publishing steps.
 
 ## Configuration
 
@@ -43,17 +43,17 @@ An address is `func:period:amplitude:packing`, for example `sin:3000:50:bd`. The
 
 Set the connection's **Payload Format** to **Buffer**, each metric's **Path** to `0`, and the metric's **Type** to match the packing (`bd` DoubleBE, `ld` DoubleLE, `bf` FloatBE, `lf` FloatLE), as for the [Test driver](../edge-test/README.md#addresses).
 
-The period and amplitude are read as JavaScript's `Number.parseFloat` reads them, because the JavaScript driver does: leading spaces are skipped and anything after the number is ignored, so `10abc` is 10. A period of 0 gives NaN for `sin` and `saw`.
+The driver reads the period and amplitude as JavaScript's `Number.parseFloat` reads them, because the JavaScript driver does. Leading spaces are skipped and anything after the number is ignored, so `10abc` is 10. A period of 0 gives NaN for `sin` and `saw`.
 
 An address that does not have four parts, or has an unknown function or packing, or a period or amplitude with no number at the start, is rejected and the connection reports `ADDR`.
 
 ### Edge Scout
 
-A scan lists a made-up tree that depends only on the scan's options, so tests of the Edge Agent and the Admin get the same items every time, and the options can make a scan fail, hang or slow down on purpose. This tree is not the same as the one the JavaScript driver lists.
+A scan lists a made-up tree that depends only on the scan's options, so tests of the Edge Agent and the Admin get the same items every time. The options can also make a scan fail, hang or slow down on purpose. The tree differs from the one the JavaScript driver lists.
 
 The tree has `size` values, numbered from 0, under `depth` levels of folders. Each folder at the bottom level holds up to 10 values, and each folder above it holds up to 10 folders, except at the top level, which has as many folders as it needs.
 
-- Value `n` has the id `v<n>`, the name `Value <n>` and the address `<func>:1000:<n>:<packing>`. The function cycles through `const`, `sin` and `saw`, and the packing changes every 3 values through `bd`, `ld`, `bf` and `lf`, so value 7 is `sin:1000:7:bf`, a `Float`. Every value is read-only and has `detail` `{"index": n}`.
+- Value `n` has the id `v<n>`, the name `Value <n>` and the address `<func>:1000:<n>:<packing>`. The function cycles through `const`, `sin` and `saw`. The packing changes every 3 values through `bd`, `ld`, `bf` and `lf`, so value 7 is `sin:1000:7:bf`, a `Float`. Every value is read-only and has `detail` `{"index": n}`.
 - A folder at level `k`, counting the top as 1, has the id `f<k>.<index>` and the name `Group <index>`, where the index is the number of its first value divided by 10 to the power of `depth - k + 1`. With `depth` 2, value 1234 sits in `f2.123`, which sits in `f1.12`.
 - With `depth` 0 the values sit at the top, with no folders.
 
@@ -76,7 +76,7 @@ The largest scan the library allows, 50,000 items, needs `size` 45,000 with `dep
 
 ### Live values
 
-The driver answers the Edge Scout panel's live values. Each address gets the value its wave has 250 ms after the clock starts, which never changes, so tests get the same value every time: `const:1000:7:bd` reads `7.0`, `sin:1000:2:bf` reads `2.0` and `sin:0:1:ld` reads `NaN`. A `bf` or `lf` address is a `Float` and the rest are `Double`, `ts` is null, and an address that does not parse gets the error `Not an address of this driver`.
+The driver answers the Edge Scout panel's live values. Each address gets the value its wave has 250 ms after the clock starts. That value never changes, so tests get the same value every time: `const:1000:7:bd` reads `7.0`, `sin:1000:2:bf` reads `2.0` and `sin:0:1:ld` reads `NaN`. A `bf` or `lf` address is a `Float` and the rest are `Double`. Every value has a null `ts`, and an address that does not parse gets the error `Not an address of this driver`.
 
 A read has no options of its own, so two keys of the connection's configuration make reads misbehave for the conformance tests:
 
@@ -106,7 +106,7 @@ tests/equivalence.rs   every value checked against the JS driver
 
 ### Building
 
-Both commands run from the top of the repository. Cargo runs in Docker, so you do not need Rust installed:
+Run both commands from the top of the repository. Cargo runs in Docker, so you do not need Rust installed:
 
 ```sh
 docker run --rm -v "$PWD":/w -w /w/edge-test-rs rust:1.99 cargo test
@@ -115,16 +115,16 @@ docker buildx build --build-context lib=lib -t edge-test-rs edge-test-rs
 
 ### Matching the JavaScript driver
 
-`tests/equivalence/table.json` holds what the JavaScript driver's own handler returns for about 3,000 addresses and times, including odd spellings of numbers, float overflow, subnormals and NaN. `tests/equivalence/gen-table.mjs` makes it, and `tests/equivalence.rs` checks every row. To make the table again after changing the JavaScript driver, run this from the top of the repository:
+`tests/equivalence/table.json` holds what the JavaScript driver's own handler returns for about 3,000 addresses and times, including odd spellings of numbers, float overflow, subnormals and NaN. `tests/equivalence/gen-table.mjs` makes the table, and `tests/equivalence.rs` checks every row. To make the table again after changing the JavaScript driver, run this from the top of the repository:
 
 ```sh
 docker run --rm -v "$PWD":/w -w /w node:22-alpine node edge-test-rs/tests/equivalence/gen-table.mjs
 ```
 
-Two details make the bytes match:
+The sine and NaN need care when you match the bytes:
 
-- The sine uses the `libm` crate, which is the same fdlibm code V8 uses for `Math.sin`. Rust's own `sin` calls the platform's maths library, which rounds differently for some inputs, and the table has rows that catch it.
-- NaN, from a period of 0, is the one value that is not byte-identical. JavaScript writes whatever NaN the CPU makes, and amd64 and arm64 set its sign bit differently, so the JavaScript driver itself differs between the two. The test only requires a NaN there.
+- The sine uses the `libm` crate, which is the same fdlibm code V8 uses for `Math.sin`. Rust's own `sin` calls the platform's maths library, which rounds differently for some inputs. The table has rows that catch the difference.
+- NaN, from a period of 0, is the one value that is not byte-identical. JavaScript writes whatever NaN the CPU makes. The amd64 and arm64 architectures set the NaN's sign bit differently, so the JavaScript driver itself differs between the two. The test therefore only requires a NaN there.
 
 ## Test
 
@@ -132,7 +132,5 @@ Two details make the bytes match:
 
 ## Related
 
-- [Test driver](../edge-test/README.md), the JavaScript version that the Admin offers
-- [Writing a Rust driver](../docs/development/rust-drivers.md)
 - [Edge Agent driver protocol](../docs/reference/edge-driver-protocol.md)
 - [Edge Scout driver notes](../docs/guides/edge/scan-device-addresses-driver-notes.md#edge-test-and-edge-test-rs)

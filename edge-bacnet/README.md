@@ -1,6 +1,6 @@
 # BACnet driver (edge-bacnet)
 
-The BACnet driver reads property values from BACnet/IP devices, such as building management controllers, for operators who want building data in ACS.
+The BACnet driver reads property values from BACnet/IP devices, such as building management controllers, so you can bring building data into ACS.
 
 | | |
 |---|---|
@@ -13,14 +13,14 @@ The BACnet driver reads property values from BACnet/IP devices, such as building
 
 ## What the BACnet driver does
 
-Each time the Edge Agent polls, the driver sends one BACnet ReadProperty request per address to the device named on the connection, one request at a time, and passes each answer to the Edge Agent as JSON. It uses the [`node-bacnet`](https://www.npmjs.com/package/node-bacnet) library.
+Each time the Edge Agent polls, the driver sends one BACnet ReadProperty request per address to the device named on the connection, one request at a time, and passes each answer to the Edge Agent as JSON. The driver is built on the [`node-bacnet`](https://www.npmjs.com/package/node-bacnet) library.
 
-The driver is read-only. It never writes to the device.
+The driver is read-only and never writes to the device.
 
-Its status is Experimental for two reasons:
+The driver's status is Experimental because of these gaps:
 
-- **The Admin's address hints are wrong for this driver.** The address field is labelled **Device ID** and asks for a number such as `1234`, and the path field is labelled **Object ID** and asks for a form such as `analog-value:1`. The driver does not read addresses that way. Follow [Addresses](#addresses) below, not the hints.
-- **It has no automated tests**, and the address and payload format below come from the code, not from a test against a device.
+- The Admin's address hints are wrong for this driver. The address field is labelled **Device ID** and asks for a number such as `1234`, and the path field is labelled **Object ID** and asks for a form such as `analog-value:1`. The driver does not read addresses that way, so follow [Addresses](#addresses) below, not the hints.
+- The driver has no automated tests, so the address and payload format below come from the code, not from a test against a device.
 
 ## Configuration
 
@@ -41,7 +41,7 @@ The driver reads the standard driver environment variables, which the edge-agent
 
 The driver also reads `port`, `listenInterface`, `broadcastAddress` and `apduTimeout` and passes them to `node-bacnet`, whose defaults are port 47808, all interfaces, `255.255.255.255` and 3000 ms. The Admin form has no fields for them.
 
-Set the connection's **Payload Format** to **JSON**. Reads go one at a time, so on a connection with many addresses set a **Poll Interval (ms)** long enough for every read to finish. A poll request that has not finished after 30 seconds is reported as an error and the next request starts, and the driver refuses new poll requests while 20 are waiting.
+Set the connection's **Payload Format** to **JSON**. Reads go one at a time, so on a connection with many addresses set a **Poll Interval (ms)** long enough for every read to finish. If a poll request has not finished after 30 seconds, the driver reports an error and starts the next request. The driver refuses new poll requests while 20 are waiting.
 
 The connection reports `UP` as soon as it has its configuration, because BACnet/IP has no connection to make. A device that does not answer shows as metrics with no values and errors in the driver's log, not as a `CONN` status.
 
@@ -59,7 +59,7 @@ type,instance[,property]
 | `instance` | The object instance number |
 | `property` | The BACnet property identifier number. It defaults to 85, Present Value. |
 
-The object type numbers are defined by the BACnet standard. The common ones are:
+The BACnet standard defines the object type numbers. The common ones are:
 
 | Number | Object type |
 |---|---|
@@ -83,7 +83,7 @@ An address whose type or instance is not a number of 0 or more is rejected. One 
 
 ### Edge Scout
 
-The driver cannot scan for addresses. A scan from the **Addresses** panel ends with the answer that the driver does not support it.
+The driver cannot scan for addresses. A scan from the **Addresses** panel ends with the answer that the driver does not support scanning.
 
 ## Develop
 
@@ -106,7 +106,7 @@ The driver has no automated tests (`npm test` is a placeholder that fails), and 
 | Metrics have no values and the driver logs nothing | The **Payload Format** is **JSON** and each path is `$.value`. |
 | The connection reports `ADDR` | One address on the connection is not in the `type,instance[,property]` form. The Admin's placeholder `1234` is one such address. |
 
-The driver's log is in the `driver-<id>` container of the Edge Agent's pod, where `<id>` is the connection's driver id in lowercase. The driver id is the connection name when the name has only letters, digits and hyphens, ends in a letter or digit, and is at most 56 characters long. Otherwise it is the name in lowercase with a hyphen for each run of other characters and the first 8 hex digits of the connection's UUID on the end, such as `line-1-plc-1a2b3c4d` for a connection named `Line 1 PLC`. On the edge host, as root:
+The driver's log is in the `driver-<id>` container of the Edge Agent's pod, where `<id>` is the connection's driver id in lowercase. The driver id is the connection name when the name has only letters, digits and hyphens, ends in a letter or digit, and is at most 56 characters long. Otherwise the driver id is the name in lowercase, with a hyphen for each run of other characters and the first 8 hex digits of the connection's UUID on the end, such as `line-1-plc-1a2b3c4d` for a connection named `Line 1 PLC`. On the edge host, as root:
 
 ```sh
 kubectl get pods -A | grep edge-agent

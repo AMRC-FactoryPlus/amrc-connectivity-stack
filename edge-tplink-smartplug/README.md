@@ -1,6 +1,6 @@
 # TP-Link smart plug driver (edge-tplink-smartplug)
 
-The TP-Link smart plug driver reads the relay state and energy meter of TP-Link Kasa smart plugs on the local network, for operators who want to monitor the power use of equipment plugged into one.
+The TP-Link smart plug driver reads the relay state and energy meter of TP-Link Kasa smart plugs on the local network. Use the driver to monitor how much power the equipment on a plug uses.
 
 | | |
 |---|---|
@@ -13,15 +13,13 @@ The TP-Link smart plug driver reads the relay state and energy meter of TP-Link 
 
 ## What the smart plug driver does
 
-Each time the Edge Agent polls, the driver asks the plug for each address in turn and passes each answer to the Edge Agent as JSON. It talks to the plug with the [`tplink-smarthome-api`](https://www.npmjs.com/package/tplink-smarthome-api) library, over the plug's local protocol, so it needs no cloud account.
+Each time the Edge Agent polls, the driver asks the plug for each address in turn and passes each answer to the Edge Agent as JSON. The [`tplink-smarthome-api`](https://www.npmjs.com/package/tplink-smarthome-api) library talks to the plug over the plug's local protocol, so the driver needs no cloud account. The driver is read-only and never switches the plug.
 
-The driver is read-only. It never switches the plug.
-
-Its status is Beta because it has no automated tests in this repository. See also [Known gaps](#known-gaps).
+The driver's status is Beta because this repository has no automated tests for it. [Known gaps](#known-gaps) lists what does not work yet.
 
 ## Configuration
 
-The driver reads the standard driver environment variables, which the edge-agent chart sets: `EDGE_MQTT`, `EDGE_USERNAME`, `EDGE_PASSWORD` and `VERBOSE` (see [Connection and authentication](../docs/reference/edge-driver-protocol.md#connection-and-authentication)).
+The driver reads the standard driver environment variables `EDGE_MQTT`, `EDGE_USERNAME`, `EDGE_PASSWORD` and `VERBOSE`, which the edge-agent chart sets and [Connection and authentication](../docs/reference/edge-driver-protocol.md#connection-and-authentication) describes.
 
 ## Interfaces
 
@@ -52,7 +50,7 @@ The address is one of four fixed words, typed into the field the Admin labels **
 | `InUse` | `true` when the plug reports that the device on it is in use |
 | `Meter` | The energy meter's current reading, an object. A plug without an energy meter gives no value for it. |
 
-The `Meter` fields depend on the plug's firmware. Older firmware gives values in base units and newer firmware gives them in thousandths, and the `tplink-smarthome-api` library adds the other form, so both usually appear:
+The `Meter` fields depend on the plug's firmware. Older firmware gives values in base units, and newer firmware gives them in thousandths. The `tplink-smarthome-api` library adds whichever form is missing, so both forms usually appear:
 
 | Field | Type | Meaning |
 |---|---|---|
@@ -61,17 +59,17 @@ The `Meter` fields depend on the plug's firmware. Older firmware gives values in
 | `power`, `power_mw` | Float, integer | The power, in watts and in milliwatts |
 | `total`, `total_wh` | Float, integer | The energy used, in kilowatt-hours and in watt-hours |
 
-Any other address is rejected. One bad address makes the driver reject the connection's whole address list, so the connection reports `ADDR` and none of its metrics gets a value until the address is fixed.
+The driver rejects any other address. One bad address makes the driver reject the connection's whole address list. The connection then reports `ADDR`, and none of its metrics gets a value until the address is fixed.
 
 ### Edge Scout
 
-The driver cannot scan for addresses. A scan from the **Addresses** panel ends with the answer that the driver does not support it.
+The driver cannot scan for addresses. A scan from the **Addresses** panel ends with the answer that the driver does not support scanning.
 
 ## Known gaps
 
-- **The Admin hides the path field for this driver**, so a metric's path is empty. With payload format JSON and an empty path, the Edge Agent takes a value only from an object with a top-level `value` key, and none of this driver's answers has one. A metric set up in the Admin form therefore gets no value. This has not been checked against a plug, and it needs a change to the driver definition (to show the path, so a metric can use a JSONPath such as `$.power` or `$`) or to the driver.
-- **The driver reconnects every 5 seconds.** Its connect method does not return a status the driver library accepts, so the library logs `Handler.connect returned invalid value` and calls it again 5 seconds later, which looks the plug up again each time.
-- **Some log lines bypass `VERBOSE`.** The driver writes its connect messages and each `SysInfo` and `Meter` reading with `console.log`, so they appear whatever `VERBOSE` is set to.
+- The Admin hides the path field for this driver, so a metric's path is empty. With payload format JSON and an empty path, the Edge Agent takes a value only from an object with a top-level `value` key, and none of this driver's answers has one. A metric set up in the Admin form therefore gets no value. The gap has not been checked against a plug. The fix needs a change to the driver, or to the driver definition to show the path so a metric can use a JSONPath such as `$.power` or `$`.
+- The driver reconnects every 5 seconds. The driver's connect method does not return a status that the driver library accepts, so the library logs `Handler.connect returned invalid value`. The library then calls the connect method again 5 seconds later, and each call looks the plug up again.
+- Some log lines bypass `VERBOSE`. The driver writes its connect messages and each `SysInfo` and `Meter` reading with `console.log`, so those lines appear whatever `VERBOSE` is set to.
 
 ## Develop
 
@@ -88,7 +86,7 @@ The driver has no automated tests (`npm test` is a placeholder that fails), and 
 
 ## Troubleshooting
 
-The driver's log is in the `driver-<id>` container of the Edge Agent's pod, where `<id>` is the connection's driver id in lowercase. The driver id is the connection name when the name has only letters, digits and hyphens, ends in a letter or digit, and is at most 56 characters long. Otherwise it is the name in lowercase with a hyphen for each run of other characters and the first 8 hex digits of the connection's UUID on the end, such as `line-1-plc-1a2b3c4d` for a connection named `Line 1 PLC`. On the edge host, as root:
+The driver's log is in the `driver-<id>` container of the Edge Agent's pod, where `<id>` is the connection's driver id in lowercase. The driver id is the connection name when the name has only letters, digits and hyphens, ends in a letter or digit, and is at most 56 characters long. Otherwise the driver id is the name in lowercase, with a hyphen for each run of other characters and the first 8 hex digits of the connection's UUID on the end, such as `line-1-plc-1a2b3c4d` for a connection named `Line 1 PLC`. On the edge host, as root:
 
 ```sh
 kubectl get pods -A | grep edge-agent

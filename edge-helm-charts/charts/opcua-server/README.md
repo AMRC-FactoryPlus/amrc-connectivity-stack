@@ -1,19 +1,19 @@
 # OPC UA server chart (`opcua-server`)
 
-This chart deploys an OPC UA server on an edge cluster that serves selected UNS (Unified Namespace) topics as OPC UA variables, so that SCADA systems, HMIs and other OPC UA clients can read them. This README is the chart reference for operators and contributors. For the steps to deploy it and connect a client, follow [Serve UNS data over OPC UA](../../../docs/guides/edge/serve-uns-over-opc-ua.md).
+The `opcua-server` chart deploys an OPC UA server on an edge cluster that serves selected UNS (Unified Namespace) topics as OPC UA variables, so that SCADA systems, HMIs and other OPC UA clients can read them. To deploy the server and connect a client, follow [Serve UNS data over OPC UA](../../../docs/guides/edge/serve-uns-over-opc-ua.md).
 
-## How it works
+## How the OPC UA server works
 
-The server is the `acs-opcua-server-edge` image. It signs in to the ACS MQTT broker, which it finds through the Directory, with its own account `opcua1/<cluster>/<name>`, and subscribes to the topic filters in `topics`. Each topic becomes a variable, in folders that follow the topic's levels. The server keeps the last value of each topic on a persistent volume, so its variables keep their values over a restart. Clients sign in with a username and a generated password, and every variable is read-only.
+The server is the `acs-opcua-server-edge` image. The server finds the ACS MQTT broker through the Directory and signs in with its own account `opcua1/<cluster>/<name>`. After signing in, the server subscribes to the topic filters in `topics`. Each topic becomes a variable, in folders that follow the topic's levels. A persistent volume holds the last value of each topic, so the variables keep their values over a restart. Clients sign in with a username and a generated password, and every variable is read-only.
 
-## What it deploys
+## What the chart deploys
 
 `<name>` below is the deployment name in lowercase, with each run of characters other than letters, digits and hyphens replaced by a hyphen.
 
 | Object | Name | Purpose |
 |---|---|---|
 | Deployment | `opcua-server-<name>` | The server, with one replica. |
-| Service | `opcua-server-<name>` | A NodePort Service for the OPC UA port, so clients outside the cluster can reach it. |
+| Service | `opcua-server-<name>` | A NodePort Service for the OPC UA port, so clients outside the cluster can reach the server. |
 | ConfigMap | `opcua-server-<name>` | The server's port and topic list. |
 | PersistentVolumeClaim | `opcua-server-data-<name>` | The last-value cache. |
 | KerberosKey | `opcua-server.<name>` | Makes the account `opcua1/<cluster>/<name>@<realm>` in the `authGroup.unsReader` group, with its password in the Secret `opcua-server-mqtt-secrets.<name>`. |
@@ -26,7 +26,7 @@ The server is the `acs-opcua-server-edge` image. It signs in to the ACS MQTT bro
 
 | Value | Default | Meaning |
 |---|---|---|
-| `topics` | `{}` | Set this, or the server serves nothing. An object whose keys are MQTT topic filters, such as `"UNS/v1/my-org/Site A/#": {}`. The values are not used yet, so give each one `{}`. |
+| `topics` | `{}` | Set `topics`, or the server serves nothing. An object whose keys are MQTT topic filters, such as `"UNS/v1/my-org/Site A/#": {}`. The values are not used yet, so give each one `{}`. |
 | `nodePort` | Not set (Kubernetes picks one) | A fixed NodePort for clients to connect to. |
 | `opcua.port` | `4840` | The port the server listens on inside the pod. |
 | `opcua.username` | `opcua` | The username clients sign in with. |
@@ -55,7 +55,7 @@ nodePort: 30484
 | `cluster`, `realm`, `directory_url` | Edge Sync on the edge cluster. |
 | `image.default.registry`, `image.default.tag`, `image.default.pullPolicy` | The `edge-helm-charts` image build. |
 
-Edge Sync merges the values in this order, the last one winning: its own values, the Helm chart template's values, then the values you gave the deployment.
+Edge Sync merges the values in this order, the last one winning: Edge Sync's own values, the Helm chart template's values, then the values you gave the deployment.
 
 ## Limits
 
@@ -65,6 +65,5 @@ Edge Sync merges the values in this order, the last one winning: its own values,
 
 ## Related
 
-- [Serve UNS data over OPC UA](../../../docs/guides/edge/serve-uns-over-opc-ua.md), the operator guide.
 - [Data and the UNS](../../../docs/concepts/data-and-the-uns.md), the UNS topics this server reads.
 - [Edge Helm charts](../../README.md), how edge charts reach an edge cluster.

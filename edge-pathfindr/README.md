@@ -1,6 +1,6 @@
 # Pathfindr driver (edge-pathfindr)
 
-The Pathfindr driver reads asset-tracking data from the [Pathfindr v5 API](https://portal.pathfindr.co.uk/api-v5-docs/) into ACS: where each tracked asset is, what condition it is in, how long it has been running, and the buildings, cells and zones it moves between. It is for sites that track assets with Pathfindr beacons and want that data in ACS alongside their other machine data.
+The Pathfindr driver reads asset-tracking data from the [Pathfindr v5 API](https://portal.pathfindr.co.uk/api-v5-docs/) into ACS. The data says where each tracked asset is, what condition the asset is in, how long it has been running, and which buildings, cells and zones it moves between. A site that tracks assets with Pathfindr beacons can then keep that data alongside its other machine data.
 
 | | |
 |---|---|
@@ -13,21 +13,21 @@ The Pathfindr driver reads asset-tracking data from the [Pathfindr v5 API](https
 
 ## What the Pathfindr driver does
 
-Pathfindr is a cloud service, so the driver talks to it over HTTPS from the edge cluster, signs in with OAuth2 client credentials, and serves each metric out of the API's answers. The generic [REST driver](../edge-rest/README.md) cannot do this, because it offers only no authentication or Basic authentication, and it has no way to stay inside Pathfindr's rate limit.
+Pathfindr is a cloud service, so the driver talks to the Pathfindr API over HTTPS from the edge cluster. The driver signs in with OAuth2 client credentials and serves each metric out of the API's answers. The generic [REST driver](../edge-rest/README.md) cannot read from Pathfindr, because the REST driver offers only no authentication or Basic authentication and has no way to stay inside Pathfindr's rate limit.
 
 ### The rate limit shapes the design
 
-Pathfindr allows **120 API calls per minute across the whole tenant**. The Edge Agent polls each address at the connection's poll interval, which is 1000 ms by default in the Admin, so if every metric were one API call a handful of metrics would use up a site's whole budget.
+Pathfindr allows 120 API calls per minute across the whole tenant. The Edge Agent polls each address at the connection's poll interval, which is 1000 ms by default in the Admin. If every metric were one API call, a handful of metrics would use up a site's whole budget.
 
-The driver therefore **polls collections, not metrics**. The `/assets`, `/assets/runtimedata` and `/assets/activitydata` endpoints each return every asset in one paginated sweep, and every metric is served out of the cached result. The API cost depends on the size of the estate and the cache window, not on how many metrics you configure.
+The driver therefore polls collections, not metrics. The `/assets`, `/assets/runtimedata` and `/assets/activitydata` endpoints each return every asset in one paginated sweep, and the driver serves every metric out of the cached result. The API cost depends on the size of the estate and the cache window, not on how many metrics you configure.
 
-Addresses fall into three cost tiers:
+What an address costs depends on where its data comes from:
 
-- **Free.** `assets/SN1`, `location/SN1` and `attrs/SN1` read from the cached collection. Any number of them cost nothing beyond the sweep.
-- **One call per asset.** `enviro/SN1`, `beacon/SN1`, `height/SN1` and `fluid/SN1` come from `/assets/{id}`, because the collection carries those fields as nulls and never fills them in. All of them for the same asset share one call, so temperature, humidity, battery and height together cost one request, not four.
-- **One call per metric.** The history addresses. Pathfindr has no bulk history endpoint, so each is its own request every cache window. Use them sparingly on a large estate.
+- Free: `assets/SN1`, `location/SN1` and `attrs/SN1` read from the cached collection. Any number of them cost nothing beyond the sweep.
+- One call per asset: `enviro/SN1`, `beacon/SN1`, `height/SN1` and `fluid/SN1` come from `/assets/{id}`, because the collection carries those fields as nulls and never fills them in. All of these addresses for the same asset share one call, so temperature, humidity, battery and height together cost one request, not four.
+- One call per metric: the history addresses. Pathfindr has no bulk history endpoint, so each history address is its own request every cache window. Use them sparingly on a large estate.
 
-For a current temperature, use `enviro/SN1` rather than `envirohistory/SN1`. It is cheaper, and it is fresher: the asset's `enviro` block is stamped to the minute, while the history endpoint groups readings by the hour.
+For a current temperature, use `enviro/SN1` rather than `envirohistory/SN1`. The `enviro` address costs less, and its data is fresher. The asset's `enviro` block is stamped to the minute, while the history endpoint groups readings by the hour.
 
 ## Configuration
 
@@ -57,20 +57,26 @@ The driver reads the standard driver environment variables, which the edge-agent
 
 Set the connection's **Payload Format** to **JSON**.
 
-**What to put in Base URL.** The vendor's documentation writes the host as `https://[subdomain].pathfindr.co.uk`, which reads as though every customer gets a subdomain of their own. There is no wildcard DNS on `pathfindr.co.uk`, and the API is served from the same host you log into. If you use the portal at `https://portal.pathfindr.co.uk/dashboard`, your base URL is `https://portal.pathfindr.co.uk`.
+#### Base URL
 
-You can confirm it with one call. A host that serves the API answers a request with no credentials with a 401, not a 404:
+The vendor's documentation writes the host as `https://[subdomain].pathfindr.co.uk`, which reads as though every customer gets a subdomain of their own. There is no wildcard DNS on `pathfindr.co.uk`, and the API is served from the same host you log into. If you use the portal at `https://portal.pathfindr.co.uk/dashboard`, your base URL is `https://portal.pathfindr.co.uk`.
+
+To confirm a base URL, send one request with no credentials. A host that serves the API answers with a 401, not a 404:
 
 ```sh
 curl -s -o /dev/null -w '%{http_code}\n' \
   https://portal.pathfindr.co.uk/api/client/v5/assets
 ```
 
-**Sizing the cache window.** A sweep costs one call per page per collection. At 100 assets that is 3 calls, and at 1000 it is 30. With the default 60 second window that is 3 or 30 calls a minute against a budget of 120.
+#### Size the cache window
 
-If an estate is too large to sweep inside **Maximum Pages**, the driver fetches what it can and **logs a `TRUNCATED` warning that says how many pages it skipped**. Assets beyond the cap do not report. To fix it, in order of preference, limit the connection with **Filter by Part Number**, lengthen the cache window, or raise **Maximum Pages**.
+A sweep costs one call per page per collection, so a sweep of the three collections costs 3 calls at 100 assets and 30 calls at 1000 assets. With the default 60 second window, those sweeps use 3 or 30 calls a minute against a budget of 120.
 
-**Bad credentials look like a server error.** Pathfindr answers bad credentials on its token endpoint with `500 {"message":""}`, not the `401 invalid_client` that OAuth2 specifies. The driver therefore treats any error from the token endpoint other than 502, 503 or 504 as an authentication failure and reports `AUTH`, and reports `CONN` only for those three gateway errors and when it cannot reach the host at all. If you test by hand, `500 {"message":""}` from `/oauth/token` almost always means the credentials are wrong.
+If an estate is too large to sweep inside **Maximum Pages**, the driver fetches what it can and logs a `TRUNCATED` warning that says how many pages it skipped. Assets beyond the cap do not report. To fix a truncated sweep, in order of preference, limit the connection with **Filter by Part Number**, lengthen the cache window, or raise **Maximum Pages**.
+
+#### Bad credentials
+
+Pathfindr answers bad credentials on its token endpoint with `500 {"message":""}`, not the `401 invalid_client` that OAuth2 specifies. Because of that, the driver treats any error from the token endpoint other than 502, 503 or 504 as an authentication failure and reports `AUTH`. The driver reports `CONN` only for those three gateway errors and when it cannot reach the host at all. If you test by hand, `500 {"message":""}` from `/oauth/token` almost always means the credentials are wrong.
 
 ### Addresses
 
@@ -100,17 +106,17 @@ Serial numbers are the only identifier the driver uses for assets, because that 
 
 Each metric's path, in the field the Admin labels **JSON Path**, is a JSONPath into the answer, such as `$.location.building` or `$.latest_temperature`.
 
-**Answers are flattened.** Pathfindr speaks JSON:API, so a raw asset arrives as `{data: {attributes: {serialno: ...}}}`. The driver unwraps this, so paths read `$.serialno` rather than `$.data.attributes.serialno`. The per-asset attribute list is also keyed by name, so a site-defined field is reachable as `$.attrs['Order Number']`. Pathfindr is not consistent about wrapping (collections are wrapped, a single asset is not, and the documented runtime example has no wrapper at all), and the driver handles all three.
+The driver flattens the answers before it applies the path. Pathfindr speaks JSON:API, so a raw asset arrives as `{data: {attributes: {serialno: ...}}}`. The driver unwraps the JSON:API layers, so paths read `$.serialno` rather than `$.data.attributes.serialno`. The driver also keys the per-asset attribute list by name, so a site-defined field is reachable as `$.attrs['Order Number']`. Pathfindr is not consistent about wrapping: collections are wrapped, a single asset is not, and the documented runtime example has no wrapper at all. The driver handles all three shapes.
 
 ### The driver's panel in the Admin
 
 The driver definition carries a custom per-metric panel, which the Admin shows in the origin map editor in a sandboxed frame in place of the standard address and path fields. You pick the data you want and type a serial, and the panel fills in the address, JSONPath, Sparkplug type, engineering unit and limits together. The editor also offers the standard fields, for a metric the panel does not cover.
 
-The panel describes the Pathfindr API, not your tenant. It cannot list your assets, and it has no network access at all. Read the serial off the beacon or the portal.
+The panel describes the Pathfindr API, not your tenant. The panel cannot list your assets and has no network access at all, so read the serial off the beacon or the portal.
 
 ### Edge Scout
 
-The driver cannot scan for addresses. A scan from the **Addresses** panel ends with the answer that the driver does not support it.
+The driver cannot scan for addresses. A scan from the **Addresses** panel ends with the answer that the driver does not support scanning.
 
 ## Develop
 
@@ -122,7 +128,7 @@ npm test
 docker buildx build --build-context lib=../lib -t edge-pathfindr:dev --load .
 ```
 
-The panel's source is `ui/metric-panel.html`. `tools/inline-ui.js` copies it into `acs-service-setup/dumps/edge.yaml`, so edit the HTML file and run the tool, never the copy. `test/ui-sync.test.js` fails if the two differ.
+The panel's source is `ui/metric-panel.html`, and `tools/inline-ui.js` copies the HTML into `acs-service-setup/dumps/edge.yaml`. Edit the HTML file and run the tool, never the copy. `test/ui-sync.test.js` fails if the two differ.
 
 ## Test
 
@@ -134,9 +140,9 @@ The panel's source is `ui/metric-panel.html`. `tools/inline-ui.js` copies it int
 |---|---|
 | The connection reports `AUTH` | The client ID and secret. Pathfindr answers bad credentials with a 500. |
 | The connection reports `CONN` | The edge host can reach the base URL over HTTPS, and the base URL is the portal host. |
-| Some assets never report, and the log has a `TRUNCATED` line | The estate is larger than **Maximum Pages** allows. See "Sizing the cache window" above. |
+| Some assets never report, and the log has a `TRUNCATED` line | The estate is larger than **Maximum Pages** allows. [Size the cache window](#size-the-cache-window) gives the fixes. |
 
-The driver's log is in the `driver-<id>` container of the Edge Agent's pod, where `<id>` is the connection's driver id in lowercase. The driver id is the connection name when the name has only letters, digits and hyphens, ends in a letter or digit, and is at most 56 characters long. Otherwise it is the name in lowercase with a hyphen for each run of other characters and the first 8 hex digits of the connection's UUID on the end, such as `line-1-plc-1a2b3c4d` for a connection named `Line 1 PLC`. On the edge host, as root:
+The driver's log is in the `driver-<id>` container of the Edge Agent's pod, where `<id>` is the connection's driver id in lowercase. The driver id is the connection name when the name has only letters, digits and hyphens, ends in a letter or digit, and is at most 56 characters long. Otherwise the driver id is the name in lowercase, with a hyphen for each run of other characters and the first 8 hex digits of the connection's UUID on the end, such as `line-1-plc-1a2b3c4d` for a connection named `Line 1 PLC`. On the edge host, as root:
 
 ```sh
 kubectl get pods -A | grep edge-agent

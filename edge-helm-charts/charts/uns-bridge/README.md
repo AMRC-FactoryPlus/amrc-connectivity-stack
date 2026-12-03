@@ -1,8 +1,8 @@
 # UNS bridge chart (`uns-bridge`)
 
-This chart deploys an MQTT bridge that copies UNS (Unified Namespace) topics from the ACS MQTT broker to a remote MQTT broker, for example to share data with another Factory+ site or an outside system. This README is for operators who set up a bridge and for contributors who change the chart.
+The `uns-bridge` chart deploys an MQTT bridge that copies UNS (Unified Namespace) topics from the ACS MQTT broker to a remote MQTT broker, for example to share data with another Factory+ site or an outside system.
 
-## How it works
+## How the bridge works
 
 The chart runs one [Eclipse Mosquitto](https://mosquitto.org) container with two bridge connections.
 
@@ -19,11 +19,11 @@ Both connections use MQTT 5 and QoS 1. The bridge only copies messages from ACS 
 4. In **Edge Cluster**, choose the edge cluster to run the bridge on.
 5. In **Topic Filters**, add each UNS topic filter to copy, such as `UNS/v1/My Org/Site A/#`.
 6. In **Remote Host** and **Remote Port**, enter the remote broker's host name and port.
-7. Leave **Use TLS** ticked unless the remote broker does not use TLS. If its certificate is signed by a private CA, fill in **CA Certificate ConfigMap** and **CA Certificate Filename** (see [Private CA certificates](#private-ca-certificates)).
-8. In **Username** and **Password**, enter the credentials for the remote broker. The Admin encrypts them as a sealed secret for the edge cluster, in a Secret named `bridge-<name>-remote-creds`.
+7. Leave **Use TLS** ticked unless the remote broker does not use TLS. If the remote broker's certificate is signed by a private CA, fill in **CA Certificate ConfigMap** and **CA Certificate Filename** as [Private CA certificates](#private-ca-certificates) describes.
+8. In **Username** and **Password**, enter the credentials for the remote broker. The Admin encrypts the credentials as a sealed secret for the edge cluster, in a Secret named `bridge-<name>-remote-creds`.
 9. Select **Create Bridge**.
 
-The Admin writes these values into the bridge's Edge deployment entry, and sets `local.host` to `mqtt.factory-plus.svc.cluster.local` and `local.port` to `1883`. That address is the ACS MQTT broker only when ACS is installed in the `factory-plus` namespace of the same Kubernetes cluster as the edge cluster. On any other edge cluster, change `local.host` and `local.port` in the deployment's values to an address of the ACS MQTT broker that the edge cluster can reach. The Admin sets them back if you edit the bridge in the **Bridges** page again.
+The Admin writes these values into the bridge's Edge deployment entry, and sets `local.host` to `mqtt.factory-plus.svc.cluster.local` and `local.port` to `1883`. That address is the ACS MQTT broker only when ACS is installed in the `factory-plus` namespace of the same Kubernetes cluster as the edge cluster. On any other edge cluster, change `local.host` and `local.port` in the deployment's values to an address of the ACS MQTT broker that the edge cluster can reach. If you edit the bridge in the **Bridges** page again, the Admin sets `local.host` and `local.port` back.
 
 ## Values
 

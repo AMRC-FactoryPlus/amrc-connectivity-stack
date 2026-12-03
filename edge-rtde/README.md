@@ -1,6 +1,6 @@
 # RTDE driver (edge-rtde)
 
-The RTDE driver reads the robot state stream from Universal Robots (UR) controllers, for operators who want joint, tool and safety data from a UR robot in ACS. Check it against your controller before you rely on it, for the reasons in [Known gaps](#known-gaps).
+The RTDE driver reads the robot state stream from Universal Robots (UR) controllers, so you can bring joint, tool and safety data from a UR robot into ACS. Check the driver against your controller before you rely on it, because of the [known gaps](#known-gaps).
 
 | | |
 |---|---|
@@ -13,9 +13,7 @@ The RTDE driver reads the robot state stream from Universal Robots (UR) controll
 
 ## What the RTDE driver does
 
-The driver opens a TCP connection to the controller's host and port and passes everything the controller sends to the parser in the [`ur-rtde`](https://www.npmjs.com/package/ur-rtde) package. Each time the parser decodes a robot state message, the driver publishes the whole state, and each section of it, to the Edge Agent as JSON. The driver never sends anything to the controller, so it only receives what the controller streams to any client that connects.
-
-The driver is read-only. It never writes to the robot.
+The driver opens a TCP connection to the controller's host and port and passes everything the controller sends to the parser in the [`ur-rtde`](https://www.npmjs.com/package/ur-rtde) package. Each time the parser decodes a robot state message, the driver publishes the whole state, and each section of it, to the Edge Agent as JSON. The driver never sends anything to the controller, so the driver only receives what the controller streams to any client that connects. The driver is read-only and never writes to the robot.
 
 ## Configuration
 
@@ -37,13 +35,21 @@ The driver reads the standard driver environment variables, which the edge-agent
 
 Set the connection's **Payload Format** to **JSON**.
 
-The port description on the Admin's form does not match Universal Robots' own port numbers. On a UR controller, 30001 is the primary client interface, 30002 the secondary client interface, 30003 the real-time interface, 30004 the RTDE interface and 29999 the dashboard server. The section names the parser produces (`jointData`, `cartesianInfo`, `masterboardData` and the rest) are the sub-packages of the robot state message that the primary and secondary interfaces send, and the driver definition defaults to 30001. Do not use 30004: the RTDE interface only streams after the client sends a set-up handshake, and this driver sends nothing.
+The port description on the Admin's form does not match Universal Robots' own port numbers. On a UR controller, the ports are:
+
+- 30001, the primary client interface
+- 30002, the secondary client interface
+- 30003, the real-time interface
+- 30004, the RTDE interface
+- 29999, the dashboard server
+
+The section names the parser produces (`jointData`, `cartesianInfo`, `masterboardData` and the rest) are the sub-packages of the robot state message that the primary and secondary interfaces send. The driver definition defaults to 30001. Do not use 30004, because the RTDE interface only streams after the client sends a set-up handshake, and this driver sends nothing.
 
 The connection reports `UP` once the TCP connection is open, and `CONN` when the socket reports an error. After an error the driver tries again every 5 seconds.
 
 ### Addresses
 
-The address is one of nine fixed names. Each one is a section of the parsed robot state, sent as JSON.
+The address is one of the nine fixed names below, and each name is a section of the parsed robot state, sent as JSON.
 
 | Address | What it holds |
 |---|---|
@@ -72,13 +78,13 @@ Set each metric's path, in the field the Admin labels **JSON Path**, to a JSONPa
 
 ### Edge Scout
 
-The driver cannot scan for addresses. A scan from the **Addresses** panel ends with the answer that the driver does not support it.
+The driver cannot scan for addresses. A scan from the **Addresses** panel ends with the answer that the driver does not support scanning.
 
 ## Known gaps
 
-- **The port and the data rate are unconfirmed.** Which controller port gives data the `ur-rtde` parser decodes, and how often, has not been checked against a controller. Check a few values against the robot's own screens.
-- **A clean disconnect is not noticed.** The driver reconnects only when the socket reports an error. If the controller closes the connection cleanly, the connection stays `UP` and sends no data until the driver restarts.
-- **Data after a reconnect is not reliable.** Each connection attempt adds another data handler to the same socket and parser, so after a reconnect each chunk the controller sends is parsed more than once, and values may be repeated or wrong until the driver restarts.
+- The port and the data rate are unconfirmed. Nobody has checked against a controller which port gives data that the `ur-rtde` parser decodes, or how often. Check a few values against the robot's own screens.
+- The driver does not notice a clean disconnect, because the driver reconnects only when the socket reports an error. If the controller closes the connection cleanly, the connection stays `UP` and sends no data until the driver restarts.
+- Data after a reconnect is not reliable. Each connection attempt adds another data handler to the same socket and parser. After a reconnect, the parser therefore reads each chunk the controller sends more than once, and values may be repeated or wrong until the driver restarts.
 
 ## Develop
 
@@ -97,7 +103,7 @@ The driver has no automated tests (`npm test` is a placeholder that fails), and 
 
 ## Troubleshooting
 
-The driver's log is in the `driver-<id>` container of the Edge Agent's pod, where `<id>` is the connection's driver id in lowercase. The driver id is the connection name when the name has only letters, digits and hyphens, ends in a letter or digit, and is at most 56 characters long. Otherwise it is the name in lowercase with a hyphen for each run of other characters and the first 8 hex digits of the connection's UUID on the end, such as `line-1-plc-1a2b3c4d` for a connection named `Line 1 PLC`. On the edge host, as root:
+The driver's log is in the `driver-<id>` container of the Edge Agent's pod, where `<id>` is the connection's driver id in lowercase. The driver id is the connection name when the name has only letters, digits and hyphens, ends in a letter or digit, and is at most 56 characters long. Otherwise the driver id is the name in lowercase, with a hyphen for each run of other characters and the first 8 hex digits of the connection's UUID on the end, such as `line-1-plc-1a2b3c4d` for a connection named `Line 1 PLC`. On the edge host, as root:
 
 ```sh
 kubectl get pods -A | grep edge-agent

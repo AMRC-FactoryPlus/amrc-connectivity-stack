@@ -1,6 +1,6 @@
 # ADS driver (edge-ads)
 
-The ADS driver reads values from Beckhoff TwinCAT PLCs over ADS (Automation Device Specification), for operators who want PLC variables in ACS without changing the PLC program.
+The ADS driver reads values from Beckhoff TwinCAT PLCs over ADS (Automation Device Specification), so you can get PLC variables into ACS without changing the PLC program.
 
 | | |
 |---|---|
@@ -13,11 +13,11 @@ The ADS driver reads values from Beckhoff TwinCAT PLCs over ADS (Automation Devi
 
 ## What the ADS driver does
 
-The driver connects to the PLC's ADS router and subscribes to each TwinCAT symbol (PLC variable) that a metric names. The PLC then sends the driver a symbol's value when it changes, checked at the cycle time given in the address, and the driver passes each value to the Edge Agent as JSON. The driver uses the [`ads-client`](https://www.npmjs.com/package/ads-client) library, which converts ADS data types to JavaScript values.
+The driver connects to the PLC's ADS router and subscribes to each TwinCAT symbol (PLC variable) that a metric names. The PLC checks each symbol at the cycle time given in the address, and sends the driver the symbol's value when the value changes. The driver passes each value to the Edge Agent as JSON.
 
-The driver is read-only. It never writes to the PLC.
+The driver uses the [`ads-client`](https://www.npmjs.com/package/ads-client) library, which converts ADS data types to JavaScript values. The driver is read-only and never writes to the PLC.
 
-Its status is Beta because it has no automated tests in this repository.
+The driver's status is Beta because the driver has no automated tests in this repository.
 
 ## Configuration
 
@@ -46,7 +46,13 @@ The driver also reads `hideConsoleWarnings` (default true), which hides the `ads
 
 Set the connection's **Payload Format** to **JSON**.
 
-The PLC must have a route for the driver, or it refuses the connection. Add an entry to the PLC's route table with the driver's AMS NetId (the local AMS NetId, if you set one), the IP address the PLC sees the driver connect from, and transport type TCP/IP. The driver runs in the Edge Agent's pod on the edge cluster, so with the usual Kubernetes networking the PLC sees the edge host's address.
+The PLC must have a route for the driver, or the PLC refuses the connection. Add an entry to the PLC's route table with:
+
+- the driver's AMS NetId (the local AMS NetId, if you set one)
+- the IP address the PLC sees the driver connect from
+- transport type TCP/IP
+
+The driver runs in the Edge Agent's pod on the edge cluster, so with the usual Kubernetes networking the PLC sees the edge host's address.
 
 ### Addresses
 
@@ -66,17 +72,17 @@ The cycle time is how often the PLC checks the symbol for a change. It defaults 
 
 Set each metric's **Path** to `$`, so the metric takes the whole value. The driver sends the value as JSON, so a number arrives as a number and a string as a string.
 
-Give each symbol one address on a connection. The driver subscribes to each symbol once, so when two addresses name the same symbol (with different cycle times, say), only the first one gets values.
+Give each symbol one address on a connection. The driver subscribes to each symbol once, so when two addresses name the same symbol (with different cycle times, say), only the first address gets values.
 
-An address with an empty symbol name or a bad cycle time is rejected. One bad address makes the driver reject the connection's whole address list, so the connection reports `ADDR` and none of its metrics gets a value until the address is fixed.
+The driver rejects an address with an empty symbol name or a bad cycle time. One bad address makes the driver reject the connection's whole address list. The connection then reports `ADDR`, and none of its metrics gets a value until you fix the address.
 
 ### Status and reconnection
 
-The connection reports `UP` once the driver is connected to the PLC and `CONN` when it cannot connect, the connection drops, or the PLC refuses a subscription, for example to a symbol it does not have. After a failure the driver tries again every 5 seconds.
+The connection reports `UP` once the driver is connected to the PLC. The connection reports `CONN` when the driver cannot connect, when the connection drops, or when the PLC refuses a subscription, for example to a symbol the PLC does not have. After a failure the driver tries again every 5 seconds.
 
 ### Edge Scout
 
-The driver cannot scan for addresses. A scan from the **Addresses** panel ends with the answer that the driver does not support it.
+The driver cannot scan for addresses. A scan from the **Addresses** panel ends with the answer that the driver does not support scanning.
 
 ## Develop
 
@@ -87,7 +93,7 @@ npm ci --install-links
 docker buildx build --build-context lib=../lib -t edge-ads:dev --load .
 ```
 
-The Dockerfile copies the driver library from the `lib` build context, so a plain `docker build` fails. `make build` builds and pushes the image to the registry in your `config.mk` (see the [Makefile reference](../mk/README.md)).
+The Dockerfile copies the driver library from the `lib` build context, so a plain `docker build` fails. `make build` builds and pushes the image to the registry in your `config.mk`, as the [Makefile reference](../mk/README.md) describes.
 
 ## Test
 
@@ -101,7 +107,11 @@ The driver has no automated tests (`npm test` is a placeholder that fails), and 
 | The connection is `UP` but metrics have no values | The **Payload Format** is **JSON** and each **Path** is `$`. |
 | The connection reports `ADDR` | One address on the connection is not in the `symbol_name[,cycle_time_ms]` form. |
 
-The driver's log is in the `driver-<id>` container of the Edge Agent's pod, where `<id>` is the connection's driver id in lowercase. The driver id is the connection name when the name has only letters, digits and hyphens, ends in a letter or digit, and is at most 56 characters long. Otherwise it is the name in lowercase with a hyphen for each run of other characters and the first 8 hex digits of the connection's UUID on the end, such as `line-1-plc-1a2b3c4d` for a connection named `Line 1 PLC`. On the edge host, as root:
+The driver's log is in the `driver-<id>` container of the Edge Agent's pod, where `<id>` is the connection's driver id in lowercase.
+
+The driver id is the connection name when the name has only letters, digits and hyphens, ends in a letter or digit, and is at most 56 characters long. Otherwise the driver id is the name in lowercase with a hyphen for each run of other characters, followed by the first 8 hex digits of the connection's UUID. For example, a connection named `Line 1 PLC` gets a driver id such as `line-1-plc-1a2b3c4d`.
+
+To read the log, run these commands on the edge host, as root:
 
 ```sh
 kubectl get pods -A | grep edge-agent

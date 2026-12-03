@@ -1,6 +1,6 @@
 # REST driver (edge-rest)
 
-The REST driver reads values from devices and services that answer HTTP requests, and writes values to them with HTTP POST. This page is for operators who connect an HTTP device to ACS and for contributors who work on the driver.
+The REST driver reads values from devices and services that answer HTTP requests, and writes values to them with HTTP POST.
 
 | | |
 |---|---|
@@ -24,7 +24,7 @@ The driver reads the standard driver environment variables, which the edge-agent
 ## Interfaces
 
 - HTTP or HTTPS to the device. TLS trusts the Mozilla list of certificate authorities.
-- Edge Agent driver protocol over the Edge Agent's driver broker: `poll` and `data` for reads, and typed writes on `write` answered on `result`. The driver cannot scan for addresses, so a scan from the **Addresses** panel ends with the answer that the driver does not support it.
+- Edge Agent driver protocol over the Edge Agent's driver broker: `poll` and `data` for reads, and typed writes on `write` answered on `result`. The driver cannot scan for addresses, so a scan from the **Addresses** panel ends with the answer that the driver does not support scanning.
 
 ## Driver connection and addresses
 
@@ -36,9 +36,9 @@ The driver reads the standard driver environment variables, which the edge-agent
 | **Authentication Method** | `authMethod` | `Basic` sends HTTP Basic authentication. `None`, the default, sends none. |
 | **Username**, **Password** | `username`, `password` | Shown for `Basic`, and both must be filled in, or the driver reports `CONF`. |
 
-The base URL and the address are joined as text, so `http://192.0.2.10/api` and `/status` give `http://192.0.2.10/api/status`. The base URL must be an `http` or `https` URL. It can also be `http://` or `https://` on its own when each address carries the rest of the URL. Anything else gives `CONF`.
+The base URL and the address are joined as text, so `http://192.0.2.10/api` and `/status` give `http://192.0.2.10/api/status`. The base URL must be an `http` or `https` URL, or `http://` or `https://` on its own when each address carries the rest of the URL. Any other base URL gives `CONF`.
 
-Set the connection's **Payload Format** to the format the device answers in, such as JSON or XML, and each metric's path, in the field the Admin labels **JSON Path**, to the place of the value in the body, such as `$.status.value`.
+Set the connection's **Payload Format** to the format the device answers in, such as JSON or XML. Set each metric's path, in the field the Admin labels **JSON Path**, to the place of the value in the body, such as `$.status.value`.
 
 ### Addresses
 
@@ -55,7 +55,7 @@ Each poll sends a GET for every address in it at once, with `Accept: */*`. Metri
 
 The body limit is the most the driver's link to the Edge Agent carries. The driver reads the body in chunks and stops at the limit.
 
-A read gives up 25 seconds after it starts, all its pages included, so every read finishes inside the Edge Agent's 30 second poll timeout. Redirects are followed up to 21 times, and gzip and deflate bodies are decoded.
+A read gives up 25 seconds after it starts, all its pages included, so every read finishes inside the Edge Agent's 30 second poll timeout. The driver follows up to 21 redirects and decodes gzip and deflate bodies.
 
 ### When the connection goes down
 
@@ -65,7 +65,7 @@ A failing address does not take the connection down, because a REST connection o
 - Only the addresses in the Edge Agent's current address map count, and an address not yet polled counts as working.
 - Any reply other than `401` or `403`, even a `404`, shows the server is there.
 
-After `AUTH` or `CONN`, the driver sends a request to every failing address every 5 seconds, all at once, and reports `UP` once any of them gets a reply other than `401` or `403`. If the address map changes in the meantime, only the new map's addresses are tried, and an address new to the map brings the connection up straight away so it can be tried.
+After `AUTH` or `CONN`, the driver sends a request to every failing address every 5 seconds, all at once, and reports `UP` once any of them gets a reply other than `401` or `403`. If the address map changes in the meantime, the driver tries only the new map's addresses. An address new to the map brings the connection up straight away, so that the driver can try the new address.
 
 The driver protocol has no way for this driver to report a failed read on one address, so a failing address shows only in the driver's log.
 
@@ -73,11 +73,11 @@ The driver protocol has no way for this driver to report a failed read on one ad
 
 An address can hold a page counter, `${n:m}`, for an API that splits its answer across numbered pages. `n` is one digit to start from, and `m` is one character: a digit to stop before, or a letter or `_` for no stop number. For example, `/api/items?page=${1:_}` reads pages 1, 2, 3 and on.
 
-The driver sends a GET for page `n`, then `n+1` and so on, with everything from the first `${` to the last `}` replaced by the page number. It stops when a page does not give `200`, when the stop number is reached, after 100 pages, or when the read's 25 seconds are up, and then uses the pages it has. The pages must be JSON. They are joined into one JSON array, with the items of each page that is an array and any other page as one item. Joined pages over the body limit give no data.
+The driver sends a GET for page `n`, then `n+1` and so on, with everything from the first `${` to the last `}` replaced by the page number. The driver stops when a page does not give `200`, when the stop number is reached, after 100 pages, or when the read's 25 seconds are up, and then uses the pages it has. The pages must be JSON. The driver joins them into one JSON array, with the items of each page that is an array and any other page as one item. Joined pages over the body limit give no data.
 
 ### Writes
 
-The driver takes typed writes, so the Edge Agent reports a value as written only once the driver confirms it. Each write is a POST to the base URL and address, with `Content-Type: application/json` and the value alone as the body: `-2`, `true`, `"text"`, or a DateTime as milliseconds. Any `2xx` reply means it was written. NaN and the infinities cannot be sent as JSON, so they are refused with `CMD`.
+The driver takes typed writes, so the Edge Agent reports a value as written only once the driver confirms it. Each write is a POST to the base URL and address, with `Content-Type: application/json` and the value alone as the body: `-2`, `true`, `"text"`, or a DateTime as milliseconds. Any `2xx` reply means the write succeeded. NaN and the infinities cannot be sent as JSON, so the driver refuses them with `CMD`.
 
 The body is the value alone, whatever the payload format and the other metrics on the address, so a device that expects a JSON object with several fields cannot be written to with this driver.
 
@@ -107,7 +107,7 @@ tests/driver.rs    the driver end to end against a fake Edge Agent and a stub se
 cargo test
 ```
 
-CI runs formatting, lint and tests in `.github/workflows/rust.yaml`. `.github/workflows/split-driver-golden.yaml` also runs the golden-output harness in `acs-edge/tests/golden` on every pull request that touches the driver. The harness runs the real Edge Agent with this driver and requires the same Sparkplug output as the REST connection built into Edge Agents before ACS 7, from recorded runs. To run it yourself, build the driver with `cargo build --release`, then from `acs-edge`:
+CI runs formatting, lint and tests in `.github/workflows/rust.yaml`. On every pull request that touches the driver, `.github/workflows/split-driver-golden.yaml` also runs the golden-output harness in `acs-edge/tests/golden`. The harness runs the real Edge Agent with this driver and requires the same Sparkplug output as recorded runs of the REST connection built into Edge Agents before ACS 7. To run it yourself, build the driver with `cargo build --release`, then from `acs-edge`:
 
 ```sh
 GOLDEN_DRIVER=../edge-rest/target/release/driver GOLDEN_PROTOCOL=REST npx jest tests/golden -t "split driver"
@@ -122,7 +122,7 @@ GOLDEN_DRIVER=../edge-rest/target/release/driver GOLDEN_PROTOCOL=REST npx jest t
 | The connection reports `CONN` | The edge host can reach the base URL. No address got any reply. |
 | One metric gets no value while others work | The driver's log for a line naming its address. The full URL answers `200` when you request it from the edge host. |
 
-The driver's log is in the `driver-<id>` container of the Edge Agent's pod, where `<id>` is the connection's driver id in lowercase. The driver id is the connection name when the name has only letters, digits and hyphens, ends in a letter or digit, and is at most 56 characters long. Otherwise it is the name in lowercase with a hyphen for each run of other characters and the first 8 hex digits of the connection's UUID on the end, such as `line-1-plc-1a2b3c4d` for a connection named `Line 1 PLC`. On the edge host, as root:
+The driver's log is in the `driver-<id>` container of the Edge Agent's pod, where `<id>` is the connection's driver id in lowercase. The driver id is the connection name when the name has only letters, digits and hyphens, ends in a letter or digit, and is at most 56 characters long. Otherwise the driver id is the name in lowercase, with a hyphen for each run of other characters and the first 8 hex digits of the connection's UUID on the end, such as `line-1-plc-1a2b3c4d` for a connection named `Line 1 PLC`. On the edge host, as root:
 
 ```sh
 kubectl get pods -A | grep edge-agent
@@ -133,5 +133,3 @@ kubectl logs -n <namespace> <pod> -c driver-<id>
 
 - [Drivers](../docs/reference/drivers.md), the list of every driver
 - [Connect a device](../docs/guides/edge/connect-a-device.md)
-- [Edge Agent driver protocol](../docs/reference/edge-driver-protocol.md)
-- [Upgrade to ACS 7](../docs/guides/operate/upgrade-to-v7.md), for sites that ran the REST connection built into older Edge Agents

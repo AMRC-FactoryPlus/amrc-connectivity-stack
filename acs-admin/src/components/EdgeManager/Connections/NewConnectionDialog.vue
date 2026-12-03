@@ -37,7 +37,11 @@
                 <SelectItem v-for="driver in sortedDrivers" :value="driver.uuid" :key="driver.uuid">
                   <div class="flex items-center justify-between gap-2">
                     <div class="font-medium">{{driverLabel(driver)}}</div>
-                    <div v-if="driver.definition?.hidden" class="text-gray-400">Retired</div>
+                    <!-- A hidden built-in driver is retired. A hidden
+                       - driver with an image has not been released. -->
+                    <div v-if="driver.definition?.hidden" class="text-gray-400">
+                      {{ driver.definition.image ? 'Hidden' : 'Retired' }}
+                    </div>
                     <div v-else-if="driver.definition?.image" class="flex items-center justify-center gap-1.5 text-gray-400">
                       <i class="fa-solid fa-cube text-sm"></i>
                       <div>Split</div>

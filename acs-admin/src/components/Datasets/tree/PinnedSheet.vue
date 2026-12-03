@@ -13,12 +13,12 @@
     <DrawerPortal>
       <DrawerOverlay class="fixed inset-0 z-40 bg-black/40"/>
       <DrawerContent class="fixed inset-x-0 bottom-0 z-50 flex h-[88svh] flex-col rounded-t-[10px] border-t border-slate-200 bg-white shadow-lg outline-none">
-        <div class="relative flex shrink-0 items-center gap-3 px-4 pb-2 pt-6">
-          <div class="flex min-w-0 flex-1 items-baseline gap-2 text-sm">
-            <span class="truncate font-semibold text-slate-900">{{ heading }}</span>
-          </div>
+        <div class="relative flex shrink-0 items-center gap-4 px-4 pb-3 pt-6">
+          <div class="min-w-0 max-w-[300px] shrink-0 truncate text-sm font-semibold text-slate-900 2xl:w-[300px]">{{ heading }}</div>
+          <!-- The Data view's time controls go here. -->
+          <div id="data-sheet-tools" class="flex min-w-0 flex-1 items-center"></div>
           <DrawerHandle class="!absolute !left-1/2 !top-3 !h-1.5 !w-12 !-translate-x-1/2 !rounded-full !bg-slate-300"/>
-          <Button v-if="selected && keys.length" size="sm" variant="outline" @click="pinAll">
+          <Button v-if="selected && keys.length && !(selected.expand && keys.length === 1)" size="sm" variant="outline" @click="pinAll">
             <i class="fa-solid fa-thumbtack mr-2"></i>Pin {{ keys.length === 1 ? 'it' : `all ${keys.length}` }}
           </Button>
           <DrawerClose class="grid size-8 place-items-center rounded text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950"

@@ -33,7 +33,7 @@
         <div v-if="!devices.length" class="p-4 text-center text-sm text-slate-500">
           {{ resolved.devices.length ? 'The device details are still loading.' : 'This dataset covers no devices.' }}
         </div>
-        <div v-else-if="!rows.length" class="p-4 text-center text-sm text-slate-500">No metric matches "{{ search }}".</div>
+        <div v-else-if="!rows.length" class="p-4 text-center text-sm text-slate-500">No matches</div>
         <div v-else class="py-1" role="tree" aria-label="Metrics">
           <template v-for="r in shownRows" :key="r.key">
             <button v-if="r.kind !== 'metric'" type="button" role="treeitem" :aria-expanded="r.open"
@@ -57,7 +57,7 @@
                      @change="pins.toggle(r.device, r.metric.path)"/>
               <span class="min-w-0 flex-1 truncate">{{ r.label }}</span>
               <span v-if="!chartable(r.metric.type) && textStates" class="shrink-0 text-xs text-slate-500">Text</span>
-              <span v-else-if="!chartable(r.metric.type)" class="shrink-0 text-xs text-slate-500">Text, not charted</span>
+              <span v-else-if="!chartable(r.metric.type)" class="shrink-0 text-xs text-slate-500">Text</span>
               <span v-else-if="r.metric.unit" class="shrink-0 text-xs text-slate-400">{{ r.metric.unit }}</span>
             </label>
           </template>
@@ -114,7 +114,9 @@
                     :pinnable="!!record.pins && canPinEntry(expandedEntry)" :pinned="treePins.has(expandedEntry.key)"
                     @pin="treePins.toggle(expandedEntry.device, expandedEntry.path)" @back="collapse"/>
 
-      <div v-if="entries.length && !expandedEntry" class="flex shrink-0 flex-wrap items-center gap-2">
+      <!-- In the sheet, the controls sit in its title row. -->
+      <Teleport v-if="entries.length && !expandedEntry" defer to="#data-sheet-tools" :disabled="!sheet">
+      <div class="flex shrink-0 flex-wrap items-center gap-2" :class="sheet && 'min-w-0 flex-1'">
         <TimelineToolbar :zoom="labels.zoom ?? ''" :label="labels.label" :date-value="labels.dateValue" :now="data.now.value"
                          :fine="true" :step-text="stepText"
                          @go="t => setView(go_view(base, t, maxTo))"
@@ -130,9 +132,10 @@
           <i class="fa-solid fa-arrows-left-right-to-line mr-2"></i>Whole window
         </Button>
       </div>
+      </Teleport>
 
       <p v-if="sheet && entries.length && !shownEntries.length && !expandedEntry" class="rounded-md border border-slate-200 px-4 py-8 text-center text-sm text-slate-500">
-        None of the pinned metrics has data in this view. Turn off Show only active to see them all.
+        No data in view
       </p>
 
       <Card v-if="shownEntries.length && !expandedEntry" ref="chartCard" class="relative touch-pan-y select-none"
@@ -211,7 +214,7 @@
       </Card>
 
       <p v-if="data.capped.value" class="text-xs text-slate-500">
-        Charts show the first 50 pinned metrics. Unpin some to see the rest.
+        {{ data.capped.value }} not charted
       </p>
     </div>
   </div>

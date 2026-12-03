@@ -30,13 +30,13 @@ const badge = (text: string, classes: string) =>
 const draftBadge = () =>
     h('span', {
         class: 'ml-2.5 inline-flex items-center gap-1.5 rounded-md border border-dashed '
-            + 'border-slate-200 px-2 py-0.5 text-xs font-normal whitespace-nowrap',
+            + 'border-border px-2 py-0.5 text-xs font-normal whitespace-nowrap',
     }, [h('i', { class: 'fa-solid fa-pen text-[8px]' }), 'Draft'])
 
 /* Left aligned, to sit under the column header. Grey is for absence,
  * not for small numbers. */
 const count = (n: number, isDraft: boolean) =>
-    h('div', { class: `font-medium ${n && !isDraft ? '' : 'text-gray-400'}` },
+    h('div', { class: `font-medium ${n && !isDraft ? '' : 'text-muted-foreground'}` },
         isDraft ? '-' : String(n))
 
 export const schemaColumns: ColumnDef<SchemaRow>[] = [
@@ -55,10 +55,10 @@ export const schemaColumns: ColumnDef<SchemaRow>[] = [
                 row.original.isDraft
                     ? draftBadge()
                     : row.original.supersededBy
-                        ? badge('Superseded', 'bg-slate-100 text-slate-500')
+                        ? badge('Superseded', 'bg-muted text-muted-foreground')
                         : null,
             ]),
-            h('div', { class: 'max-w-[500px] truncate text-gray-400' },
+            h('div', { class: 'max-w-[500px] truncate text-muted-foreground' },
                 row.original.isDraft
                     ? 'Not published'
                     : `Version ${row.original.version}`),

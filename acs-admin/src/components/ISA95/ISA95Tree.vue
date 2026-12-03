@@ -5,15 +5,15 @@
   -->
 
 <template>
-  <div class="flex flex-col min-h-0 flex-1 rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
-    <div class="flex items-center gap-2 h-9 pl-3 pr-[13px] border-b border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
+  <div class="flex flex-col min-h-0 flex-1 rounded-md border border-border bg-background">
+    <div class="flex items-center gap-2 h-9 pl-3 pr-[13px] border-b border-border text-xs text-muted-foreground">
       <span class="pl-8">Node</span>
       <span class="ml-auto w-24 text-center">Level</span>
       <span class="w-16 text-right" title="Devices on the node and everything below it">Devices</span>
     </div>
 
     <div ref="tree"
-        class="flex-1 overflow-y-auto p-1 outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-blue-500"
+        class="flex-1 overflow-y-auto p-1 outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
         role="tree" aria-label="ISA-95 hierarchy"
         :tabindex="rows.length ? 0 : -1"
         :aria-activedescendant="focusKey ? rowId(focusKey) : undefined"
@@ -26,9 +26,9 @@
         <WarningRow v-if="edit.matches" :edit="edit" :depth="0" @pick="pick" @confirm="save(true)" @cancel="cancel"/>
       </template>
 
-      <div v-if="!rows.length && query" class="flex flex-col items-center gap-2 py-16 text-sm text-slate-500 dark:text-slate-400">
-        <i class="fa-solid fa-magnifying-glass text-xl text-slate-400 dark:text-slate-500"></i>
-        <div class="font-medium text-slate-700 dark:text-slate-200">No node matches "{{ query }}"</div>
+      <div v-if="!rows.length && query" class="flex flex-col items-center gap-2 py-16 text-sm text-muted-foreground">
+        <i class="fa-solid fa-magnifying-glass text-xl text-muted-foreground"></i>
+        <div class="font-medium text-foreground">No node matches "{{ query }}"</div>
         <div>The search looks at names and aliases at every level.</div>
         <Button size="xs" variant="outline" @click="$emit('clear-search')">Clear search</Button>
       </div>
@@ -45,53 +45,53 @@
             :aria-label="ariaLabel(r)"
             class="group flex items-center gap-2 h-[34px] pr-2 rounded-md cursor-pointer select-none mb-px"
             :class="[
-              r.key === selectedKey ? 'bg-slate-200 dark:bg-slate-700 font-medium' : 'hover:bg-slate-100 dark:hover:bg-slate-800',
-              r.key === focusKey && treeFocused ? 'ring-1 ring-inset ring-blue-500' : '',
+              r.key === selectedKey ? 'bg-border font-medium' : 'hover:bg-accent',
+              r.key === focusKey && treeFocused ? 'ring-1 ring-inset ring-ring' : '',
             ]"
             :style="{ paddingLeft: `${8 + r.depth * 20}px` }"
             @click="select(r)"
             @dblclick="r.hasKids && $emit('toggle', r.key)">
-          <button type="button" tabindex="-1" class="w-5 h-5 flex items-center justify-center text-slate-400 dark:text-slate-500 hover:text-slate-900 dark:hover:text-slate-50 shrink-0"
+          <button type="button" tabindex="-1" class="w-5 h-5 flex items-center justify-center text-muted-foreground hover:text-foreground shrink-0"
               :class="{ invisible: !r.hasKids }" :aria-hidden="true"
               @click.stop="$emit('toggle', r.key)">
             <i class="fa-solid fa-xs" :class="r.expanded ? 'fa-chevron-down' : 'fa-chevron-right'"></i>
           </button>
           <span class="truncate">
-            <template v-if="hl(r)">{{ hl(r).pre }}<mark class="bg-yellow-200 dark:bg-yellow-900 dark:text-yellow-100 rounded-sm">{{ hl(r).mid }}</mark>{{ hl(r).post }}</template>
+            <template v-if="hl(r)">{{ hl(r).pre }}<mark class="bg-warning/30 rounded-sm">{{ hl(r).mid }}</mark>{{ hl(r).post }}</template>
             <template v-else>{{ node(r).name }}</template>
           </span>
           <span v-if="flags.has(r.uuid)"
-              class="shrink-0 inline-flex items-center gap-1 text-[11px] text-amber-800 dark:text-amber-200 bg-amber-50 dark:bg-amber-950 border border-amber-300 dark:border-amber-800 rounded px-1.5 font-normal"
+              class="shrink-0 inline-flex items-center gap-1 text-[11px] text-warning bg-warning/10 border border-warning/50 rounded px-1.5 font-normal"
               :title="`Looks like ${nameOf(flags.get(r.uuid))}`">
             <i class="fa-solid fa-triangle-exclamation text-[10px]"></i>possible duplicate
           </span>
-          <span v-if="r.also.length" class="shrink-0 text-[11px] italic text-slate-500 dark:text-slate-400 font-normal truncate">also under {{ r.also.join(', ') }}</span>
+          <span v-if="r.also.length" class="shrink-0 text-[11px] italic text-muted-foreground font-normal truncate">also under {{ r.also.join(', ') }}</span>
 
           <span class="ml-auto"></span>
           <span v-if="canEdit" class="hidden gap-0.5 group-hover:inline-flex" :class="{ '!inline-flex': r.key === selectedKey }">
             <button v-if="childLevel(r) && canCreate(childLevel(r))" type="button" tabindex="-1"
-                class="h-[26px] px-1.5 rounded text-xs text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700 hover:text-slate-900 dark:hover:text-slate-50 font-normal"
+                class="h-[26px] px-1.5 rounded text-xs text-muted-foreground hover:bg-accent hover:text-foreground font-normal"
                 :title="`Add ${article(childLevel(r))} under ${node(r).name}`"
                 @click.stop="startAdd(r)">
               <i class="fa-solid fa-plus fa-xs mr-1"></i>{{ childLevel(r) }}
             </button>
-            <button type="button" tabindex="-1" class="w-[26px] h-[26px] rounded text-slate-500 dark:text-slate-400 hover:bg-white dark:hover:bg-slate-700 hover:text-slate-900 dark:hover:text-slate-50"
+            <button type="button" tabindex="-1" class="w-[26px] h-[26px] rounded text-muted-foreground hover:bg-accent hover:text-foreground"
                 aria-label="Rename" title="Rename" @click.stop="startRename(r)">
               <i class="fa-solid fa-pen fa-xs"></i>
             </button>
             <button v-if="node(r).level !== 'Enterprise'" type="button" tabindex="-1"
-                class="w-[26px] h-[26px] rounded text-slate-500 dark:text-slate-400 hover:bg-white dark:hover:bg-slate-700 hover:text-slate-900 dark:hover:text-slate-50"
+                class="w-[26px] h-[26px] rounded text-muted-foreground hover:bg-accent hover:text-foreground"
                 aria-label="Move to..." title="Move to..." @click.stop="$emit('move', r)">
               <i class="fa-solid fa-arrows-up-down-left-right fa-xs"></i>
             </button>
             <button v-if="canDelete(r.uuid)" type="button" tabindex="-1"
-                class="w-[26px] h-[26px] rounded text-slate-500 dark:text-slate-400 hover:bg-white dark:hover:bg-slate-700 hover:text-slate-900 dark:hover:text-slate-50"
+                class="w-[26px] h-[26px] rounded text-muted-foreground hover:bg-accent hover:text-foreground"
                 aria-label="Merge into..." title="Merge into..." @click.stop="$emit('merge', r.uuid)">
               <i class="fa-solid fa-code-merge fa-xs"></i>
             </button>
           </span>
-          <span class="w-24 shrink-0 text-center text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-800 rounded bg-white dark:bg-slate-900 font-normal">{{ node(r).level }}</span>
-          <span class="w-16 shrink-0 text-right text-xs text-slate-500 dark:text-slate-400 tabular-nums font-normal">{{ counts.get(r.uuid)?.total ?? 0 }}</span>
+          <span class="w-24 shrink-0 text-center text-[10px] uppercase tracking-wide text-muted-foreground border border-border rounded bg-background font-normal">{{ node(r).level }}</span>
+          <span class="w-16 shrink-0 text-right text-xs text-muted-foreground tabular-nums font-normal">{{ counts.get(r.uuid)?.total ?? 0 }}</span>
         </div>
 
         <template v-if="edit && edit.key === r.key">
@@ -102,10 +102,10 @@
       </template>
     </div>
 
-    <div class="flex items-center gap-4 h-9 px-3 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
+    <div class="flex items-center gap-4 h-9 px-3 border-t border-border text-xs text-muted-foreground">
       <span>{{ plural(vocab.nodes.size, 'node') }}</span>
       <span>{{ plural(deviceTotal, 'device') }} placed</span>
-      <span v-if="flaggedCount" class="text-amber-700 dark:text-amber-300">
+      <span v-if="flaggedCount" class="text-warning">
         <i class="fa-solid fa-triangle-exclamation mr-1"></i>{{ plural(flaggedCount, 'possible duplicate') }}
       </span>
     </div>
@@ -138,12 +138,12 @@ const EditRow = {
   render () {
     const e = this.edit
     return h('div', {
-      class: 'flex items-center gap-2 h-[38px] pr-2 rounded-md bg-slate-50 dark:bg-slate-800 mb-px',
+      class: 'flex items-center gap-2 h-[38px] pr-2 rounded-md bg-muted mb-px',
       style: { paddingLeft: `${8 + this.depth * 20 + 28}px` },
     }, [
       h('input', {
         ref: 'input',
-        class: 'h-7 flex-1 min-w-0 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 text-sm focus:outline-none focus:ring-1 focus:ring-slate-900 dark:focus:ring-slate-300',
+        class: 'h-7 flex-1 min-w-0 rounded border border-input bg-background px-2 text-sm focus:outline-none focus:ring-1 focus:ring-ring',
         value: e.value,
         disabled: e.busy,
         placeholder: e.mode === 'add' ? `New ${e.level} name` : '',
@@ -159,9 +159,9 @@ const EditRow = {
         () => e.mode === 'add' ? 'Add' : 'Save'),
       h(Button, { size: 'xs', variant: 'ghost', disabled: e.busy, onClick: () => this.$emit('cancel') }, () => 'Cancel'),
       e.error
-        ? h('span', { class: 'text-xs text-red-600 dark:text-red-400 truncate', role: 'alert' }, e.error)
-        : h('span', { class: 'text-xs text-slate-400 dark:text-slate-500 truncate hidden lg:inline' }, 'Enter saves, Escape cancels'),
-      h('span', { class: 'ml-auto w-24 shrink-0 text-center text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-800 rounded bg-white dark:bg-slate-900' }, e.level),
+        ? h('span', { class: 'text-xs text-destructive truncate', role: 'alert' }, e.error)
+        : h('span', { class: 'text-xs text-muted-foreground truncate hidden lg:inline' }, 'Enter saves, Escape cancels'),
+      h('span', { class: 'ml-auto w-24 shrink-0 text-center text-[10px] uppercase tracking-wide text-muted-foreground border border-border rounded bg-background' }, e.level),
       h('span', { class: 'w-16 shrink-0' }),
     ])
   },

@@ -20,19 +20,19 @@
 
     <div v-else-if="loadError"
         class="flex flex-1 flex-col items-center justify-center gap-3 p-10">
-      <i class="fa-solid fa-triangle-exclamation fa-2x text-amber-500 dark:text-amber-300"></i>
-      <p class="text-sm text-gray-600 dark:text-slate-300">{{ loadError }}</p>
+      <i class="fa-solid fa-triangle-exclamation fa-2x text-warning"></i>
+      <p class="text-sm text-muted-foreground">{{ loadError }}</p>
       <Button variant="outline" @click="$router.push('/schemas')">Back to schemas</Button>
     </div>
 
     <template v-else>
       <div class="flex h-16 shrink-0 items-center justify-between border-b
-                  border-slate-200 dark:border-slate-800 px-4">
+                  border-border px-4">
         <div class="flex items-center gap-2">
-          <i class="fa-solid fa-rocket text-slate-500 dark:text-slate-400"></i>
+          <i class="fa-solid fa-rocket text-muted-foreground"></i>
           <h3 class="text-lg font-bold tracking-tight">Publish {{ name }}</h3>
         </div>
-        <Button variant="ghost" size="sm" class="text-slate-500 dark:text-slate-400" @click="back">
+        <Button variant="ghost" size="sm" class="text-muted-foreground" @click="back">
           <i class="fa-solid fa-times mr-2"></i>Cancel
         </Button>
       </div>
@@ -44,15 +44,15 @@
                resolved, so it replaces the verdict rather than sitting
                alongside it. -->
           <div v-if="unresolved.length"
-              class="flex flex-col gap-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5
+              class="flex flex-col gap-3.5 rounded-lg border border-border bg-background p-5
                      shadow-sm">
             <div class="flex items-start gap-3">
-              <i class="fa-solid fa-circle-pause mt-0.5 text-base text-slate-500 dark:text-slate-400"></i>
+              <i class="fa-solid fa-circle-pause mt-0.5 text-base text-muted-foreground"></i>
               <div>
                 <div class="mb-1 text-[17px] font-semibold tracking-tight">
                   This schema cannot publish yet.
                 </div>
-                <div class="text-sm leading-relaxed text-gray-700 dark:text-slate-200">
+                <div class="text-sm leading-relaxed text-foreground">
                   It uses
                   <span class="font-medium">{{ blockingNames }}</span>,
                   {{ unresolved.length === 1 ? 'which is' : 'which are' }} still
@@ -63,9 +63,9 @@
               </div>
             </div>
             <div v-for="ref in unresolved" :key="ref"
-                class="flex items-center gap-2.5 rounded-md border border-slate-200 dark:border-slate-800
+                class="flex items-center gap-2.5 rounded-md border border-border
                        px-3 py-2.5">
-              <i class="fa-solid fa-cube text-xs text-slate-700 dark:text-slate-200"></i>
+              <i class="fa-solid fa-cube text-xs text-foreground"></i>
               <span class="text-sm font-medium">{{ nameFor(ref) }}</span>
               <Badge variant="outline" class="gap-1.5 border-dashed font-normal">
                 <i class="fa-solid fa-pen text-[8px]"></i>Draft
@@ -77,7 +77,7 @@
             </div>
             <div class="flex gap-2">
               <Button disabled><i class="fa-solid fa-rocket mr-2"></i>Publish</Button>
-              <Button variant="ghost" class="text-slate-500 dark:text-slate-400" @click="back">
+              <Button variant="ghost" class="text-muted-foreground" @click="back">
                 Keep editing
               </Button>
             </div>
@@ -85,60 +85,60 @@
 
           <template v-else>
             <!-- Verdict -->
-            <div class="flex items-center gap-6 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900
+            <div class="flex items-center gap-6 rounded-lg border border-input bg-background
                         p-5 shadow-sm">
               <div class="flex shrink-0 items-center gap-2.5">
                 <template v-if="forks">
                   <div class="flex flex-col items-center gap-1">
                     <div class="flex h-13 w-13 items-center justify-center rounded-md border
-                                border-slate-200 dark:border-slate-800 font-mono text-xl font-semibold text-slate-500 dark:text-slate-400"
+                                border-border font-mono text-xl font-semibold text-muted-foreground"
                         style="height:52px;width:52px">
                       v{{ version }}
                     </div>
-                    <span class="text-[10px] text-gray-400 dark:text-slate-500">superseded</span>
+                    <span class="text-[10px] text-muted-foreground">superseded</span>
                   </div>
-                  <i class="fa-solid fa-arrow-right text-slate-300 dark:text-slate-700"></i>
+                  <i class="fa-solid fa-arrow-right text-muted-foreground"></i>
                 </template>
                 <div class="flex flex-col items-center gap-1">
                   <div class="flex items-center justify-center rounded-md font-mono text-xl
                               font-semibold"
                       :class="forks
-                        ? 'bg-slate-900 text-white dark:bg-slate-700 dark:text-slate-50'
-                        : 'border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-50'"
+                        ? 'bg-primary text-primary-foreground'
+                        : 'border border-border text-foreground'"
                       style="height:52px;width:52px">
                     v{{ newVersion }}
                   </div>
-                  <span class="text-[10px] text-gray-400 dark:text-slate-500">{{ forks ? 'new' : 'updated' }}</span>
+                  <span class="text-[10px] text-muted-foreground">{{ forks ? 'new' : 'updated' }}</span>
                 </div>
               </div>
               <div class="flex-1">
                 <div class="mb-1.5 text-xl font-semibold leading-snug tracking-tight">
                   {{ verdict }}
                 </div>
-                <div class="text-sm leading-relaxed text-gray-700 dark:text-slate-200">{{ verdictDetail }}</div>
+                <div class="text-sm leading-relaxed text-foreground">{{ verdictDetail }}</div>
               </div>
             </div>
 
             <div class="grid grid-cols-1 items-start gap-4 lg:grid-cols-[1fr_300px]">
               <!-- Changes -->
-              <div class="overflow-hidden rounded-lg border border-slate-200 dark:border-slate-800 shadow-sm">
-                <div class="flex items-center justify-between border-b border-slate-200 dark:border-slate-800
+              <div class="overflow-hidden rounded-lg border border-border shadow-sm">
+                <div class="flex items-center justify-between border-b border-border
                             px-4 py-3">
                   <span class="text-sm font-semibold">{{ changeHeading }}</span>
-                  <Button variant="ghost" size="xs" class="text-slate-500 dark:text-slate-400"
+                  <Button variant="ghost" size="xs" class="text-muted-foreground"
                       @click="rawOpen = true">
                     <i class="fa-solid fa-code mr-2"></i>View JSON
                   </Button>
                 </div>
 
                 <template v-if="breakingChanges.length">
-                  <div class="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 bg-amber-50 dark:bg-amber-950
+                  <div class="flex items-center gap-2 border-b border-border bg-warning/10
                               px-4 py-2">
-                    <i class="fa-solid fa-triangle-exclamation text-[11px] text-amber-700 dark:text-amber-300"></i>
-                    <span class="text-xs font-semibold uppercase tracking-wide text-amber-900 dark:text-amber-200">
+                    <i class="fa-solid fa-triangle-exclamation text-[11px] text-warning"></i>
+                    <span class="text-xs font-semibold uppercase tracking-wide text-warning">
                       {{ breakingChanges.length }} breaking
                     </span>
-                    <span class="text-xs text-amber-800 dark:text-amber-200">
+                    <span class="text-xs text-warning">
                       A device configured for v{{ version }} would no longer match
                     </span>
                   </div>
@@ -148,19 +148,19 @@
                       <span class="min-w-[200px] shrink-0 font-mono text-[13px]">
                         {{ subject(change) }}
                       </span>
-                      <span class="text-sm text-gray-700 dark:text-slate-200">{{ predicate(change) }}</span>
+                      <span class="text-sm text-foreground">{{ predicate(change) }}</span>
                     </div>
                   </div>
                 </template>
 
                 <template v-if="additiveChanges.length">
-                  <div class="flex items-center gap-2 border-y border-slate-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-800
+                  <div class="flex items-center gap-2 border-y border-border bg-muted
                               px-4 py-2">
-                    <i class="fa-solid fa-plus text-[11px] text-green-600 dark:text-green-400"></i>
-                    <span class="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                    <i class="fa-solid fa-plus text-[11px] text-success"></i>
+                    <span class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                       {{ additiveChanges.length }} additive
                     </span>
-                    <span class="text-xs text-gray-500 dark:text-slate-400">
+                    <span class="text-xs text-muted-foreground">
                       {{ breakingChanges.length ? 'Safe on their own' : 'No breaking changes' }}
                     </span>
                   </div>
@@ -170,25 +170,25 @@
                       <span class="min-w-[200px] shrink-0 font-mono text-[13px]">
                         {{ subject(change) }}
                       </span>
-                      <span class="text-sm text-gray-700 dark:text-slate-200">{{ predicate(change) }}</span>
+                      <span class="text-sm text-foreground">{{ predicate(change) }}</span>
                     </div>
                     <button v-if="additiveChanges.length > shownAdditive.length"
-                        class="px-4 py-2 text-xs text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-50"
+                        class="px-4 py-2 text-xs text-muted-foreground hover:text-foreground"
                         @click="showAllAdditive = true">
                       Show {{ additiveChanges.length - shownAdditive.length }} more
                     </button>
                   </div>
                 </template>
 
-                <div v-if="!changes.length" class="px-4 py-6 text-center text-sm text-gray-500 dark:text-slate-400">
+                <div v-if="!changes.length" class="px-4 py-6 text-center text-sm text-muted-foreground">
                   Nothing has changed since version {{ version }}.
                 </div>
               </div>
 
               <!-- Reach -->
               <div class="flex flex-col gap-3">
-                <div class="overflow-hidden rounded-lg border border-slate-200 dark:border-slate-800 shadow-sm">
-                  <div class="border-b border-slate-200 dark:border-slate-800 px-4 py-3 text-sm font-semibold">
+                <div class="overflow-hidden rounded-lg border border-border shadow-sm">
+                  <div class="border-b border-border px-4 py-3 text-sm font-semibold">
                     Affected devices
                   </div>
                   <div class="flex flex-col gap-4 p-4">
@@ -197,14 +197,14 @@
                         <span class="text-[28px] font-semibold leading-none tracking-tight">
                           {{ configured.length }}
                         </span>
-                        <span class="text-sm text-gray-500 dark:text-slate-400">configured</span>
+                        <span class="text-sm text-muted-foreground">configured</span>
                       </div>
-                      <div class="mt-1 text-xs leading-relaxed text-gray-500 dark:text-slate-400">
+                      <div class="mt-1 text-xs leading-relaxed text-muted-foreground">
                         Devices whose origin map points at this schema.
                       </div>
                     </div>
 
-                    <div class="h-px bg-slate-200 dark:bg-slate-700"></div>
+                    <div class="h-px bg-border"></div>
 
                     <div>
                       <div class="flex items-center gap-2">
@@ -212,21 +212,21 @@
                           <span class="text-[28px] font-semibold leading-none tracking-tight">
                             {{ publishing.length }}
                           </span>
-                          <span class="text-sm text-gray-500 dark:text-slate-400">publishing now</span>
+                          <span class="text-sm text-muted-foreground">publishing now</span>
                           <i v-if="publishing.length"
-                              class="fa-solid fa-circle text-[6px] text-green-500 dark:text-green-300"></i>
+                              class="fa-solid fa-circle text-[6px] text-success"></i>
                         </template>
                         <template v-else>
-                          <span class="text-[22px] font-semibold tracking-tight text-gray-400 dark:text-slate-500">
+                          <span class="text-[22px] font-semibold tracking-tight text-muted-foreground">
                             Unknown
                           </span>
-                          <Button variant="ghost" size="xs" class="text-slate-500 dark:text-slate-400"
+                          <Button variant="ghost" size="xs" class="text-muted-foreground"
                               @click="loadReach">
                             <i class="fa-solid fa-rotate-right mr-1.5 text-[10px]"></i>Retry
                           </Button>
                         </template>
                       </div>
-                      <div class="mt-1 text-xs leading-relaxed text-gray-500 dark:text-slate-400">
+                      <div class="mt-1 text-xs leading-relaxed text-muted-foreground">
                         {{ publishing === null
                           ? 'The Directory is unreachable. The configured count is unaffected.'
                           : 'Seen on the most recent Sparkplug session.' }}
@@ -234,27 +234,27 @@
                     </div>
 
                     <template v-if="configured.length">
-                      <div class="h-px bg-slate-200 dark:bg-slate-700"></div>
+                      <div class="h-px bg-border"></div>
                       <div class="flex flex-col gap-1.5">
                         <div v-for="device in configured.slice(0, 6)" :key="device.uuid"
                             class="flex items-center gap-2 text-xs"
-                            :class="isLive(device) ? '' : 'text-slate-500 dark:text-slate-400'">
+                            :class="isLive(device) ? '' : 'text-muted-foreground'">
                           <i class="fa-solid fa-circle text-[6px]"
-                              :class="isLive(device) ? 'text-green-500 dark:text-green-300' : 'text-slate-400 dark:text-slate-500'"></i>
+                              :class="isLive(device) ? 'text-success' : 'text-muted-foreground'"></i>
                           <span class="truncate font-mono">{{ device.name ?? device.uuid }}</span>
-                          <span class="ml-auto shrink-0 text-gray-400 dark:text-slate-500">
+                          <span class="ml-auto shrink-0 text-muted-foreground">
                             {{ isLive(device) ? 'live' : 'offline' }}
                           </span>
                         </div>
-                        <div v-if="configured.length > 6" class="text-xs text-gray-400 dark:text-slate-500">
+                        <div v-if="configured.length > 6" class="text-xs text-muted-foreground">
                           and {{ configured.length - 6 }} more
                         </div>
                       </div>
                     </template>
 
                     <template v-if="referencedBy.length">
-                      <div class="h-px bg-slate-200 dark:bg-slate-700"></div>
-                      <div class="text-xs leading-relaxed text-gray-500 dark:text-slate-400">
+                      <div class="h-px bg-border"></div>
+                      <div class="text-xs leading-relaxed text-muted-foreground">
                         {{ referencedBy.length }}
                         {{ referencedBy.length === 1 ? 'other schema uses' : 'other schemas use' }}
                         this as a component.
@@ -268,7 +268,7 @@
                   <i v-else class="fa-solid fa-rocket mr-2"></i>
                   {{ actionLabel }}
                 </Button>
-                <Button variant="ghost" class="w-full text-slate-500 dark:text-slate-400" @click="back">
+                <Button variant="ghost" class="w-full text-muted-foreground" @click="back">
                   Keep editing
                 </Button>
               </div>

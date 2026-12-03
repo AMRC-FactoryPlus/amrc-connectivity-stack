@@ -16,16 +16,16 @@
       <label class="text-sm font-medium leading-none">Name</label>
       <Input :model-value="name" :disabled="readonly"
           @update:model-value="v => $emit('update:name', v)"/>
-      <p class="text-xs text-gray-500 dark:text-slate-400">
+      <p class="text-xs text-muted-foreground">
         What this schema describes, for example CNC Machine or Robot Arm.
       </p>
     </div>
 
     <div class="flex items-start justify-between gap-6 rounded-md border
-                border-slate-200 dark:border-slate-800 p-4">
+                border-border p-4">
       <div>
         <div class="text-sm font-medium">A device can use this directly</div>
-        <p class="mt-1 text-xs leading-relaxed text-gray-500 dark:text-slate-400">
+        <p class="mt-1 text-xs leading-relaxed text-muted-foreground">
           Machines are built on a top-level schema. Parts of a machine, like an
           axis or a spindle, are used inside another schema instead and are
           hidden when choosing a schema for a device.
@@ -35,13 +35,13 @@
           @update:model-value="v => $emit('update:topLevel', v)"/>
     </div>
 
-    <div class="flex flex-col gap-2 rounded-md border border-slate-200 dark:border-slate-800 p-4">
+    <div class="flex flex-col gap-2 rounded-md border border-border p-4">
       <div class="flex items-center justify-between gap-4">
-        <span class="text-xs text-gray-500 dark:text-slate-400">Schema UUID</span>
+        <span class="text-xs text-muted-foreground">Schema UUID</span>
         <span class="truncate font-mono text-xs">{{ uuid }}</span>
       </div>
       <div class="flex items-center justify-between gap-4">
-        <span class="text-xs text-gray-500 dark:text-slate-400">Contents</span>
+        <span class="text-xs text-muted-foreground">Contents</span>
         <span class="text-xs">{{ summary }}</span>
       </div>
     </div>

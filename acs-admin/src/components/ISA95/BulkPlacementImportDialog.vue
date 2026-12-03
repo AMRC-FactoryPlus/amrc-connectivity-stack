@@ -34,9 +34,9 @@
               spellcheck="false"
               :disabled="isSubmitting"
               :placeholder="PLACEHOLDER"
-              class="w-full rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-2 font-mono text-xs
-                     placeholder:text-slate-400 dark:placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2
-                     focus-visible:ring-slate-950 dark:focus-visible:ring-slate-300 disabled:opacity-50"
+              class="w-full rounded-md border border-border bg-background px-3 py-2 font-mono text-xs
+                     placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2
+                     focus-visible:ring-ring disabled:opacity-50"
           ></textarea>
         </div>
 
@@ -45,13 +45,13 @@
           <span>Overwrite existing placements</span>
         </label>
 
-        <div v-if="!ready" class="flex items-center gap-2 text-sm text-gray-500 dark:text-slate-400">
+        <div v-if="!ready" class="flex items-center gap-2 text-sm text-muted-foreground">
           <i class="fa-solid fa-circle-notch animate-spin"></i>
           <span>Loading devices and the vocabulary...</span>
         </div>
 
         <template v-else-if="plan">
-          <div class="text-sm text-gray-500 dark:text-slate-400">
+          <div class="text-sm text-muted-foreground">
             {{ plural(plan.changes.length, 'device') }} to place,
             {{ plan.unchanged }} unchanged,
             {{ plan.kept.length }} kept,
@@ -59,12 +59,12 @@
           </div>
 
           <div v-if="errors.length" class="flex flex-col gap-1">
-            <div class="text-sm font-medium text-red-600 dark:text-red-400">
+            <div class="text-sm font-medium text-destructive">
               {{ plural(errors.length, 'line') }} cannot be imported
             </div>
-            <div class="rounded-lg border border-red-200 dark:border-red-900 divide-y divide-red-100 dark:divide-red-900 max-h-40 overflow-y-auto">
+            <div class="rounded-lg border border-destructive/30 divide-y divide-destructive/20 max-h-40 overflow-y-auto">
               <div v-for="(e, i) in errors" :key="i" class="flex gap-3 px-3 py-1.5 text-sm">
-                <span class="text-gray-400 dark:text-slate-500 w-16 shrink-0">Line {{ e.line }}</span>
+                <span class="text-muted-foreground w-16 shrink-0">Line {{ e.line }}</span>
                 <span>{{ e.message }}</span>
               </div>
             </div>
@@ -74,19 +74,19 @@
             <div class="text-sm font-medium">
               {{ plural(plan.changes.length, 'device') }} will change
             </div>
-            <div class="rounded-lg border border-slate-200 dark:border-slate-800 divide-y divide-slate-200 dark:divide-slate-800 max-h-64 overflow-y-auto">
+            <div class="rounded-lg border border-border divide-y divide-border max-h-64 overflow-y-auto">
               <div v-for="c in plan.changes" :key="c.device" class="flex flex-col px-3 py-1.5 text-sm">
                 <span class="font-medium">{{ c.name }}</span>
-                <span class="text-gray-500 dark:text-slate-400">
+                <span class="text-muted-foreground">
                   {{ c.from ? c.from.join(' / ') : 'Not placed' }}
                   <i class="fa-solid fa-arrow-right text-xs mx-1"></i>
-                  <span class="text-gray-900 dark:text-slate-50">{{ c.to.join(' / ') }}</span>
+                  <span class="text-foreground">{{ c.to.join(' / ') }}</span>
                 </span>
               </div>
             </div>
           </div>
 
-          <div v-if="plan.kept.length" class="text-sm text-gray-500 dark:text-slate-400">
+          <div v-if="plan.kept.length" class="text-sm text-muted-foreground">
             {{ plural(plan.kept.length, 'device') }} already
             {{ plan.kept.length === 1 ? 'has' : 'have' }} a placement and
             {{ plan.kept.length === 1 ? 'is' : 'are' }} kept. Select

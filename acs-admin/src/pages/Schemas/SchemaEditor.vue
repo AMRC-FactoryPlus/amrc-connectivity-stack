@@ -8,8 +8,8 @@
 
     <div v-else-if="loadError"
         class="flex flex-1 flex-col items-center justify-center gap-3 p-10">
-      <i class="fa-solid fa-triangle-exclamation fa-2x text-amber-500 dark:text-amber-300"></i>
-      <p class="text-sm text-gray-600 dark:text-slate-300">{{ loadError }}</p>
+      <i class="fa-solid fa-triangle-exclamation fa-2x text-warning"></i>
+      <p class="text-sm text-muted-foreground">{{ loadError }}</p>
       <Button variant="outline" @click="$router.push('/schemas')">
         Back to schemas
       </Button>
@@ -18,29 +18,29 @@
     <template v-else>
       <!-- Header -->
       <div class="flex h-16 shrink-0 items-center justify-between gap-3 border-b
-                  border-slate-200 dark:border-slate-800 px-4">
+                  border-border px-4">
         <div class="flex min-w-0 items-center gap-3">
           <Button variant="ghost" size="icon" class="h-8 w-8 shrink-0" title="Back"
               @click="leave">
             <i class="fa-solid fa-arrow-left"></i>
           </Button>
-          <i class="fa-solid fa-shapes shrink-0 text-slate-500 dark:text-slate-400"></i>
+          <i class="fa-solid fa-shapes shrink-0 text-muted-foreground"></i>
           <input v-model="name" :disabled="readonly"
               class="min-w-0 border-b border-transparent bg-transparent text-lg font-bold
-                     tracking-tight hover:border-slate-200 dark:hover:border-slate-800 dark:hover:border-slate-700 focus:border-slate-400 dark:focus:border-slate-500
+                     tracking-tight hover:border-border focus:border-ring
                      focus:outline-none disabled:cursor-default"/>
           <Badge v-if="isDraft" variant="outline"
               class="shrink-0 gap-1.5 border-dashed font-normal">
             <i class="fa-solid fa-pen text-[8px]"></i>Draft
           </Badge>
-          <span class="shrink-0 truncate text-xs text-gray-500 dark:text-slate-400">{{ statusLine }}</span>
+          <span class="shrink-0 truncate text-xs text-muted-foreground">{{ statusLine }}</span>
         </div>
 
         <div class="flex shrink-0 items-center gap-2">
-          <Button variant="ghost" size="sm" class="text-slate-500 dark:text-slate-400" @click="rawOpen = true">
+          <Button variant="ghost" size="sm" class="text-muted-foreground" @click="rawOpen = true">
             <i class="fa-solid fa-code mr-2"></i>Raw JSON
           </Button>
-          <div class="h-5 w-px bg-slate-200 dark:bg-slate-700"></div>
+          <div class="h-5 w-px bg-border"></div>
           <Button v-if="readonly" v-show="may.new_draft" size="sm" @click="fork">
             <i class="fa-solid fa-code-branch mr-2"></i>Make a local copy
           </Button>
@@ -56,19 +56,19 @@
       </div>
 
       <div v-if="readonly"
-          class="flex shrink-0 items-center gap-2 border-b border-slate-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-800
-                 px-4 py-2 text-xs text-gray-600 dark:text-slate-300">
-        <i class="fa-solid fa-lock text-slate-400 dark:text-slate-500"></i>
+          class="flex shrink-0 items-center gap-2 border-b border-border bg-muted
+                 px-4 py-2 text-xs text-muted-foreground">
+        <i class="fa-solid fa-lock text-muted-foreground"></i>
         This schema comes from the AMRC library. Editing creates a local copy.
       </div>
 
       <!-- Body -->
       <div class="flex min-h-0 flex-1">
-        <div class="flex w-[400px] shrink-0 flex-col border-r border-slate-200 dark:border-slate-800">
-          <div class="flex shrink-0 items-center gap-2 border-b border-slate-200 dark:border-slate-800 p-3">
+        <div class="flex w-[400px] shrink-0 flex-col border-r border-border">
+          <div class="flex shrink-0 items-center gap-2 border-b border-border p-3">
             <div class="relative flex-1">
               <span class="pointer-events-none absolute inset-y-0 left-0 flex items-center
-                           pl-3 text-xs text-gray-400 dark:text-slate-500">
+                           pl-3 text-xs text-muted-foreground">
                 <i class="fa-solid fa-search"></i>
               </span>
               <Input v-model="filter" class="h-8 pl-8" placeholder="Filter nodes..."/>
@@ -81,18 +81,18 @@
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" class="w-56">
-                <DropdownMenuLabel class="text-xs font-normal text-gray-500 dark:text-slate-400">
+                <DropdownMenuLabel class="text-xs font-normal text-muted-foreground">
                   Adding into {{ targetLabel }}
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator/>
                 <DropdownMenuItem @click="addMetric">
-                  <i class="fa-solid fa-gauge fa-fw mr-2 text-slate-400 dark:text-slate-500"></i>Metric
+                  <i class="fa-solid fa-gauge fa-fw mr-2 text-muted-foreground"></i>Metric
                 </DropdownMenuItem>
                 <DropdownMenuItem @click="openPicker">
-                  <i class="fa-solid fa-cube fa-fw mr-2 text-slate-700 dark:text-slate-200"></i>Component
+                  <i class="fa-solid fa-cube fa-fw mr-2 text-foreground"></i>Component
                 </DropdownMenuItem>
                 <DropdownMenuItem @click="addGroup">
-                  <i class="fa-solid fa-folder fa-fw mr-2 text-amber-500 dark:text-amber-300"></i>Group
+                  <i class="fa-solid fa-folder fa-fw mr-2 text-warning"></i>Group
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -100,18 +100,18 @@
 
           <!-- Reserved properties live here rather than in the tree, so
                everything in the tree is something the user can edit. -->
-          <div class="shrink-0 border-b border-slate-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-800 px-3 py-2.5">
+          <div class="shrink-0 border-b border-border bg-muted px-3 py-2.5">
             <div class="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.05em]
-                        text-gray-400 dark:text-slate-500">
+                        text-muted-foreground">
               Set by the platform
             </div>
             <div class="flex flex-wrap gap-1.5">
               <span v-for="node in reservedNodes" :key="node.id"
-                  class="inline-flex items-center rounded-md bg-gray-100 dark:bg-slate-800 px-1.5 py-0.5
-                         font-mono text-xs text-gray-500 dark:text-slate-400">
+                  class="inline-flex items-center rounded-md bg-muted px-1.5 py-0.5
+                         font-mono text-xs text-muted-foreground">
                 {{ node.key }}
               </span>
-              <span v-if="!reservedNodes.length" class="text-xs text-gray-400 dark:text-slate-500">
+              <span v-if="!reservedNodes.length" class="text-xs text-muted-foreground">
                 None
               </span>
             </div>
@@ -127,13 +127,13 @@
                 @remove="remove"
                 @move="move"/>
             <p v-if="filter && !visibleNodes.length"
-                class="p-3 text-center text-xs text-gray-400 dark:text-slate-500">
+                class="p-3 text-center text-xs text-muted-foreground">
               Nothing matches "{{ filter }}".
             </p>
           </div>
 
-          <div class="flex shrink-0 items-center justify-between border-t border-slate-200 dark:border-slate-800
-                      px-3 py-2 text-[10px] text-gray-400 dark:text-slate-500">
+          <div class="flex shrink-0 items-center justify-between border-t border-border
+                      px-3 py-2 text-[10px] text-muted-foreground">
             <span>{{ nodeCount }} nodes</span>
             <span v-if="filter">{{ visibleCount }} shown</span>
           </div>
@@ -142,15 +142,15 @@
         <div class="flex min-w-0 flex-1 flex-col">
           <template v-if="selectedNode">
             <div class="flex shrink-0 items-center justify-between border-b
-                        border-slate-200 dark:border-slate-800 px-5 py-3.5">
+                        border-border px-5 py-3.5">
               <div>
-                <div class="mb-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+                <div class="mb-1 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                   <template v-for="(segment, i) in breadcrumb" :key="i">
-                    <span v-if="i" class="text-[10px] text-gray-400 dark:text-slate-500">
+                    <span v-if="i" class="text-[10px] text-muted-foreground">
                       <i class="fa-solid fa-chevron-right"></i>
                     </span>
                     <span :class="i === breadcrumb.length - 1
-                      ? 'text-slate-950 dark:text-slate-50 font-mono' : ''">{{ segment }}</span>
+                      ? 'text-foreground font-mono' : ''">{{ segment }}</span>
                   </template>
                 </div>
                 <div class="flex items-center gap-2">
@@ -185,11 +185,11 @@
 
           <template v-else>
             <div class="flex shrink-0 items-center justify-between border-b
-                        border-slate-200 dark:border-slate-800 px-5 py-3.5">
+                        border-border px-5 py-3.5">
               <div>
-                <div class="mb-1 text-xs text-slate-500 dark:text-slate-400">{{ name }}</div>
+                <div class="mb-1 text-xs text-muted-foreground">{{ name }}</div>
                 <div class="flex items-center gap-2">
-                  <i class="fa-solid fa-fw fa-shapes text-slate-500 dark:text-slate-400"></i>
+                  <i class="fa-solid fa-fw fa-shapes text-muted-foreground"></i>
                   <span class="text-xl font-semibold tracking-tight">Schema</span>
                 </div>
               </div>

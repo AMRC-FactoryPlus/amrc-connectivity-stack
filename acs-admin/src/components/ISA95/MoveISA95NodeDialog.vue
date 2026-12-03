@@ -17,30 +17,30 @@
 
       <div class="flex flex-col gap-2">
         <div class="relative">
-          <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-xs text-slate-400 dark:text-slate-500"></i>
+          <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground"></i>
           <Input ref="search" v-model="q" class="pl-8" :placeholder="`Search ${plural(parentLevel)}...`"
               :aria-label="`Search ${plural(parentLevel)}`" @keydown="onKey"/>
         </div>
-        <div class="max-h-72 overflow-y-auto rounded-md border border-slate-200 dark:border-slate-800 p-1" role="listbox" :aria-label="`${plural(parentLevel)}`">
-          <div v-if="!shown.length" class="px-3 py-6 text-center text-sm text-slate-500 dark:text-slate-400">
+        <div class="max-h-72 overflow-y-auto rounded-md border border-border p-1" role="listbox" :aria-label="`${plural(parentLevel)}`">
+          <div v-if="!shown.length" class="px-3 py-6 text-center text-sm text-muted-foreground">
             No {{ parentLevel }} matches "{{ q }}"
           </div>
           <button v-for="(t, i) in shown" :key="t.uuid" type="button" role="option"
               :aria-selected="t.uuid === target"
               :disabled="t.uuid === from"
               class="w-full flex items-center gap-2 text-left rounded px-2.5 py-1.5 disabled:opacity-50 disabled:cursor-default"
-              :class="t.uuid === target ? 'bg-slate-200 dark:bg-slate-700' : i === cursor ? 'bg-slate-100 dark:bg-slate-800' : 'hover:bg-slate-100 dark:hover:bg-slate-800'"
+              :class="t.uuid === target ? 'bg-border' : i === cursor ? 'bg-accent' : 'hover:bg-accent'"
               @click="target = t.uuid">
             <span class="min-w-0 flex-1">
               <span class="block text-sm font-medium truncate">{{ t.name }}</span>
-              <span v-if="t.path" class="block text-xs text-slate-500 dark:text-slate-400 truncate">{{ t.path }}</span>
+              <span v-if="t.path" class="block text-xs text-muted-foreground truncate">{{ t.path }}</span>
             </span>
-            <span v-if="t.uuid === from" class="text-[11px] text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-800 rounded px-1.5">current</span>
-            <span v-else-if="t.current" class="text-[11px] text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-800 rounded px-1.5">also a parent</span>
+            <span v-if="t.uuid === from" class="text-[11px] text-muted-foreground border border-border rounded px-1.5">current</span>
+            <span v-else-if="t.current" class="text-[11px] text-muted-foreground border border-border rounded px-1.5">also a parent</span>
           </button>
         </div>
-        <p v-if="summary" class="text-xs text-slate-500 dark:text-slate-400">{{ summary }}</p>
-        <p v-if="plan?.error" class="text-xs text-red-600 dark:text-red-400">{{ plan.error }}</p>
+        <p v-if="summary" class="text-xs text-muted-foreground">{{ summary }}</p>
+        <p v-if="plan?.error" class="text-xs text-destructive">{{ plan.error }}</p>
       </div>
 
       <DialogFooter>

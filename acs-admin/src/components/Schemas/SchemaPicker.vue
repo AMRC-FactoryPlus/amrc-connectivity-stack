@@ -17,7 +17,7 @@
     <div class="flex items-center gap-2">
       <div class="relative flex-1">
         <span class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3
-                     text-xs text-gray-400 dark:text-slate-500">
+                     text-xs text-muted-foreground">
           <i class="fa-solid fa-search"></i>
         </span>
         <Input v-model="search" class="pl-8" placeholder="Search schemas..." autofocus/>
@@ -36,18 +36,18 @@
          Before then there is nothing to hide and the choice would be
          meaningless. -->
     <label v-if="canFilterTopLevel"
-        class="flex cursor-pointer items-center gap-2 text-xs text-gray-500 dark:text-slate-400">
+        class="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
       <Checkbox :model-value="showAll" @update:model-value="v => showAll = v === true"/>
       <span>Show schemas that are parts of a machine</span>
     </label>
 
-    <div class="h-80 overflow-y-auto rounded-md border border-slate-200 dark:border-slate-800">
+    <div class="h-80 overflow-y-auto rounded-md border border-border">
       <table class="w-full text-sm">
         <tbody>
           <tr v-for="row in rows" :key="row.uuid"
-              class="cursor-pointer border-b border-slate-200 dark:border-slate-800 last:border-b-0
-                     transition-colors hover:bg-slate-100/50 dark:hover:bg-slate-800/50"
-              :class="row.uuid === modelValue ? 'bg-slate-100 dark:bg-slate-800' : ''"
+              class="cursor-pointer border-b border-border last:border-b-0
+                     transition-colors hover:bg-muted/50"
+              :class="row.uuid === modelValue ? 'bg-accent' : ''"
               @click="$emit('update:modelValue', row.uuid)">
             <td class="w-[34px] py-2 pl-3 pr-0 align-middle">
               <i class="fa-solid text-[10px]" :class="[row.glyph.icon, row.glyph.colour]"
@@ -57,25 +57,25 @@
               <div class="flex items-center gap-2">
                 <span class="truncate font-medium">{{ row.name }}</span>
                 <Badge v-if="row.supersededBy" variant="secondary"
-                    class="shrink-0 font-normal text-slate-500 dark:text-slate-400">Superseded</Badge>
+                    class="shrink-0 font-normal text-muted-foreground">Superseded</Badge>
                 <i v-if="row.uuid === modelValue"
-                    class="fa-solid fa-check ml-auto text-xs text-slate-900 dark:text-slate-50"></i>
+                    class="fa-solid fa-check ml-auto text-xs text-foreground"></i>
               </div>
-              <div class="text-xs text-gray-400 dark:text-slate-500">
+              <div class="text-xs text-muted-foreground">
                 v{{ row.version }} · {{ row.origin }}
               </div>
             </td>
             <td class="w-[110px] py-2 pr-4 text-right align-middle">
-              <div class="text-sm" :class="row.usedBy ? '' : 'text-gray-400 dark:text-slate-500'">
+              <div class="text-sm" :class="row.usedBy ? '' : 'text-muted-foreground'">
                 {{ row.usedBy }}
               </div>
-              <div class="text-[10px] text-gray-400 dark:text-slate-500">
+              <div class="text-[10px] text-muted-foreground">
                 {{ row.usedBy === 1 ? 'device' : 'devices' }}
               </div>
             </td>
           </tr>
           <tr v-if="!rows.length">
-            <td colspan="3" class="px-4 py-10 text-center text-sm text-gray-400 dark:text-slate-500">
+            <td colspan="3" class="px-4 py-10 text-center text-sm text-muted-foreground">
               {{ search ? `Nothing matches "${search}".` : 'Nothing to show.' }}
             </td>
           </tr>
@@ -83,13 +83,13 @@
       </table>
     </div>
 
-    <div class="flex justify-between text-xs text-gray-500 dark:text-slate-400">
+    <div class="flex justify-between text-xs text-muted-foreground">
       <span>
         Showing {{ rows.length }} of {{ allRows.length }}<template
             v-if="hiddenCount">, {{ hiddenCount }} hidden</template>
       </span>
-      <span v-if="newerAvailable" class="text-gray-500 dark:text-slate-400">
-        <i class="fa-solid fa-circle-arrow-up mr-1.5 text-[11px] text-slate-400 dark:text-slate-500"></i>
+      <span v-if="newerAvailable" class="text-muted-foreground">
+        <i class="fa-solid fa-circle-arrow-up mr-1.5 text-[11px] text-muted-foreground"></i>
         A newer version of this schema exists
       </span>
     </div>

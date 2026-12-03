@@ -30,7 +30,7 @@ export const isa95Columns: ColumnDef<ISA95Node>[] = [
         cell: ({ row }) => {
             return h('div', { class: 'max-w-[500px] truncate' }, [
                 h('div', { class: 'max-w-[500px] truncate font-medium' }, row.getValue('name')),
-                h('div', { class: 'max-w-[500px] truncate text-gray-400' }, row.original.uuid)
+                h('div', { class: 'max-w-[500px] truncate text-muted-foreground' }, row.original.uuid)
             ])
         },
         filterFn: (row, id, value) => {
@@ -57,7 +57,7 @@ export const isa95Columns: ColumnDef<ISA95Node>[] = [
             title: 'Parent'
         }),
         cell: ({ row }) => h('div', {
-            class: row.original.parents.length ? 'truncate' : 'truncate text-gray-400'
+            class: row.original.parents.length ? 'truncate' : 'truncate text-muted-foreground'
         }, row.getValue('parents')),
     },
     {
@@ -71,7 +71,7 @@ export const isa95Columns: ColumnDef<ISA95Node>[] = [
             const aliases = row.original.aliases
             return aliases.length
                 ? h('div', { class: 'max-w-[300px] truncate' }, aliases.join(', '))
-                : h('div', { class: 'text-gray-400' }, 'None')
+                : h('div', { class: 'text-muted-foreground' }, 'None')
         },
     },
     {

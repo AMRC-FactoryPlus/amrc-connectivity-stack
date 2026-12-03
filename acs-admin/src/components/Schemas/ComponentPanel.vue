@@ -8,30 +8,30 @@
       <label class="text-sm font-medium leading-none">Name</label>
       <Input :model-value="node.key" :disabled="readonly"
           @update:model-value="v => $emit('rename', v)"/>
-      <p v-if="keyError" class="text-xs text-red-500 dark:text-red-400">{{ keyError }}</p>
+      <p v-if="keyError" class="text-xs text-destructive">{{ keyError }}</p>
     </div>
 
     <div class="flex flex-col gap-1.5">
       <label class="text-sm font-medium leading-none">Schema</label>
       <button type="button" :disabled="readonly"
           class="flex h-10 w-full items-center justify-between rounded-md border
-                 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 text-sm disabled:opacity-50
-                 hover:bg-slate-50 dark:hover:bg-slate-800"
+                 border-border bg-background px-3 text-sm disabled:opacity-50
+                 hover:bg-accent"
           @click="$emit('pick')">
         <span class="flex min-w-0 items-center gap-2">
-          <i v-if="targetIsLibrary" class="fa-solid fa-lock text-[10px] text-slate-400 dark:text-slate-500"></i>
-          <i v-else-if="targetIsDraft" class="fa-solid fa-pen text-[10px] text-slate-400 dark:text-slate-500"></i>
+          <i v-if="targetIsLibrary" class="fa-solid fa-lock text-[10px] text-muted-foreground"></i>
+          <i v-else-if="targetIsDraft" class="fa-solid fa-pen text-[10px] text-muted-foreground"></i>
           <span class="truncate">{{ targetName }}</span>
-          <span v-if="targetOrigin" class="shrink-0 text-xs text-slate-500 dark:text-slate-400">
+          <span v-if="targetOrigin" class="shrink-0 text-xs text-muted-foreground">
             {{ targetOrigin }}
           </span>
         </span>
         <i class="fa-solid fa-chevron-down text-[10px] opacity-50"></i>
       </button>
-      <p class="text-xs text-gray-500 dark:text-slate-400">
+      <p class="text-xs text-muted-foreground">
         A component is another schema used inside this one.
       </p>
-      <p v-if="targetIsDraft" class="text-xs text-amber-700 dark:text-amber-300">
+      <p v-if="targetIsDraft" class="text-xs text-warning">
         Publish {{ targetName }} before publishing this schema.
       </p>
     </div>
@@ -40,9 +40,9 @@
          which is beyond this audience, and the library's default covers
          every real case. An existing pattern is still preserved exactly
          and still classifies as breaking if a raw edit changes it. -->
-    <div v-if="isList" class="rounded-md border border-slate-200 dark:border-slate-800 p-4">
+    <div v-if="isList" class="rounded-md border border-border p-4">
       <div class="text-sm font-medium">There can be more than one</div>
-      <p class="mt-1 text-xs leading-relaxed text-gray-500 dark:text-slate-400">
+      <p class="mt-1 text-xs leading-relaxed text-muted-foreground">
         Each one is named on the device that uses this schema, for example
         Spindle_1 and Spindle_2. Letters, digits and underscores.
       </p>

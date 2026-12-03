@@ -15,12 +15,13 @@
      page redraws soon after each update and once a second
      (lib/activity.js). -->
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Button } from '@components/ui/button'
 import ActivityCards from '@components/Activity/ActivityCards.vue'
 import ActivityTable from '@components/Activity/ActivityTable.vue'
 import ActivityStream from '@components/Activity/ActivityStream.vue'
+import { query_with } from '@/lib/display-query.js'
 import { useI3xClient, REL } from '@/composables/useI3xClient.js'
 import { useI3xLive } from '@/composables/useI3xLive.js'
 import { serviceClientReady } from '@store/useServiceClientReady.js'
@@ -57,7 +58,7 @@ const SHOW_POINTS = 3
 /* A short blink, so a device that sends often blinks often rather than
  * staying lit. */
 const FLASH = {
-  cards: ['!bg-green-100 !border-green-400', 180],
+  cards: ['!bg-green-100 !border-green-400 dark:!bg-green-950 dark:!border-green-600', 180],
   table: ['shadow-[inset_3px_0_0_#22c55e]', 180],
 }
 
@@ -73,9 +74,17 @@ const devices = shallowRef(null)
 const error = ref(null)
 const now = ref(Date.now())
 const paused = ref(false)
-const show_stream = ref(localStorage.getItem(STREAM_KEY) !== 'hidden')
-const place = ref('all')
-const selected = ref(null)
+/* The view, the stream, the site and the picked device are kept in the
+ * address as view, stream (shown or hidden), site and device, so a
+ * link opens the page the same way, on a wall display for instance.
+ * The address wins. Without it, the view and the stream are as this
+ * browser last left them. */
+const STREAMS = ['shown', 'hidden']
+const text_param = v => typeof v === 'string' && v ? v : null
+const show_stream = ref((STREAMS.includes(route.query.stream) ? route.query.stream
+  : localStorage.getItem(STREAM_KEY)) !== 'hidden')
+const place = ref(text_param(route.query.site) ?? 'all')
+const selected = ref(text_param(route.query.device))
 const order = shallowRef([])
 /* Each device's rate as last worked out, every SORT ms. A device that
  * has none yet, at first or when it first sends, gets one worked out
@@ -233,8 +242,32 @@ const stream = computed(() => {
 function set_view (v) {
   view.value = v
   localStorage.setItem(VIEW_KEY, v)
-  router.replace({ query: { ...route.query, view: v } })
 }
+
+/* This page's path, so the address is only read and written while the
+ * page is the one showing, not as the router leaves it. */
+const here = route.path
+
+/* A change in the page goes into the address. */
+watch([view, show_stream, place, selected], () => {
+  if (route.path !== here) return
+  const next = query_with(route.query, {
+    view: view.value,
+    stream: show_stream.value ? 'shown' : 'hidden',
+    site: place.value === 'all' ? null : place.value,
+    device: selected.value,
+  })
+  if (next) router.replace({ query: next })
+})
+
+/* A change to the address, typed or from a link, comes into the page. */
+watch(() => route.query, q => {
+  if (route.path !== here) return
+  if (VIEWS.some(v => v.key === q.view)) view.value = q.view
+  if (STREAMS.includes(q.stream)) show_stream.value = q.stream !== 'hidden'
+  place.value = text_param(q.site) ?? 'all'
+  selected.value = text_param(q.device)
+})
 
 function toggle_stream () {
   show_stream.value = !show_stream.value
@@ -369,17 +402,17 @@ onBeforeUnmount(() => {
           <button v-for="c in [{ key: 'all', label: 'All sites', n: heard.length }, ...places]" :key="c.key"
               type="button" :aria-pressed="place === c.key"
               class="inline-flex h-8 items-center gap-2 rounded-full border px-3 text-sm transition-colors"
-              :class="place === c.key ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'"
+              :class="place === c.key ? 'border-slate-900 bg-slate-900 text-white dark:border-slate-100 dark:bg-slate-100 dark:text-slate-900' : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-slate-500'"
               @click="place = c.key">
             {{ c.label }}
-            <span class="text-xs tabular-nums" :class="place === c.key ? 'text-slate-300' : 'text-slate-500'">{{ c.n }}</span>
+            <span class="text-xs tabular-nums" :class="place === c.key ? 'text-slate-300 dark:text-slate-500' : 'text-slate-500 dark:text-slate-400'">{{ c.n }}</span>
           </button>
         </div>
         <div class="ml-auto flex flex-wrap items-center gap-2">
-          <div role="group" aria-label="View" class="inline-flex gap-0.5 rounded-lg border bg-slate-50 p-0.5">
+          <div role="group" aria-label="View" class="inline-flex gap-0.5 rounded-lg border bg-slate-50 p-0.5 dark:border-slate-800 dark:bg-slate-900">
             <button v-for="v in VIEWS" :key="v.key" type="button" :aria-pressed="view === v.key"
                 class="inline-flex h-8 items-center gap-2 rounded-md px-3 text-sm font-medium transition-colors"
-                :class="view === v.key ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'"
+                :class="view === v.key ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-white' : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'"
                 @click="set_view(v.key)">
               <i :class="`fa-solid fa-${v.icon} text-xs`" aria-hidden="true"></i>{{ v.label }}
             </button>
@@ -398,18 +431,18 @@ onBeforeUnmount(() => {
 
       <p v-if="error" role="alert" class="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{{ error }}</p>
       <p v-else-if="live.status.value === 'unavailable'" role="status"
-          class="rounded-lg border bg-slate-50 px-4 py-3 text-sm text-slate-700">
+          class="rounded-lg border bg-slate-50 px-4 py-3 text-sm text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
         Live updates from i3X are not coming through. The page tries again every 30 seconds.
       </p>
       <p v-else-if="live.status.value === 'denied'" role="status"
-          class="rounded-lg border bg-slate-50 px-4 py-3 text-sm text-slate-700">
+          class="rounded-lg border bg-slate-50 px-4 py-3 text-sm text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
         You can see these devices but not their live values. Ask an administrator for i3X access to them.
       </p>
 
-      <p v-if="!rows.length && !error" class="rounded-lg border px-4 py-10 text-center text-sm text-slate-500">
+      <p v-if="!rows.length && !error" class="rounded-lg border px-4 py-10 text-center text-sm text-slate-500 dark:border-slate-800 dark:text-slate-400">
         i3X shows you no devices.
       </p>
-      <p v-else-if="!shown.length && !error" class="rounded-lg border px-4 py-10 text-center text-sm text-slate-500">
+      <p v-else-if="!shown.length && !error" class="rounded-lg border px-4 py-10 text-center text-sm text-slate-500 dark:border-slate-800 dark:text-slate-400">
         {{ paused ? 'Paused.' : 'Waiting for a device to send.' }}
         None of your {{ rows.length }} devices has sent an update since you opened this page.
       </p>
@@ -424,7 +457,7 @@ onBeforeUnmount(() => {
     </div>
     <div v-else role="status"
         class="flex min-h-[calc(100vh-8rem)] flex-1 flex-col items-center justify-center gap-2 animate-pulse">
-      <div class="text-2xl font-semibold leading-none tracking-tight">Loading</div>
+      <div class="text-2xl font-semibold leading-none tracking-tight dark:text-slate-100">Loading</div>
       <div class="text-sm text-slate-500 dark:text-slate-400">Reading devices...</div>
     </div>
   </div>

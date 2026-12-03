@@ -27,11 +27,11 @@ defineProps({
 })
 
 const TEXT = {
-  live: 'text-green-700',
-  quiet: 'text-amber-700',
-  stale: 'text-slate-500',
-  offline: 'text-red-700',
-  nodata: 'text-slate-500',
+  live: 'text-green-700 dark:text-green-400',
+  quiet: 'text-amber-700 dark:text-amber-400',
+  stale: 'text-slate-500 dark:text-slate-400',
+  offline: 'text-red-700 dark:text-red-400',
+  nodata: 'text-slate-500 dark:text-slate-400',
 }
 
 const DOT = {
@@ -39,6 +39,6 @@ const DOT = {
   quiet: 'bg-amber-500',
   stale: 'border-[1.5px] border-slate-400',
   offline: 'bg-red-600',
-  nodata: 'bg-slate-300',
+  nodata: 'bg-slate-300 dark:bg-slate-600',
 }
 </script>

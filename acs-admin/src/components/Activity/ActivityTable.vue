@@ -3,18 +3,19 @@
   -->
 
 <!-- The table view of Live Activity: one row per device, for scanning
-     many at once. Picking a device filters the stream beside it. The
+     many at once. The columns have fixed widths, so they hold still as
+     the numbers change length. Picking a device filters the stream beside it. The
      page calls flash() on each update, which marks the row's edge. -->
 <template>
   <div class="overflow-x-auto rounded-lg border bg-white">
-    <table class="w-full border-collapse text-sm">
+    <table class="w-full table-fixed border-collapse text-sm">
       <thead>
         <tr class="border-b bg-slate-50 text-left text-xs font-semibold text-slate-500">
           <th scope="col" class="w-24 px-3.5 py-2.5">Status</th>
           <th scope="col" class="px-3.5 py-2.5">Device</th>
-          <th scope="col" class="hidden w-44 px-3.5 py-2.5 lg:table-cell">Updates, last 10 min</th>
+          <th scope="col" class="hidden w-52 px-3.5 py-2.5 lg:table-cell">Updates, last 10 min</th>
           <th scope="col" class="w-24 px-3.5 py-2.5 text-right" title="Updates since you opened this page">Updates</th>
-          <th scope="col" class="w-20 px-3.5 py-2.5 text-right">Rate</th>
+          <th scope="col" class="w-28 px-3.5 py-2.5 text-right">Rate</th>
           <th scope="col" class="w-28 px-3.5 py-2.5 text-right">Last update</th>
         </tr>
       </thead>

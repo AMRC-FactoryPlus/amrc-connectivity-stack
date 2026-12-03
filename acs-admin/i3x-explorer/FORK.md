@@ -393,6 +393,14 @@ upstream, so they are not tied to the Manager UI.
     Tests in `src/acs/engUnit.test.ts` and
     `src/acs/engUnitDisplay.test.tsx`.
 
+23. **`src/styles/index.css`**: the dark theme's surface colours
+    (`--i3x-bg`, `--i3x-surface`, `--i3x-border`, `--i3x-text`,
+    `--i3x-text-muted`) match the Manager UI's own dark palette - true
+    black, not upstream's dark grey - so the app reads as part of the
+    same console rather than a differently-themed window inside it.
+    The accent colours (primary, success, warning, error, the
+    component/relationship tree colours) are unchanged from upstream.
+
 The first commit on the branch that brought this in has the upstream
 files unchanged, so `git diff <that commit> -- i3x-explorer/src` shows
 exactly these changes.

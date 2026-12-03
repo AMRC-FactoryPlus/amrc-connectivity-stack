@@ -7,8 +7,9 @@
      chevron, an icon for the ISA-95 level, device, component or metric,
      name and count pill, 28 px high.
      Hovering shows Manage access (levels and devices) and Copy element
-     ID left of the value or count. The pin is last on every row, so the
-     pins line up in one column. A metric row also shows its latest value. -->
+     ID left of the value or count. The pin checkbox is last on every
+     row, so they line up in one column. A metric row also shows its
+     latest value. -->
 <template>
   <div class="sticky left-0 z-10 flex shrink-0 items-center border-r border-[#dcdcdc] bg-white px-1"
        :style="{ width: `${labelWidth}px`, height: `${ROW_H}px` }">
@@ -53,21 +54,23 @@
           <TreeIcon name="copy" :size="13"/>
         </button>
       </template>
-      <span v-if="row.kind === 'metric'" class="w-[92px] max-w-[45%] shrink-0 truncate text-right text-[13px] tabular-nums"
+      <span v-if="row.kind === 'metric'" class="min-w-[92px] max-w-[60%] shrink-0 truncate text-right text-[13px] tabular-nums"
             :class="selected ? 'text-[#3b82f6]' : 'text-[#333]'" :title="latest ? `Latest: ${latest}${unit ? ` ${unit}` : ''}` : undefined">
         {{ latest }}<span v-if="latest && unit" class="ml-1 text-[11px] text-[#6b7280]">{{ unit }}</span>
       </span>
       <span v-else-if="row.count"
             class="shrink-0 rounded-full px-1.5 text-[11px] leading-[1.15rem] tabular-nums"
             :class="component ? 'bg-[rgba(109,40,217,0.15)] text-[#6d28d9]' : 'bg-[rgba(51,51,51,0.07)] text-[#6b7280]'">{{ row.count }}</span>
-      <!-- The pin: last on every row, in one column at the right edge. -->
+      <!-- The pin: a checkbox, always shown, last on every row so they
+           line up in one column. Partly pinned shows a dash. -->
       <span class="grid size-5 shrink-0 place-items-center">
-        <button v-if="pinnable && !held" type="button" data-no-drag
-                class="grid size-5 place-items-center rounded hover:bg-[rgba(51,51,51,0.08)] focus-visible:visible focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3b82f6]"
-                :class="pinned || partPinned ? 'text-[#3b82f6]' : 'invisible text-[#6b7280] group-hover:visible'"
-                :title="pinTitle" :aria-label="pinTitle" :aria-pressed="pinned ? true : partPinned ? 'mixed' : false"
+        <button v-if="pinnable && !held" type="button" role="checkbox" data-no-drag
+                class="grid size-3.5 place-items-center rounded-[3px] border text-[9px] text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3b82f6] focus-visible:ring-offset-1"
+                :class="pinned || partPinned ? 'border-[#3b82f6] bg-[#3b82f6]' : 'border-[#9ca3af] bg-white hover:border-[#3b82f6]'"
+                :title="pinTitle" :aria-label="pinTitle" :aria-checked="pinned ? 'true' : partPinned ? 'mixed' : 'false'"
                 @click.stop="emit('pin', row)">
-          <TreeIcon name="pin" :size="13" :filled="pinned"/>
+          <i v-if="pinned" class="fa-solid fa-check" aria-hidden="true"></i>
+          <i v-else-if="partPinned" class="fa-solid fa-minus" aria-hidden="true"></i>
         </button>
       </span>
     </div>

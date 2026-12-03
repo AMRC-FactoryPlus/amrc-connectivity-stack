@@ -893,6 +893,20 @@ i3x:
     # while connected: the same query over the time since the last
     # refresh. Devices that do not publish to the UNS change only there.
     refreshMs: 300000
+  # Limits on one POST /objects/history request, so that no client can
+  # make InfluxDB or i3X hold a large read in memory. A read that a
+  # limit cuts short is answered with HTTP 206 and a responseDetail
+  # saying how to read the rest, as the i3X spec requires.
+  history:
+    # -- Most values one request returns for each element: its earliest
+    # values in the range. A client reads the rest by asking again from
+    # just after the last timestamp it was sent.
+    maxValues: 10000
+    # -- Longest time range, in ms, that one request reads. A longer
+    # range is read from its start for this long. 0 means no limit,
+    # which maxValues makes safe; set one to bound how much data
+    # InfluxDB scans to count and read a request.
+    maxRangeMs: 0
   # -- Exit (so Kubernetes restarts the pod) if no UNS message has been
   # received for this many seconds, once data has started to flow.
   # This catches an i3X whose live values stop updating and do not

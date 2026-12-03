@@ -174,10 +174,11 @@ const seed = () => {
     return
   }
   /* The ISA-95 hierarchy surfaces write to an in-memory ConfigDB.
-   * `ro=1` shows them to someone with no edit rights. */
+   * `ro=1` shows them to someone with no edit rights, and `empty=1`
+   * starts with no hierarchy, as a fresh install does. */
   if (surface.startsWith('isa95')) {
     const store = useISA95Store()
-    stub(store, isa95fx.nodes)
+    stub(store, query.get('empty') ? [] : isa95fx.nodes)
     stub(useDeviceStore(), isa95fx.devices)
     s.client = isa95fx.make_client(store)
     const ro = new URL(window.location.hash.slice(1), window.location.origin).searchParams.get('ro')

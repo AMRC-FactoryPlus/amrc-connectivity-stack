@@ -52,7 +52,7 @@
       </div>
 
       <!-- Empty -->
-      <EmptyState v-else-if="!isa95.data.length"
+      <EmptyState v-else-if="!isa95.data.length && !addingFirst"
           title="No ISA-95 hierarchy yet"
           description="Devices are placed on the nodes of this hierarchy, and a device's place becomes the address of its data in the Unified Namespace. Start with an Enterprise, which is usually your organisation."
           :button-text="canCreate('Enterprise') ? 'Enterprise' : ''"
@@ -77,6 +77,7 @@
           @move="r => moveNode(r.uuid, r.parent)"
           @merge="(uuid, into) => mergeNode(uuid, into)"
           @reveal="reveal"
+          @cancel="addingFirst = false"
           @clear-search="q = ''"/>
 
       <DataTableSearchable v-else
@@ -221,6 +222,9 @@ export default {
       selectedKey: null,
       /* Open the top level the first time the vocabulary arrives. */
       openedTop: false,
+      /* The first Enterprise is being added, so the tree shows in
+       * place of the empty state to hold the name field. */
+      addingFirst: false,
     }
   },
 
@@ -241,6 +245,14 @@ export default {
         /* Open each Enterprise so the Sites show straight away. */
         this.open = new Set(this.isa95.enterprises.map(e => e.uuid))
       },
+    },
+    /* Once the first node arrives the tree shows without this flag. */
+    'isa95.data.length'(n) {
+      if (n) this.addingFirst = false
+    },
+    /* Leaving the tree drops its name field. */
+    view(v) {
+      if (v !== 'tree') this.addingFirst = false
     },
   },
 
@@ -385,6 +397,7 @@ export default {
     newEnterprise() {
       this.view = 'tree'
       this.q = ''
+      this.addingFirst = !this.isa95.data.length
       this.$nextTick(() => this.$refs.tree?.startAdd(null))
     },
     renameSelected() {

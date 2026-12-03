@@ -83,11 +83,12 @@
             <span v-else-if="badge === 'denied' && entries.length" class="text-xs font-normal text-slate-500">{{ LIVE_DENIED }}</span>
             <span v-if="data.live.value && entries.length && data.hint.value" class="text-xs font-normal text-slate-400">{{ data.hint.value }}</span>
           </div>
-          <div class="text-[13px] text-slate-500">Pinned metrics change this view and the CSV download. They do not change the dataset.</div>
+          <div v-if="record.uuid" class="text-[13px] text-slate-500">Pinned metrics change this view and the CSV download. They do not change the dataset.</div>
+          <div v-else class="text-[13px] text-slate-500">The same pins as the Tree view. Pin or unpin here or there.</div>
         </div>
         <div class="flex shrink-0 gap-2">
           <Button size="sm" variant="ghost" :disabled="!pins.keys.value.length" @click="pins.clear()">Clear pins</Button>
-          <Button size="sm" variant="outline" :disabled="!entries.length || pinnedDownloading" @click="downloadPinned">
+          <Button v-if="record.uuid" size="sm" variant="outline" :disabled="!entries.length || pinnedDownloading" @click="downloadPinned">
             <i :class="['fa-solid mr-2', pinnedDownloading ? 'fa-circle-notch animate-spin' : 'fa-download']"></i>Download pinned only
           </Button>
         </div>
@@ -373,6 +374,7 @@ function onWheel (ev) {
 }
 
 const heading = computed(() => {
+  if (props.record.title) return props.record.title
   if (win.value.recording != null) return `Recording now, since ${fmt_since(win.value.recording)} (this will be saved as a run when it stops)`
   if (win.value.windowless) return 'No time window'
   return fmt_window(props.record.from, props.record.to)

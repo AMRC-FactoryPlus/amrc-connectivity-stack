@@ -11,6 +11,7 @@ import {
   LIMITS, STEP_MS, SeriesCache, series_request, mean_entry, count_too_long,
   dataset_window, window_is_live, bucket_start, bucket_end, every_for_width,
   append_live_items, display_rows, live_mode, stray_mean_device, TAIL_REFRESH_MS, bucket_total, serial,
+  DEVICE_STORE,
 } from '@/lib/datasets/series.js'
 
 // Buckets fetched before the view, so a value that holds from earlier
@@ -22,8 +23,9 @@ const MIN_TAIL_MS = 10 * 1000
 const LOAD_DEBOUNCE_MS = 300
 
 /**
- * Pinned metrics over a range, for the Data tab charts and the Overview
- * sparklines. The one place the chart and live rules live:
+ * Pinned metrics over a range, for the Data tab charts, the Overview
+ * sparklines and the Tree view's metric lanes. The one place the chart
+ * and live rules live:
  *
  * 1. Bucket means for the range in view, about one bucket per pixel of
  *    chart width, from POST v1/series. Finished chunks are cached per
@@ -38,13 +40,16 @@ const LOAD_DEBOUNCE_MS = 300
  * 4. Metrics sent on change hold their value between changes while the
  *    device is sending (display_rows).
  *
- * @param record   ref or getter: the dataset record
+ * @param record   ref or getter: the dataset record. A record with no
+ *                 `uuid` reads the entries' devices directly, from the
+ *                 store device datasets read (the Tree view's pins).
  * @param entries  ref or getter: pinned_entries() to chart
- * @param opts     { view, width }: `view` is a ref or getter for the
- *                 range in view ({ from, to }), or null for the
- *                 dataset's window; `width` for the chart's px width
+ * @param opts     { view, width, stream }: `view` is a ref or getter for
+ *                 the range in view ({ from, to }), or null for the
+ *                 dataset's window; `width` for the chart's px width;
+ *                 `stream` false never subscribes to i3X
  */
-export function useChartSeries (record, entries, { view = null, width = 600 } = {}) {
+export function useChartSeries (record, entries, { view = null, width = 600, stream = true } = {}) {
   const sc = useServiceClientStore()
   const nowDate = useNow({ interval: 1000 })
   const now = computed(() => nowDate.value.getTime())
@@ -73,6 +78,9 @@ export function useChartSeries (record, entries, { view = null, width = 600 } = 
   const means = computed(() => charted.value.map(e => mean_entry(e.device, { path: e.path, type: e.type })))
   const meansKey = computed(() => JSON.stringify(means.value))
   const keys = computed(() => charted.value.map(e => e.key))
+  const devices = computed(() => [...new Set(charted.value.map(e => e.device))].sort())
+  // What the cache is for: the dataset, or (without one) the devices.
+  const source = computed(() => toValue(record)?.uuid ?? 'devices')
   const byElement = computed(() => new Map(charted.value.filter(e => e.elementId).map(e => [e.elementId, e])))
 
   /* The cache: one per bucket size, all cleared when the pins change. */
@@ -80,9 +88,9 @@ export function useChartSeries (record, entries, { view = null, width = 600 } = 
   let cachedFor = null
   const tick = ref(0)
   function cacheFor (e) {
-    if (cachedFor !== `${toValue(record)?.uuid}|${meansKey.value}`) {
+    if (cachedFor !== `${source.value}|${meansKey.value}`) {
       caches = new Map()
-      cachedFor = `${toValue(record)?.uuid}|${meansKey.value}`
+      cachedFor = `${source.value}|${meansKey.value}`
       tails.value = { asOf: -Infinity, every: e, devices: {}, metrics: {} }
     }
     if (!caches.has(e)) caches.set(e, new SeriesCache(e))
@@ -93,8 +101,9 @@ export function useChartSeries (record, entries, { view = null, width = 600 } = 
   const tails = shallowRef({ asOf: -Infinity, every: '10s', devices: {}, metrics: {} })
 
   function request (from, to, e, extra = {}) {
+    const uuid = toValue(record)?.uuid
     return series_request({
-      dataset: toValue(record).uuid,
+      ...(uuid ? { dataset: uuid } : { devices: devices.value, store: DEVICE_STORE }),
       from, to, every: e,
       mean: means.value,
       // Counts tell when a device sent anything, for values sent on change.
@@ -111,7 +120,7 @@ export function useChartSeries (record, entries, { view = null, width = 600 } = 
   async function loadNow () {
     const rec = toValue(record)
     const my = ++gen
-    if (!rec?.uuid || !means.value.length) { error.value = null; return }
+    if (!rec || !means.value.length) { error.value = null; return }
     const e = every.value
     const cache = cacheFor(e)
     const s = STEP_MS[e]
@@ -209,7 +218,7 @@ export function useChartSeries (record, entries, { view = null, width = 600 } = 
     .map(([, e]) => e.key))
   let watching = false
   function ensureLive () {
-    const ids = mode.value.stream ? [...byElement.value.keys()] : []
+    const ids = stream && mode.value.stream ? [...byElement.value.keys()] : []
     if (!ids.length && !watching) return
     watching = ids.length > 0
     i3x.watch(ids)
@@ -223,7 +232,7 @@ export function useChartSeries (record, entries, { view = null, width = 600 } = 
   }
   // Moves within one bucket do not load again.
   watch(
-    [() => toValue(record)?.uuid, meansKey, every,
+    [source, meansKey, every,
       () => Math.floor(range.value.from / step.value), () => Math.floor(range.value.to / step.value)],
     schedule,
     { immediate: true },
@@ -244,7 +253,7 @@ export function useChartSeries (record, entries, { view = null, width = 600 } = 
     void tick.value
     const e = every.value
     const cache = caches.get(e)
-    if (!cache || cachedFor !== `${toValue(record)?.uuid}|${meansKey.value}`) return null
+    if (!cache || cachedFor !== `${source.value}|${meansKey.value}`) return null
     const s = cache.view(range.value.from - LEAD_BUCKETS * step.value, range.value.to, keys.value)
     for (const [k, m] of Object.entries(s.metrics)) {
       const t = tails.value.metrics[k]?.tail
@@ -287,7 +296,7 @@ export function useChartSeries (record, entries, { view = null, width = 600 } = 
     window: win,
     now,
     live: computed(() => mode.value.live),
-    stream: computed(() => mode.value.stream),
+    stream: computed(() => stream && mode.value.stream),
     // i3X: 'off', 'live', 'denied' or 'unavailable' (useI3xLive).
     liveStatus: i3x.status,
     liveKeys,

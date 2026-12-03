@@ -73,12 +73,14 @@ export function usePins (uuid) {
  * cannot make the whole request fail. Once the dataset's devices are
  * fully known, those pins are forgotten.
  *
- * @param record   ref or getter: the dataset record
+ * @param record   ref or getter: the dataset record. One with `pins`
+ *                 set uses that pins key instead of its UUID (the Tree
+ *                 view's pins).
  * @param resolved ref or getter: ds.devicesOf() for it
  */
 export function useDatasetPins (record, resolved, byUuid = null) {
   const ds = useDatasetsStore()
-  const pins = usePins(() => toValue(record)?.uuid)
+  const pins = usePins(() => toValue(record)?.pins ?? toValue(record)?.uuid)
   // The dataset's devices, or null when the structure is hidden.
   const devices = computed(() => toValue(record)?.structure ? (toValue(resolved)?.devices ?? []) : null)
   const entries = computed(() => pinned_entries(pins.keys.value, toValue(byUuid) ?? ds.deviceByUuid, devices.value))

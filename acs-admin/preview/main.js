@@ -7,6 +7,8 @@
  * client is required. Not part of the shipped application. */
 
 import '../src/assets/main.css'
+// First, so the pins store reads the seeded pins when it loads.
+import './datasets-seed.js'
 
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
@@ -39,6 +41,8 @@ import { useHelmChartStore } from '../src/store/useHelmChartStore.js'
 import { useDepotGatewayStore } from '../src/store/useDepotGatewayStore.js'
 import * as clusterfx from './cluster-fixtures.js'
 import * as homefx from './home-fixtures.js'
+import * as dsfx from './datasets-fixtures.js'
+import { useDatasetsStore } from '../src/store/useDatasetsStore.js'
 import { useAlertStore } from '../src/store/useAlertStore.js'
 import { useClusterOnlineStore } from '../src/store/useClusterOnlineStore.js'
 
@@ -194,6 +198,36 @@ const seed = () => {
     stub(usePrincipalStore(), i3x.principals)
     usePrincipalStore().rxsub = { unsubscribe () {} }
     s.client = i3x.i3xClient
+    return
+  }
+
+  /* The Datasets Tree view (`datasets-tree`) and the pinned Data view
+   * (`datasets-pinned`), on datasets-fixtures.js. The tree opens down
+   * to CNC-05's spindle with three metrics pinned; `fresh=1` starts
+   * with nothing open and nothing pinned. */
+  if (surface.startsWith('datasets')) {
+    const ds = useDatasetsStore()
+    ds.start = async () => {}
+    ds.stop = () => {}
+    Object.assign(ds, {
+      metadataReady: true, structureReady: true, statusReady: true,
+      i3xLevels: dsfx.levels, i3xDevices: dsfx.i3xDevices, i3xReady: true, status: dsfx.status,
+    })
+    stub(useDeviceStore(), dsfx.configdb)
+    stub(useNodeStore(), [])
+    stub(useISA95Store(), dsfx.vocabulary)
+    useAccessStore().check = navfx.USERS.root.check()
+    useAccessStore().start = async () => {}
+    const i3x = dsfx.make_i3x()
+    const prefix = '/preview-i3x/'
+    homefx.serve_stream(prefix, i3x.items)
+    s.client = {
+      service_url: async () => new URL(prefix, window.location.origin).toString(),
+      Fetch: { fetch: i3x.fetch, service_token: async () => 'preview' },
+      DataAccess: dsfx.data_access,
+      Directory: { fetch: async () => [404] },
+      ConfigDB: {},
+    }
     return
   }
 

@@ -155,6 +155,13 @@
             @pick="item => closePicker(item)" @close="closePicker(null)"/>
       </div>
 
+      <div v-else-if="surface === 'datasets-tree'" class="min-h-0 flex-1 overflow-auto p-4">
+        <Datasets/>
+      </div>
+      <div v-else-if="surface === 'datasets-pinned'" class="min-h-0 flex-1 overflow-auto">
+        <PinnedData/>
+      </div>
+
       <div v-else class="p-10">
         <p class="text-sm text-gray-500">Unknown surface: {{ surface }}</p>
       </div>
@@ -187,6 +194,8 @@ import ScoutMapDialog from '@components/EdgeManager/Devices/OriginMapEditor/Scou
 import ScoutPicker from '@components/EdgeManager/Devices/OriginMapEditor/Scout/ScoutPicker.vue'
 import DriverCustomUI from '@components/EdgeManager/Devices/OriginMapEditor/DriverCustomUI.vue'
 import EdgeCluster from '@pages/EdgeManager/EdgeClusters/EdgeCluster.vue'
+import Datasets from '@pages/Datasets/Datasets.vue'
+import PinnedData from '@pages/Datasets/PinnedData.vue'
 import scoutV2Document from '../test/fixtures/driver-ui/scout-v2.html?raw'
 
 import { devices, drafts, schemas } from './fixtures.js'
@@ -210,7 +219,7 @@ export default {
   name: 'Preview',
 
   components: {
-    EdgeCluster,
+    EdgeCluster, Datasets, PinnedData,
     ComponentPickerDialog, I3xAccessButton, ISA95, PublishSchema,
     ISA95PlacementPicker, MergeISA95NodeDialog, MoveISA95NodeDialog, NewISA95NodeDialog,
     RawSchemaDialog, SchemaPicker, Schemas, SchemaEditor, Toaster,
@@ -332,6 +341,7 @@ export default {
       if (this.surface === 'scout') return 'Edge Scout'
       if (this.surface === 'driver-ui') return 'Driver interface'
       if (this.surface === 'edge-cluster') return 'Edge cluster'
+      if (this.surface.startsWith('datasets')) return 'Datasets'
       return 'Schemas'
     },
 

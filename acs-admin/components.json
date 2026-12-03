@@ -6,7 +6,7 @@
     "config": "tailwind.config.js",
     "css": "src/assets/main.css",
     "baseColor": "slate",
-    "cssVariables": false,
+    "cssVariables": true,
     "prefix": ""
   },
   "aliases": {

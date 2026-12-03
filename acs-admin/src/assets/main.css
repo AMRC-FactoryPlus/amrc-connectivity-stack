@@ -10,7 +10,100 @@
     @apply !p-1 !-m-1
 }
 
+/* Semantic colour tokens, shadcn-vue's own convention (components.json's
+ * cssVariables, now on): HSL triplets with no hsl() wrapper and no commas,
+ * so Tailwind's opacity modifier works (bg-primary/50 -> hsl(var(--primary)
+ * / 0.5)). Light values are shadcn's stock "slate" theme, unchanged.
+ * Dark values are the Vercel-style palette agreed in
+ * preview/dark-theme-mockup.html: true neutral black/white, no blue tint,
+ * thin borders rather than a lighter card shade. */
 @layer base {
   :root {
+    /* Tells the browser to render native UI - scrollbars, form controls -
+     * in the matching theme, rather than always light. */
+    color-scheme: light;
 
-        --radius: 0.5rem}}
+    --background: 0 0% 100%;
+    --foreground: 222.2 84% 4.9%;
+    --card: 0 0% 100%;
+    --card-foreground: 222.2 84% 4.9%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 222.2 84% 4.9%;
+    --primary: 222.2 47.4% 11.2%;
+    --primary-foreground: 210 40% 98%;
+    --secondary: 210 40% 96.1%;
+    --secondary-foreground: 222.2 47.4% 11.2%;
+    --muted: 210 40% 96.1%;
+    --muted-foreground: 215.4 16.3% 46.9%;
+    --accent: 210 40% 96.1%;
+    --accent-foreground: 222.2 47.4% 11.2%;
+    --destructive: 0 84.2% 60.2%;
+    --destructive-foreground: 210 40% 98%;
+    --success: 142.1 76.2% 36.3%;
+    --success-foreground: 210 40% 98%;
+    --warning: 32.1 94.6% 43.7%;
+    --warning-foreground: 210 40% 98%;
+    --info: 221.2 83.2% 53.3%;
+    --info-foreground: 210 40% 98%;
+    --border: 214.3 31.8% 91.4%;
+    --input: 214.3 31.8% 91.4%;
+    --ring: 222.2 84% 4.9%;
+
+    --sidebar: 0 0% 98%;
+    --sidebar-foreground: 240 5.3% 26.1%;
+    --sidebar-primary: 240 5.9% 10%;
+    --sidebar-primary-foreground: 0 0% 98%;
+    --sidebar-accent: 240 4.8% 95.9%;
+    --sidebar-accent-foreground: 240 5.9% 10%;
+    --sidebar-border: 220 13% 91%;
+    --sidebar-ring: 217.2 91.2% 59.8%;
+
+    --radius: 0.5rem;
+  }
+
+  .dark {
+    color-scheme: dark;
+
+    --background: 0 0% 0%;        /* #000000 */
+    --foreground: 0 0% 100%;      /* #ffffff */
+    --card: 0 0% 4%;              /* #0a0a0a */
+    --card-foreground: 0 0% 93%;  /* #ededed */
+    --popover: 0 0% 4%;           /* #0a0a0a */
+    --popover-foreground: 0 0% 93%;
+    --primary: 0 0% 100%;         /* inverted: light button, dark text */
+    --primary-foreground: 0 0% 0%;
+    --secondary: 0 0% 6.7%;       /* #111111 */
+    --secondary-foreground: 0 0% 100%;
+    --muted: 0 0% 6.7%;           /* #111111 */
+    --muted-foreground: 0 0% 53.3%; /* #888888 */
+    --accent: 0 0% 6.7%;          /* #111111 */
+    --accent-foreground: 0 0% 100%;
+    --destructive: 0 62.8% 30.6%;
+    --destructive-foreground: 0 0% 100%;
+    --success: 142.1 70.6% 29.4%;
+    --success-foreground: 0 0% 100%;
+    --warning: 32.1 81% 29%;
+    --warning-foreground: 0 0% 100%;
+    --info: 221.2 70% 40%;
+    --info-foreground: 0 0% 100%;
+    --border: 0 0% 20%;           /* #333333 */
+    --input: 0 0% 20%;
+    --ring: 0 0% 83.9%;
+
+    --sidebar: 0 0% 4%;           /* #0a0a0a */
+    --sidebar-foreground: 0 0% 100%;
+    --sidebar-primary: 0 0% 100%;
+    --sidebar-primary-foreground: 0 0% 0%;
+    --sidebar-accent: 0 0% 6.7%;  /* #111111 */
+    --sidebar-accent-foreground: 0 0% 100%;
+    --sidebar-border: 0 0% 20%;   /* #333333 */
+    --sidebar-ring: 0 0% 83.9%;
+  }
+
+  /* Without this, anything that doesn't set an explicit text/background
+   * colour falls back to the browser's UA default (black text), which
+   * is invisible against the dark theme's black background. */
+  body {
+    @apply bg-background text-foreground;
+  }
+}

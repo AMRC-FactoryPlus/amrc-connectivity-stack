@@ -22,37 +22,20 @@ Collect, model and share industrial data with an open Factory+ stack on Kubernet
 
 ```mermaid
 flowchart LR
-    DEV["Devices"]
+    DEV["Devices"] -->|"device protocol"| DRV
     subgraph edge["Edge cluster"]
         DRV["Drivers"] --> EA["Edge Agent"]
     end
     subgraph central["Central cluster"]
-        MQTT["MQTT broker"]
-        DIR["Directory"]
-        CDB["ConfigDB"]
-        AUTH["Auth"]
-        INFLUX[("Historians and InfluxDB")]
-        ADMIN["Admin"]
-        GRAF["Grafana"]
-        I3X["i3X API"]
+        MQTT["MQTT broker"] --> HIST[("InfluxDB history")]
+        CORE["Directory, ConfigDB and Auth"]
+        UI["Admin, Grafana and i3X API"]
+        MQTT -->|"live values"| UI
+        HIST --> UI
     end
-    USERS["Users"]
-    APPS["Applications"]
-
-    DEV -->|"device protocol"| DRV
     EA -->|"Sparkplug B"| MQTT
-    EA -.->|"finds services"| DIR
-    EA -.->|"reads its config"| CDB
-    MQTT -.->|"permissions"| AUTH
-    MQTT --> INFLUX
-    MQTT -->|"live values"| I3X
-    INFLUX --> I3X
-    INFLUX --> GRAF
-    ADMIN --> CDB
-    ADMIN --> I3X
-    USERS --> ADMIN
-    USERS --> GRAF
-    APPS --> I3X
+    EA -.->|"finds services, reads config"| CORE
+    UI --> PEOPLE["People and applications"]
 ```
 
 [How ACS works](docs/concepts/how-acs-works.md) has the full picture, with every service.

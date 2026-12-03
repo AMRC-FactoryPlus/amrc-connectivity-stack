@@ -508,31 +508,50 @@ export function fmt_value (v) {
 }
 
 /**
- * A component's roll-up strip: which of its metrics sent data, per
- * cell. `lists` holds each metric's [[ms, mean, n]] buckets; a cell is
- * marked where any metric has samples, darker as more of them do.
+ * A component's strip, shaded by its share of its device's data. `mine`
+ * holds the [[ms, mean, n]] buckets of each of the component's metrics,
+ * `all` those of every metric on its device, and `step` is the bucket
+ * size in ms. A cell is marked where the component's metrics have
+ * samples. Its share is the component's samples in its busiest bucket
+ * there over the device's busiest bucket in [from, to), so a component
+ * that sends most of its device's data is dark, one that sends a little
+ * is faint, and the device's own rate does not matter. Taking the
+ * busiest bucket per cell, rather than the sum, keeps cells that happen
+ * to hold two buckets from looking twice as busy.
  * Cells are `cell` px over [from, to) drawn `width` px wide from `x`.
- * Each: { x, w, k (metrics with data), colour }.
+ * Each: { x, w, share, colour }.
  */
-export function group_cells (lists, { from, to, x = 0, width, cell = 6, rgb = '109,40,217' }) {
-    const total = lists?.length ?? 0
-    if (!total || !(to > from) || !(width > 0)) return []
+export function weighted_cells (mine, all, { from, to, step = 0, x = 0, width, cell = 6, rgb = '109,40,217' }) {
+    if (!mine?.length || !(to > from) || !(width > 0)) return []
     const bins = Math.max(1, Math.floor(width / cell))
     const span = to - from
-    const hit = Array.from({ length: bins }, () => new Set())
-    lists.forEach((pts, i) => {
-        for (const p of pts ?? []) {
-            const [t, , n] = p
-            if (t < from || t >= to || !(n > 0)) continue
-            hit[Math.min(bins - 1, Math.floor(((t - from) / span) * bins))].add(i)
+    const len = Math.max(1, step)
+    const totals = lists => {
+        const out = new Map()
+        for (const pts of lists ?? []) {
+            for (const [t, , n] of pts ?? []) {
+                if (!(n > 0) || t + len <= from || t >= to) continue
+                out.set(t, (out.get(t) ?? 0) + n)
+            }
         }
-    })
+        return out
+    }
+    const own = totals(mine)
+    if (!own.size) return []
+    let peak = 0
+    for (const n of totals(all).values()) peak = Math.max(peak, n)
+    for (const n of own.values()) peak = Math.max(peak, n)
+    const bin = t => Math.min(bins - 1, Math.max(0, Math.floor(((t - from) / span) * bins)))
+    const best = new Float64Array(bins)
+    for (const [t, n] of own) {
+        for (let i = bin(t), end = bin(t + len - 1); i <= end; i++) best[i] = Math.max(best[i], n / peak)
+    }
     const out = []
     const w = width / bins
-    hit.forEach((set, b) => {
-        if (!set.size) return
-        const a = 0.3 + 0.55 * (set.size / total)
-        out.push({ x: x + b * w, w: Math.max(1, w - 1), k: set.size, colour: `rgba(${rgb},${a.toFixed(2)})` })
+    best.forEach((share, b) => {
+        if (!(share > 0)) return
+        const a = 0.15 + 0.75 * Math.sqrt(share)
+        out.push({ x: x + b * w, w: Math.max(1, w - 1), share, colour: `rgba(${rgb},${a.toFixed(2)})` })
     })
     return out
 }

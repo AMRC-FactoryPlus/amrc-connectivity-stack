@@ -127,13 +127,13 @@
             <div class="relative shrink-0"
                  :class="row.index === selectedIndex ? 'bg-[rgba(59,130,246,0.07)]' : 'group-hover:bg-[rgba(51,51,51,0.04)]'"
                  :style="{ width: `${range.width}px` }">
-              <!-- Data arrived: a device, or every device under a closed level. -->
+              <!-- Data arrived: a device, or every device under a level. -->
               <template v-if="stripOf(row)">
                 <span v-for="c in stripOf(row)" :key="c.x" class="pointer-events-none absolute"
                       :class="row.kind === 'device' ? 'top-[9px] h-2.5' : 'top-[11px] h-1.5'"
                       :style="{ left: `${c.x}px`, width: `${c.w}px`, background: c.colour }"></span>
               </template>
-              <!-- A component: which of its metrics sent data, per cell. -->
+              <!-- A component: when it sent data, darker for a bigger share of its device's data. -->
               <template v-else-if="groupOf(row)">
                 <span v-for="c in groupOf(row)" :key="c.x" class="pointer-events-none absolute top-[11px] h-1.5"
                       :style="{ left: `${c.x}px`, width: `${c.w}px`, background: c.colour }"></span>
@@ -239,12 +239,13 @@ import { LIMITS, series_key } from '@/lib/datasets/series.js'
 import {
   ROW_H, TREE_PINS, CHILD_PAGE_SIZE, PIN_CONFIRM, PIN_MAX, metrics_under, find_path, reveal_plan, build_hierarchy, tree_rows, visible_range, sticky_rows, jump_offset,
   ancestor_indexes, subtree_end, devices_under, metric_chartable, metric_pinnable, line_path, fmt_value,
-  filter_tree, device_groups, group_cells, state_bands, NOW_AT,
+  filter_tree, device_groups, weighted_cells, state_bands, NOW_AT,
 } from '@/lib/datasets/tree.js'
 import { live_badge } from '@/components/Datasets/page/page-logic.js'
 import { usePins, pinned_entries, stale_pins } from '@/components/Datasets/page/usePins.js'
 import { useTextStates } from '@/components/Datasets/page/useTextStates.js'
 import { useChartSeries } from '@/components/Datasets/page/useChartSeries.js'
+import { useMetricCounts, COUNT_MAX } from '@/components/Datasets/tree/useMetricCounts.js'
 import TimelineToolbar from '@/components/Datasets/timeline/TimelineToolbar.vue'
 import { useTimelineData } from '@/components/Datasets/timeline/useTimelineData.js'
 import TreeRowLabel from '@/components/Datasets/tree/TreeRowLabel.vue'
@@ -609,15 +610,16 @@ watch(frame, el => {
 }, { flush: 'post' })
 
 /* ------------------------------------------------------------------
- * Data arrived: a device lane, or a closed level's devices summed.
- * useTimelineData takes the timeline's row kinds, so a closed level
+ * Data arrived: a device lane, or a level's devices summed, open or
+ * closed.
+ * useTimelineData takes the timeline's row kinds, so a level
  * is passed as equipment.
  * ------------------------------------------------------------------ */
 
 const levelDevices = computed(() => {
   const out = {}
   for (const r of shownRows.value) {
-    if (r.kind !== 'level' || r.open) continue
+    if (r.kind !== 'level') continue
     const list = devices_under(r.node, STRIP_DEVICES + 1)
     if (list.length && list.length <= STRIP_DEVICES) out[r.id] = list.map(device => ({ device }))
   }
@@ -632,7 +634,7 @@ const data = useTimelineData({ zoom, range, xWindow, rows: stripRows, eqDevices:
 
 function stripOf (row) {
   if (row.kind === 'device') return data.deviceCells(row.device)
-  if (row.kind === 'level' && !row.open && levelDevices.value[row.id]) return data.equipmentCells(row.id)
+  if (row.kind === 'level' && levelDevices.value[row.id]) return data.equipmentCells(row.id)
   return null
 }
 
@@ -769,48 +771,53 @@ const lines = computed(() => {
 })
 const lineOf = row => charts(row) ? lines.value[keyOf(row)] ?? null : null
 
-/* A component's roll-up: which of its metrics sent data in each cell,
- * from the sample counts Data Access returns with bucket means. One
- * request covers the components on screen, up to its metric limit. */
+/* A component's strip: when its metrics sent data, shaded by its share
+ * of everything its device sent (weighted_cells), from the sample
+ * counts Data Access returns with bucket means. Every chartable metric
+ * of each open device with a component on screen is read, so the share
+ * is of the whole device, at any depth. */
 const GROUP_CELL = 6
-const groupMembers = computed(() => {
+const deviceNodes = computed(() => {
+  const out = new Map()
+  for (const r of rows.value) if (r.kind === 'device' && r.open) out.set(r.device, r.node)
+  return out
+})
+const countDevices = computed(() => {
+  const out = []
+  for (const r of onScreen.value) {
+    if (r.kind === 'component' && deviceNodes.value.has(r.device) && !out.includes(r.device)) out.push(r.device)
+  }
+  return out
+})
+const deviceKeys = computed(() => {
   const out = {}
   let n = 0
-  for (const r of onScreen.value) {
-    if (r.kind !== 'component' || n >= LIMITS.mean) continue
-    const list = metrics_under(r.node, LIMITS.mean - n, { lines: true })
-    if (!list.length) continue
-    out[r.id] = list.map(m => series_key(m.device, m.path))
+  for (const d of countDevices.value) {
+    if (n >= COUNT_MAX) break
+    const list = metrics_under(deviceNodes.value.get(d), COUNT_MAX - n, { lines: true })
+    out[d] = list
     n += list.length
   }
   return out
 })
-const groupEntries = computed(() => {
-  const seen = new Set()
-  const out = []
+const countEntries = computed(() => Object.values(deviceKeys.value).flat()
+  .map(m => ({ device: m.device, path: m.path, type: m.type })))
+const counts = useMetricCounts(countEntries, viewRange, () => Math.round(trackView.value.w / GROUP_CELL))
+const groupCells = computed(() => {
+  const metrics = counts.data.value.metrics
+  const t = trackView.value
+  const out = {}
+  const pts = m => metrics[series_key(m.device, m.path)] ?? []
   for (const r of onScreen.value) {
-    if (!groupMembers.value[r.id]) continue
-    for (const m of metrics_under(r.node, Infinity, { lines: true })) {
-      const k = series_key(m.device, m.path)
-      if (seen.has(k) || !groupMembers.value[r.id].includes(k)) continue
-      seen.add(k)
-      out.push({ key: k, device: m.device, path: m.path, type: m.type, unit: m.unit, elementId: m.id })
-    }
+    if (r.kind !== 'component' || !deviceKeys.value[r.device]) continue
+    const all = deviceKeys.value[r.device].map(pts)
+    const mine = metrics_under(r.node, Infinity, { lines: true }).map(pts)
+    const cells = weighted_cells(mine, all, { from: t.from, to: t.to, step: counts.step(), x: t.x, width: t.w, cell: GROUP_CELL })
+    if (cells.length) out[r.id] = cells
   }
   return out
 })
-const groups = useChartSeries(SOURCE, groupEntries, {
-  view: viewRange, width: () => Math.max(30, Math.round(trackView.value.w / GROUP_CELL)), stream: false,
-})
-function groupOf (row) {
-  if (row.kind !== 'component') return null
-  const keys = groupMembers.value[row.id]
-  const s = groups.series.value
-  if (!keys || !s) return null
-  const t = trackView.value
-  const cells = group_cells(keys.map(k => s.metrics[k]?.points ?? []), { from: t.from, to: t.to, x: t.x, width: t.w, cell: GROUP_CELL })
-  return cells.length ? cells : null
-}
+const groupOf = row => row.kind === 'component' ? groupCells.value[row.id] ?? null : null
 
 /* Text metrics on screen draw their values as states, from i3X. */
 const textOnScreen = computed(() => onScreen.value.filter(isText).slice(0, LIMITS.mean))

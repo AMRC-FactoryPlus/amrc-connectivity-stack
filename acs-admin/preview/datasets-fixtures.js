@@ -145,6 +145,14 @@ function value (d, path, t) {
 const ms = v => typeof v === 'number' ? v : Date.parse(v)
 const iso = t => new Date(t).toISOString()
 
+// Samples each fake metric sends every 10 s, 1 to 12, so the Tree
+// view's component strips shade differently.
+function rate (metric) {
+  let h = 0
+  for (const c of String(metric)) h = (h * 31 + c.charCodeAt(0)) >>> 0
+  return 1 + h % 12
+}
+
 function series (body) {
   const every = body.every ?? '5m'
   const from = ms(body.from), to = ms(body.to)
@@ -184,7 +192,7 @@ function series (body) {
         .map(t => {
           const mid = t + width(t) * 500
           const v = value(d, e.metric, Math.min(mid, Date.now()))
-          return [t, typeof v === 'boolean' ? +v : v, 1]
+          return [t, typeof v === 'boolean' ? +v : v, Math.max(1, Math.round(rate(e.metric) * width(t) / 10))]
         }),
     })
   }

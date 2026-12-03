@@ -13,7 +13,7 @@ import {
   build_hierarchy, object_children, tree_rows, sticky_rows, jump_offset, ancestor_indexes, visible_range, subtree_end,
   devices_under, metric_chartable, line_path, fmt_value, ROW_H, CHILD_PAGE_SIZE, CHILD_PAGE_SLACK,
   metrics_under, search_tree, find_path, reveal_plan, matches_query, query_words,
-  filter_tree, level_name, metric_pinnable, group_cells, device_groups, state_bands, state_colour,
+  filter_tree, level_name, metric_pinnable, weighted_cells, device_groups, state_bands, state_colour,
 } from '../src/lib/datasets/tree.js'
 import { i3x_leaf_id } from '../src/lib/datasets/series.js'
 
@@ -370,24 +370,45 @@ describe('revealing a node', () => {
   })
 })
 
-describe('a component roll-up', () => {
+describe('a component strip weighted by its device', () => {
   const H = 3600e3
 
-  it('marks a cell where any metric has samples, darker as more do', () => {
-    const a = [[0, 1, 5], [2 * H, 1, 0]]
-    const b = [[0, 2, 1], [3 * H, 2, 4]]
-    const cells = group_cells([a, b], { from: 0, to: 4 * H, width: 40, cell: 10 })
-    expect(cells.map(c => [c.x, c.k])).toEqual([[0, 2], [30, 1]])
-    expect(cells[0].colour).toBe('rgba(109,40,217,0.85)')
+  it('shades each cell by the component\'s share of the device\'s busiest bucket', () => {
+    const mine = [[[0, 1, 10], [2 * H, 1, 40]]]
+    const other = [[[0, 2, 60], [H, 2, 5]]]
+    const cells = weighted_cells(mine, [...mine, ...other], { from: 0, to: 4 * H, step: H, width: 40, cell: 10 })
+    // The device's busiest bucket is 70 samples, at 0.
+    expect(cells.map(c => [c.x, +c.share.toFixed(3)])).toEqual([[0, 0.143], [20, 0.571]])
+    expect(cells[1].colour).toBe('rgba(109,40,217,0.72)')
   })
 
-  it('draws nothing without metrics or width', () => {
-    expect(group_cells([], { from: 0, to: 1, width: 10 })).toEqual([])
-    expect(group_cells([[[0, 1, 1]]], { from: 0, to: 1, width: 0 })).toEqual([])
+  it('is darkest for a component that sends all of its device\'s data', () => {
+    const mine = [[[0, 1, 3]]]
+    const [c] = weighted_cells(mine, mine, { from: 0, to: H, step: H, width: 10, cell: 10 })
+    expect(c.share).toBe(1)
+    expect(c.colour).toBe('rgba(109,40,217,0.90)')
+  })
+
+  it('takes the busiest bucket in a cell, not the sum', () => {
+    const mine = [[[0, 1, 4], [H / 2, 1, 4]]]
+    const cells = weighted_cells(mine, mine, { from: 0, to: 2 * H, step: H / 2, width: 10, cell: 10 })
+    expect(cells.map(c => c.share)).toEqual([1])
+  })
+
+  it('spreads a bucket wider than a cell over every cell it covers', () => {
+    const mine = [[[0, 1, 1]]]
+    const cells = weighted_cells(mine, mine, { from: 0, to: 2 * H, step: H, width: 40, cell: 10 })
+    expect(cells.map(c => c.x)).toEqual([0, 10])
+  })
+
+  it('draws nothing without samples, metrics or width', () => {
+    expect(weighted_cells([], [], { from: 0, to: 1, width: 10 })).toEqual([])
+    expect(weighted_cells([[[0, 1, 0]]], [], { from: 0, to: 1, width: 10 })).toEqual([])
+    expect(weighted_cells([[[0, 1, 1]]], [], { from: 0, to: 1, width: 0 })).toEqual([])
   })
 
   it('offsets cells by the start of the track in view', () => {
-    expect(group_cells([[[0, 1, 1]]], { from: 0, to: 10, x: 100, width: 10, cell: 10 })[0].x).toBe(100)
+    expect(weighted_cells([[[0, 1, 1]]], [], { from: 0, to: 10, x: 100, width: 10, cell: 10 })[0].x).toBe(100)
   })
 })
 

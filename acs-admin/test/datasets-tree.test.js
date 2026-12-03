@@ -13,9 +13,9 @@ import {
   build_hierarchy, object_children, tree_rows, sticky_rows, jump_offset, ancestor_indexes, visible_range, subtree_end,
   devices_under, metric_chartable, line_path, fmt_value, ROW_H, CHILD_PAGE_SIZE, CHILD_PAGE_SLACK,
   metrics_under, search_tree, find_path, reveal_plan, matches_query, query_words,
+  filter_tree, level_name, metric_pinnable, group_cells, device_groups, state_bands, state_colour,
 } from '../src/lib/datasets/tree.js'
 import { i3x_leaf_id } from '../src/lib/datasets/series.js'
-import { NO_PATH } from '../src/lib/datasets/i3x-devices.js'
 
 const DEV1 = 'aaaaaaaa-0000-4000-8000-000000000001'
 const DEV2 = 'aaaaaaaa-0000-4000-8000-000000000002'
@@ -51,7 +51,7 @@ describe('the hierarchy', () => {
   const roots = build_hierarchy(LEVELS, DEVICES)
 
   it('nests levels by parent, sorting names as numbers', () => {
-    expect(roots.map(r => r.name)).toEqual(['Example Engineering', NO_PATH])
+    expect(roots.map(r => r.name)).toEqual(['Example Engineering'])
     const north = roots[0].children.find(c => c.name === 'North works')
     expect(north.children.map(c => c.name)).toEqual(['Cell 9', 'Cell 10'])
   })
@@ -67,9 +67,9 @@ describe('the hierarchy', () => {
     expect(south.children.map(c => c.device)).toEqual([DEV2])
   })
 
-  it('puts devices with no path last', () => {
-    expect(roots[1].unplaced).toBe(true)
-    expect(roots[1].children.map(c => c.device)).toEqual([DEV3])
+  it('leaves out devices with no place in the hierarchy', () => {
+    expect(roots).toHaveLength(1)
+    expect(search_tree(roots, 'Loose meter')).toEqual([])
   })
 
   it('lists levels before devices', () => {
@@ -114,7 +114,7 @@ describe('rows', () => {
 
   it('shows only roots while everything is closed', () => {
     const rows = tree_rows(roots)
-    expect(rows.map(r => r.name)).toEqual(['Example Engineering', NO_PATH])
+    expect(rows.map(r => r.name)).toEqual(['Example Engineering'])
     expect(rows[0].count).toBe(2)
     expect(rows[0].open).toBe(false)
   })
@@ -243,16 +243,73 @@ describe('latest values', () => {
 describe('pinning a level or device', () => {
   const roots = build_hierarchy(LEVELS, DEVICES)
 
-  it('takes every metric with a line under it', () => {
-    // Load is not recorded and Program is text, so only Speed has a line.
-    expect(metrics_under(roots[0]).map(m => m.path)).toEqual(['Spindle/Speed'])
-    expect(metrics_under(roots[1])).toEqual([])
+  it('takes every recorded metric under it, text too', () => {
+    // Load is not recorded. Program is text, which draws as states.
+    expect(metrics_under(roots[0]).map(m => m.path)).toEqual(['Spindle/Speed', 'Program'])
+    const south = roots[0].children.find(c => c.name === 'South works')
+    expect(metrics_under(south)).toEqual([])
+  })
+
+  it('takes only metrics with a line when asked', () => {
+    expect(metrics_under(roots[0], Infinity, { lines: true }).map(m => m.path)).toEqual(['Spindle/Speed'])
+  })
+
+  it('pins recorded metrics of any type', () => {
+    const [speed, load] = object_children(ORIGIN, DEV1)[0].children
+    const program = object_children(ORIGIN, DEV1)[1]
+    expect([speed, load, program].map(metric_pinnable)).toEqual([true, false, true])
   })
 
   it('stops at the cap', () => {
     const many = { Schema_UUID: 's', ...Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`M${i}`, { Sparkplug_Type: 'Double' }])) }
     const r = build_hierarchy([], [{ uuid: DEV1, name: 'D', path: ['A'], originMap: many }])
     expect(metrics_under(r[0], 4)).toHaveLength(4)
+  })
+})
+
+describe('the filter box', () => {
+  const roots = build_hierarchy(LEVELS, DEVICES)
+  const names = f => tree_rows(roots, { filter: f }).map(r => r.name)
+
+  it('is off for blank text', () => {
+    expect(filter_tree(roots, '  ')).toBe(null)
+  })
+
+  it('shows a match with its ancestors open, and nothing else', () => {
+    const f = filter_tree(roots, 'cnc')
+    expect(f.count).toBe(1)
+    expect(names(f)).toEqual(['Example Engineering', 'North works', 'Cell 9', 'CNC-05'])
+  })
+
+  it('keeps what is under a match, closed until opened', () => {
+    const f = filter_tree(roots, 'cell 9')
+    expect(names(f)).toEqual(['Example Engineering', 'North works', 'Cell 9'])
+    const rows = tree_rows(roots, { filter: f, is_open: id => id === 'cell9' })
+    expect(rows.map(r => r.name)).toContain('CNC-05')
+  })
+
+  it('finds metrics inside devices, ignoring case', () => {
+    const f = filter_tree(roots, 'SPEED')
+    expect(names(f)).toEqual(['Example Engineering', 'North works', 'Cell 9', 'CNC-05', 'Spindle', 'Speed'])
+  })
+
+  it('matches an element ID as typed', () => {
+    expect(filter_tree(roots, 'cell10').count).toBe(1)
+  })
+
+  it('shows nothing when nothing matches', () => {
+    expect(names(filter_tree(roots, 'nothing like this'))).toEqual([])
+  })
+
+  it('counts the children it shows', () => {
+    const rows = tree_rows(roots, { filter: filter_tree(roots, 'cnc') })
+    expect(rows.find(r => r.name === 'North works').count).toBe(1)
+  })
+})
+
+describe('level names', () => {
+  it('follows ISA-95 by depth', () => {
+    expect([0, 1, 2, 3, 4, 5].map(level_name)).toEqual(['Enterprise', 'Site', 'Area', 'Work Center', 'Work Unit', null])
   })
 })
 
@@ -310,5 +367,58 @@ describe('revealing a node', () => {
     const id = search_tree(roots, 'speed')[0].id
     expect(find_path(roots, id).map(n => n.name)).toEqual(['Example Engineering', 'North works', 'Cell 9', 'CNC-05', 'Spindle'])
     expect(find_path(roots, 'nowhere')).toBe(null)
+  })
+})
+
+describe('a component roll-up', () => {
+  const H = 3600e3
+
+  it('marks a cell where any metric has samples, darker as more do', () => {
+    const a = [[0, 1, 5], [2 * H, 1, 0]]
+    const b = [[0, 2, 1], [3 * H, 2, 4]]
+    const cells = group_cells([a, b], { from: 0, to: 4 * H, width: 40, cell: 10 })
+    expect(cells.map(c => [c.x, c.k])).toEqual([[0, 2], [30, 1]])
+    expect(cells[0].colour).toBe('rgba(109,40,217,0.85)')
+  })
+
+  it('draws nothing without metrics or width', () => {
+    expect(group_cells([], { from: 0, to: 1, width: 10 })).toEqual([])
+    expect(group_cells([[[0, 1, 1]]], { from: 0, to: 1, width: 0 })).toEqual([])
+  })
+
+  it('offsets cells by the start of the track in view', () => {
+    expect(group_cells([[[0, 1, 1]]], { from: 0, to: 10, x: 100, width: 10, cell: 10 })[0].x).toBe(100)
+  })
+})
+
+describe('device groups', () => {
+  it('spans an open device and the rows under it', () => {
+    const roots = build_hierarchy(LEVELS, DEVICES)
+    const rows = tree_rows(roots, { is_open: open_all })
+    const g = device_groups(rows)
+    const cnc = rows.findIndex(r => r.name === 'CNC-05')
+    expect(g).toEqual([{ id: DEV1, first: cnc, end: cnc + 5 }])
+  })
+})
+
+describe('text states', () => {
+  it('holds each value until the next, and the last until the end', () => {
+    const b = state_bands([[0, 'Idle'], [40, 'Run'], [70, 'Idle']], { from: 0, to: 100, end: 90, width: 100 })
+    expect(b.map(x => [x.x, x.w, x.label])).toEqual([[0, 40, 'Idle'], [40, 30, 'Run'], [70, 20, 'Idle']])
+  })
+
+  it('starts with the value held before the view', () => {
+    const b = state_bands([[-50, 'Run'], [20, 'Stop']], { from: 0, to: 100, width: 100 })
+    expect(b.map(x => [x.x, x.label])).toEqual([[0, 'Run'], [20, 'Stop']])
+  })
+
+  it('joins a repeated value into one band', () => {
+    const b = state_bands([[0, 'A'], [10, 'A'], [20, 'B']], { from: 0, to: 30, width: 30 })
+    expect(b.map(x => [x.w, x.label])).toEqual([[20, 'A'], [10, 'B']])
+  })
+
+  it('keeps one colour per value', () => {
+    expect(state_colour('Run')).toBe(state_colour('Run'))
+    expect(state_bands([], { from: 0, to: 1, width: 1 })).toEqual([])
   })
 })

@@ -60,7 +60,6 @@ import DatasetPage from '@pages/Datasets/DatasetPage.vue';
 import DatasetBuilder from '@pages/Datasets/DatasetBuilder.vue';
 import DatasetCompare from '@pages/Datasets/DatasetCompare.vue';
 import DatasetAddons from '@pages/Datasets/AddonsPage.vue';
-import PinnedData from '@pages/Datasets/PinnedData.vue';
 import { load_login, save_login } from '@/lib/saved-login.js';
 import { oidc_session } from '@/lib/oidc.js';
 
@@ -88,13 +87,10 @@ const routes = [
     },
   },
   {
+    /* The Data Explorer replaced the i3X Explorer page. Old links
+     * (?object=<elementId>) open the tree at the object. */
     path: '/explorer',
-    component: () => import('@pages/Explorer/Explorer.vue'),
-    meta: {
-      section: 'explorer',
-      name: 'Explorer',
-      icon: 'compass',
-    },
+    redirect: to => ({ path: '/datasets', query: to.query.object ? { select: to.query.object } : {} }),
   },
   {
     /* Loaded on demand: only its page draws the graph. */
@@ -304,8 +300,8 @@ const routes = [
     path: '/datasets',
     component: Datasets,
     meta: {
-      name: 'Datasets',
-      icon: 'database'
+      name: 'Data Explorer',
+      icon: 'compass'
     }
   },
   {
@@ -313,8 +309,8 @@ const routes = [
     component: DatasetBuilder,
     meta: {
       section: 'datasets',
-      name: 'Datasets',
-      icon: 'database'
+      name: 'Data Explorer',
+      icon: 'compass'
     }
   },
   {
@@ -322,8 +318,8 @@ const routes = [
     component: DatasetCompare,
     meta: {
       section: 'datasets',
-      name: 'Datasets',
-      icon: 'database'
+      name: 'Data Explorer',
+      icon: 'compass'
     }
   },
   {
@@ -331,26 +327,22 @@ const routes = [
     component: DatasetAddons,
     meta: {
       section: 'datasets',
-      name: 'Datasets',
-      icon: 'database'
+      name: 'Data Explorer',
+      icon: 'compass'
     }
   },
   {
+    // Pinned metrics open in a sheet on the Data Explorer now.
     path: '/datasets/pinned',
-    component: PinnedData,
-    meta: {
-      section: 'datasets',
-      name: 'Datasets',
-      icon: 'database'
-    }
+    redirect: '/datasets',
   },
   {
     path: '/datasets/:uuid/edit',
     component: DatasetBuilder,
     meta: {
       section: 'datasets',
-      name: 'Datasets',
-      icon: 'database'
+      name: 'Data Explorer',
+      icon: 'compass'
     }
   },
   {
@@ -358,8 +350,8 @@ const routes = [
     component: DatasetPage,
     meta: {
       section: 'datasets',
-      name: 'Datasets',
-      icon: 'database'
+      name: 'Data Explorer',
+      icon: 'compass'
     }
   },
   {

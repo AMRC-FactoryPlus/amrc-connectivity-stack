@@ -73,8 +73,10 @@ export function useChartSeries (record, entries, { view = null, width = 600, str
   const mode = computed(() => live_mode(range.value, every.value, now.value, windowLive.value))
 
   const stray = ref(new Set())
-  const charted = computed(() => (toValue(entries) ?? []).filter(e => !stray.value.has(e.device)).slice(0, LIMITS.mean))
-  const capped = computed(() => Math.max(0, (toValue(entries) ?? []).length - LIMITS.mean))
+  // Text metrics draw as states elsewhere (useTextStates): Data Access averages numbers only.
+  const numeric = computed(() => (toValue(entries) ?? []).filter(e => !e.text))
+  const charted = computed(() => numeric.value.filter(e => !stray.value.has(e.device)).slice(0, LIMITS.mean))
+  const capped = computed(() => Math.max(0, numeric.value.length - LIMITS.mean))
   const means = computed(() => charted.value.map(e => mean_entry(e.device, { path: e.path, type: e.type })))
   const meansKey = computed(() => JSON.stringify(means.value))
   const keys = computed(() => charted.value.map(e => e.key))

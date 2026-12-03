@@ -14,16 +14,17 @@
     Structure is visible to people who can edit this dataset, so the metric list is not available.
   </div>
 
-  <div v-else class="flex flex-wrap items-start gap-4">
+  <div v-else class="flex items-start gap-4" :class="sheet ? 'h-full min-h-0' : 'flex-wrap'">
     <!-- Metric picker. -->
-    <Card class="flex w-full flex-col overflow-hidden md:sticky md:top-4 md:max-h-[calc(100vh-14rem)] md:w-[300px] md:shrink-0">
+    <Card class="flex w-full flex-col overflow-hidden md:w-[300px] md:shrink-0"
+          :class="sheet ? 'h-full' : 'md:sticky md:top-4 md:max-h-[calc(100vh-14rem)]'">
       <div class="border-b border-slate-200 p-3">
         <div class="relative">
           <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-xs text-slate-400" aria-hidden="true"></i>
           <input v-model="query" type="search" aria-label="Search metrics" :placeholder="`Search ${total} metrics...`"
                  class="h-9 w-full rounded-md border border-slate-200 pl-8 pr-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-slate-950"/>
         </div>
-        <div v-if="devices.length && !searching" class="mt-2 flex justify-end gap-3 text-xs">
+        <div v-if="devices.length && !searching && !sheet" class="mt-2 flex justify-end gap-3 text-xs">
           <button type="button" class="text-slate-500 hover:text-slate-900" @click="expandAll">Expand all</button>
           <button type="button" class="text-slate-500 hover:text-slate-900" @click="collapseAll">Collapse all</button>
         </div>
@@ -48,14 +49,15 @@
             </button>
             <label v-else role="treeitem"
                    class="flex items-center gap-2 py-1 pr-3 text-[13px]"
-                   :class="chartable(r.metric.type) ? 'cursor-pointer hover:bg-slate-50' : 'cursor-default text-slate-400'"
+                   :class="canPin(r.metric) ? 'cursor-pointer hover:bg-slate-50' : 'cursor-default text-slate-400'"
                    :style="{ paddingLeft: `${8 + r.depth * 14 + 18}px` }"
                    :title="r.metric.path">
               <input type="checkbox" class="size-3.5 shrink-0 accent-slate-900"
-                     :checked="r.pinned" :disabled="!chartable(r.metric.type)"
+                     :checked="r.pinned" :disabled="!canPin(r.metric)"
                      @change="pins.toggle(r.device, r.metric.path)"/>
               <span class="min-w-0 flex-1 truncate">{{ r.label }}</span>
-              <span v-if="!chartable(r.metric.type)" class="shrink-0 text-xs text-slate-500">Text, not charted</span>
+              <span v-if="!chartable(r.metric.type) && textStates" class="shrink-0 text-xs text-slate-500">Text</span>
+              <span v-else-if="!chartable(r.metric.type)" class="shrink-0 text-xs text-slate-500">Text, not charted</span>
               <span v-else-if="r.metric.unit" class="shrink-0 text-xs text-slate-400">{{ r.metric.unit }}</span>
             </label>
           </template>
@@ -71,8 +73,8 @@
     </Card>
 
     <!-- Charts. -->
-    <div ref="chartsEl" class="flex min-w-0 flex-[1_1_520px] flex-col gap-3">
-      <div class="flex flex-wrap items-start justify-between gap-3">
+    <div ref="chartsEl" class="flex min-w-0 flex-[1_1_520px] flex-col gap-3" :class="sheet && 'h-full min-h-0'">
+      <div v-if="!sheet" class="flex flex-wrap items-start justify-between gap-3">
         <div class="min-w-0">
           <div class="flex items-center gap-2 font-semibold">
             {{ heading }}
@@ -107,13 +109,16 @@
         Pin metrics on the left to chart them here.
       </Card>
 
-      <div v-if="entries.length" class="flex flex-wrap items-center gap-2">
+      <div v-if="entries.length" class="flex shrink-0 flex-wrap items-center gap-2">
         <TimelineToolbar :zoom="labels.zoom ?? ''" :label="labels.label" :date-value="labels.dateValue" :now="data.now.value"
                          :fine="true" :step-text="stepText"
                          @go="t => setView(go_view(base, t, maxTo))"
                          @step="d => setView(step_view(base, d, maxTo))"
                          @zoom="setZoom"/>
-        <Button v-if="takesLive && !at_now(current, nowMs, stepMs)" size="sm" variant="outline" class="ml-auto" @click="backToNow">
+        <label v-if="sheet" class="ml-auto flex cursor-pointer items-center gap-2 text-sm text-slate-700">
+          <Switch v-model="onlyActive"/>Show only active
+        </label>
+        <Button v-if="takesLive && !at_now(current, nowMs, stepMs)" size="sm" variant="outline" :class="!sheet && 'ml-auto'" @click="backToNow">
           <i class="fa-solid fa-forward-step mr-2"></i>Back to now
         </Button>
         <Button v-else-if="!takesLive && !wholeWindow" size="sm" variant="outline" class="ml-auto" @click="wholeWindowAgain">
@@ -121,8 +126,12 @@
         </Button>
       </div>
 
-      <Card v-if="entries.length" ref="chartCard" class="relative touch-pan-y select-none overflow-hidden"
-            :class="dragging ? 'cursor-grabbing' : 'cursor-grab'"
+      <p v-if="sheet && entries.length && !shownEntries.length" class="rounded-md border border-slate-200 px-4 py-8 text-center text-sm text-slate-500">
+        None of the pinned metrics has data in this view. Turn off Show only active to see them all.
+      </p>
+
+      <Card v-if="shownEntries.length" ref="chartCard" class="relative touch-pan-y select-none"
+            :class="[dragging ? 'cursor-grabbing' : 'cursor-grab', sheet ? 'min-h-0 flex-1 overflow-y-auto' : 'overflow-hidden']"
             @pointerdown="startDrag" @wheel="onWheel">
         <!-- While dragging: the range that will be in view. -->
         <div v-if="dragTip" class="pointer-events-none absolute z-30 whitespace-nowrap rounded bg-slate-900 px-2 py-1 text-xs text-white shadow"
@@ -130,7 +139,7 @@
           {{ dragText }}
         </div>
         <!-- Shared time axis. Drag or scroll sideways to move along it. -->
-        <div class="grid grid-cols-[200px_minmax(0,1fr)_32px] border-b border-slate-200">
+        <div class="sticky top-0 z-20 grid grid-cols-[200px_minmax(0,1fr)_32px] border-b border-slate-200 bg-white">
           <div></div>
           <div class="relative h-7 text-[11px] text-slate-500">
             <span v-if="future" class="pointer-events-none absolute inset-y-0 right-0" :style="{ left: `${future.frac * 100}%`, background: FUTURE_HATCH }"></span>
@@ -140,7 +149,7 @@
           <div></div>
         </div>
 
-        <div v-for="e in entries" :key="e.key"
+        <div v-for="e in shownEntries" :key="e.key"
              class="grid h-[72px] grid-cols-[200px_minmax(0,1fr)_32px] items-center border-b border-slate-100 last:border-b-0">
           <div class="min-w-0 px-3">
             <div class="truncate text-[13px] font-semibold" :title="e.path">{{ e.label }}</div>
@@ -154,7 +163,17 @@
               <span class="pointer-events-none absolute inset-y-0 right-0" :style="{ left: `${future.frac * 100}%`, background: FUTURE_HATCH }"></span>
               <span class="pointer-events-none absolute inset-y-0 z-10 w-px bg-slate-900" :style="{ left: `${future.frac * 100}%` }" title="Now"></span>
             </template>
-            <Skeleton v-if="!series && data.loading.value" class="absolute inset-x-0 top-1/2 h-4 -translate-y-1/2"/>
+            <!-- Text: each value as a band until the next. -->
+            <template v-if="e.text">
+              <div v-if="bandsOf(e).length" class="absolute inset-x-0 top-1/2 h-6 -translate-y-1/2">
+                <span v-for="b in bandsOf(e)" :key="b.x" class="absolute inset-y-0 overflow-hidden whitespace-nowrap border-l border-white px-1.5 text-[11px] leading-6 text-white"
+                      :style="{ left: `${b.x}%`, width: `${b.w}%`, background: b.colour }" :title="b.label">{{ b.label }}</span>
+              </div>
+              <div v-else class="absolute inset-0 flex items-center text-xs text-slate-400">
+                {{ textStates.points(e.elementId) ? 'No data in this view' : 'Loading' }}
+              </div>
+            </template>
+            <Skeleton v-else-if="!series && data.loading.value" class="absolute inset-x-0 top-1/2 h-4 -translate-y-1/2"/>
             <div v-else-if="series && !shown[e.key]?.rows.length" class="absolute inset-0 flex items-center text-xs text-slate-400">
               {{ data.loading.value ? 'Loading' : 'No data in this view' }}
             </div>
@@ -182,6 +201,9 @@ import streamSaver from '@/lib/stream-saver.js'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { Switch } from '@/components/ui/switch'
+import { state_bands } from '@/lib/datasets/tree.js'
+import { useTextStates } from './useTextStates.js'
 import { useDatasetsStore } from '@store/useDatasetsStore.js'
 import { useServiceClientStore } from '@store/serviceClientStore.js'
 import { fmt_window, fmt_time, fmt_duration } from '@/lib/datasets/model.js'
@@ -199,6 +221,12 @@ const props = defineProps({
   record: { type: Object, required: true },
   resolved: { type: Object, required: true },
   downloading: { type: Boolean, default: false },
+  // In the Tree view's pinned sheet: no heading, Clear pins or Expand
+  // all, a Show only active switch, and the panel scrolls inside.
+  sheet: { type: Boolean, default: false },
+  // Where to start: { zoom, centre, follow } from the Tree view, so the
+  // sheet shows the time and scale the timeline did.
+  start: { type: Object, default: null },
 })
 defineEmits(['download'])
 
@@ -240,6 +268,10 @@ function expandAll () {
 function collapseAll () {
   opened.value = new Map(metric_tree_keys(devices.value).map(k => [k, false]))
 }
+
+// The Tree view's pins chart text as states; a dataset's do not yet.
+const textOn = computed(() => !!props.record.pins)
+const canPin = m => chartable(m.type) || (textOn.value && m.type != null)
 
 // Each chart is the charts column less its label and unpin columns.
 const LABEL_PX = 200 + 32
@@ -291,6 +323,36 @@ const current = computed(() => {
   return clamp_view({ from: p.centre - span.value / 2, to: p.centre + span.value / 2 }, maxTo.value)
 })
 watch(current, v => { viewRef.value = v }, { immediate: true, flush: 'sync' })
+
+// Start where the Tree view was: its zoom, and now or its centre.
+if (props.start?.zoom in CHART_ZOOMS) {
+  zoomSel.value = props.start.zoom
+  pos.value = props.start.follow ? { follow: true } : { centre: props.start.centre }
+}
+
+/* Text metrics: their values from i3X history, as bands. */
+const textStates = textOn.value
+  ? useTextStates(() => entries.value.filter(e => e.text && e.elementId).map(e => e.elementId), () => current.value)
+  : null
+function bandsOf (e) {
+  const pts = textStates?.points(e.elementId)
+  if (!pts?.length) return []
+  const { from, to } = current.value
+  return state_bands(pts, { from, to, end: nowMs.value, width: 100 })
+}
+
+/* Show only active: hide pinned metrics with nothing in view. Until a
+ * metric's data has loaded it shows. */
+const onlyActive = ref(true)
+function active (e) {
+  if (e.text) {
+    const pts = textStates?.points(e.elementId)
+    return !pts || bandsOf(e).length > 0
+  }
+  if (!series.value) return true
+  return !!shown.value[e.key]?.rows.some(r => r[1] != null)
+}
+const shownEntries = computed(() => props.sheet && onlyActive.value ? entries.value.filter(active) : entries.value)
 // The current view at the zoom's span, for the controls to move.
 const base = computed(() => {
   if (!wholeWindow.value) return current.value

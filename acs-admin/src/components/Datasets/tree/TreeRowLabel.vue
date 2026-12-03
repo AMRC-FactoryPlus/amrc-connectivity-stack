@@ -4,7 +4,8 @@
 
 <!-- One row of the Tree view's names column, drawn as the i3X Explorer
      draws a tree row (TreeNode.tsx and index.css there): indent guides,
-     chevron, cube or activity icon, name and count pill, 28 px high.
+     chevron, an icon for the ISA-95 level, device, component or metric,
+     name and count pill, 28 px high.
      Hovering shows Pin (metrics), Manage access (levels and devices)
      and Copy element ID. A metric row also shows its latest value. -->
 <template>
@@ -25,14 +26,14 @@
          :aria-selected="selected" :title="title"
          class="relative flex h-7 min-w-0 flex-1 cursor-pointer select-none items-center gap-2 rounded-md pr-2"
          :class="selected
-           ? 'bg-[rgba(59,130,246,0.15)] text-[#3b82f6] shadow-[inset_2px_0_0_#3b82f6]'
+           ? 'bg-[rgba(59,130,246,0.15)] text-[#3b82f6] shadow-[inset_2px_0_0_#3b82f6] outline outline-1 -outline-offset-1 outline-[rgba(59,130,246,0.55)]'
            : held ? 'text-[#333] hover:bg-[rgba(51,51,51,0.06)]' : 'text-[#333] group-hover:bg-[rgba(51,51,51,0.06)]'"
          :style="{ paddingLeft: `${row.depth * INDENT + 8}px` }"
          @click="emit('activate', row)">
       <span class="flex w-4 shrink-0 items-center justify-center text-[#6b7280]">
         <TreeIcon v-if="row.expandable" name="chevron" class="transition-transform duration-150" :class="row.open && 'rotate-90'"/>
       </span>
-      <TreeIcon :name="row.kind === 'metric' ? 'activity' : 'cube'" class="shrink-0" :style="{ color: iconColour }"/>
+      <TreeIcon :name="icon" class="shrink-0" :style="{ color: iconColour }"/>
       <span class="min-w-0 flex-1 truncate text-sm" :class="component && !selected && 'text-[#6d28d9]'">{{ row.name }}</span>
 
       <template v-if="!held">
@@ -69,7 +70,7 @@
 
 <script setup>
 import { computed } from 'vue'
-import { ROW_H, INDENT, GUIDE_X } from '@/lib/datasets/tree.js'
+import { ROW_H, INDENT, GUIDE_X, row_icon, level_name } from '@/lib/datasets/tree.js'
 import TreeIcon from './TreeIcon.vue'
 
 const props = defineProps({
@@ -97,9 +98,12 @@ const emit = defineEmits(['activate', 'pin', 'access', 'copy', 'more'])
 
 const component = computed(() => props.row.kind === 'component')
 const iconColour = computed(() => component.value ? '#6d28d9' : props.row.kind === 'metric' ? '#8b5cf6' : '#64748b')
+const icon = computed(() => row_icon(props.row.node, props.row.depth))
 const title = computed(() => {
   if (props.held) return `Jump to ${props.row.name}`
   if (component.value) return `Component: ${props.row.name}`
+  if (props.row.kind === 'level' && level_name(props.row.depth)) return `${level_name(props.row.depth)}: ${props.row.name}`
+  if (props.row.kind === 'device') return `Device: ${props.row.name}`
   if (props.row.kind === 'metric' && props.row.node?.recorded === false) return `${props.row.name}: not recorded to the historian`
   return props.row.name
 })

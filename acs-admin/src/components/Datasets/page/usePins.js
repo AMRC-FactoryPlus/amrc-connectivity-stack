@@ -89,7 +89,8 @@ export function useDatasetPins (record, resolved, byUuid = null) {
   const pins = usePins(() => toValue(record)?.pins ?? toValue(record)?.uuid)
   // The dataset's devices, or null when the structure is hidden.
   const devices = computed(() => toValue(record)?.structure ? (toValue(resolved)?.devices ?? []) : null)
-  const entries = computed(() => pinned_entries(pins.keys.value, toValue(byUuid) ?? ds.deviceByUuid, devices.value))
+  // The Tree view's pins keep text metrics, which draw as states.
+  const entries = computed(() => pinned_entries(pins.keys.value, toValue(byUuid) ?? ds.deviceByUuid, devices.value, { text: !!toValue(record)?.pins }))
 
   watch(() => [pins.keys.value, devices.value, ds.ready, toValue(resolved)?.unknown?.length ?? 0], () => {
     // Forget only when every part of the dataset is known.

@@ -205,6 +205,20 @@ export function make_i3x () {
         return { success: true, elementId: id, result: { value: value(leaf.d, leaf.path, t), quality: 'Good', timestamp: iso(t) } }
       }) }
     }
+    if (url === 'v1/objects/history') {
+      // Raw values, one a minute or 300 across the span, whichever is fewer.
+      const from = Date.parse(body.startTime), to = Math.min(Date.parse(body.endTime), Date.now())
+      const step = Math.max(60 * 1000, (to - from) / 300)
+      return { success: true, results: body.elementIds.map(id => {
+        const leaf = leaves.get(id)
+        if (!leaf) return { success: false, elementId: id, responseDetail: { status: 404, detail: 'Not found' } }
+        const values = []
+        for (let t = from; t <= Math.min(to, until(leaf.d)); t += step) {
+          if (active(leaf.d, t)) values.push({ value: value(leaf.d, leaf.path, t), quality: 'Good', timestamp: iso(t) })
+        }
+        return { success: true, elementId: id, result: { values } }
+      }) }
+    }
     if (url === 'v1/subscriptions') return { success: true, result: { subscriptionId: 'preview-sub' } }
     if (url === 'v1/subscriptions/register') {
       body.elementIds.forEach(id => registered.add(id))

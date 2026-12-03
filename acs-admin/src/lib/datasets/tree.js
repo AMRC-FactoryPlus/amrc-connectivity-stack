@@ -13,7 +13,6 @@
  */
 
 import { I3X_METADATA_KEYS, has_children, i3x_id, chartable, y_range } from './series.js'
-import { NO_PATH } from './i3x-devices.js'
 
 // Every row is the same height, as in the i3X Explorer.
 export const ROW_H = 28
@@ -38,6 +37,9 @@ export const PIN_MAX = 1000
 // Results the search lists, as in the i3X Explorer.
 export const SEARCH_MAX = 50
 
+/* A level made from a ConfigDB path has no i3X elementId to match. */
+const real_id = n => n.synthetic ? null : n.id
+
 const collator = new Intl.Collator('en-GB', { numeric: true, sensitivity: 'base' })
 const by_name = (a, b) => collator.compare(a.name ?? '', b.name ?? '') || String(a.id).localeCompare(String(b.id))
 
@@ -46,7 +48,7 @@ const by_name = (a, b) => collator.compare(a.name ?? '', b.name ?? '') || String
  * level. A device i3X does not list is placed by the names in its
  * ConfigDB path, and a level that only such a device names is made
  * from its path (`synthetic`, with no i3X elementId). Devices with no
- * path go under one last root, `unplaced`.
+ * place in the hierarchy are left out.
  *
  * @param levels   i3X isa95-level objects: [{ elementId, displayName, parentId }]
  * @param devices  the store's deviceIndex: [{ uuid, name, parent, path, metrics, originMap }]
@@ -95,17 +97,12 @@ export function build_hierarchy (levels, devices) {
         return parent
     }
 
-    let unplaced = null
     for (const d of devices ?? []) {
         if (!d?.uuid) continue
         const node = { id: d.uuid, kind: 'device', name: d.name ?? d.uuid.slice(0, 8), device: d.uuid, info: d }
         const direct = d.parent ? byId.get(d.parent) : null
         const at = direct ?? (d.path?.length ? level_for(d.path) : null)
         if (at) at.children.push(node)
-        else {
-            unplaced ??= { id: 'unplaced', kind: 'level', name: NO_PATH, unplaced: true, synthetic: true, children: [] }
-            unplaced.children.push(node)
-        }
     }
 
     const sorted = new Set()
@@ -119,8 +116,26 @@ export function build_hierarchy (levels, devices) {
     }
     roots.sort(by_name)
     for (const r of roots) finish(r)
-    if (unplaced) { finish(unplaced); roots.push(unplaced) }
     return roots
+}
+
+/* The ISA-95 levels, top down. A level's depth in the tree is its
+ * place in this list, as useISA95Store builds the hierarchy. */
+export const ISA95_LEVELS = ['Enterprise', 'Site', 'Area', 'Work Center', 'Work Unit']
+
+/** The ISA-95 level name of a level row at this depth, or null below Work Unit. */
+export function level_name (depth) {
+    return ISA95_LEVELS[depth] ?? null
+}
+
+const LEVEL_ICONS = ['enterprise', 'site', 'area', 'work-center', 'work-unit']
+
+/** The TreeIcon for a node at this depth: its level, device, component or metric. */
+export function row_icon (node, depth) {
+    if (node?.kind === 'level') return LEVEL_ICONS[depth] ?? 'cube'
+    if (node?.kind === 'device') return 'device'
+    if (node?.kind === 'metric') return chartable(node.type) ? 'activity' : 'text'
+    return 'cube'
 }
 
 /*
@@ -177,15 +192,20 @@ export function children_of (node) {
  * @param roots    from build_hierarchy
  * @param is_open  id => boolean
  * @param limits   id => how many children to show, after "Show more"
+ * @param filter   from filter_tree, or null: only matches, what is
+ *                 under them and their ancestors show, and the
+ *                 ancestors open
  */
-export function tree_rows (roots, { is_open = () => false, limits = {} } = {}) {
+export function tree_rows (roots, { is_open = () => false, limits = {}, filter = null } = {}) {
     const rows = []
-    const walk = (node, depth, parentIndex, ancestors) => {
+    const walk = (node, depth, parentIndex, ancestors, in_match) => {
         if (depth > MAX_DEPTH || ancestors.has(node.id)) return
-        const kids = children_of(node)
+        const here = in_match || !!filter?.matched.has(node.id)
+        const all = children_of(node)
+        const kids = filter && !here ? all.filter(k => filter.show.has(k.id)) : all
         const index = rows.length
         const expandable = kids.length > 0
-        const open = expandable && !!is_open(node.id)
+        const open = expandable && (!!is_open(node.id) || !!filter?.open.has(node.id))
         rows.push({
             key: node.id, id: node.id, kind: node.kind, name: node.name, depth, index, parentIndex,
             open, expandable, count: expandable ? kids.length : 0, node,
@@ -195,13 +215,58 @@ export function tree_rows (roots, { is_open = () => false, limits = {} } = {}) {
         const under = new Set(ancestors).add(node.id)
         const limit = limits[node.id] ?? CHILD_PAGE_SIZE
         const shown = kids.length <= limit + CHILD_PAGE_SLACK ? kids.length : limit
-        for (let i = 0; i < shown; i++) walk(kids[i], depth + 1, index, under)
+        for (let i = 0; i < shown; i++) walk(kids[i], depth + 1, index, under, here)
         if (shown < kids.length) {
             rows.push({ kind: 'more', key: `${node.id}#more`, parent: node.id, depth: depth + 1, index: rows.length, parentIndex: index, hidden: kids.length - shown, shown })
         }
     }
-    for (const r of roots ?? []) walk(r, 0, -1, new Set())
+    const top = filter ? (roots ?? []).filter(r => filter.show.has(r.id)) : (roots ?? [])
+    for (const r of top) walk(r, 0, -1, new Set(), false)
     return rows
+}
+
+// Above this many matches the filter does not open their ancestors, as
+// in the i3X Explorer, where opening everything would bury the tree.
+export const FILTER_OPEN_LIMIT = 500
+
+/**
+ * The tree filter, as the i3X Explorer's filter box works: a node
+ * matches when its name or elementId contains the text, case ignored.
+ * Matches, everything under them and their ancestors show, and the
+ * ancestors open (up to FILTER_OPEN_LIMIT matches).
+ *
+ * @returns null for blank text, else { matched, show, open } (Sets of ids)
+ */
+export function filter_tree (roots, text) {
+    const q = String(text ?? '').trim().toLowerCase()
+    if (!q) return null
+    const matched = new Set()
+    const show = new Set()
+    const open = new Set()
+    const hits = []
+    const seen = new Set()
+    const walk = (n, ancestors) => {
+        if (seen.has(n)) return
+        seen.add(n)
+        const id = real_id(n)
+        if (String(n.name ?? '').toLowerCase().includes(q) || (id && id.toLowerCase().includes(q))) {
+            matched.add(n.id)
+            hits.push(ancestors)
+        }
+        if (n.kind === 'metric') return
+        const under = [...ancestors, n]
+        for (const c of children_of(n)) walk(c, under)
+    }
+    for (const r of roots ?? []) walk(r, [])
+    const opening = hits.length <= FILTER_OPEN_LIMIT
+    for (const id of matched) show.add(id)
+    for (const ancestors of hits) {
+        for (const a of ancestors) {
+            show.add(a.id)
+            if (opening) open.add(a.id)
+        }
+    }
+    return { matched, show, open, count: matched.size }
 }
 
 /** The rows from `first` to `last` (inclusive) are in view, with some to spare. */
@@ -279,17 +344,19 @@ export function devices_under (node, cap = Infinity) {
 }
 
 /**
- * The metrics with a line at or under a node, tree order, up to `cap`.
- * Pinning the node pins these.
+ * The metrics at or under a node that can be charted, tree order, up
+ * to `cap`: every recorded metric, or with `lines` only those that draw
+ * a line (numbers). Pinning the node pins all of them.
  */
-export function metrics_under (node, cap = Infinity) {
+export function metrics_under (node, cap = Infinity, { lines = false } = {}) {
     const out = []
     const seen = new Set()
+    const take = lines ? metric_chartable : metric_pinnable
     const walk = n => {
         if (out.length >= cap || seen.has(n)) return
         seen.add(n)
         if (n.kind === 'metric') {
-            if (metric_chartable(n)) out.push(n)
+            if (take(n)) out.push(n)
             return
         }
         for (const c of children_of(n)) walk(c)
@@ -324,8 +391,6 @@ export function match_rank (name, query) {
     return squash(name).startsWith(query_words(query).join('')) ? 0 : 1
 }
 
-/* A level made from a ConfigDB path has no i3X elementId to match. */
-const real_id = n => n.synthetic ? null : n.id
 
 /**
  * Nodes whose name or elementId matches the query: levels, devices,
@@ -396,6 +461,11 @@ export function metric_chartable (node) {
     return node?.kind === 'metric' && node.recorded !== false && chartable(node.type)
 }
 
+/** Whether a metric row can be pinned: recorded. Text draws as states. */
+export function metric_pinnable (node) {
+    return node?.kind === 'metric' && node.recorded !== false && typeof node.type === 'string'
+}
+
 /**
  * An SVG path for a lane: `rows` ([[ms, value|null]]) over [from, to]
  * drawn `width` by `height`, fitted to the values in view. A null value
@@ -435,4 +505,87 @@ export function fmt_value (v) {
     if (typeof v === 'boolean') return v ? 'True' : 'False'
     if (typeof v === 'object') return JSON.stringify(v)
     return String(v)
+}
+
+/**
+ * A component's roll-up strip: which of its metrics sent data, per
+ * cell. `lists` holds each metric's [[ms, mean, n]] buckets; a cell is
+ * marked where any metric has samples, darker as more of them do.
+ * Cells are `cell` px over [from, to) drawn `width` px wide from `x`.
+ * Each: { x, w, k (metrics with data), colour }.
+ */
+export function group_cells (lists, { from, to, x = 0, width, cell = 6, rgb = '109,40,217' }) {
+    const total = lists?.length ?? 0
+    if (!total || !(to > from) || !(width > 0)) return []
+    const bins = Math.max(1, Math.floor(width / cell))
+    const span = to - from
+    const hit = Array.from({ length: bins }, () => new Set())
+    lists.forEach((pts, i) => {
+        for (const p of pts ?? []) {
+            const [t, , n] = p
+            if (t < from || t >= to || !(n > 0)) continue
+            hit[Math.min(bins - 1, Math.floor(((t - from) / span) * bins))].add(i)
+        }
+    })
+    const out = []
+    const w = width / bins
+    hit.forEach((set, b) => {
+        if (!set.size) return
+        const a = 0.3 + 0.55 * (set.size / total)
+        out.push({ x: x + b * w, w: Math.max(1, w - 1), k: set.size, colour: `rgba(${rgb},${a.toFixed(2)})` })
+    })
+    return out
+}
+
+/** The open devices among `rows`, as [first, end) row index ranges, for the group tint. */
+export function device_groups (rows) {
+    const out = []
+    for (const r of rows ?? []) {
+        if (r.kind === 'device' && r.open) out.push({ id: r.id, first: r.index, end: subtree_end(rows, r.index) })
+    }
+    return out
+}
+
+/** Where the track starts: Now this far across the view when the view is at now. */
+export const NOW_AT = 0.9
+
+// Muted colours for text states, picked by the value so one value keeps
+// its colour across rows and views.
+const STATE_COLOURS = ['#475569', '#0f766e', '#7c3aed', '#b45309', '#2563eb', '#be185d', '#4d7c0f', '#0e7490']
+
+/** The colour for a text value. */
+export function state_colour (value) {
+    const text = String(value ?? '')
+    let h = 0
+    for (let i = 0; i < text.length; i++) h = (h * 31 + text.charCodeAt(i)) >>> 0
+    return STATE_COLOURS[h % STATE_COLOURS.length]
+}
+
+/**
+ * Bands for a text metric: each value holds until the next, and the
+ * last until `end` (now, or the end of the view). `points` is
+ * [[ms, value]] in time order, and may start before `from`. Bands are
+ * drawn over [from, to), `width` px wide from `x`. Each:
+ * { x, w, label, colour }.
+ */
+export function state_bands (points, { from, to, end = to, x = 0, width }) {
+    if (!points?.length || !(to > from) || !(width > 0)) return []
+    const sx = width / (to - from)
+    const stop = Math.min(end, to)
+    const out = []
+    for (let i = 0; i < points.length; i++) {
+        const [t, v] = points[i]
+        const next = i + 1 < points.length ? points[i + 1][0] : stop
+        const a = Math.max(t, from), b = Math.min(next, stop)
+        if (!(b > a)) continue
+        const label = v == null ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v)
+        const prev = out[out.length - 1]
+        const bx = x + (a - from) * sx
+        if (prev && prev.label === label && Math.abs(prev.x + prev.w - bx) < 0.5) {
+            prev.w = x + (b - from) * sx - prev.x
+            continue
+        }
+        out.push({ x: bx, w: (b - a) * sx, label, colour: state_colour(label) })
+    }
+    return out
 }

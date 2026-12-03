@@ -15,13 +15,13 @@
      Tree logic lives in lib/datasets/tree.js, the time axis in
      lib/datasets/timeline.js. -->
 <template>
-  <div class="flex flex-col gap-3">
+  <div ref="rootEl" class="flex min-h-0 flex-col gap-3" :style="{ height: fitH ? `${fitH}px` : 'calc(100svh - 6rem)' }">
     <TimelineToolbar :zoom="zoom" :label="label" :date-value="dateValue" :now="now"
                      @go="goTo" @step="stepBy" @zoom="setZoom">
       <template #actions><slot name="actions"/></template>
     </TimelineToolbar>
 
-    <div v-if="loading" class="flex flex-col gap-px overflow-hidden rounded-md border border-slate-200 p-3">
+    <div v-if="loading" class="flex min-h-0 flex-1 flex-col gap-px overflow-hidden rounded-md border border-slate-200 p-3">
       <Skeleton class="mb-2 h-6 w-full"/>
       <div v-for="i in 8" :key="i" class="flex gap-3 py-1">
         <Skeleton class="h-5 w-[356px]"/>
@@ -34,21 +34,32 @@
         <i class="fa-solid fa-triangle-exclamation mr-2"></i>{{ ds.i3xError }} Devices are placed by their ConfigDB paths instead.
       </div>
 
-      <div v-if="!rows.length" class="rounded-md border border-slate-200 p-8 text-center text-sm text-slate-500">
+      <div v-if="!roots.length" class="rounded-md border border-slate-200 p-8 text-center text-sm text-slate-500">
         No devices to show. Devices appear here once they are placed in the ISA-95 hierarchy and you can read them.
       </div>
 
+      <!-- The frame fills the page; rows scroll inside it. -->
       <div v-else ref="frame" tabindex="0" role="tree" aria-label="Devices and metrics by ISA-95 level"
            :aria-activedescendant="selectedIndex >= 0 ? `tree-row-${selectedIndex}` : undefined"
-           class="relative overflow-auto rounded-md border border-[#dcdcdc] bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3b82f6]"
-           style="max-height: calc(100vh - 16rem)" @scroll.passive="onScroll" @keydown="onKey">
+           class="relative min-h-0 flex-1 overflow-auto rounded-md border border-[#dcdcdc] bg-white outline-none"
+           @scroll.passive="onScroll" @keydown="onKey">
         <!-- Header: names column and tick labels. -->
         <div class="sticky top-0 z-30 flex border-b border-[#dcdcdc] bg-white"
              :style="{ height: `${HEADER_H}px`, width: `${fullWidth}px` }">
-          <div class="sticky left-0 z-10 flex shrink-0 items-center justify-between border-r border-[#dcdcdc] bg-white px-3 text-sm font-medium text-slate-500"
+          <div class="sticky left-0 z-10 flex shrink-0 items-center gap-1.5 border-r border-[#dcdcdc] bg-white pl-1.5 pr-3 text-sm font-medium text-slate-500"
                :style="{ width: `${labelW}px` }">
-            <span>Hierarchy</span>
-            <span class="text-xs">Latest</span>
+            <!-- The filter box, as the i3X Explorer's: typing filters the
+                 tree and opens the matches' parents. Enter, or the button,
+                 opens search with the same text. -->
+            <input v-model="filterText" type="text" placeholder="Filter hierarchy…" aria-label="Filter hierarchy"
+                   class="h-[26px] min-w-0 flex-1 rounded border border-[#dcdcdc] bg-white px-2 text-sm font-normal text-[#333] placeholder:text-slate-400 focus:border-[#3b82f6] focus:outline-none"
+                   @keydown.enter.prevent="openSearch(filterText)" @keydown.esc="filterText = ''" @keydown.stop>
+            <button type="button" title="Search everything (Enter in the filter box, or ⌘K)" aria-label="Search everything"
+                    class="grid h-[26px] w-7 shrink-0 place-items-center rounded border border-[#dcdcdc] text-slate-500 hover:border-[#3b82f6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3b82f6]"
+                    @click="openSearch(filterText)">
+              <TreeIcon name="search" :size="13"/>
+            </button>
+            <span class="ml-1 w-[60px] shrink-0 text-right text-xs">Latest</span>
             <div role="separator" aria-orientation="vertical" tabindex="0"
                  aria-label="Width of the names column"
                  title="Drag to change the width of the names column. Double-click to reset it."
@@ -83,9 +94,19 @@
           </div>
         </div>
 
-        <!-- Rows -->
+        <p v-if="filter && !rows.length" class="sticky left-0 px-4 py-6 text-sm text-slate-500" :style="{ width: `${view.width}px` }">
+          Nothing in the hierarchy matches "{{ filterText.trim() }}". Press Enter in the filter box to search element IDs and paths too.
+        </p>
+
+        <!-- Rows. The frame's empty space below them keeps the names
+             column's rule, the ticks and now. -->
         <div class="relative" :style="{ height: `${rows.length * ROW_H}px`, width: `${fullWidth}px` }">
-          <div class="pointer-events-none absolute inset-y-0" :style="{ left: `${labelW}px`, width: `${range.width}px` }">
+          <!-- An open device's rows share a faint band in the timeline,
+               so its components and metrics read as one group. -->
+          <div v-for="g in shownGroups" :key="`group-${g.id}`" aria-hidden="true"
+               class="pointer-events-none absolute border-y border-slate-200/70 bg-slate-500/[0.035]"
+               :style="{ top: `${g.first * ROW_H}px`, height: `${(g.end - g.first) * ROW_H}px`, left: `${labelW}px`, width: `${range.width}px` }"></div>
+          <div class="pointer-events-none absolute top-0" :style="{ left: `${labelW}px`, width: `${range.width}px`, height: `${rows.length * ROW_H + fillH}px` }">
             <span v-for="t in shownTicks" :key="t.t" class="absolute inset-y-0 z-[1] w-px"
                   :class="t.major ? 'bg-slate-300' : 'bg-[#eef2f6]'" :style="{ left: `${t.x}px` }"></span>
             <div v-if="futureX < range.width" class="absolute inset-y-0 z-[2]"
@@ -94,19 +115,33 @@
           </div>
 
           <div v-for="row in shownRows" :key="row.key" class="group absolute left-0 flex"
-               :style="{ top: `${row.index * ROW_H}px`, height: `${ROW_H}px`, width: `${fullWidth}px` }">
+               :class="enteringRow(row) != null && 'tree-row-enter'"
+               :style="{ top: `${row.index * ROW_H}px`, height: `${ROW_H}px`, width: `${fullWidth}px`, animationDelay: enteringRow(row) ? `${enteringRow(row)}ms` : undefined }">
             <TreeRowLabel :row="row" :label-width="labelW" :selected="row.index === selectedIndex"
                           :active-guide="guideFor(row)"
                           :pinnable="pinnable(row)" :pinned="isPinned(row)" :part-pinned="pinState(row) === 'some'"
                           :access="canGive && !!accessFor(row)" :copyable="copyable(row)"
                           :latest="latestText(row)" :unit="row.node?.unit ?? ''"
                           @activate="activate" @pin="togglePin" @access="openAccess" @copy="copyId" @more="showMore"/>
-            <div class="relative shrink-0" :style="{ width: `${range.width}px` }">
+            <!-- Hovering or selecting a row lights its lane too. -->
+            <div class="relative shrink-0"
+                 :class="row.index === selectedIndex ? 'bg-[rgba(59,130,246,0.07)]' : 'group-hover:bg-[rgba(51,51,51,0.04)]'"
+                 :style="{ width: `${range.width}px` }">
               <!-- Data arrived: a device, or every device under a closed level. -->
               <template v-if="stripOf(row)">
                 <span v-for="c in stripOf(row)" :key="c.x" class="pointer-events-none absolute"
                       :class="row.kind === 'device' ? 'top-[9px] h-2.5' : 'top-[11px] h-1.5'"
                       :style="{ left: `${c.x}px`, width: `${c.w}px`, background: c.colour }"></span>
+              </template>
+              <!-- A component: which of its metrics sent data, per cell. -->
+              <template v-else-if="groupOf(row)">
+                <span v-for="c in groupOf(row)" :key="c.x" class="pointer-events-none absolute top-[11px] h-1.5"
+                      :style="{ left: `${c.x}px`, width: `${c.w}px`, background: c.colour }"></span>
+              </template>
+              <!-- A text metric: its values as states, from i3X. -->
+              <template v-else-if="statesOf(row)">
+                <span v-for="b in statesOf(row)" :key="b.x" class="pointer-events-none absolute top-[7px] z-[5] h-3.5 overflow-hidden whitespace-nowrap border-l border-white px-1 text-[10px] leading-[14px] text-white"
+                      :style="{ left: `${b.x}px`, width: `${b.w}px`, background: b.colour }" :title="b.label">{{ b.w > 30 ? b.label : '' }}</span>
               </template>
               <!-- A metric: bucket means, or full detail when pinned. -->
               <svg v-else-if="lineOf(row)" class="pointer-events-none absolute top-0 z-[5] overflow-visible"
@@ -116,13 +151,20 @@
                 <circle v-if="lineOf(row).live" :cx="lineOf(row).live.x" :cy="lineOf(row).live.y" r="3"
                         fill="#22c55e" stroke="white" stroke-width="1"/>
               </svg>
+              <!-- No line to draw here: a faint rule keeps the row's place. -->
+              <span v-else-if="row.kind === 'metric' || row.kind === 'component'" aria-hidden="true"
+                    class="pointer-events-none absolute top-1/2 border-t border-dashed border-slate-300"
+                    :style="{ left: `${trackView.x}px`, width: `${Math.max(0, Math.min(futureX, trackView.x + trackView.w) - trackView.x)}px` }"></span>
             </div>
           </div>
         </div>
+        <div v-if="fillH" class="flex" :style="{ height: `${fillH}px`, width: `${fullWidth}px` }">
+          <div class="sticky left-0 z-10 shrink-0 border-r border-[#dcdcdc] bg-white" :style="{ width: `${labelW}px` }"></div>
+        </div>
       </div>
 
-      <TreePinsBar v-if="pinEntries.length" :entries="pinEntries" :badge="pinBadge" :hint="pinned.live.value ? pinned.hint.value : null"
-                   @clear="pins.clear()" @make="makeDataset" @open="router.push('/datasets/pinned')"/>
+      <TreePinsBar v-if="pinEntries.length" class="shrink-0" :entries="pinEntries" :badge="pinBadge" :hint="pinned.live.value ? pinned.hint.value : null"
+                   @clear="pins.clear()" @make="makeDataset" @open="openSheet"/>
 
       <div v-if="data.stripNote.value" class="text-xs text-slate-500">
         <i class="fa-solid fa-circle-info mr-1"></i>{{ data.stripNote.value }}
@@ -134,21 +176,11 @@
         <i class="fa-solid fa-triangle-exclamation mr-1"></i>Metric lines did not load. {{ lineError }}
       </div>
 
-      <div class="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-gray-500">
-        <span class="inline-flex items-center gap-1.5">
-          <span class="inline-flex gap-px"><span class="h-2.5 w-[9px]" style="background: rgba(15,23,42,0.45)"></span><span class="h-2.5 w-[9px]" style="background: rgba(15,23,42,0.85)"></span></span>Data arrived (darker is more)
-        </span>
-        <span class="inline-flex items-center gap-1.5">
-          <svg width="22" height="10" aria-hidden="true"><path d="M1 8H7V3H14V6H21" fill="none" stroke="#334155"/></svg>Metric: bucket means
-        </span>
-        <span class="inline-flex items-center gap-1.5">
-          <svg width="26" height="10" aria-hidden="true"><path d="M1 7L4 5L6 8L9 3L12 6L15 4L18 7L20 5" fill="none" stroke="#0f172a" stroke-width="1.25"/><circle cx="22" cy="5" r="2.5" fill="#22c55e"/></svg>Pinned: full detail, then live
-        </span>
-        <span>Click a row to select it and open it. Hover a row to pin a metric, manage access or copy its element ID.</span>
-      </div>
     </template>
 
     <I3xAccessButton v-if="accessTarget" v-model:open="accessOpen" headless v-bind="accessTarget"/>
+
+    <PinnedSheet v-model:open="sheetOpen" :view="sheetView"/>
 
     <AlertDialog v-model:open="pinAskOpen">
       <AlertDialogContent v-if="pinAsk">
@@ -168,10 +200,23 @@
   </div>
 </template>
 
+<style scoped>
+/* Rows revealed by opening a parent ease in, as in the i3X Explorer
+   (index.css there). Rows that mount by scrolling do not. */
+@keyframes tree-row-enter {
+  from { opacity: 0; transform: translateX(-4px); }
+  to { opacity: 1; transform: none; }
+}
+.tree-row-enter { animation: tree-row-enter 0.16s ease-out both; }
+@media (prefers-reduced-motion: reduce) {
+  .tree-row-enter { animation: none; }
+}
+</style>
+
 <script setup>
-import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { useNow, useResizeObserver } from '@vueuse/core'
+import { useNow, useResizeObserver, refDebounced } from '@vueuse/core'
 import { toast } from 'vue-sonner'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
@@ -181,6 +226,8 @@ import {
 import { useDatasetsStore } from '@store/useDatasetsStore.js'
 import { useISA95Store } from '@store/useISA95Store.js'
 import { useAccessStore } from '@store/useAccessStore.js'
+import { useLayoutStore } from '@store/layoutStore.js'
+import { open_hierarchy_search } from '@/lib/hierarchy-search.js'
 import { can_give_i3x } from '@/lib/access/perms-admin.js'
 import { explorer_actions } from '@/lib/i3x-explorer-host.js'
 import { ZOOMS, track_range, ticks, centre_label, fmt_clock, london_date_key } from '@/lib/datasets/model.js'
@@ -191,15 +238,19 @@ import {
 import { LIMITS, series_key } from '@/lib/datasets/series.js'
 import {
   ROW_H, TREE_PINS, CHILD_PAGE_SIZE, PIN_CONFIRM, PIN_MAX, metrics_under, find_path, reveal_plan, build_hierarchy, tree_rows, visible_range, sticky_rows, jump_offset,
-  ancestor_indexes, subtree_end, devices_under, metric_chartable, line_path, fmt_value,
+  ancestor_indexes, subtree_end, devices_under, metric_chartable, metric_pinnable, line_path, fmt_value,
+  filter_tree, device_groups, group_cells, state_bands, NOW_AT,
 } from '@/lib/datasets/tree.js'
 import { live_badge } from '@/components/Datasets/page/page-logic.js'
-import { usePins, pinned_entries } from '@/components/Datasets/page/usePins.js'
+import { usePins, pinned_entries, stale_pins } from '@/components/Datasets/page/usePins.js'
+import { useTextStates } from '@/components/Datasets/page/useTextStates.js'
 import { useChartSeries } from '@/components/Datasets/page/useChartSeries.js'
 import TimelineToolbar from '@/components/Datasets/timeline/TimelineToolbar.vue'
 import { useTimelineData } from '@/components/Datasets/timeline/useTimelineData.js'
 import TreeRowLabel from '@/components/Datasets/tree/TreeRowLabel.vue'
 import TreePinsBar from '@/components/Datasets/tree/TreePinsBar.vue'
+import TreeIcon from '@/components/Datasets/tree/TreeIcon.vue'
+import PinnedSheet from '@/components/Datasets/tree/PinnedSheet.vue'
 import { useTreeLatest } from '@/components/Datasets/tree/useTreeLatest.js'
 import I3xAccessButton from '@/components/Access/I3xAccessButton.vue'
 
@@ -208,6 +259,35 @@ const isa95 = useISA95Store()
 const router = useRouter()
 const route = useRoute()
 const access = useAccessStore()
+const layout = useLayoutStore()
+
+/* The page fills the space its scrolling parent has left below the
+ * header, so the frame reaches the bottom and the page never scrolls.
+ * Measured, because the Admin and its preview pad the page differently. */
+const rootEl = ref(null)
+const fitH = ref(null)
+function scrollParent (el) {
+  for (let p = el?.parentElement; p; p = p.parentElement) {
+    if (/(auto|scroll)/.test(getComputedStyle(p).overflowY)) return p
+  }
+  return null
+}
+function fit () {
+  const el = rootEl.value
+  const sp = scrollParent(el)
+  if (!el || !sp) return
+  const top = el.getBoundingClientRect().top - sp.getBoundingClientRect().top + sp.scrollTop
+  // The bottom padding of every wrapper up to and including the parent.
+  let pad = 0
+  for (let p = el.parentElement; p; p = p.parentElement) {
+    pad += parseFloat(getComputedStyle(p).paddingBottom) || 0
+    if (p === sp) break
+  }
+  fitH.value = Math.max(320, Math.floor(sp.clientHeight - top - pad))
+}
+useResizeObserver(() => scrollParent(rootEl.value), fit)
+watch(() => layout.fullscreen, () => nextTick(fit))
+onMounted(fit)
 const canGive = computed(() => can_give_i3x(access.check))
 
 const FUTURE_HATCH = 'repeating-linear-gradient(135deg, rgba(241,245,249,0.7) 0 6px, rgba(248,250,252,0.7) 6px 12px)'
@@ -262,10 +342,17 @@ const roots = computed(() => build_hierarchy(ds.i3xLevels, ds.deviceIndex))
 // The first time, open the top levels so there is more than one row.
 watch(roots, r => {
   if (open.value || !r.length || !ds.i3xReady) return
-  open.value = Object.fromEntries(r.filter(n => !n.unplaced).map(n => [n.id, true]))
+  open.value = Object.fromEntries(r.map(n => [n.id, true]))
 }, { immediate: true })
 
-const rows = computed(() => tree_rows(roots.value, { is_open: id => !!open.value?.[id], limits: limits.value }))
+/* The filter box. It filters a moment after typing stops and leaves
+ * the rows you opened as they were. */
+const filterText = ref('')
+const filterQuery = refDebounced(filterText, 200)
+const filter = computed(() => filter_tree(roots.value, filterQuery.value))
+const openSearch = text => open_hierarchy_search(text.trim())
+
+const rows = computed(() => tree_rows(roots.value, { is_open: id => !!open.value?.[id], limits: limits.value, filter: filter.value }))
 const selectedIndex = computed(() => selected.value == null ? -1 : rows.value.findIndex(r => r.key === selected.value))
 // Rows under the selected row draw its guide column in blue.
 const selectedEnd = computed(() => selectedIndex.value < 0 ? -1 : subtree_end(rows.value, selectedIndex.value))
@@ -275,9 +362,28 @@ function guideFor (row) {
   return s >= 0 && row.index > s && row.index < selectedEnd.value ? rows.value[s].depth : null
 }
 
+/* Children of a row just opened slide in, as in the i3X Explorer: a
+ * little later each, for 400 ms after the click. */
+const ENTER_MS = 400
+const entering = ref(null)
+let enterTimer = null
+
 function setOpen (row, value) {
   open.value = { ...(open.value ?? {}), [row.id]: value }
   if (!value) delete open.value[row.id]
+  if (value) {
+    entering.value = row.id
+    clearTimeout(enterTimer)
+    enterTimer = setTimeout(() => { entering.value = null }, ENTER_MS)
+  }
+}
+onBeforeUnmount(() => clearTimeout(enterTimer))
+
+// The animation delay for a row that is entering, or null.
+function enteringRow (row) {
+  if (!entering.value || row.parentIndex < 0) return null
+  if (rows.value[row.parentIndex]?.id !== entering.value) return null
+  return Math.min(Math.max(row.index - row.parentIndex - 1, 0), 10) * 14
 }
 
 /* Clicking a row selects it and opens or closes it. */
@@ -331,10 +437,19 @@ function readView () {
 let raf = 0
 function onScroll () {
   if (raf) return
-  raf = requestAnimationFrame(() => { raf = 0; readView() })
+  raf = requestAnimationFrame(() => {
+    raf = 0
+    // A sideways scroll we did not make lets go of the anchor.
+    if (anchored && Math.abs((frame.value?.scrollLeft ?? 0) - anchored.left) > 2) anchored = null
+    readView()
+  })
 }
 onBeforeUnmount(() => cancelAnimationFrame(raf))
-useResizeObserver(frame, readView)
+useResizeObserver(frame, () => {
+  const w = frame.value?.clientWidth
+  if (anchored && w !== view.width) scrollTo(anchored.t, false)
+  else readView()
+})
 
 const shownRows = computed(() => {
   const { first, last } = visible_range(rows.value.length, view.top, Math.max(0, view.height - HEADER_H))
@@ -346,6 +461,14 @@ const onScreen = computed(() => {
   return rows.value.slice(first, last + 1)
 })
 const held = computed(() => sticky_rows(rows.value, view.top))
+// Empty frame below the last row.
+const fillH = computed(() => Math.max(0, view.height - HEADER_H - rows.value.length * ROW_H))
+// Open devices whose rows are near the view, for the group band.
+const shownGroups = computed(() => {
+  const first = shownRows.value[0]?.index ?? 0
+  const last = shownRows.value[shownRows.value.length - 1]?.index ?? -1
+  return device_groups(rows.value).filter(g => g.end > first && g.first <= last)
+})
 
 function jumpTo (i) {
   selected.value = rows.value[i].key
@@ -414,10 +537,22 @@ const trackView = computed(() => {
   return { x, w, from: t_of(x, range.value), to: t_of(x + w, range.value) }
 })
 
+/* Now sits near the right edge, so most of the view is the recent
+ * past. Any other time sits in the middle. */
+function anchorFor (t) {
+  return Math.abs(t - Date.now()) < ZOOMS[zoom.value].step / 4 ? NOW_AT : 0.5
+}
+
+/* The time the view was last put at, held until the user scrolls
+ * sideways, so a change of width (the page settling, the window or
+ * the names column) puts it back where it was meant to be. */
+let anchored = null
+
 function scrollTo (t, smooth) {
   const el = frame.value
   if (!el) return
-  const left = scroll_left_for(t, range.value, el.clientWidth, 0.5, clamp_label_w(labelWanted.value, el.clientWidth))
+  const left = scroll_left_for(t, range.value, el.clientWidth, anchorFor(t), clamp_label_w(labelWanted.value, el.clientWidth))
+  anchored = smooth ? null : { t, left }
   if (smooth) el.scrollTo({ left, behavior: 'smooth' })
   else el.scrollLeft = left
   readView()
@@ -496,6 +631,8 @@ const pinSet = computed(() => new Set(pins.keys.value))
 const keyOf = row => series_key(row.device, row.path)
 // A metric row with a line: it draws one, and can be pinned.
 const charts = row => row.kind === 'metric' && metric_chartable(row.node)
+// A text metric: drawn as states from i3X history, and pinnable.
+const isText = row => row.kind === 'metric' && metric_pinnable(row.node) && !metric_chartable(row.node)
 
 /* A level, device or component pins every metric with a line under it,
  * as subscribing to one does in the i3X Explorer. What is under a node
@@ -512,7 +649,7 @@ function under (node) {
 
 // 'all', 'some' or 'none' of what pinning the row pins.
 function pinState (row) {
-  if (row.kind === 'metric') return charts(row) && pinSet.value.has(keyOf(row)) ? 'all' : 'none'
+  if (row.kind === 'metric') return metric_pinnable(row.node) && pinSet.value.has(keyOf(row)) ? 'all' : 'none'
   const keys = row.node ? under(row.node) : []
   if (!keys.length) return 'none'
   let n = 0
@@ -520,7 +657,7 @@ function pinState (row) {
   return n === keys.length ? 'all' : n ? 'some' : 'none'
 }
 const isPinned = row => pinState(row) === 'all'
-const pinnable = row => row.kind === 'metric' ? charts(row) : row.kind !== 'more' && !!row.node && under(row.node).length > 0
+const pinnable = row => row.kind === 'metric' ? metric_pinnable(row.node) : row.kind !== 'more' && !!row.node && under(row.node).length > 0
 
 // The question before pinning many. Kept after the dialog closes, which
 // happens before Pin all's click is handled.
@@ -567,7 +704,16 @@ const laneEntries = computed(() => onScreen.value
   .filter(r => charts(r) && !isPinned(r))
   .slice(0, LIMITS.mean)
   .map(entryOf))
-const pinEntries = computed(() => pinned_entries(pins.keys.value, ds.deviceByUuid))
+const pinEntries = computed(() => pinned_entries(pins.keys.value, ds.deviceByUuid, null, { text: true }))
+
+/* Pins for devices that are not in the tree any more (or never were:
+ * a pin saved by another tool on this address) are dropped once the
+ * devices have loaded. */
+watch(() => [pins.keys.value, ds.ready, ds.deviceIndex.length], () => {
+  if (!ds.ready || !ds.deviceIndex.length) return
+  const stale = stale_pins(pins.keys.value, ds.deviceIndex.map(d => d.uuid))
+  if (stale.length) pins.forget(stale)
+}, { immediate: true })
 
 const viewRange = () => ({ from: trackView.value.from, to: trackView.value.to })
 const lanes = useChartSeries(SOURCE, laneEntries, {
@@ -606,6 +752,71 @@ const lines = computed(() => {
   return out
 })
 const lineOf = row => charts(row) ? lines.value[keyOf(row)] ?? null : null
+
+/* A component's roll-up: which of its metrics sent data in each cell,
+ * from the sample counts Data Access returns with bucket means. One
+ * request covers the components on screen, up to its metric limit. */
+const GROUP_CELL = 6
+const groupMembers = computed(() => {
+  const out = {}
+  let n = 0
+  for (const r of onScreen.value) {
+    if (r.kind !== 'component' || n >= LIMITS.mean) continue
+    const list = metrics_under(r.node, LIMITS.mean - n, { lines: true })
+    if (!list.length) continue
+    out[r.id] = list.map(m => series_key(m.device, m.path))
+    n += list.length
+  }
+  return out
+})
+const groupEntries = computed(() => {
+  const seen = new Set()
+  const out = []
+  for (const r of onScreen.value) {
+    if (!groupMembers.value[r.id]) continue
+    for (const m of metrics_under(r.node, Infinity, { lines: true })) {
+      const k = series_key(m.device, m.path)
+      if (seen.has(k) || !groupMembers.value[r.id].includes(k)) continue
+      seen.add(k)
+      out.push({ key: k, device: m.device, path: m.path, type: m.type, unit: m.unit, elementId: m.id })
+    }
+  }
+  return out
+})
+const groups = useChartSeries(SOURCE, groupEntries, {
+  view: viewRange, width: () => Math.max(30, Math.round(trackView.value.w / GROUP_CELL)), stream: false,
+})
+function groupOf (row) {
+  if (row.kind !== 'component') return null
+  const keys = groupMembers.value[row.id]
+  const s = groups.series.value
+  if (!keys || !s) return null
+  const t = trackView.value
+  const cells = group_cells(keys.map(k => s.metrics[k]?.points ?? []), { from: t.from, to: t.to, x: t.x, width: t.w, cell: GROUP_CELL })
+  return cells.length ? cells : null
+}
+
+/* Text metrics on screen draw their values as states, from i3X. */
+const textOnScreen = computed(() => onScreen.value.filter(isText).slice(0, LIMITS.mean))
+const texts = useTextStates(() => textOnScreen.value.map(r => r.id), viewRange)
+function statesOf (row) {
+  if (!isText(row)) return null
+  const pts = texts.points(row.id)
+  if (!pts?.length) return null
+  const t = trackView.value
+  const bands = state_bands(pts, { from: t.from, to: t.to, end: now.value, x: t.x, width: t.w })
+  return bands.length ? bands : null
+}
+
+/* Pinned metrics open in a sheet over the tree, at the time and zoom
+ * the timeline shows. */
+const sheetOpen = ref(false)
+const sheetView = ref(null)
+function openSheet () {
+  const t = trackView.value
+  sheetView.value = { zoom: zoom.value, centre: viewCentre.value, follow: now.value >= t.from && now.value <= t.to }
+  sheetOpen.value = true
+}
 
 /* Latest values, from i3X, for the metric rows on screen. */
 const latest = useTreeLatest(() => onScreen.value.filter(r => r.kind === 'metric').map(r => r.id))

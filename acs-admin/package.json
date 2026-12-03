@@ -81,6 +81,7 @@
     "tailwindcss-animate": "^1.0.7",
     "util": "^0.12.5",
     "uuid": "^14.0.0",
+    "vaul-vue": "^0.4.1",
     "vite": "5.4.6",
     "vite-plugin-monaco-editor": "^1.1.0",
     "vite-plugin-monaco-editor-esm": "^2.0.2",

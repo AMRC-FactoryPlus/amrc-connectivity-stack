@@ -4,7 +4,7 @@
 
 <template>
   <Toaster visible-toasts="5" rich-colors class="pointer-events-auto"/>
-  <SidebarProvider class="h-svh overflow-hidden bg-white dark:bg-slate-950">
+  <SidebarProvider class="h-svh overflow-hidden bg-white dark:bg-graphite-950">
     <template v-if="!l.fullscreen && s.loaded">
       <NavRail @logout="logout"/>
       <NavPanel/>
@@ -12,7 +12,7 @@
 
     <SidebarInset>
       <header v-if="!l.fullscreen && s.loaded"
-          class="flex justify-between items-center border-b px-4 h-16 flex-shrink-0 lg:px-6 sticky top-0 bg-white z-10 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100">
+          class="flex justify-between items-center border-b px-4 h-16 flex-shrink-0 lg:px-6 sticky top-0 bg-white z-10 dark:border-graphite-800 dark:bg-graphite-950 dark:text-graphite-100">
         <div class="flex items-center justify-center gap-2">
           <Button v-if="!l.panel && l.area && l.area !== 'home'" variant="ghost" size="icon"
               title="Show panel" aria-label="Show panel" class="hidden md:inline-flex -ml-2" @click="l.panel = true">
@@ -23,14 +23,14 @@
         </div>
         <div class="flex items-center justify-center gap-1">
           <button v-if="can_explore" type="button" @click="open_search"
-              class="mr-2 hidden h-9 w-56 items-center gap-2 rounded-md border bg-white px-3 text-sm text-slate-400 hover:bg-slate-50 sm:flex dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-800">
+              class="mr-2 hidden h-9 w-56 items-center gap-2 rounded-md border bg-white px-3 text-sm text-slate-400 hover:bg-slate-50 sm:flex dark:border-graphite-700 dark:bg-graphite-900 dark:hover:bg-graphite-800">
             <i class="fa-solid fa-magnifying-glass text-xs"></i>
             <span>Search devices</span>
-            <kbd class="ml-auto rounded border bg-slate-50 px-1.5 font-sans text-[11px] text-slate-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">{{ search_keys }}</kbd>
+            <kbd class="ml-auto rounded border bg-slate-50 px-1.5 font-sans text-[11px] text-slate-500 dark:border-graphite-700 dark:bg-graphite-800 dark:text-graphite-400">{{ search_keys }}</kbd>
           </button>
           <Button title="Toggle fullscreen" variant="ghost" size="icon" @click="l.toggleFullscreen"><i class="fa-solid fa-expand"></i></Button>
-          <Badge variant="outline" class="ml-2 gap-1 font-mono font-medium text-slate-700 dark:border-slate-700 dark:text-slate-300" title="ACS version">
-            <span class="text-slate-400 dark:text-slate-500">ACS</span>{{ acs_version.replace(/^\((.*)\)$/, '$1') }}
+          <Badge variant="outline" class="ml-2 gap-1 font-mono font-medium text-slate-700 dark:border-graphite-700 dark:text-graphite-300" title="ACS version">
+            <span class="text-slate-400 dark:text-graphite-500">ACS</span>{{ acs_version.replace(/^\((.*)\)$/, '$1') }}
           </Badge>
         </div>
       </header>

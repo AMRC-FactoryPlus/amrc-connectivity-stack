@@ -14,24 +14,24 @@
   -->
 
 <template>
-  <SidebarProvider class="h-svh overflow-hidden bg-white dark:bg-slate-950">
+  <SidebarProvider class="h-svh overflow-hidden bg-white dark:bg-graphite-950">
     <NavRail/>
     <NavPanel/>
     <SidebarInset class="min-w-0 overflow-y-auto">
-      <header class="sticky top-0 z-10 flex h-16 shrink-0 items-center justify-between border-b bg-white px-4 lg:px-6 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100">
+      <header class="sticky top-0 z-10 flex h-16 shrink-0 items-center justify-between border-b bg-white px-4 lg:px-6 dark:border-graphite-800 dark:bg-graphite-950 dark:text-graphite-100">
         <div class="flex items-center gap-2">
           <i :class="`fa-solid fa-${$route.params.deviceuuid ? 'microchip' : page?.icon ?? 'house'}`"></i>
           <h3 class="text-lg font-bold tracking-tight">{{ $route.params.deviceuuid ? 'Device' : page?.title ?? 'Home' }}</h3>
         </div>
         <div class="flex items-center gap-1">
-          <div class="mr-2 hidden h-9 w-56 items-center gap-2 rounded-md border bg-white px-3 text-sm text-slate-400 sm:flex dark:border-slate-700 dark:bg-slate-900">
+          <div class="mr-2 hidden h-9 w-56 items-center gap-2 rounded-md border bg-white px-3 text-sm text-slate-400 sm:flex dark:border-graphite-700 dark:bg-graphite-900">
             <i class="fa-solid fa-magnifying-glass text-xs"></i>
             <span>Search devices</span>
-            <kbd class="ml-auto rounded border bg-slate-50 px-1.5 font-sans text-[11px] text-slate-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">⌘K</kbd>
+            <kbd class="ml-auto rounded border bg-slate-50 px-1.5 font-sans text-[11px] text-slate-500 dark:border-graphite-700 dark:bg-graphite-800 dark:text-graphite-400">⌘K</kbd>
           </div>
           <Button title="Toggle fullscreen" variant="ghost" size="icon"><i class="fa-solid fa-expand"></i></Button>
-          <Badge variant="outline" class="ml-2 gap-1 font-mono font-medium text-slate-700 dark:border-slate-700 dark:text-slate-300" title="ACS version">
-            <span class="text-slate-400 dark:text-slate-500">ACS</span>{{ version }}
+          <Badge variant="outline" class="ml-2 gap-1 font-mono font-medium text-slate-700 dark:border-graphite-700 dark:text-graphite-300" title="ACS version">
+            <span class="text-slate-400 dark:text-graphite-500">ACS</span>{{ version }}
           </Badge>
         </div>
       </header>

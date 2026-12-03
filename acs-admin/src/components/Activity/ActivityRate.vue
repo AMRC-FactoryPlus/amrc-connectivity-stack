@@ -34,7 +34,7 @@ const COLOURS = [
   { sw: 'bg-violet-600 dark:bg-violet-400', line: 'stroke-violet-600 dark:stroke-violet-400', fill: 'fill-violet-600/20 dark:fill-violet-400/20' },
   { sw: 'bg-rose-600 dark:bg-rose-400', line: 'stroke-rose-600 dark:stroke-rose-400', fill: 'fill-rose-600/20 dark:fill-rose-400/20' },
 ]
-const OTHER = { sw: 'bg-slate-500 dark:bg-slate-400', line: 'stroke-slate-500 dark:stroke-slate-400', fill: 'fill-slate-500/20 dark:fill-slate-400/20' }
+const OTHER = { sw: 'bg-slate-500 dark:bg-graphite-400', line: 'stroke-slate-500 dark:stroke-graphite-400', fill: 'fill-slate-500/20 dark:fill-graphite-400/20' }
 
 const number = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 })
 const fmt = n => number.format(n)
@@ -126,11 +126,11 @@ const tip = computed(() => {
 </script>
 
 <template>
-  <section aria-label="Message rate by site" class="flex flex-col gap-2.5 rounded-lg border bg-white px-4 pb-2.5 pt-3.5 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100">
+  <section aria-label="Message rate by site" class="flex flex-col gap-2.5 rounded-lg border bg-white px-4 pb-2.5 pt-3.5 dark:border-graphite-800 dark:bg-graphite-900 dark:text-graphite-100">
     <div class="flex items-baseline justify-between gap-2">
       <h3 class="text-base font-semibold">Message rate by site</h3>
       <p class="tabular-nums" :title="`${fmt(total)} updates a minute from every device`">
-        <strong class="text-xl font-bold">{{ fmt(total) }}</strong><span class="text-sm text-slate-500 dark:text-slate-400">/min</span>
+        <strong class="text-xl font-bold">{{ fmt(total) }}</strong><span class="text-sm text-slate-500 dark:text-graphite-400">/min</span>
       </p>
     </div>
 
@@ -140,11 +140,11 @@ const tip = computed(() => {
       <div class="relative h-32" :class="measured ? 'cursor-crosshair' : ''" role="img"
           aria-label="Updates a minute for each site, stacked, over up to the last 10 minutes"
           @mousemove="move" @mouseleave="hover = -1">
-        <div class="absolute inset-x-0 top-0 border-t border-slate-100 dark:border-slate-800"></div>
-        <div class="absolute inset-x-0 top-1/2 border-t border-slate-100 dark:border-slate-800"></div>
-        <div class="absolute inset-x-0 bottom-0 border-t border-slate-200 dark:border-slate-700"></div>
+        <div class="absolute inset-x-0 top-0 border-t border-slate-100 dark:border-graphite-800"></div>
+        <div class="absolute inset-x-0 top-1/2 border-t border-slate-100 dark:border-graphite-800"></div>
+        <div class="absolute inset-x-0 bottom-0 border-t border-slate-200 dark:border-graphite-700"></div>
         <span v-for="l in scale" :key="l.top" aria-hidden="true"
-            class="pointer-events-none absolute left-0 z-[1] -translate-y-full pb-0.5 text-[10.5px] leading-none tabular-nums text-slate-500 dark:text-slate-400"
+            class="pointer-events-none absolute left-0 z-[1] -translate-y-full pb-0.5 text-[10.5px] leading-none tabular-nums text-slate-500 dark:text-graphite-400"
             :style="{ top: l.top }">{{ l.text }}</span>
         <svg v-if="measured" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"
             class="absolute inset-0 size-full overflow-visible">
@@ -153,12 +153,12 @@ const tip = computed(() => {
             <path :d="d.line" fill="none" :class="d.colour.line" stroke-width="1.75" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
           </g>
         </svg>
-        <p v-else class="absolute inset-0 flex items-center justify-center text-xs text-slate-500 dark:text-slate-400">
+        <p v-else class="absolute inset-0 flex items-center justify-center text-xs text-slate-500 dark:text-graphite-400">
           Measuring data rates...
         </p>
         <template v-if="tip">
           <div class="pointer-events-none absolute inset-y-0 border-l border-dashed border-slate-400" :style="{ left: tip.left }"></div>
-          <div class="pointer-events-none absolute -top-1.5 z-10 whitespace-nowrap rounded-md bg-slate-900 px-2.5 py-1.5 text-xs text-white shadow-lg dark:bg-slate-100 dark:text-slate-900"
+          <div class="pointer-events-none absolute -top-1.5 z-10 whitespace-nowrap rounded-md bg-slate-900 px-2.5 py-1.5 text-xs text-white shadow-lg dark:bg-graphite-100 dark:text-graphite-900"
               :style="{ left: tip.left, transform: `translate(${tip.shift}, -100%)` }">
             <div class="mb-1 flex justify-between gap-4 tabular-nums">
               <span class="opacity-75">{{ tip.time }}</span><strong>{{ tip.total }}/min</strong>
@@ -170,20 +170,20 @@ const tip = computed(() => {
         </template>
       </div>
     </div>
-    <div class="flex justify-between text-[11px] text-slate-500 dark:text-slate-400" aria-hidden="true">
+    <div class="flex justify-between text-[11px] text-slate-500 dark:text-graphite-400" aria-hidden="true">
       <span v-for="(t, i) in axis" :key="i">{{ t }}</span>
     </div>
 
-    <div role="group" aria-label="Sites" class="flex flex-col border-t border-slate-100 pt-1.5 dark:border-slate-800">
+    <div role="group" aria-label="Sites" class="flex flex-col border-t border-slate-100 pt-1.5 dark:border-graphite-800">
       <component :is="r.other ? 'div' : 'button'" v-for="r in rows" :key="r.key"
           :type="r.other ? undefined : 'button'" :aria-pressed="r.other ? undefined : place === r.key"
           class="grid grid-cols-[0.75rem_minmax(0,1fr)_auto_2.75rem] items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm transition-opacity"
-          :class="[r.faded ? 'opacity-50' : '', r.other ? '' : 'hover:bg-slate-50 dark:hover:bg-slate-800']"
+          :class="[r.faded ? 'opacity-50' : '', r.other ? '' : 'hover:bg-slate-50 dark:hover:bg-graphite-800']"
           @click="r.other || $emit('pick', r.key)">
         <span class="size-3 rounded-[3px]" :class="r.colour.sw"></span>
         <span class="truncate">{{ r.label }}</span>
-        <span class="tabular-nums"><strong>{{ fmt(r.rate) }}</strong><span class="text-slate-500 dark:text-slate-400">/min</span></span>
-        <span class="text-right tabular-nums text-slate-500 dark:text-slate-400">{{ r.share }}</span>
+        <span class="tabular-nums"><strong>{{ fmt(r.rate) }}</strong><span class="text-slate-500 dark:text-graphite-400">/min</span></span>
+        <span class="text-right tabular-nums text-slate-500 dark:text-graphite-400">{{ r.share }}</span>
       </component>
     </div>
   </section>

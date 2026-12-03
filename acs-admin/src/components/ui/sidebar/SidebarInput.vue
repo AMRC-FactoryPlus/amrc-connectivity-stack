@@ -16,7 +16,7 @@ const props = defineProps({
     data-sidebar="input"
     :class="
       cn(
-        'h-8 w-full bg-white shadow-none focus-visible:ring-2 focus-visible:ring-sidebar-ring dark:bg-slate-950',
+        'h-8 w-full bg-white shadow-none focus-visible:ring-2 focus-visible:ring-sidebar-ring dark:bg-graphite-950',
         props.class,
       )
     "

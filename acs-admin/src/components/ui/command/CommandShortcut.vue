@@ -10,7 +10,7 @@ const props = defineProps({
   <span
     :class="
       cn(
-        'ml-auto text-xs tracking-widest text-slate-500 dark:text-slate-400',
+        'ml-auto text-xs tracking-widest text-slate-500 dark:text-graphite-400',
         props.class
       )
     "

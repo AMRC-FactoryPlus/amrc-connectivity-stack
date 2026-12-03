@@ -12,22 +12,22 @@
         :class="CARD[row.status]">
       <div class="flex items-center justify-between">
         <StatusDot :status="row.status" :still="paused"/>
-        <span class="text-xs text-slate-500 dark:text-slate-400" :title="`${row.count} ${row.count === 1 ? 'update' : 'updates'} since you opened this page`">
+        <span class="text-xs text-slate-500 dark:text-graphite-400" :title="`${row.count} ${row.count === 1 ? 'update' : 'updates'} since you opened this page`">
           <span class="text-base font-semibold text-slate-900 tabular-nums dark:text-white">{{ row.rate_text }}</span> /min
         </span>
       </div>
       <div class="min-w-0">
-        <h3 class="text-base font-semibold leading-tight line-clamp-2 break-words dark:text-slate-100" :title="row.name">
+        <h3 class="text-base font-semibold leading-tight line-clamp-2 break-words dark:text-graphite-100" :title="row.name">
           <RouterLink :to="row.explorer" class="hover:underline">{{ row.name }}</RouterLink>
         </h3>
-        <p class="mt-1 text-xs text-slate-500 line-clamp-1 dark:text-slate-400" :title="row.location">{{ row.location }}</p>
+        <p class="mt-1 text-xs text-slate-500 line-clamp-1 dark:text-graphite-400" :title="row.location">{{ row.location }}</p>
       </div>
       <div class="flex h-7 items-end gap-px" role="img"
           :aria-label="`Updates every 30 seconds over the last 10 minutes`">
         <span v-for="(h, i) in row.bars" :key="i" class="flex-1 rounded-[1px]"
             :class="BAR[row.status]" :style="{ height: h }"></span>
       </div>
-      <div class="flex justify-between gap-2 border-t border-slate-100 pt-2.5 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
+      <div class="flex justify-between gap-2 border-t border-slate-100 pt-2.5 text-xs text-slate-500 dark:border-graphite-800 dark:text-graphite-400">
         <span class="tabular-nums">{{ row.count_text }} {{ row.count === 1 ? 'update' : 'updates' }}</span>
         <span class="tabular-nums whitespace-nowrap">{{ row.ago }}</span>
       </div>
@@ -40,19 +40,19 @@ import StatusDot from './StatusDot.vue'
 import { Flasher } from './flasher.js'
 
 const CARD = {
-  live: 'bg-white border-slate-200 dark:bg-slate-900 dark:border-slate-800',
-  quiet: 'bg-white border-amber-200 dark:bg-slate-900 dark:border-amber-800',
-  stale: 'bg-slate-50 border-slate-200 dark:bg-slate-900/50 dark:border-slate-800',
+  live: 'bg-white border-slate-200 dark:bg-graphite-900 dark:border-graphite-800',
+  quiet: 'bg-white border-amber-200 dark:bg-graphite-900 dark:border-amber-800',
+  stale: 'bg-slate-50 border-slate-200 dark:bg-graphite-900/50 dark:border-graphite-800',
   offline: 'bg-red-50 border-red-300 dark:bg-red-950/40 dark:border-red-900',
-  nodata: 'bg-slate-50 border-slate-200 dark:bg-slate-900/50 dark:border-slate-800',
+  nodata: 'bg-slate-50 border-slate-200 dark:bg-graphite-900/50 dark:border-graphite-800',
 }
 
 const BAR = {
-  live: 'bg-slate-400 dark:bg-slate-500',
+  live: 'bg-slate-400 dark:bg-graphite-500',
   quiet: 'bg-amber-300 dark:bg-amber-600',
-  stale: 'bg-slate-200 dark:bg-slate-700',
+  stale: 'bg-slate-200 dark:bg-graphite-700',
   offline: 'bg-red-200 dark:bg-red-900',
-  nodata: 'bg-slate-200 dark:bg-slate-700',
+  nodata: 'bg-slate-200 dark:bg-graphite-700',
 }
 
 export default {

@@ -447,17 +447,17 @@ onBeforeUnmount(() => {
           <button v-for="c in [{ key: 'all', label: 'All sites', n: heard.length }, ...places]" :key="c.key"
               type="button" :aria-pressed="place === c.key"
               class="inline-flex h-8 items-center gap-2 rounded-full border px-3 text-sm transition-colors"
-              :class="place === c.key ? 'border-slate-900 bg-slate-900 text-white dark:border-slate-100 dark:bg-slate-100 dark:text-slate-900' : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-slate-500'"
+              :class="place === c.key ? 'border-slate-900 bg-slate-900 text-white dark:border-graphite-100 dark:bg-graphite-100 dark:text-graphite-900' : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 dark:border-graphite-700 dark:bg-graphite-900 dark:text-graphite-300 dark:hover:border-graphite-500'"
               @click="place = c.key">
             {{ c.label }}
-            <span class="text-xs tabular-nums" :class="place === c.key ? 'text-slate-300 dark:text-slate-500' : 'text-slate-500 dark:text-slate-400'">{{ c.n }}</span>
+            <span class="text-xs tabular-nums" :class="place === c.key ? 'text-slate-300 dark:text-graphite-500' : 'text-slate-500 dark:text-graphite-400'">{{ c.n }}</span>
           </button>
         </div>
         <div class="ml-auto flex flex-wrap items-center gap-2">
-          <div role="group" aria-label="View" class="inline-flex gap-0.5 rounded-lg border bg-slate-50 p-0.5 dark:border-slate-800 dark:bg-slate-900">
+          <div role="group" aria-label="View" class="inline-flex gap-0.5 rounded-lg border bg-slate-50 p-0.5 dark:border-graphite-800 dark:bg-graphite-900">
             <button v-for="v in VIEWS" :key="v.key" type="button" :aria-pressed="view === v.key"
                 class="inline-flex h-8 items-center gap-2 rounded-md px-3 text-sm font-medium transition-colors"
-                :class="view === v.key ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-white' : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'"
+                :class="view === v.key ? 'bg-white text-slate-900 shadow-sm dark:bg-graphite-700 dark:text-white' : 'text-slate-600 hover:text-slate-900 dark:text-graphite-400 dark:hover:text-white'"
                 @click="set_view(v.key)">
               <i :class="`fa-solid fa-${v.icon} text-xs`" aria-hidden="true"></i>{{ v.label }}
             </button>
@@ -476,18 +476,18 @@ onBeforeUnmount(() => {
 
       <p v-if="error" role="alert" class="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{{ error }}</p>
       <p v-else-if="live.status.value === 'unavailable'" role="status"
-          class="rounded-lg border bg-slate-50 px-4 py-3 text-sm text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
+          class="rounded-lg border bg-slate-50 px-4 py-3 text-sm text-slate-700 dark:border-graphite-800 dark:bg-graphite-900 dark:text-graphite-300">
         Live updates from i3X are not coming through. The page tries again every 30 seconds.
       </p>
       <p v-else-if="live.status.value === 'denied'" role="status"
-          class="rounded-lg border bg-slate-50 px-4 py-3 text-sm text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
+          class="rounded-lg border bg-slate-50 px-4 py-3 text-sm text-slate-700 dark:border-graphite-800 dark:bg-graphite-900 dark:text-graphite-300">
         You can see these devices but not their live values. Ask an administrator for i3X access to them.
       </p>
 
-      <p v-if="!rows.length && !error" class="rounded-lg border px-4 py-10 text-center text-sm text-slate-500 dark:border-slate-800 dark:text-slate-400">
+      <p v-if="!rows.length && !error" class="rounded-lg border px-4 py-10 text-center text-sm text-slate-500 dark:border-graphite-800 dark:text-graphite-400">
         i3X shows you no devices.
       </p>
-      <p v-else-if="!shown.length && !error" class="rounded-lg border px-4 py-10 text-center text-sm text-slate-500 dark:border-slate-800 dark:text-slate-400">
+      <p v-else-if="!shown.length && !error" class="rounded-lg border px-4 py-10 text-center text-sm text-slate-500 dark:border-graphite-800 dark:text-graphite-400">
         {{ paused ? 'Paused.' : 'Waiting for a device to send.' }}
         None of your {{ rows.length }} devices has sent an update since you opened this page.
       </p>
@@ -503,8 +503,8 @@ onBeforeUnmount(() => {
     </div>
     <div v-else role="status"
         class="flex min-h-[calc(100vh-8rem)] flex-1 flex-col items-center justify-center gap-2 animate-pulse">
-      <div class="text-2xl font-semibold leading-none tracking-tight dark:text-slate-100">Loading</div>
-      <div class="text-sm text-slate-500 dark:text-slate-400">Reading devices...</div>
+      <div class="text-2xl font-semibold leading-none tracking-tight dark:text-graphite-100">Loading</div>
+      <div class="text-sm text-slate-500 dark:text-graphite-400">Reading devices...</div>
     </div>
   </div>
 </template>

@@ -135,13 +135,13 @@ onBeforeUnmount(() => {
   <!-- Fill the space under the header: main pads 1rem below, and 1rem
        above from lg up. In full screen, fill the whole window edge to edge. -->
   <div :class="layout.fullscreen
-         ? 'fixed inset-0 z-30 flex flex-col bg-white dark:bg-slate-900'
+         ? 'fixed inset-0 z-30 flex flex-col bg-white dark:bg-graphite-900'
          : 'flex flex-col h-[calc(100vh-5rem)] lg:h-[calc(100vh-6rem)] px-4 pt-4 lg:p-0'">
     <iframe
       ref="frame"
       src="/i3x-explorer/index.html"
       title="i3X Explorer"
-      :class="['flex-1 min-h-0 w-full bg-white dark:bg-slate-900', layout.fullscreen ? '' : 'rounded-md border']"/>
+      :class="['flex-1 min-h-0 w-full bg-white dark:bg-graphite-900', layout.fullscreen ? '' : 'rounded-md border']"/>
     <I3xAccessButton v-if="access" :key="access.target" headless v-model:open="accessOpen"
                      :target="access.target" :device="access.device" :via="access.via"
                      :noun="access.noun" :name="access.name" :path="access.path"/>

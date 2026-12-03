@@ -6,7 +6,7 @@
 //! topic's current value, so the driver subscribes to the topics a read
 //! asks for on its own data connection and answers each read with the
 //! last message it holds for each topic. The protocol is the "Values"
-//! section of `docs/architecture/edge-management/edge-scout.md`.
+//! section of `docs/design/edge-scout.md`.
 //!
 //! The data connection carries the device's data, so this keeps out of
 //! its way:

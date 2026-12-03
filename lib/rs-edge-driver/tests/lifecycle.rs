@@ -164,7 +164,7 @@ async fn good_addrs_after_bad_restore_up() {
 }
 
 /// The cmd address is everything after `cmd/`, slashes included
-/// (`acs-edge/docs/edge-split.md`, "fpEdge1/Conn/cmd/Address").
+/// (`docs/reference/edge-driver-protocol.md`, "fpEdge1/Conn/cmd/Address").
 #[tokio::test]
 async fn cmd_address_keeps_its_slashes() {
     let mut agent = FakeAgent::start("Conn").await;

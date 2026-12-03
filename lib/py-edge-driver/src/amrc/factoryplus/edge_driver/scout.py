@@ -2,11 +2,11 @@
 # Edge Scout: list a device's addresses for the Edge Agent
 # Copyright 2026 University of Sheffield
 #
-# The protocol is the "Scouting" section of acs-edge/docs/edge-split.md.
+# The protocol is the "Scouting" section of docs/reference/edge-driver-protocol.md.
 # The library does everything in it except produce items: the hello,
 # seq, batching, the limits, pacing, the watchdog, cancel and errors.
 # It also answers the Edge Agent's reads of live values, from the
-# "Values" section of docs/architecture/edge-management/edge-scout.md.
+# "Values" section of docs/design/edge-scout.md.
 
 from __future__ import annotations
 

@@ -2,7 +2,7 @@
 //!
 //! [`FakeAgent`] is a minimal MQTT 3.1.1 broker that accepts the
 //! driver's connection and plays the Edge Agent's side of the split
-//! driver protocol (`acs-edge/docs/edge-split.md`). It answers pings,
+//! driver protocol (`docs/reference/edge-driver-protocol.md`). It answers pings,
 //! counts them, and drops a client that goes quiet for 1.5 times its
 //! keep-alive, as a real broker would. Messages the driver publishes
 //! come back to the test as [`FromDriver`] events.

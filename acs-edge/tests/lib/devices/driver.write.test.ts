@@ -5,7 +5,7 @@
 /* Typed writes to a split driver. The agent sends every write twice:
  * the value as raw bytes on cmd/<address>, as drivers have always had
  * it, and JSON with the Sparkplug type on write/<address>. A driver
- * subscribes to one of them. See docs/edge-split.md. */
+ * subscribes to one of them. See docs/reference/edge-driver-protocol.md. */
 
 import fs from "fs";
 import net from "net";

@@ -1,5 +1,5 @@
 //! Scouting: the feature gate, the hello, scans and their limits, as
-//! the "Scouting" section of `acs-edge/docs/edge-split.md` sets them.
+//! the "Scouting" section of `docs/reference/edge-driver-protocol.md` sets them.
 //! Every message the driver sends is checked against the JSON Schemas
 //! in `lib/edge-scout-schemas`.
 

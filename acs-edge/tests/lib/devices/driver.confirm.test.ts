@@ -6,7 +6,7 @@
  * each write on result/<id>, and the agent reports the new value only
  * when the answer says it was written. A driver that only takes cmd/#
  * can't answer, so it gets exactly the old behaviour. See "Write
- * results" in docs/edge-split.md. */
+ * results" in docs/reference/edge-driver-protocol.md. */
 
 import fs from "fs";
 import net from "net";

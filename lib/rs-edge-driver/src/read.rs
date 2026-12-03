@@ -3,7 +3,7 @@
 //! The Edge Agent sends a `read` op on the `scout` topic while an
 //! operator has live values turned on, and the driver answers once on
 //! `found/<id>` with a `values` message. The protocol is the "Values"
-//! section of `docs/architecture/edge-management/edge-scout.md`. The
+//! section of `docs/design/edge-scout.md`. The
 //! library does the protocol, and a handler only reads, through a
 //! [`Reader`] it hands out from [`Handler::reader`](crate::Handler::reader).
 

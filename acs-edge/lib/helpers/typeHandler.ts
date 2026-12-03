@@ -1260,7 +1260,7 @@ const INT_RANGES: Record<string, [number, number]> = {
  * and UInt64 values are decimal strings, so a driver gets every digit.
  * Float and Double NaN and infinities are the strings "NaN",
  * "Infinity" and "-Infinity", which JSON can't hold as numbers.
- * DateTime is milliseconds since the epoch. See docs/edge-split.md.
+ * DateTime is milliseconds since the epoch. See docs/reference/edge-driver-protocol.md.
  * Throws if the type isn't supported or the value doesn't fit it. */
 export function writeValToJSON(metric: sparkplugMetric): Buffer {
     refuse_null(metric);

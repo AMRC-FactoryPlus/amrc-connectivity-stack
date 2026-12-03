@@ -454,7 +454,7 @@ serviceSetup:
     # which a version 7 Edge Agent can't run. `false` (version 6's move
     # back) is refused and treated as unset. `dryRun: true` logs what
     # would move and changes nothing. See
-    # docs/architecture/edge-management/split-drivers.md.
+    # docs/guides/operate/upgrade-to-v7.md.
     splitDrivers: {}
 
     # OIDC clients to provision in Keycloak. Each entry generates a

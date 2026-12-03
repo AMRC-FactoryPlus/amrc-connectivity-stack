@@ -1,7 +1,7 @@
 //! Scouting: listing the addresses a device offers, so an operator can
 //! pick them in the Admin UI instead of typing them.
 //!
-//! The protocol is the "Scouting" section of `acs-edge/docs/edge-split.md`.
+//! The protocol is the "Scouting" section of `docs/reference/edge-driver-protocol.md`.
 //! The library does all of it: the feature gate, the hello, `seq`,
 //! batching, the limits, the watchdog, cancel and error handling. A
 //! handler only produces items, through a [`Scouter`] it hands out from

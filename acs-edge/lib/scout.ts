@@ -4,8 +4,8 @@
  * and keeps their results in the Files service and ConfigDB
  * Copyright 2026 University of Sheffield
  *
- * The design is docs/architecture/edge-management/edge-scout.md and
- * the protocol with the driver is "Scouting" in docs/edge-split.md.
+ * The design is docs/design/edge-scout.md and
+ * the protocol with the driver is "Scouting" in docs/reference/edge-driver-protocol.md.
  * The Admin UI sends Node Control/Scout through cmdesc. This checks
  * the request, runs at most SCOUT_MAX_CONCURRENT scans at a time, one
  * per connection, streams the items through gzip into memory, uploads

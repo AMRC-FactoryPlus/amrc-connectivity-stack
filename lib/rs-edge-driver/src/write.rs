@@ -5,7 +5,7 @@
 //! on `fpEdge1/{id}/write/{address}`. A handler that sets
 //! [`Handler::TYPED_WRITES`](crate::Handler::TYPED_WRITES) gets the
 //! second form through [`Handler::write`](crate::Handler::write). See
-//! "Typed writes" in `acs-edge/docs/edge-split.md`.
+//! "Typed writes" in `docs/reference/edge-driver-protocol.md`.
 
 use std::fmt;
 
@@ -82,7 +82,7 @@ impl WriteValue {
     /// from the `id` key of the payload. `None` if there is none or it
     /// can't be a topic level (letters, digits and `_` only), so the
     /// agent isn't waiting. See "Write results" in
-    /// `acs-edge/docs/edge-split.md`.
+    /// `docs/reference/edge-driver-protocol.md`.
     pub(crate) fn id_of(payload: &[u8]) -> Option<String> {
         let w: serde_json::Map<String, Value> = serde_json::from_slice(payload).ok()?;
         let id = w.get("id")?.as_str()?;

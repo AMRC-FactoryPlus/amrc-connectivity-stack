@@ -5,7 +5,7 @@
 #
 # A site whose Edge Agents still run version 6 holds a protocol's
 # connections on the built-in drivers with `<PROTO>: hold` (see
-# docs/architecture/edge-management/split-drivers.md). That only works
+# docs/guides/operate/upgrade-to-v7.md). That only works
 # if the value reaches service-setup through Helm's merge of the site's
 # values over the chart's. A null does not, on every Helm version:
 # Helm 4.0 drops it. This renders the chart's service-setup Job with a

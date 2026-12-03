@@ -373,7 +373,7 @@ export function good_quality (quality) {
 }
 
 /** How much raw live data a series keeps after its newest bucket. */
-export const LIVE_TAIL = { span: 10 * MIN, points: 2000 }
+export const LIVE_TAIL = { span: 2 * HOUR, points: 10000 }
 
 /** Keep the newest LIVE_TAIL of a sorted raw tail. */
 function bound_tail (tail) {
@@ -639,7 +639,9 @@ export function display_rows (m, every, { active = null, until = Infinity, prior
     if (!STEP_MS[every]) return { rows: [], step: true }
     const busy = active ?? (() => true)
     const rows = []
-    const rawFrom = tail.length ? bucket_start(tail[0][0], every) : Infinity
+    // Buckets that start before the first raw value draw, so a coarse
+    // bucket's mean holds until the raw values start.
+    const rawFrom = tail.length ? tail[0][0] : Infinity
     // The value that held before the window starts the line at its left
     // edge, rather than at the first change inside it.
     const lead = from != null && typeof prior?.[1] === 'number' && prior[0] < from
@@ -681,8 +683,6 @@ export function display_rows (m, every, { active = null, until = Infinity, prior
  * Live, at the zoom in view
  * ------------------------------------------------------------------ */
 
-/** The coarsest bucket that still streams each value as it arrives. */
-export const STREAM_MAX_STEP = 30 * SEC
 
 /** How often a view that includes now refetches its newest bucket, at most. */
 export const TAIL_REFRESH_MS = 5 * MIN
@@ -691,17 +691,16 @@ export const TAIL_REFRESH_MS = 5 * MIN
  * How a view of [from, to] behaves at this bucket size:
  *   live:   the view includes now and keeps updating (the badge)
  *   stream: values are drawn as they arrive, from an i3X subscription,
- *           only for buckets of 30 s or less
- *   hint:   at coarser buckets, how often the line moves
+ *           at every bucket size
+ *   hint:   how often the line moves if i3X cannot stream a metric and
+ *           the newest buckets are refetched instead
  * `window_live` says the dataset's own window takes live values.
  */
 export function live_mode ({ from, to }, every, now, window_live = true) {
     const step = STEP_MS[every] ?? Infinity
     const live = !!window_live && from <= now && to >= now - step
-    const stream = live && step <= STREAM_MAX_STEP
-    let hint = null
-    if (live && !stream) hint = `Updates every ${fmt_every(Math.min(step, TAIL_REFRESH_MS))}`
-    return { live, stream, hint }
+    const hint = live ? `Updates every ${fmt_every(Math.min(step, TAIL_REFRESH_MS))}` : null
+    return { live, stream: live, hint }
 }
 
 function fmt_every (ms) {

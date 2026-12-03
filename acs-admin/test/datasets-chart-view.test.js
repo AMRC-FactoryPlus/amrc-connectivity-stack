@@ -184,13 +184,14 @@ describe('sparkline spans', () => {
 })
 
 describe('live at each zoom', () => {
-    it('streams only at 30 s buckets or finer, while the view includes now', () => {
-        expect(live_mode({ from: T0 - HOUR, to: T0 }, '10s', T0)).toEqual({ live: true, stream: true, hint: null })
-        expect(live_mode({ from: T0 - HOUR, to: T0 }, '30s', T0).stream).toBe(true)
+    it('streams at every bucket size while the view includes now', () => {
+        expect(live_mode({ from: T0 - HOUR, to: T0 }, '10s', T0)).toMatchObject({ live: true, stream: true })
+        expect(live_mode({ from: T0 - DAY, to: T0 }, '1m', T0)).toMatchObject({ live: true, stream: true })
+        expect(live_mode({ from: T0 - 30 * DAY, to: T0 }, '1h', T0).stream).toBe(true)
     })
 
-    it('stays live at coarse buckets, updating as each closes', () => {
-        expect(live_mode({ from: T0 - DAY, to: T0 }, '1m', T0)).toEqual({ live: true, stream: false, hint: 'Updates every 1 min' })
+    it('says how often the line moves when it falls back to Data Access', () => {
+        expect(live_mode({ from: T0 - DAY, to: T0 }, '1m', T0).hint).toBe('Updates every 1 min')
         expect(live_mode({ from: T0 - 30 * DAY, to: T0 }, '1h', T0).hint).toBe('Updates every 5 min')
     })
 
@@ -418,6 +419,14 @@ describe('fine sparkline spans', () => {
         expect(rows[0]).toEqual([now - MIN, 1])
         const d = sparkline_path(rows, { from: now - MIN, to: now, w: 600, h: 20, step: true })
         expect(d.match(/V/g).length).toBeGreaterThan(10)
+    })
+
+    it('holds a coarse bucket mean until the raw values start', () => {
+        const start = Math.floor(now / HOUR) * HOUR - HOUR
+        const buckets = [[start, 5, 10], [start + HOUR, 7, 4]]
+        const raw = [[start + HOUR + 20 * MIN, 8], [start + HOUR + 21 * MIN, 9]]
+        const { rows } = display_rows({ points: buckets, tail: raw }, '1h', { until: start + HOUR + 22 * MIN })
+        expect(rows).toEqual([[start, 5], [start + HOUR, 7], ...raw])
     })
 })
 

@@ -30,13 +30,14 @@ const LOAD_DEBOUNCE_MS = 150
  * 1. Bucket means for the range in view, about one bucket per pixel of
  *    chart width, from POST v1/series. Finished chunks are cached per
  *    bucket size, so panning back costs nothing.
- * 2. While the view includes now, the newest buckets are refetched as
- *    each closes (at least every 5 minutes): the line keeps moving at
- *    any zoom.
- * 3. Only when buckets are 30 s or less, i3X values are drawn as they
- *    arrive (a raw tail per metric, the last 10 minutes), over the
- *    buckets they fall in. Otherwise nothing is subscribed. A raw value
- *    is kept once: the newest kept time is the floor for the next.
+ * 2. While the view includes now, i3X values are drawn as they arrive,
+ *    at every zoom: a raw tail per metric (LIVE_TAIL) after the bucket
+ *    the first one falls in. A raw value is kept once: the newest kept
+ *    time is the floor for the next.
+ * 3. Data Access is asked again only to fill a gap: when the raw tail
+ *    outgrows LIVE_TAIL and drops values newer than the buckets, or,
+ *    while any charted metric is not streaming, as each newest bucket
+ *    closes (at least every 5 minutes).
  * 4. Metrics sent on change hold their value between changes while the
  *    device is sending (display_rows).
  *
@@ -202,7 +203,7 @@ export function useChartSeries (record, entries, { view = null, width = 600, str
   let timer = null
   function plan () {
     clearTimeout(timer)
-    if (!mode.value.live || !means.value.length) return
+    if (!mode.value.live || !means.value.length || allStreaming.value) return
     const n = Date.now()
     const close = bucket_end(bucket_start(n, every.value), every.value) + SETTLE_MS
     const wait = Math.max(MIN_TAIL_MS, Math.min(TAIL_REFRESH_MS, close - n))
@@ -244,12 +245,25 @@ export function useChartSeries (record, entries, { view = null, width = 600, str
   const i3x = useI3xLive(items => {
     if (!mode.value.stream) return
     const next = append_live_items({ ...tails.value, every: every.value }, items, id => byElement.value.get(id))
-    if (next.metrics !== tails.value.metrics) tails.value = { ...tails.value, metrics: next.metrics }
+    if (next.metrics === tails.value.metrics) return
+    const before = tails.value.metrics
+    tails.value = { ...tails.value, metrics: next.metrics }
+    // A tail that dropped values newer than the buckets leaves a gap.
+    const through = caches.get(every.value)?.through ?? -Infinity
+    const gap = Object.entries(next.metrics).some(([k, m]) => {
+      const was = before[k]?.tail?.[0]?.[0]
+      const first = m.tail?.[0]?.[0]
+      return Number.isFinite(was) && first > was && first > through + step.value
+    })
+    if (gap && !loads.busy()) refreshTail()
   })
   // The pinned metrics i3X is streaming, by key.
   const liveKeys = computed(() => [...byElement.value]
     .filter(([id]) => i3x.subscribed.value.has(id))
     .map(([, e]) => e.key))
+  // Every charted metric streams: no need to ask Data Access again.
+  const allStreaming = computed(() => stream && i3x.status.value === 'live'
+    && charted.value.length > 0 && liveKeys.value.length === charted.value.length)
   let watching = false
   function ensureLive () {
     const ids = stream && mode.value.stream ? [...byElement.value.keys()] : []
@@ -272,6 +286,7 @@ export function useChartSeries (record, entries, { view = null, width = 600, str
     { immediate: true },
   )
   watch(() => mode.value.live, live => { if (live) refreshTail(); else clearTimeout(timer) })
+  watch(allStreaming, plan)
   watch([() => mode.value.stream, () => [...byElement.value.keys()].sort().join(',')], ensureLive, { immediate: true })
   watch(visibility, v => { if (v === 'visible' && mode.value.live) refreshTail() })
 
@@ -345,7 +360,7 @@ export function useChartSeries (record, entries, { view = null, width = 600, str
     // i3X: 'off', 'live', 'denied' or 'unavailable' (useI3xLive).
     liveStatus: i3x.status,
     liveKeys,
-    hint: computed(() => mode.value.hint),
+    hint: computed(() => allStreaming.value ? null : mode.value.hint),
     capped,
     meanNote: computed(() => range.value.clamped ? 'Charts show at most 400 days at once.' : null),
     reload: load,

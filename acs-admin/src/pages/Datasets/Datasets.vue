@@ -2,10 +2,9 @@
   - Copyright (c) University of Sheffield AMRC 2026.
   -->
 
-<!-- The Data Explorer: the Hierarchy view of devices (default) or the
-     Datasets view, a timeline of equipment and runs. The view is kept in
-     the URL (?view=timeline) so it survives a reload and the back
-     button. The old ?view=list opens the Datasets view. -->
+<!-- The Data Explorer: the Hierarchy view of devices
+     (/data-explorer/hierarchy) or the Datasets view, a timeline of
+     equipment and runs (/data-explorer/datasets). -->
 <template>
   <div class="flex flex-col gap-4">
     <div v-if="ds.error" class="rounded-md border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-700">
@@ -33,10 +32,11 @@ const ds = useDatasetsStore()
 const route = useRoute()
 const router = useRouter()
 
-const VIEWS = ['tree', 'timeline']
+// Each view's address. The tab switch keeps the query, as ?select= does.
+const PATHS = { tree: '/data-explorer/hierarchy', timeline: '/data-explorer/datasets' }
 const view = computed({
-  get: () => route.query.view === 'list' ? 'timeline' : VIEWS.includes(route.query.view) ? route.query.view : 'tree',
-  set: v => router.replace({ query: { ...route.query, view: v === 'tree' || !VIEWS.includes(v) ? undefined : v } }),
+  get: () => route.path === PATHS.timeline ? 'timeline' : 'tree',
+  set: v => router.replace({ path: PATHS[v] ?? PATHS.tree, query: route.query }),
 })
 
 onMounted(() => ds.start())

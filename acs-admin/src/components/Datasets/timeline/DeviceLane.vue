@@ -13,7 +13,7 @@
     <div class="sticky left-0 z-10 flex shrink-0 items-center gap-1.5 border-r border-slate-200 bg-white pl-10 pr-3 text-[13px] text-slate-700"
          :style="{ width: `${labelWidth}px` }">
       <i class="fa-solid fa-microchip fa-fw shrink-0 text-[11px] text-slate-500"></i>
-      <RouterLink v-if="row.dataset" :to="`/datasets/${row.dataset}`"
+      <RouterLink v-if="row.dataset" :to="`/data-explorer/datasets/${row.dataset}`"
                   class="min-w-0 flex-1 truncate hover:text-slate-950 hover:underline"
                   :title="`${row.name}: open this device's dataset`">{{ row.name }}</RouterLink>
       <span v-else class="min-w-0 flex-1 truncate" :title="row.name">{{ row.name }}</span>

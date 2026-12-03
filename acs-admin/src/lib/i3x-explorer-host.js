@@ -206,10 +206,10 @@ export function explorer_actions (selection, isa95) {
         /* The device's own dataset, which Data Access keeps for every
          * placed device under a UUID made from the device's. */
         { id: "show-dataset", label: "Show dataset", route: {
-            path: `/datasets/${default_dataset_uuid(object.elementId)}`,
+            path: `/data-explorer/datasets/${default_dataset_uuid(object.elementId)}`,
         } },
         { id: "dataset", label: "Build dataset", route: {
-            path: "/datasets/new", query: { devices: object.elementId },
+            path: "/data-explorer/datasets/new", query: { devices: object.elementId },
         } },
     ];
 

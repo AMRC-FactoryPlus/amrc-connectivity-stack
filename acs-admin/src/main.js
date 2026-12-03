@@ -90,7 +90,7 @@ const routes = [
     /* The Data Explorer replaced the i3X Explorer page. Old links
      * (?object=<elementId>) open the tree at the object. */
     path: '/explorer',
-    redirect: to => ({ path: '/datasets', query: to.query.object ? { select: to.query.object } : {} }),
+    redirect: to => ({ path: '/data-explorer/hierarchy', query: to.query.object ? { select: to.query.object } : {} }),
   },
   {
     /* Loaded on demand: only its page draws the graph. */
@@ -292,12 +292,14 @@ const routes = [
       schemaMode: 'schema'
     }
   },
+  /* The Data Explorer: the Hierarchy and Datasets views, and the
+   * dataset pages under Datasets. */
   {
-    path: '/data-access',
-    redirect: '/datasets',
+    path: '/data-explorer',
+    redirect: to => ({ path: '/data-explorer/hierarchy', query: to.query }),
   },
   {
-    path: '/datasets',
+    path: '/data-explorer/hierarchy',
     component: Datasets,
     meta: {
       name: 'Data Explorer',
@@ -305,7 +307,15 @@ const routes = [
     }
   },
   {
-    path: '/datasets/new',
+    path: '/data-explorer/datasets',
+    component: Datasets,
+    meta: {
+      name: 'Data Explorer',
+      icon: 'compass'
+    }
+  },
+  {
+    path: '/data-explorer/datasets/new',
     component: DatasetBuilder,
     meta: {
       section: 'datasets',
@@ -314,7 +324,7 @@ const routes = [
     }
   },
   {
-    path: '/datasets/compare',
+    path: '/data-explorer/datasets/compare',
     component: DatasetCompare,
     meta: {
       section: 'datasets',
@@ -323,7 +333,7 @@ const routes = [
     }
   },
   {
-    path: '/datasets/add-ons',
+    path: '/data-explorer/datasets/add-ons',
     component: DatasetAddons,
     meta: {
       section: 'datasets',
@@ -332,12 +342,7 @@ const routes = [
     }
   },
   {
-    // Pinned metrics open in a sheet on the Data Explorer now.
-    path: '/datasets/pinned',
-    redirect: '/datasets',
-  },
-  {
-    path: '/datasets/:uuid/edit',
+    path: '/data-explorer/datasets/:uuid/edit',
     component: DatasetBuilder,
     meta: {
       section: 'datasets',
@@ -346,13 +351,34 @@ const routes = [
     }
   },
   {
-    path: '/datasets/:uuid/:tab?',
+    path: '/data-explorer/datasets/:uuid/:tab?',
     component: DatasetPage,
     meta: {
       section: 'datasets',
       name: 'Data Explorer',
       icon: 'compass'
     }
+  },
+  /* Old addresses. /datasets was the section, with ?view=timeline or
+   * ?view=list for the other views; dataset pages were under it. */
+  {
+    path: '/data-access',
+    redirect: '/data-explorer/hierarchy',
+  },
+  {
+    path: '/datasets',
+    redirect: to => {
+      const { view, ...query } = to.query
+      return { path: view === 'timeline' || view === 'list' ? '/data-explorer/datasets' : '/data-explorer/hierarchy', query }
+    },
+  },
+  {
+    path: '/datasets/pinned',
+    redirect: '/data-explorer/hierarchy',
+  },
+  {
+    path: '/datasets/:rest(.*)',
+    redirect: to => ({ path: `/data-explorer/datasets/${to.params.rest}`, query: to.query }),
   },
   {
     path: '/gateway-depot',

@@ -30,7 +30,7 @@
 
       <ul v-if="blocked && !owner" class="max-h-64 overflow-y-auto rounded-md border border-slate-200 divide-y">
         <li v-for="r in remaining" :key="r" class="px-3 py-2 text-sm">
-          <RouterLink :to="`/datasets/${r}`" class="hover:underline" @click="close">
+          <RouterLink :to="`/data-explorer/datasets/${r}`" class="hover:underline" @click="close">
             {{ ds.byUuid[r] ? ds.name(r) : 'A dataset you cannot see' }}
           </RouterLink>
           <div class="text-xs text-slate-400 font-mono">{{ r }}</div>

@@ -32,7 +32,7 @@
       <div v-if="!ds.equipment.length"
            class="flex flex-wrap items-center justify-between gap-3 rounded-md border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700">
         <span><i class="fa-solid fa-industry mr-2 text-slate-500"></i>No equipment yet. Equipment groups devices so you can record runs on it.</span>
-        <Button v-if="may.create" size="sm" variant="outline" @click="router.push({ path: '/datasets/new', query: { kind: 'equipment' } })">
+        <Button v-if="may.create" size="sm" variant="outline" @click="router.push({ path: '/data-explorer/datasets/new', query: { kind: 'equipment' } })">
           <i class="fa-solid fa-plus mr-1.5"></i>New equipment
         </Button>
       </div>
@@ -537,6 +537,6 @@ useEventListener(window, 'keydown', e => {
 
 function makeDataset () {
   if (!selection.value?.devices.length) return
-  router.push({ path: '/datasets/new', query: make_dataset_query(selection.value) })
+  router.push({ path: '/data-explorer/datasets/new', query: make_dataset_query(selection.value) })
 }
 </script>

@@ -9,7 +9,7 @@
     <span class="font-semibold">Recordings <span class="font-normal text-slate-500">{{ runs.length }}</span></span>
 
     <div class="flex flex-col">
-      <RouterLink v-for="r in shown" :key="r.uuid" :to="`/datasets/${r.uuid}`"
+      <RouterLink v-for="r in shown" :key="r.uuid" :to="`/data-explorer/datasets/${r.uuid}`"
                   class="grid grid-cols-1 gap-x-3 gap-y-0.5 rounded border-b border-slate-100 px-2 py-2 text-sm hover:bg-slate-50 md:grid-cols-[minmax(0,1.2fr)_minmax(0,1.5fr)_minmax(0,0.8fr)_auto]">
         <span class="truncate font-medium" :title="ds.name(r.uuid)">
           {{ ds.name(r.uuid) }}

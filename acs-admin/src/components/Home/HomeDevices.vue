@@ -96,7 +96,7 @@ function status (uuid) {
   }
 }
 
-const explorer = uuid => ({ path: '/datasets', query: { select: uuid } })
+const explorer = uuid => ({ path: '/data-explorer/hierarchy', query: { select: uuid } })
 const when = t => t ? dayjs(t).fromNow() : 'No data yet'
 
 /* Live updates for the devices on screen, each streaming its leaves. */
@@ -232,7 +232,7 @@ onBeforeUnmount(() => {
         <span v-if="devices && devices.length > 1" class="ml-1 text-sm font-normal text-slate-500">{{ devices.length }}</span>
       </h2>
       <Button v-if="view !== 'loading'" as-child size="sm">
-        <RouterLink to="/datasets">
+        <RouterLink to="/data-explorer/hierarchy">
           <i class="fa-solid fa-compass mr-2"></i>Open the Explorer
         </RouterLink>
       </Button>

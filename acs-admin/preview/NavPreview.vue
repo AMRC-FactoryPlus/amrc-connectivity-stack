@@ -103,7 +103,7 @@ export default {
 
     page () {
       // Search goes to the Data Explorer by path.
-      if (this.$route.path.startsWith('/datasets')) return section('datasets')
+      if (this.$route.path.startsWith('/data-explorer')) return section('datasets')
       return section(this.$route.query.page ?? 'home')
     },
   },

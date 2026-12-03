@@ -15,7 +15,7 @@
               description="There is no dataset with this ID, or you do not have permission to see it.">
     <template #actions>
       <Button variant="outline" as-child>
-        <RouterLink to="/datasets"><i class="fa-solid fa-arrow-left mr-2"></i>Back to Datasets</RouterLink>
+        <RouterLink to="/data-explorer/datasets"><i class="fa-solid fa-arrow-left mr-2"></i>Back to Datasets</RouterLink>
       </Button>
     </template>
   </EmptyState>
@@ -24,12 +24,12 @@
     <!-- Header. -->
     <div class="sticky top-0 z-10 flex flex-col gap-3 border-b border-slate-200 bg-white px-4 pt-4">
       <nav class="flex min-w-0 items-center gap-2 text-sm text-slate-500" aria-label="Breadcrumb">
-        <RouterLink to="/datasets" class="whitespace-nowrap hover:text-slate-900">
+        <RouterLink to="/data-explorer/datasets" class="whitespace-nowrap hover:text-slate-900">
           <i class="fa-solid fa-database mr-1 text-xs"></i>Datasets
         </RouterLink>
         <template v-if="equipment">
           <i class="fa-solid fa-chevron-right text-[9px]"></i>
-          <RouterLink v-if="!equipment.missing" :to="`/datasets/${equipment.uuid}`" class="truncate whitespace-nowrap hover:text-slate-900">{{ ds.name(equipment.uuid) }}</RouterLink>
+          <RouterLink v-if="!equipment.missing" :to="`/data-explorer/datasets/${equipment.uuid}`" class="truncate whitespace-nowrap hover:text-slate-900">{{ ds.name(equipment.uuid) }}</RouterLink>
           <span v-else class="whitespace-nowrap">Equipment you cannot see</span>
         </template>
         <i class="fa-solid fa-chevron-right text-[9px]"></i>
@@ -150,7 +150,7 @@
         <p class="text-xs text-slate-500">
           An add-on works something out from a dataset's data. Energy and carbon is the only one so far.
           Results are not stored, so they are worked out again each time you open this page.
-          <RouterLink to="/datasets/add-ons" class="font-medium text-slate-900 underline-offset-4 hover:underline">About add-ons</RouterLink>
+          <RouterLink to="/data-explorer/datasets/add-ons" class="font-medium text-slate-900 underline-offset-4 hover:underline">About add-ons</RouterLink>
         </p>
       </template>
       <StructureTab v-else-if="tab === 'structure'" :record="rec" @delete="deleteDialog?.open(rec)"/>
@@ -177,7 +177,7 @@
     </Dialog>
     <CorrectTimesDialog ref="timesDialog"/>
     <VoidDialog ref="voidDialog"/>
-    <DeleteDatasetDialog ref="deleteDialog" @deleted="router.push('/datasets')"/>
+    <DeleteDatasetDialog ref="deleteDialog" @deleted="router.push('/data-explorer/datasets')"/>
   </div>
 </template>
 
@@ -227,7 +227,7 @@ const uuid = computed(() => route.params.uuid)
 const tabs = tabs_for({ briefcases: import.meta.env.BRIEFCASE_EXPORTER === 'true' })
 const tab = computed(() => tab_of(route.params.tab, tabs))
 function setTab (t) {
-  router.replace(t === 'overview' ? `/datasets/${uuid.value}` : `/datasets/${uuid.value}/${t}`)
+  router.replace(t === 'overview' ? `/data-explorer/datasets/${uuid.value}` : `/data-explorer/datasets/${uuid.value}/${t}`)
 }
 
 // Invalid datasets only come from the structure search, so wait for
@@ -290,7 +290,7 @@ const menu = computed(() => {
   const items = [{
     id: 'edit', label: 'Edit definition', icon: 'pen',
     reason: shape.ok ? null : shape.reason,
-    go: () => router.push(`/datasets/${r.uuid}/edit`),
+    go: () => router.push(`/data-explorer/datasets/${r.uuid}/edit`),
   }]
   if (r.kind === 'run') {
     items.push({
@@ -305,7 +305,7 @@ const menu = computed(() => {
       ? { id: 'restore', label: 'Restore', icon: 'rotate-left', reason: null, go: restore }
       : { id: 'void', label: 'Void', icon: 'ban', reason: null, go: () => voidDialog.value?.open(r) })
   }
-  items.push({ id: 'duplicate', label: 'Duplicate', icon: 'copy', reason: null, go: () => router.push(`/datasets/new?duplicate=${r.uuid}`) })
+  items.push({ id: 'duplicate', label: 'Duplicate', icon: 'copy', reason: null, go: () => router.push(`/data-explorer/datasets/new?duplicate=${r.uuid}`) })
   items.push({
     id: 'delete', label: 'Delete', icon: 'trash', danger: true,
     reason: r.is_default ? 'Every placed device has this dataset. It cannot be deleted.' : null,
@@ -369,7 +369,7 @@ async function stop () {
     const res = await stop_recording(sc.client, { uuid: rec.value.uuid, name: rec.value.name }, { by: sc.username })
     stopOpen.value = false
     toast.success(`Saved ${res.name}`, {
-      action: { label: 'Open', onClick: () => router.push(`/datasets/${res.run}`) },
+      action: { label: 'Open', onClick: () => router.push(`/data-explorer/datasets/${res.run}`) },
     })
     if (res.problems.length) {
       toast.warning('The run is saved, but some details are not', { description: res.problems.join(' ') })

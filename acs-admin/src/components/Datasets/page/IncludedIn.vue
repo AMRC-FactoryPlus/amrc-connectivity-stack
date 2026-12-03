@@ -6,7 +6,7 @@
 <template>
   <Card class="flex flex-col gap-2 p-4">
     <div class="font-semibold">Included in</div>
-    <RouterLink v-for="id in list" :key="id" :to="`/datasets/${id}`"
+    <RouterLink v-for="id in list" :key="id" :to="`/data-explorer/datasets/${id}`"
                 class="flex items-center gap-2 rounded px-1 py-0.5 text-sm hover:bg-slate-50">
       <i :class="`fa-solid fa-fw fa-${kind_info(ds.byUuid[id]?.kind).icon} text-xs text-slate-500`"></i>
       <span class="truncate hover:underline">{{ ds.byUuid[id] ? ds.name(id) : 'A dataset you cannot see' }}</span>

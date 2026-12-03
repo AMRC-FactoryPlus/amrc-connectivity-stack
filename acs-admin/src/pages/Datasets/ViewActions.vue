@@ -12,7 +12,7 @@
         <TabsTrigger value="timeline"><i class="fa-solid fa-bars-staggered mr-1.5"></i>Datasets</TabsTrigger>
       </TabsList>
     </Tabs>
-    <Button v-if="may.create" size="sm" @click="router.push('/datasets/new')">
+    <Button v-if="may.create" size="sm" @click="router.push('/data-explorer/datasets/new')">
       <i class="fa-solid fa-plus mr-1.5"></i>New dataset
     </Button>
   </div>

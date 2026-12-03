@@ -95,7 +95,7 @@ export const Sections = [
      * ReadObject on each device or an ISA-95 node above it. Data Access
      * lists the datasets the user may read, and anyone who may build
      * from a device, or use a dataset, can make one. */
-    key: 'datasets', group: 'data', title: 'Data Explorer', href: '/datasets', icon: 'compass',
+    key: 'datasets', group: 'data', title: 'Data Explorer', href: '/data-explorer', icon: 'compass',
     noun: 'the Data Explorer',
     blurb: 'Browse the hierarchy, see when data arrived, chart metrics and build datasets.',
     can: c => c.can_any(READ_OBJECT) || DATASET_PERMS.some(p => c.can_any(p)),

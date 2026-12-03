@@ -7,7 +7,7 @@
      start. The runs are kept in the URL (?ids=a,b,c). -->
 <template>
   <div class="flex flex-col gap-4">
-    <RouterLink to="/datasets?view=list" class="inline-flex w-fit items-center gap-1.5 text-sm text-slate-500 hover:text-slate-900">
+    <RouterLink to="/data-explorer/datasets" class="inline-flex w-fit items-center gap-1.5 text-sm text-slate-500 hover:text-slate-900">
       <i class="fa-solid fa-arrow-left"></i>Datasets
     </RouterLink>
 
@@ -48,7 +48,7 @@
           <tr v-for="(row, i) in runRows" :key="row.uuid" class="border-b border-slate-100 last:border-0">
             <td class="px-4 py-2.5"><LineSwatch :line-style="line_style(i)"/></td>
             <td class="px-4 py-2.5 max-w-xs">
-              <RouterLink v-if="row.r" :to="`/datasets/${row.uuid}`" class="block truncate font-medium text-slate-950 hover:underline" :title="row.name">
+              <RouterLink v-if="row.r" :to="`/data-explorer/datasets/${row.uuid}`" class="block truncate font-medium text-slate-950 hover:underline" :title="row.name">
                 {{ row.name }}
               </RouterLink>
               <span v-else class="block truncate text-slate-500">{{ ds.ready ? 'A dataset you cannot see' : 'Loading...' }}</span>

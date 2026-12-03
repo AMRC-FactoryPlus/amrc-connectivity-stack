@@ -31,12 +31,12 @@
         <template #actions>
           <div v-if="reads.explore || reads.build" class="flex gap-2">
             <Button v-if="reads.explore" variant="outline" class="gap-2"
-                @click="$router.push({ path: '/datasets', query: { select: deviceUuid } })">
+                @click="$router.push({ path: '/data-explorer/hierarchy', query: { select: deviceUuid } })">
               <i class="fa-solid fa-compass text-sm"></i>
               <span>Open in the Data Explorer</span>
             </Button>
             <Button v-if="reads.build" variant="outline" class="gap-2"
-                @click="$router.push({ path: '/datasets/new', query: { devices: deviceUuid } })">
+                @click="$router.push({ path: '/data-explorer/datasets/new', query: { devices: deviceUuid } })">
               <i class="fa-solid fa-database text-sm"></i>
               <span>Build dataset</span>
             </Button>
@@ -96,7 +96,7 @@
         <NoAccess v-else-if="!reads.schemas" noun="this device's schema">
           <template #actions>
             <Button v-if="reads.build" variant="outline" class="gap-2"
-                @click="$router.push({ path: '/datasets/new', query: { devices: device.uuid } })">
+                @click="$router.push({ path: '/data-explorer/datasets/new', query: { devices: device.uuid } })">
               <i class="fa-solid fa-database text-sm"></i>
               <span>Build dataset</span>
             </Button>
@@ -113,7 +113,7 @@
             <!-- Opens the dataset builder with this device picked. -->
             <Button v-if="device.uuid" variant="outline" size="sm" class="gap-2"
                     title="Build dataset" aria-label="Build dataset"
-                    @click="$router.push({ path: '/datasets/new', query: { devices: device.uuid } })">
+                    @click="$router.push({ path: '/data-explorer/datasets/new', query: { devices: device.uuid } })">
               <i class="fa-solid fa-database text-sm"></i>
               <span class="hidden @3xl/pane:inline">Build dataset</span>
             </Button>

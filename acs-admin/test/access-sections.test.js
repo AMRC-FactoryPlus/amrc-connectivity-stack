@@ -209,8 +209,8 @@ describe('menu groups and the rail', () => {
   it('places each page in its area', () => {
     expect(area_of({ path: '/' })).toBe('home')
     expect(area_of({ path: '/visualiser', meta: { section: 'visualiser' } })).toBe('data')
-    expect(area_of({ path: '/datasets/123', meta: { section: 'datasets' } })).toBe('data')
-    expect(area_of({ path: '/datasets', meta: {} })).toBe('data')
+    expect(area_of({ path: '/data-explorer/datasets/123', meta: { section: 'datasets' } })).toBe('data')
+    expect(area_of({ path: '/data-explorer/hierarchy', meta: {} })).toBe('data')
     expect(area_of({ path: '/edge-clusters/a/nodes/b/devices/c', meta: {} })).toBe('edge')
     expect(area_of({ path: '/access-control/principals', meta: { section: 'access' } })).toBe('platform')
     expect(area_of({ path: '/login', meta: {} })).toBe(null)

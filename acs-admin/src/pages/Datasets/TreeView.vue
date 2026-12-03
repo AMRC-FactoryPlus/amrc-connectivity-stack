@@ -944,7 +944,7 @@ function makeDataset () {
   if (!devices.length) return
   const to = Math.min(trackView.value.to, Date.now())
   const from = Math.min(trackView.value.from, to - 60 * 60 * 1000)
-  router.push({ path: '/datasets/new', query: make_dataset_query({ devices, from: Math.round(from), to: Math.round(to) }) })
+  router.push({ path: '/data-explorer/datasets/new', query: make_dataset_query({ devices, from: Math.round(from), to: Math.round(to) }) })
 }
 
 /* ------------------------------------------------------------------
@@ -1101,6 +1101,6 @@ const cardPos = computed(() => {
 function makeSelection () {
   const s = selection.value
   if (!s?.devices.length) return
-  router.push({ path: '/datasets/new', query: make_dataset_query(s) })
+  router.push({ path: '/data-explorer/datasets/new', query: make_dataset_query(s) })
 }
 </script>

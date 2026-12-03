@@ -11,7 +11,7 @@
       <span class="font-semibold">Add-ons</span>
       <Button v-if="applies" variant="link" size="sm" class="h-auto p-0" @click="$emit('open')">Open</Button>
       <Button v-else variant="link" size="sm" class="h-auto p-0" as-child>
-        <RouterLink to="/datasets/add-ons">About add-ons</RouterLink>
+        <RouterLink to="/data-explorer/datasets/add-ons">About add-ons</RouterLink>
       </Button>
     </div>
 

@@ -8,7 +8,7 @@
 <template>
   <div class="flex max-w-[1000px] flex-col gap-5">
     <div>
-      <RouterLink to="/datasets?view=list" class="inline-flex w-fit items-center gap-1.5 text-sm text-slate-500 hover:text-slate-900">
+      <RouterLink to="/data-explorer/datasets" class="inline-flex w-fit items-center gap-1.5 text-sm text-slate-500 hover:text-slate-900">
         <i class="fa-solid fa-arrow-left text-[11px]"></i>Back
       </RouterLink>
       <h1 class="mt-2 text-2xl font-semibold leading-[30px] tracking-tight text-slate-900">Add-ons</h1>

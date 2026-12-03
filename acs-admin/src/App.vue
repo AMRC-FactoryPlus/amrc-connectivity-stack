@@ -53,12 +53,7 @@
             <component :is="Component"/>
           </PageGate>
         </RouterView>
-        <!-- Kept from the first visit to the Explorer page until
-             sign-out, and hidden on other pages, so the Explorer keeps
-             its subscriptions and pop-out window while you look
-             elsewhere. See ExplorerFrame.vue. -->
-        <ExplorerFrame v-if="explorer_kept && s.loaded && can_explore" v-show="$route.path === '/explorer'"/>
-        <HierarchySearch v-if="s.loaded && can_search" v-model:open="search_open"/>
+        <HierarchySearch v-if="s.loaded && can_search" v-model:open="search.open" :initial-query="search.query"/>
       </main>
     </SidebarInset>
   </SidebarProvider>
@@ -82,7 +77,8 @@ import { area_of, can_see } from '@/lib/access/sections.js'
 import { useEventListener } from '@vueuse/core'
 import { useRoute, useRouter } from 'vue-router'
 import { computed, defineAsyncComponent, ref, watch } from 'vue'
-import { is_search_shortcut, request_explorer_search } from '@/lib/explorer-search.js'
+import { is_search_shortcut } from '@/lib/explorer-search.js'
+import { hierarchy_search, open_hierarchy_search } from '@/lib/hierarchy-search.js'
 import { display_from_query, display_query, query_with } from '@/lib/display-query.js'
 import { Toaster } from '@/components/ui/sonner'
 import { Sidebar, SidebarContent, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader, SidebarInput, SidebarInset, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarRail, SidebarTrigger } from '@/components/ui/sidebar'
@@ -141,13 +137,8 @@ export default {
 
     /* ⌘K / Ctrl+K on any page opens the search, and so does the search
      * box in the header. It finds levels, devices, components and
-     * metrics and opens the Datasets Tree view at the one chosen. On the
-     * Explorer page it opens the Explorer's own search instead. */
-    const search_open = ref(false)
-    const open_search = () => {
-      if (router.currentRoute.value.path === '/explorer') request_explorer_search()
-      else search_open.value = true
-    }
+     * metrics and opens the Data Explorer's tree at the one chosen. */
+    const open_search = () => open_hierarchy_search('')
     useEventListener(window, 'keydown', event => {
       if (!is_search_shortcut(event)) return
       event.preventDefault()
@@ -162,30 +153,15 @@ export default {
       if (area) l.area = area
     }, { immediate: true })
 
-    /* The Explorer's frame is made on the first visit to its page and
-     * dropped at sign-out, so the next user starts afresh. */
     const s = useServiceClientStore()
-    const explorer_kept = ref(false)
-    watch(() => router.currentRoute.value.path, path => {
-      if (path === '/explorer') explorer_kept.value = true
-    }, { immediate: true })
-    watch(() => s.loaded, loaded => {
-      if (!loaded) explorer_kept.value = router.currentRoute.value.path === '/explorer'
-    })
-
-    /* The Explorer's frame is not made for someone who can't read
-     * anything through i3X: its page says so instead. */
     const access = useAccessStore()
-    const can_explore = computed(() => can_see(access.check, 'explorer'))
-    // The search opens the Datasets page, or the Explorer's search.
-    const can_search = computed(() => can_explore.value || can_see(access.check, 'datasets'))
+    // The search opens the Data Explorer.
+    const can_search = computed(() => can_see(access.check, 'datasets'))
 
     return {
       acs_version: ACS_VERSION,
-      explorer_kept,
-      can_explore,
       can_search,
-      search_open,
+      search: hierarchy_search,
       open_search,
       search_keys,
       s,
@@ -194,7 +170,6 @@ export default {
   },
 
   components: {
-    ExplorerFrame: defineAsyncComponent(() => import('@components/Explorer/ExplorerFrame.vue')),
     HierarchySearch: defineAsyncComponent(() => import('@components/Search/HierarchySearch.vue')),
     NewClusterDialog,
     NewEdgeDeploymentDialog,

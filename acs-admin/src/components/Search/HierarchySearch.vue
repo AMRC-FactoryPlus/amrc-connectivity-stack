@@ -34,11 +34,11 @@
                 class="flex w-full items-start gap-3 px-4 py-2.5 text-left transition-colors"
                 :class="i === active ? 'bg-slate-50' : ''"
                 @click="go(r)" @mouseenter="active = i">
-          <TreeIcon :name="r.kind === 'metric' ? 'activity' : 'cube'" :size="16" class="mt-0.5 shrink-0" :style="{ color: COLOUR[r.kind] }"/>
+          <TreeIcon :name="row_icon(r.node, r.path.length)" :size="16" class="mt-0.5 shrink-0" :style="{ color: COLOUR[r.kind] }"/>
           <span class="min-w-0 flex-1">
             <span class="flex items-center gap-2">
               <span class="truncate text-sm text-slate-900">{{ r.name }}</span>
-              <span class="shrink-0 rounded border border-green-600/20 bg-green-600/10 px-1.5 py-0.5 text-xs text-green-700">{{ KIND[r.kind] }}</span>
+              <span class="shrink-0 rounded border border-green-600/20 bg-green-600/10 px-1.5 py-0.5 text-xs text-green-700">{{ kindOf(r) }}</span>
             </span>
             <span v-if="r.path.length" class="mt-0.5 block truncate text-xs text-slate-500">{{ r.path.join(' › ') }}</span>
             <span v-if="!r.node.synthetic" class="mt-0.5 block truncate font-mono text-xs text-slate-400">{{ r.id }}</span>
@@ -65,12 +65,16 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useDatasetsStore } from '@store/useDatasetsStore.js'
-import { build_hierarchy, search_tree } from '@/lib/datasets/tree.js'
+import { build_hierarchy, search_tree, row_icon, level_name } from '@/lib/datasets/tree.js'
 import TreeIcon from '@/components/Datasets/tree/TreeIcon.vue'
 
 const open = defineModel('open', { type: Boolean, default: false })
+// Text already typed when it opens: the filter box's, after Enter.
+const props = defineProps({ initialQuery: { type: String, default: '' } })
 
 const KIND = { level: 'Level', device: 'Device', component: 'Component', metric: 'Metric' }
+// A level says which ISA-95 level it is.
+const kindOf = r => r.kind === 'level' ? (level_name(r.path.length) ?? 'Level') : KIND[r.kind]
 const COLOUR = { level: '#64748b', device: '#64748b', component: '#6d28d9', metric: '#8b5cf6' }
 // As in the i3X Explorer: search a moment after typing stops.
 const DEBOUNCE_MS = 250
@@ -92,7 +96,7 @@ watch(open, v => {
   if (v && !started) { started = true; ds.start() }
   if (!v && started) { started = false; ds.stop() }
   if (v) {
-    query.value = ''
+    query.value = props.initialQuery ?? ''
     results.value = []
     active.value = 0
     nextTick(() => input.value?.focus())

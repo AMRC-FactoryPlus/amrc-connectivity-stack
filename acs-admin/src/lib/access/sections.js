@@ -91,19 +91,14 @@ export const Sections = [
     key: 'home', title: 'Home', href: '/', icon: 'home', noun: 'Home',
     can: () => true,
   }, {
-    /* i3X filters what it returns by ReadObject on each device, or on
-     * an ISA-95 node above it. */
-    key: 'explorer', group: 'data', title: 'Explorer', href: '/explorer', icon: 'compass',
-    noun: 'the Explorer',
-    blurb: 'Browse the hierarchy, current values and history.',
-    can: c => c.can_any(READ_OBJECT),
-  }, {
-    /* Data Access lists the datasets the user may read. Anyone who
-     * may build from a device, or use a dataset, can make one. */
-    key: 'datasets', group: 'data', title: 'Datasets', href: '/datasets', icon: 'database',
-    noun: 'datasets',
-    blurb: 'Build, share and download sets of historical data.',
-    can: c => DATASET_PERMS.some(p => c.can_any(p)),
+    /* The hierarchy comes from i3X, which filters what it returns by
+     * ReadObject on each device or an ISA-95 node above it. Data Access
+     * lists the datasets the user may read, and anyone who may build
+     * from a device, or use a dataset, can make one. */
+    key: 'datasets', group: 'data', title: 'Data Explorer', href: '/datasets', icon: 'compass',
+    noun: 'the Data Explorer',
+    blurb: 'Browse the hierarchy, see when data arrived, chart metrics and build datasets.',
+    can: c => c.can_any(READ_OBJECT) || DATASET_PERMS.some(p => c.can_any(p)),
   }, {
     /* Subscribes to the whole Sparkplug namespace, as Live Activity
      * does. */

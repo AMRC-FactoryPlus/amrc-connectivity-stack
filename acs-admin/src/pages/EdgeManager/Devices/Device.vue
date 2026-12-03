@@ -31,9 +31,9 @@
         <template #actions>
           <div v-if="reads.explore || reads.build" class="flex gap-2">
             <Button v-if="reads.explore" variant="outline" class="gap-2"
-                @click="$router.push('/explorer')">
+                @click="$router.push({ path: '/datasets', query: { select: deviceUuid } })">
               <i class="fa-solid fa-compass text-sm"></i>
-              <span>Open the Explorer</span>
+              <span>Open in the Data Explorer</span>
             </Button>
             <Button v-if="reads.build" variant="outline" class="gap-2"
                 @click="$router.push({ path: '/datasets/new', query: { devices: deviceUuid } })">
@@ -396,7 +396,7 @@ export default {
         schemas: can_read_schemas(c),
         connections: can_read_connections(c),
         isa95: can_read_isa95(c),
-        explore: can_see(c, 'explorer'),
+        explore: can_see(c, 'datasets'),
         /* A grant on the device or on an ISA-95 node above it. */
         build: [this.deviceUuid, ...this.isa95Via.map(n => n.uuid)]
           .some(t => c.can(DataAccess.UseDevice, t)),

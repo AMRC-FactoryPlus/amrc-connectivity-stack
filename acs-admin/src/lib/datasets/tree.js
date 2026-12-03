@@ -621,3 +621,27 @@ export function state_bands (points, { from, to, end = to, x = 0, width }) {
     }
     return out
 }
+
+const vqt_time = v => Date.parse(v?.timestamp ?? '') || 0
+
+/**
+ * Put i3X values into a map of latest values, keeping a value already
+ * there when it is newer: a bulk read that was asked for before a
+ * stream item came must not take the newer value back.
+ *
+ * @param values  Map of elementId to { value, quality, timestamp }
+ * @param items   [{ elementId, value, quality, timestamp }]
+ * @returns a new Map, or `values` itself if nothing changed
+ */
+export function merge_latest (values, items) {
+  let next = null
+  for (const it of items ?? []) {
+    if (!it?.elementId) continue
+    const { elementId, ...vqt } = it
+    const had = (next ?? values).get(elementId)
+    if (had && vqt_time(had) > vqt_time(vqt)) continue
+    next ??= new Map(values)
+    next.set(elementId, vqt)
+  }
+  return next ?? values
+}

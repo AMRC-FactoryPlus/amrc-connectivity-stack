@@ -13,7 +13,7 @@ import {
   build_hierarchy, object_children, tree_rows, sticky_rows, jump_offset, ancestor_indexes, visible_range, subtree_end,
   devices_under, metric_chartable, line_path, fmt_value, ROW_H, CHILD_PAGE_SIZE, CHILD_PAGE_SLACK,
   metrics_under, search_tree, find_path, reveal_plan, matches_query, query_words,
-  filter_tree, level_name, metric_pinnable, weighted_cells, device_groups, state_bands, state_colour,
+  filter_tree, level_name, metric_pinnable, weighted_cells, device_groups, state_bands, state_colour, merge_latest,
 } from '../src/lib/datasets/tree.js'
 import { i3x_leaf_id } from '../src/lib/datasets/series.js'
 
@@ -445,5 +445,28 @@ describe('text states', () => {
   it('keeps one colour per value', () => {
     expect(state_colour('Run')).toBe(state_colour('Run'))
     expect(state_bands([], { from: 0, to: 1, width: 1 })).toEqual([])
+  })
+})
+
+describe('merge_latest', () => {
+  const at = s => `2026-12-03T10:00:${s}Z`
+
+  it('adds stream items and keeps the map when nothing changes', () => {
+    const empty = new Map()
+    expect(merge_latest(empty, [])).toBe(empty)
+    const next = merge_latest(empty, [{ elementId: 'a', value: 1, quality: 'Good', timestamp: at('01') }])
+    expect(next.get('a')).toEqual({ value: 1, quality: 'Good', timestamp: at('01') })
+    expect(empty.size).toBe(0)
+  })
+
+  it('does not let an older read replace a newer streamed value', () => {
+    const now = new Map([['a', { value: 2, quality: 'Good', timestamp: at('05') }]])
+    expect(merge_latest(now, [{ elementId: 'a', value: 1, timestamp: at('01') }])).toBe(now)
+    expect(merge_latest(now, [{ elementId: 'a', value: 3, timestamp: at('06') }]).get('a').value).toBe(3)
+  })
+
+  it('replaces a missing value with any value', () => {
+    const now = new Map([['a', null]])
+    expect(merge_latest(now, [{ elementId: 'a', value: 1, timestamp: at('01') }]).get('a').value).toBe(1)
   })
 })

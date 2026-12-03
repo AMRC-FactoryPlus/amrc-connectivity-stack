@@ -3,9 +3,11 @@
 This package holds the JSON Schemas for every Edge Scout message, and
 the fixtures that every implementation tests against, so the Edge
 Agent, the three driver libraries, the drivers and the Admin UI all
-agree on the same files. The protocol is in the "Scouting" section of
-`acs-edge/docs/edge-split.md`, and the design is in
-`docs/architecture/edge-management/edge-scout.md`.
+agree on the same files. The protocol is in the
+[Scouting](../../docs/reference/edge-driver-protocol.md#scouting) section
+of the driver protocol, the rest of the feature is in the
+[Edge Scout reference](../../docs/reference/edge-scout.md), and the
+design is in [Edge Scout](../../docs/design/edge-scout.md).
 
 It lives in `lib`, beside the other shared libraries, because the
 Docker builds pass `lib` as a build context (`mk/acs.docker.mk`) and

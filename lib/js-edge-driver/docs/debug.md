@@ -1,44 +1,45 @@
 # Debug class
 
-    const debug = new Debug({ verbose: "ALL" });
-    debug.log("foo", "message");
+This page is the reference for `Debug`, the logger that the JavaScript driver library gives every driver as `driver.debug`. It is for developers writing a JavaScript driver.
 
-    const log = debug.bound("channel");
-    log("message");
+```js
+import { Debug } from "@amrc-factoryplus/edge-driver";
 
-This is a simple configurable logging class, compatible with the class
-used in `@amrc-factoryplus/service-client`. Log messages are categorised
-by 'channel', and the logger configuration chooses which channels to
-log.
+const debug = new Debug({ verbose: "ALL" });
+debug.log("foo", "message");
 
-Channel names are short strings defined by the section of code doing the
-logging. Log messages are prefix with their channel name. 
+const log = debug.bound("channel");
+log("message");
+```
+
+`Debug` is a configurable logging class that works the same way as the class in [`@amrc-factoryplus/service-client`](../../js-service-client/README.md#logging). Log messages are sorted into channels, and the logger configuration chooses which channels to print.
+
+Channel names are short strings chosen by the code that logs. Each message is printed with its channel name in front of it.
 
 ## `constructor`
 
-    const debug = new Debug({ verbose: process.env.VERBOSE });
+```js
+const debug = new Debug({ verbose: process.env.VERBOSE });
+```
 
-The constructor accepts an object of options. The only valid option is
-`verbose`, which should normally be set to the value of `VERBOSE`
-environment variable. This should be a string consisting of a
-comma-separated list of channel names.
+The constructor accepts an object of options. The only option is `verbose`, which should normally be set to the value of the `VERBOSE` environment variable. This is a comma-separated list of channel names.
 
-Channels listed will have their messages logged. The channel `ALL`
-requests all channels be logged; without this channels not listed will
-not be logged. A channel name prefixed with `!` causes that channel to
-be suppressed (not logged); a suppressed channel overrides a requested
-channel.
+Channels listed will have their messages logged. The channel `ALL`, or `1`, requests that every channel be logged. Without it, channels not listed are not logged. A channel name with `!` in front of it is suppressed (not logged), and a suppressed channel overrides a requested one, so `ALL,!driver` logs everything except the `driver` channel.
+
+The library itself logs on the `driver` and `scout` channels. Handlers usually log on a channel of their own, named after the driver.
 
 ## `log`
 
-    debug.log(channel, format, ...args);
+```js
+debug.log(channel, format, ...args);
+```
 
-Log a message to a given channel. The `format` and `args` parameters are
-passed to `util.format`. The message is preceded by the channel name and
-a colon.
+Log a message to a given channel. The `format` and `args` parameters are passed to `util.format`, so `%s`, `%o` and the other `printf`-style codes work. The message is printed after the channel name, padded to 8 characters, and ` : `, for example `driver   : Connecting handler`.
 
 ## `bound`
 
-    const log = debug.bound(channel);
+```js
+const log = debug.bound(channel);
+```
 
-Returns a log function pre-bound to a particular channel.
+Returns a log function bound to one channel.

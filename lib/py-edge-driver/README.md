@@ -1,16 +1,100 @@
-# py-edge-driver
+# Edge Agent driver library (Python)
 
-## A Python library for creating Factory+ Edge Agent drivers.
+`amrc.factoryplus.edge_driver` is the library for writing an ACS Edge Agent driver in Python. A driver is the program that talks to a device in its own protocol and hands the values to the Edge Agent, and this library does the Edge Agent side of that, so you only write the code that talks to the device.
 
-This is an attempt at a straight port of the [ACS JavaScript edge driver library](https://github.com/AMRC-FactoryPlus/amrc-connectivity-stack/tree/main/lib/js-edge-driver). Refer to it for concepts and more comprehensive docs.
+| | |
+|---|---|
+| Type | Library |
+| Status | Experimental |
+| Language | Python 3.13 or later |
+| Package | `amrc.factoryplus.edge_driver` |
+| Published | Not published. Install it from this repository. |
+
+The library is a port of the [JavaScript driver library](../js-edge-driver/README.md), with the same handler interface written in Python. The JavaScript README explains the concepts (addresses, specs, the handler and the connection status), and this README covers what is different in Python. No driver in this repository uses the Python library yet, which is why its status is Experimental. [Writing a driver](../../docs/development/writing-a-driver.md) compares the JavaScript, Python and Rust libraries.
+
+## Install
+
+The package is not on PyPI. Install it from a clone of this repository, with pip:
+
+```sh
+pip install ./lib/py-edge-driver
+```
+
+Or, in a Poetry project, as a path dependency:
+
+```toml
+[tool.poetry.dependencies]
+"amrc.factoryplus.edge_driver" = { path = "../lib/py-edge-driver" }
+```
+
+It depends on `paho-mqtt` 2.
+
+## Usage
+
+This is a complete driver that answers each poll with the current time as a 64-bit float:
+
+```python
+import asyncio
+import os
+import time
+
+from amrc.factoryplus.edge_driver import BufferX, Handler, PolledDriver
+
+
+class ClockHandler(Handler):
+    @classmethod
+    def create(cls, driver, conf):
+        return cls()
+
+    async def connect(self):
+        return "UP"
+
+    def close(self, callback=None):
+        return None
+
+    def parseAddr(self, addr):
+        return addr if addr == "now" else None
+
+    async def poll(self, spec):
+        return BufferX.fromDoubleBE(time.time() * 1000)
+
+
+async def main():
+    driver = PolledDriver(
+        handler=ClockHandler,
+        edge_mqtt=os.environ["EDGE_MQTT"],
+        edge_username=os.environ["EDGE_USERNAME"],
+        edge_password=os.environ["EDGE_PASSWORD"],
+    )
+    await driver.run()
+    await asyncio.Event().wait()
+
+
+asyncio.run(main())
+```
+
+`examples/test_driver.py` is a longer example, a port of the `edge-test` driver.
+
+## How it differs from the JavaScript library
+
+- **Settings are arguments.** The driver classes take `edge_mqtt`, `edge_username` and `edge_password` as keyword arguments and do not read the environment. The Edge Agent's Helm chart sets `EDGE_MQTT`, `EDGE_USERNAME` and `EDGE_PASSWORD` in the driver's container, so read them in your entry point as the example does.
+- **Logging uses the `logging` module.** The library logs to the `driver` and `scout` loggers and does not read `VERBOSE`. Configure the level with `logging.basicConfig` or your own handlers.
+- **`run()` returns.** `await driver.run()` starts the MQTT client in a background thread and returns, so keep the event loop running afterwards, as the example does. The handler is created and connected when the Edge Agent sends the configuration.
+- **Handlers subclass `Handler`.** `create`, `connect` and `close` are abstract, so a handler must define all three. `parseAddr`, `cmd`, `poll` and the Edge Scout methods are optional.
+- **`reconnect_delay` is in seconds.** The driver classes take an optional `reconnect_delay`, which the library passes to `asyncio.sleep`, so it is a number of seconds. The default is 500.
+- **No typed writes.** The handler's `cmd(address, payload)` receives writes as raw bytes. There is no `typedWrites` or `write` method, so a Python driver cannot take typed writes.
+- **Edge Scout.** Scanning and live values work as in JavaScript, with the Python names below.
+
+`PolledDriver` takes `serial=True` as the JavaScript class does, with a queue of at most 20 poll requests. `AsyncDriver` has `await driver.data(spec, buf)`. `BufferX` is a module with the same `from...` functions as the JavaScript `BufferX`.
 
 ## Adding scouting
 
 A driver can list the addresses its device offers, so an operator can
 pick them in the Admin UI instead of typing them. This is Edge Scout.
-The protocol is the "Scouting" section of `acs-edge/docs/edge-split.md`,
-and `lib/js-edge-driver/docs/driver.md` describes the same interface in
-JavaScript. The library does all of the protocol except producing
+The protocol is the [Scouting](../../docs/reference/edge-driver-protocol.md#scouting)
+section of the driver protocol, and
+[Driver and Handler](../js-edge-driver/docs/driver.md#scouts) describes
+the same interface in JavaScript. The library does all of the protocol except producing
 items: the subscription, the hello, `seq`, batching, the limits, the
 time limit, cancel and errors.
 
@@ -55,7 +139,7 @@ root, so a node has the same `id` in a full scan and in a branch scan.
   while batches go out. It raises `ScoutStopped` once the scan has
   stopped.
 * `out.progress(visited=..., note=...)` records how far the scan has
-  got. The library sends progress at least every 5 s.
+  got. The library sends progress every 4 s.
 * `await out.pace()` waits `limits["pace_ms"]`. Call it between
   southbound requests.
 * `out.cancelled` is an `asyncio.Event` that is set when the scan
@@ -77,8 +161,8 @@ scan stopped is cancelled.
 
 The Edge Scout panel can show the current value of the addresses on
 screen, read every 5 s while an operator has live values turned on.
-The protocol is the "Values" section of
-`docs/architecture/edge-management/edge-scout.md`. It is separate from
+[Live values](../../docs/development/edge-scout-for-drivers.md#live-values)
+in the Edge Scout guide for driver authors describes it. It is separate from
 scouting, so a driver can read values without scanning, or scan
 without reading.
 
@@ -141,3 +225,15 @@ poetry run pytest
 
 `tests/test_scout_mosquitto.py` runs mosquitto in Docker and is skipped
 without Docker, unless `SCOUT_MOSQUITTO=1` is set.
+
+CI runs these tests on Python 3.13 in `py-edge-driver.yaml` when this
+library or `lib/edge-scout-schemas` changes. The Edge Scout tests check
+every message the library sends against the schemas in
+[`lib/edge-scout-schemas`](../edge-scout-schemas/README.md).
+
+## Related
+
+- [JavaScript driver library](../js-edge-driver/README.md): the concepts and the full handler reference.
+- [Writing a driver](../../docs/development/writing-a-driver.md): how the three driver libraries compare, and the steps every driver needs.
+- [Edge Agent driver protocol](../../docs/reference/edge-driver-protocol.md): the specification the library implements.
+- [Edge Scout for driver authors](../../docs/development/edge-scout-for-drivers.md): adding scanning and live values.

@@ -1,3 +1,5 @@
+> This is a copy of python-kadmV that ACS patches so that it builds with current GCC. `acs-user-admin` and `acs-krb-keys-operator` install it from this directory. [FORK.md](FORK.md) says where it came from and lists the changes. The rest of this page is the upstream README.
+
 python-kadmin
 =============
 

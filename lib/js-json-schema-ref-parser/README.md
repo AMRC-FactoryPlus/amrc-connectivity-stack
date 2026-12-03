@@ -1,13 +1,10 @@
 # JSON Schema $Ref Parser
 
-This module has been compiled from TypeScript to ESM JAvascript and
-bundled with ACS due to problems bunding the CommonJS version into
-acs-admin.
+> This is a copy of [json-schema-ref-parser](https://github.com/APIDevTools/json-schema-ref-parser) that ACS keeps so that `acs-admin` can bundle it. The upstream package ships as CommonJS, which did not bundle into `acs-admin`, so this copy was compiled from the upstream TypeScript at revision `69cfcf6b` to ES modules, with the `tsconfig` options `module: esnext` and `moduleResolution: bundler`. Only the compiled code in `dist/` is kept.
+>
+> `acs-admin` depends on it by path (`"@apidevtools/json-schema-ref-parser": "file:../lib/js-json-schema-ref-parser"`). Do not install the upstream package from npm in its place. To update the copy, compile a newer upstream revision the same way, replace `dist/`, and change the revision above. The rest of this page is the upstream README, so its install instructions are for the upstream package.
 
-This import was built from
-https://github.com/APIDevTools/json-schema-ref-parser revision 69cfcf6b,
-using `tsconfig` options `module: esnext` and `moduleResolution:
-bundler`.
+---
 
 #### Parse, Resolve, and Dereference JSON Schema $ref pointers
 

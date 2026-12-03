@@ -1,20 +1,20 @@
-# rs-edge-driver
+# Edge Agent driver library (Rust)
 
-A Rust library for creating Factory+ Edge Agent drivers.
+`rs-edge-driver` is the Rust library for writing an ACS Edge Agent driver. This page is for developers writing a driver in Rust. It covers the Rust API, and the [JavaScript library](../js-edge-driver/README.md) explains the ideas the three driver libraries share.
 
-This library exists to make it easier to write drivers for the ACS Edge
-Agent. The Edge Agent exposes an MQTT broker for drivers to communicate
-with and requires drivers to use a specific protocol for communication.
-See the [JS edge driver library](../js-edge-driver) for the concepts
-this library shares with the other language implementations; this
-README covers the Rust-specific API shape.
+| | |
+|---|---|
+| Type | Library |
+| Status | Stable |
+| Language | Rust (2024 edition), on Tokio |
+| Package | `rs-edge-driver` crate |
+| Published | Not published to crates.io. Use it from this repository by path or by git. |
 
-Unlike the JS and Python libraries, which have separate `PolledDriver`
-and `AsyncDriver` classes, this library uses a single [`Driver<H>`]
-struct generic over one [`Handler`] trait. A handler chooses polled or
-async mode by overriding the corresponding trait method — `poll` for
-polled, `subscribe` for async. A handler may not usefully override
-both.
+The Rust drivers in this repository are built on it: `edge-focas`, `edge-mqtt`, `edge-opcua`, `edge-rest`, `edge-udp` and `edge-test-rs`. [Writing a driver](../../docs/development/writing-a-driver.md) compares the Rust, JavaScript and Python libraries.
+
+The Edge Agent runs each driver as a separate container and talks to it over a small MQTT broker, using the [driver protocol](../../docs/reference/edge-driver-protocol.md). This library does the protocol for you.
+
+Unlike the JavaScript and Python libraries, which have separate `PolledDriver` and `AsyncDriver` classes, this library has a single `Driver<H>` struct that is generic over one `Handler` trait. A handler chooses polled or async mode by which trait method it overrides, `poll` for polled or `subscribe` for async. Overriding both is not useful.
 
 ## Core concepts
 
@@ -28,25 +28,23 @@ address is a string, in a format defined by the driver, which
 identifies a particular data source within the driver's southbound
 device. Address strings are entered into the Edge Agent configuration
 by an administrator and passed down unmodified to the driver, which
-validates and parses them via [`Handler::parse_addr`].
+validates and parses them with `Handler::parse_addr`.
 
-For each address currently in use, the Edge Agent also assigns a short
-data topic name - **this is unrelated to the address's own contents**,
-and drivers must not try to derive one from the address themselves. In
-polled mode this is handled for you: `poll`'s topic pairing is resolved
-by the library. In async mode, push data back via
-[`DriverHandle::publish`], passing the same address the data came
-from; the driver resolves it to the correct topic name internally, the
-same way the JS and Python libraries' `AsyncDriver.data`/`data()`
-methods do. Data for an address the Edge Agent isn't currently
-interested in (e.g. immediately after reconfiguration) is silently
-dropped, matching the other two libraries' behaviour.
+For each address in use, the Edge Agent also assigns a short data topic
+name. The topic name has nothing to do with the address's contents, so
+a driver must not try to work one out from the address. In polled mode
+the library pairs each poll with its topic. In async mode, pass data to
+`DriverHandle::publish` with the address it came from, and the library
+finds the topic name, as `AsyncDriver.data` does in the JavaScript
+library. Data for an address the Edge Agent is not asking for, such as
+one dropped by a configuration change a moment earlier, is dropped
+without a warning, as in the other two libraries.
 
 A driver will normally require configuration for things like
 hostnames, ports, and authentication. This configuration is included
-in the Edge Agent config and passed to [`Handler::create`] as a JSON
+in the Edge Agent config and passed to `Handler::create` as a JSON
 value. If a changed config is received, the library destroys the
-current handler and creates a new one — `Handler::close` is called on
+current handler and creates a new one, calling `Handler::close` on
 the old handler first.
 
 ## Usage
@@ -104,10 +102,9 @@ async fn main() -> Result<(), Error> {
 ```
 
 See [`examples/test_driver.rs`](./examples/test_driver.rs) for a
-complete, runnable polled-mode driver. `edge-compass-daq`, which is
-kept outside this repository, is a real async-mode driver: it
-subscribes to a southbound MQTT broker and pushes data via
-`DriverHandle::publish` as it arrives.
+complete, runnable polled-mode driver. [`edge-mqtt`](../../edge-mqtt) is a
+real async-mode driver. It subscribes to a southbound MQTT broker and
+passes data to the Edge Agent as it arrives.
 
 An async handler that subscribes at a rate can override
 `subscribe_groups` instead of `subscribe`. It gets the same addresses
@@ -188,10 +185,11 @@ of them:
   carries the Sparkplug type and the value (`WriteValue::Int16(-2)`,
   `WriteValue::Double(0.5)` and so on). Return `WriteError::ReadOnly`,
   `BadValue` or `Failed` if the write fails, and the driver reports it
-  to the Edge Agent as `RO`, `CMD` or `ERR`. This needs an Edge Agent
-  from November 2026 or later.
+  to the Edge Agent as `RO`, `CMD` or `ERR`. This needs ACS 7.0.0 or
+  later.
 
-See "Typed writes" in `acs-edge/docs/edge-split.md` for the protocol.
+The [driver protocol](../../docs/reference/edge-driver-protocol.md#typed-writes)
+describes typed writes on the wire.
 
 ## Polling in parallel
 
@@ -208,9 +206,10 @@ while it waits for the lock.
 Scouting lets the Admin UI ask a driver to list the addresses its
 device offers, so an operator can pick them in the origin map editor
 instead of typing them. The library handles the protocol, which is the
-"Scouting" section of
-[`acs-edge/docs/edge-split.md`](../../acs-edge/docs/edge-split.md). A
-handler only produces items.
+[Scouting](../../docs/reference/edge-driver-protocol.md#scouting) section
+of the driver protocol, so a handler only produces items. This needs
+ACS 7.6.0 or later. [Edge Scout for driver authors](../../docs/development/edge-scout-for-drivers.md)
+covers the feature for all three libraries.
 
 A handler that does nothing answers that it can't scan, and every scan
 ends with `UNSUPPORTED`. To take part:
@@ -275,7 +274,7 @@ The library does the rest:
   3 s of a cancel or the time cap is aborted.
 - A panic in the scouter ends the scan with `ERR`.
 - A second scan that starts while one is running ends with `ERR`.
-- It sends a progress message at least every 5 s. Call
+- It sends a progress message at least every 4 s. Call
   `sink.progress(Progress::new(visited))` to add counts and a note.
 
 The scouter keeps to `limits.depth` itself, giving a folder at the cap
@@ -294,9 +293,9 @@ not call their addresses missing.
 The Edge Scout panel can show the current value of the addresses on
 screen. While an operator has live values turned on, the Edge Agent
 sends a `read` on the `scout` topic every few seconds, and the driver
-answers once with a `values` message. The protocol is the "Values"
-section of
-[`docs/architecture/edge-management/edge-scout.md`](../../docs/architecture/edge-management/edge-scout.md).
+answers once with a `values` message. The protocol is
+[Reading values](../../docs/reference/edge-driver-protocol.md#reading-values)
+in the driver protocol.
 
 1. Set `const READS: bool = true` on the handler. The hello sends it as
    `reads`, and without it every read ends with `UNSUPPORTED`.
@@ -329,14 +328,16 @@ is set.
 
 ## API reference
 
-The full API is documented via rustdoc — run `cargo doc --open` in
-this directory, or read the doc comments directly in
-[`src/handler.rs`](./src/handler.rs) (the `Handler` trait — the
-interface driver authors implement) and
-[`src/driver.rs`](./src/driver.rs) (`Driver` and `DriverHandle` — the
-library's own runtime), [`src/scout.rs`](./src/scout.rs) (scouting) and
-[`src/read.rs`](./src/read.rs) (live values). Any method or property not documented there
-must not be relied on.
+The full API is in the rustdoc. Run `cargo doc --open` in this
+directory, or read the doc comments in these files:
+
+- [`src/handler.rs`](./src/handler.rs): the `Handler` trait, which a driver implements.
+- [`src/driver.rs`](./src/driver.rs): `Driver` and `DriverHandle`, the library's runtime.
+- [`src/scout.rs`](./src/scout.rs): scouting.
+- [`src/read.rs`](./src/read.rs): live values.
+
+Do not rely on any method or property that the rustdoc does not
+document.
 
 ## Environment variables
 
@@ -376,12 +377,40 @@ Field|Default|Meaning
 `poll_timeout`|30 s|Longest a single poll may run
 `keep_alive`|30 s|MQTT keep-alive to the Edge Agent
 `max_packet_size`|16 MiB|Largest MQTT packet sent or accepted. rumqttc's own default is 10 KiB, too small for a large `addr` map or data payload
+`publish_queue_bytes`|16 MiB|Most data that may wait to go to the Edge Agent before `try_publish` drops and `publish_wait` waits. See [above](#a-device-that-sends-faster-than-the-edge-agent-can-take)
 
 ## Using this library in a driver
 
-Drivers in this repository depend on this library by path
-(`rs-edge-driver = { path = "../lib/rs-edge-driver" }`). Drivers
-elsewhere pin a release tag, `rs/edge-driver/vX.Y.Z`, by git. The
-Dockerfile for a driver is in [`driver-template/`](./driver-template/Dockerfile),
-and [Adding a Rust Driver](../../docs/development/rust-drivers.md)
+Drivers in this repository depend on this library by path:
+
+```toml
+[dependencies]
+rs-edge-driver = { path = "../lib/rs-edge-driver" }
+```
+
+Drivers in other repositories depend on it by git, pinned to a release
+tag of the form `rs/edge-driver/vX.Y.Z`. No such tag has been made yet,
+so until the first one exists, pin a commit with `rev` instead.
+[Writing a Rust driver](../../docs/development/rust-drivers.md#using-the-library-from-outside-this-repository)
+shows both.
+
+The Dockerfile for a driver is in [`driver-template/`](./driver-template/Dockerfile),
+and [Writing a Rust driver](../../docs/development/rust-drivers.md)
 covers the whole process, from code to a published image.
+
+## Test
+
+```sh
+cargo test --locked
+```
+
+Run it from this directory, because one test checks that every relative
+link in this README points at a file that exists. CI runs `cargo fmt
+--check`, `cargo clippy` and the tests in `rust.yaml`.
+
+## Related
+
+- [Writing a Rust driver](../../docs/development/rust-drivers.md): from an empty directory to a published image.
+- [Edge Agent driver protocol](../../docs/reference/edge-driver-protocol.md): the specification of the protocol.
+- [Edge Scout for driver authors](../../docs/development/edge-scout-for-drivers.md): adding address scanning to a driver.
+- [Edge Agent and drivers](../../docs/concepts/edge-agent-and-drivers.md): where drivers fit in ACS.

@@ -1,8 +1,16 @@
-# ACS Service Client (Elixir)
+# Factory+ service client (Elixir)
 
-A client for Factory+ services, for Elixir services in ACS. Services use
-it through a path dependency, which also brings in the Sparkplug library
-and the kerlberos fork:
+`FPlus` is the client for Factory+ services that Elixir services in ACS use. It signs in with Kerberos, connects to the MQTT broker and calls the HTTP services, and this page is for developers writing an Elixir service.
+
+| | |
+|---|---|
+| Type | Library |
+| Status | Stable |
+| Language | Elixir 1.20 on OTP 29 |
+| Package | Mix project `:fplus`, module `FPlus` |
+| Published | Not published to Hex. Use it from this repository by path or by git. |
+
+`acs-ingest` uses it. Services in this repository depend on it by path, which also brings in the [Sparkplug library](../ex-sparkplug/README.md) and the [kerlberos fork](../erl-kerlberos/FORK.md):
 
 ```elixir
 {:fplus, path: "../lib/ex-service-client"}
@@ -39,7 +47,7 @@ children = [
 
 This starts `FPlus.Credentials`, `FPlus.HTTP` and `FPlus.MQTT`. The
 principal comes from the keytab, and the MQTT broker from the Directory
-unless `MQTT_URL` is set; `CONFIGDB_URL` and `AUTHN_URL` override the
+unless `MQTT_URL` is set. `CONFIGDB_URL` and `AUTHN_URL` override the
 Directory too. `mqtt: false` leaves MQTT out. The sections below
 describe each part, which can also be started on its own.
 
@@ -54,7 +62,7 @@ describe each part, which can also be started on its own.
   run in the caller's process. They are named after the JS client's
   methods.
 
-## Status
+## What it covers
 
 - **Credentials** (`FPlus.Credentials`): Kerberos login from a keytab
   or a password, renewal before the TGT expires, service-ticket caching,
@@ -84,7 +92,7 @@ children = [
 ```
 
 The process logs in after it starts, so a KDC that is down doesn't stop
-the application starting; `initiate/4` returns `{:error, :unavailable}`
+the application starting, and `initiate/4` returns `{:error, :unavailable}`
 until it has logged in. Each token can be used once, so make a new one
 for every connection attempt.
 
@@ -92,7 +100,8 @@ Without the `:kdc` option, kerlberos finds the KDC from `KRB5_CONFIG`
 (as ACS pods set it), or `/etc/krb5.conf`, and asks DNS only when those
 name no KDC, as MIT Kerberos does. It sends to the KDC by TCP first
 when `udp_preference_limit` says to, as ACS's `krb5.conf` does. Both
-are patches in the fork; see its `FORK.md`.
+are patches in the fork, which its [FORK.md](../erl-kerlberos/FORK.md)
+lists.
 
 ## MQTT
 
@@ -115,7 +124,7 @@ end
 
 The connection is made after the process starts. Each attempt
 authenticates with a fresh token and checks the broker's reply before
-the connection is used; failed attempts and dropped connections are
+the connection is used. Failed attempts and dropped connections are
 retried with backoff. Subscriptions are held in a registry owned by the
 subscribing processes, so they are made again on every reconnect and end
 when the subscriber exits. Messages are delivered at QoS 0. Publishing is
@@ -145,7 +154,7 @@ children = [
 
 `FPlus.HTTP.request/5` finds the service through the Directory, gets a
 bearer token from the service's `/token` endpoint and makes the request
-in the calling process; JSON responses are decoded. The token exchange
+in the calling process, and decodes JSON responses. The token exchange
 authenticates with Kerberos (`Negotiate`) and checks the service's
 reply. Service URLs and tokens are cached, each fetched once at a time
 however many callers ask, and a refused token is replaced and the
@@ -163,9 +172,8 @@ request retried once. Requests go through a Finch pool.
   this project get the same automatically.
 - **Known advisory:** emqtt pulls in `cowlib` 2.21.0 and `gun` 2.7.0,
   which have CVE-2026-43966 (medium, HTTP response splitting). emqtt
-  only uses them for MQTT over WebSocket, which this client doesn't
-  use. There is no fixed release yet (checked 2026-10-19); update when
-  there is.
+  only uses them for MQTT over WebSocket, which this client does not
+  use. Update them when a fixed release appears.
 
 ## Development
 
@@ -176,22 +184,47 @@ mix format --check-formatted
 mix credo
 ```
 
-Tests tagged `:acs_local` need the local test cluster, and are excluded
-by default. They log in as `admin` with its password and as
-`sv1warehouse` from its keytab, authenticate to the broker, and receive
-the cluster's Sparkplug traffic:
+Tests tagged `:acs_local` need a running ACS install on the same
+machine, so they are excluded by default. They log in as `admin` with
+its password and as `sv1warehouse` from its keytab, authenticate to the
+broker, and receive the cluster's Sparkplug traffic. `sv1warehouse` is
+the Sparkplug historian's principal, so its `KerberosKey` and keytab
+exist only while `historians.sparkplug.enabled` is on, which is the
+default. The tests expect the install to have these settings:
+
+- Base domain `acs.localhost` and realm `ACS.LOCALHOST`, with the
+  Directory at `http://directory.acs.localhost/`.
+- The KDC reachable on `127.0.0.1` port 88 and the MQTT broker on
+  `127.0.0.1` port 1883.
+- An edge node `LOCAL-Central/Test_Node` with a device called
+  `Test Device`, for the rebirth tests.
+
+Get the keytab and the password from the cluster's secrets, then run
+the tests. Replace `factory-plus` with the namespace ACS is installed in:
 
 ```sh
 umask 077
-acs-local kubectl get secret krb5-keytabs -n factory-plus \
+kubectl get secret krb5-keytabs -n factory-plus \
     -o jsonpath='{.data.sv1warehouse}' | base64 -d > /tmp/sv1warehouse.keytab
-ACS_LOCAL_PASSWORD="$(acs-local password)" \
+ACS_LOCAL_PASSWORD="$(kubectl get secret admin-password -n factory-plus \
+    -o jsonpath='{.data.password}' | base64 -d)" \
 ACS_LOCAL_KEYTAB=/tmp/sv1warehouse.keytab \
     mix test --include acs_local
 rm /tmp/sv1warehouse.keytab
 ```
 
-On `acs-local` the first Kerberos login in a VM takes about 10 seconds:
-with the `:kdc` option the tests use, kerlberos tries the KDC over UDP
-first, and the cluster only exposes it over TCP. Later logins take
-milliseconds. In the cluster, ACS's `krb5.conf` has kerlberos use TCP.
+The first Kerberos login can take about 10 seconds. With the `:kdc`
+option the tests use, kerlberos tries the KDC over UDP first, and a
+local cluster that only exposes the KDC over TCP makes it wait for the
+UDP attempt to time out. Later logins take milliseconds. In a cluster,
+the `krb5.conf` that ACS provides has kerlberos use TCP.
+
+CI runs the format check, credo, a compile with warnings as errors and
+the tests in `elixir.yaml`.
+
+## Related
+
+- [Sparkplug B library (Elixir)](../ex-sparkplug/README.md): decodes the Sparkplug payloads this client receives.
+- [kerlberos fork](../erl-kerlberos/FORK.md): the Kerberos library and the patches ACS carries.
+- [Factory+ service client (JavaScript)](../js-service-client/README.md): the main client library, which this one names its functions after.
+- [Authentication](../../docs/reference/authentication.md): how ACS services sign in.

@@ -1,5 +1,8 @@
 # Auth service redesign
 
+> [!NOTE]
+> **Status: built differently in the ACS v4 releases. This record describes the ACS v3 Auth model.** Most of the problems listed here were solved in the v4 releases: Sparkplug addresses are Auth identities, groups are ConfigDB classes, a grant has a `plural` flag that controls whether a target group is expanded, and Auth has change-notify. Grant targets are still single UUIDs, so the structured targets asked for here were not built. For the permission model as it is today, see [Access control](../../../concepts/access-control.md).
+
 The Auth service was originally designed to replace the existing MQTT
 ACL and CCL databases. An analysis of these came up with the current
 principal-permission-target-group model. While this is simple and easy

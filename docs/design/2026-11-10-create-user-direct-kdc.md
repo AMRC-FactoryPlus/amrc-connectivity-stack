@@ -1,8 +1,11 @@
 # Create Users from the Admin UI — direct-to-KDC alternative
 
+> [!NOTE]
+> **Status: built in PR #898**, as `acs-user-admin` and the `lib/py-service-client` library. For how to create a user today, see [Manage users and permissions](../guides/access/manage-users-and-permissions.md#create-a-user), and for the service, see [`acs-user-admin`](../../acs-user-admin/README.md).
+
 ## Context
 
-This is an alternative architecture to `docs/plans/2026-11-09-admin-ui-create-user.md`
+This is an alternative architecture to [the operator-based design](2026-11-09-create-user-via-operator.md)
 (left unmodified), which routes principal creation through
 `acs-krb-keys-operator` by submitting a `KerberosKey` CR. The underlying
 problem and goal are unchanged: onboarding a human user today means three

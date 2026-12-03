@@ -1,5 +1,8 @@
 # i3X Spec - Upstream Proposals
 
+> [!NOTE]
+> **Status: not built.** This is a list of ideas for the i3X specification, written while the specification was still a draft. ACS now implements i3X 1.0, and nothing in ACS implements the proposal below. For what ACS serves today, see [i3X](../services/i3x.md).
+
 Ideas and proposals we want to contribute to the i3X specification.
 The spec is still in alpha (https://i3x.dev, https://github.com/cesmii/i3X)
 so now is the time to get involved.

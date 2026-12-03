@@ -1,5 +1,8 @@
 # Pitch: Factory+ as Keycloak's User Storage Source
 
+> [!NOTE]
+> **Status: built in PR #646, with one change.** The token claim this pitch calls `fp_groups` was built as `fp_permissions`, which lists the permissions a user holds on every object (their wildcard grants), not their groups. For how sign-in works today, see [Access control](../concepts/access-control.md), the [Authentication reference](../reference/authentication.md) and [`acs-keycloak-spi`](../../acs-keycloak-spi/README.md).
+
 ## Problem
 
 ACS now has Keycloak deployed alongside Factory+, federated to Kerberos so that
@@ -170,7 +173,7 @@ Grafana
 ```
 F+ ACL editor
   │
-  ├─► Find principal "alex.godbehere"
+  ├─► Find principal "jbloggs"
   │
   ├─► Add to group "Grafana Editor" (well-known UUID)
   │

@@ -1,5 +1,8 @@
 # ACS Reconciliation service
 
+> [!NOTE]
+> **Status: not built. This record describes the ACS v3 design.** It is part of the 2024 [dynamic deployment proposal](README.md). No Reconciliation service exists in ACS. Connections and driver definitions did become ConfigDB objects of their own in ACS v4.0.0, but not with the YAML shown here, so do not use it as a reference. For how connections and drivers work today, see [Edge Agent and drivers](../../concepts/edge-agent-and-drivers.md).
+
 This service is responsible for arranging for dynamic data collection.
 The service reads ConfigDB entries to find out what data is available,
 and uses the Rendezvous service to find out which consumers want data.
@@ -214,7 +217,7 @@ the Rendezvous service when identifying the principal involved.
 
 Given a consumer _Factory+ Schema_ request, locating the instances which
 can satisfy it is a simple ConfigDB search. More sophisticated
-reconcilation algorithms however might need more indexing than the
+reconciliation algorithms however might need more indexing than the
 current ConfigDB can provide. The current spec knows nothing about
 things like engineering units, leaving comprehension and translation up
 to the consumer.
@@ -226,9 +229,9 @@ where the latter could be granted on a group. Probably 'read all
 instances on connection X' would be appropriate too, where teams working
 in a particular cell are concerned.
 
-Provider configuration is also dynamic. The reconcilation service will
+Provider configuration is also dynamic. The reconciliation service will
 need to be aware of any ConfigDB changes that may affect the
-reconcilation result
+reconciliation result
 
 ### Deploying and configuring Edge Agents
 

@@ -1,7 +1,9 @@
 # Device UUID Alignment
 
+> [!NOTE]
+> **Status: built in PR #627.** ConfigDB migration `acs-configdb/sql/v13.sql` changed each Sparkplug device's ConfigDB UUID to match its `Instance_UUID`, because historian data is already tagged with the `Instance_UUID`. The chart also runs a ConfigDB backup before every `helm upgrade` while `configdb.backup.enabled` is `true` (the default) and the release's `configdb-backups` volume exists. For how the two UUIDs are used today, see [Data and the UNS](../concepts/data-and-the-uns.md).
+
 Date: 2026-04-08
-Authors: Alex Godbehere, Ben Morrow, Zebokhon Abduraimova
 
 ## Problem
 
@@ -81,5 +83,5 @@ Hook delete policy: `before-hook-creation` (previous hook Job is cleaned up befo
 ## Risks
 
 - **Conflicting Instance_UUIDs.** If two devices share an Instance_UUID (a bug, but possible), the migration pre-flight check will catch it and abort. Requires manual resolution before re-running.
-- **External references to old device UUIDs.** Anything outside the ConfigDB database that references a device by its old ConfigDB UUID (e.g. Auth ACL entries, external scripts, bookmarks) will break. Ben notes he is not aware of anything that currently references Device UUIDs outside ConfigDB, but this should be verified before deployment.
+- **External references to old device UUIDs.** Anything outside the ConfigDB database that references a device by its old ConfigDB UUID (e.g. Auth ACL entries, external scripts, bookmarks) will break. No reference to Device UUIDs outside ConfigDB was known when this was written, but this should be verified before deployment.
 - **Large config tables.** The global text replace iterates all rows in the `config` table for each device being fixed. On a large deployment this could be slow, but it runs within the migration transaction during startup so there is no concurrent access concern.

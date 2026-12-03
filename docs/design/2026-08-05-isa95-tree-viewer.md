@@ -1,5 +1,8 @@
 # ISA-95 tree viewer
 
+> [!NOTE]
+> **Status: built differently in PR #967.** The ISA-95 page became an editable tree with a duplicate check, not the read-only viewer this pitch describes. For the page as it is today, see [ISA-95 placement](../services/isa95-placement.md).
+
 ## Problem
 
 You have just run "Import from Devices" on a site with a few hundred devices.
@@ -8,7 +11,7 @@ a name, a level, a parent, some aliases. What you cannot answer, standing in
 front of that table, is the only question you actually have: *is this the
 right shape?*
 
-To check whether Factory 2050 has the areas you expect, you filter to Area,
+To check whether Plant A has the areas you expect, you filter to Area,
 read the parent column, and hold the tree in your head. To check whether
 anything got imported twice under a slightly different spelling, you sort by
 name and squint. To check whether a node you created last month is doing
@@ -24,8 +27,8 @@ Two specific failures the current page cannot show you:
 - **A node nothing uses.** Someone created "Assembly Area" during an import
   that was later corrected. It sits in the vocabulary forever, offered in
   every device dropdown, and nothing reports under it.
-- **A device that matches nothing.** A device has "Factory2050" typed where
-  the vocabulary says "Factory 2050". The dropdown will not have offered
+- **A device that matches nothing.** A device has "PlantA" typed where
+  the vocabulary says "Plant A". The dropdown will not have offered
   that, so it came from an older free-text entry or a CSV import. The device
   looks configured. It resolves to nothing.
 
@@ -51,13 +54,13 @@ ISA-95 — Tree
 ──────────────────────────────────────────
   Filter box
 
-  ▾ AMRC                    Enterprise      12
-    ▾ Factory 2050          Site             9
-      ▾ MK1                 Area             4
+  ▾ Example Corp            Enterprise      12
+    ▾ Plant A               Site             9
+      ▾ Area 1              Area             4
           Robot Cell 1      Work Center      2
           Robot Cell 2      Work Center      2
         Assembly Area       Area             0
-    ▸ AMRC Cymru            Site             3
+    ▸ Plant B               Site             3
       Orphan Site           Site             0     ← no parent, still shown
   ──────────────────────────────────────
   No hierarchy set                         14

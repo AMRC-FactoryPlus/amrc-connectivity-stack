@@ -1,5 +1,8 @@
 # Dynamic Deployment proposal
 
+> [!NOTE]
+> **Status: not built. This record describes the ACS v3 design.** It is a design proposal from 2024, kept as a record of a decision and not kept up to date. The "current" deployment process it describes is the v3 process, in which the Manager (removed in v4.0.0) configured Edge Agents. The Rendezvous and Reconciliation services it proposes were never built. ACS v4.0.0 did make connections and driver definitions ConfigDB objects of their own, as the proposal suggests. For how ACS deploys Edge Agents today, see [Edge clusters](../../concepts/edge-clusters.md) and [Edge Agent and drivers](../../concepts/edge-agent-and-drivers.md).
+
 This proposal moves from the current situation, where Edge Agents are
 deployed individually by human managers and sit collecting data
 permanently, to a more dynamic situation where the human administrators
@@ -66,7 +69,7 @@ configuration and deployment, and works like this:
 
 3. A potential data consumer makes a request to a new service, the
    Rendezvous service, which acts as a broker between the consumer and
-   one or more reconcilation services. This request specifies the data
+   one or more reconciliation services. This request specifies the data
    the consumer would like made available.
 
 4. Another new service, the Reconcilation service, reads the consumer's
@@ -107,18 +110,18 @@ as the gatekeeper between the data and the consumers.
 The Reconciliation service specified here can accept requests to provide
 access to particular instances, or to all instances of a particular
 schema, and can make these instances available on Sparkplug Devices.
-This is not the only form of reconcilation possible, and the
+This is not the only form of reconciliation possible, and the
 architecture is intended to allow for other possibilities, such as
 making the data available in formats other than Sparkplug or performing
 translation or processing on the data.
 
-[Detailed specification for the Reconcilation
-service](reconcilation.md)
+[Detailed specification for the Reconciliation
+service](reconciliation.md)
 
 ## Rendezvous service
 
 The Rendezvous service is a new service which provides a broker between
-data consumers and one or more reconcilation services which may be able
+data consumers and one or more reconciliation services which may be able
 to provide data to those consumers. This is separate from the
 Reconcilation service to provide a single point of contact for consumers
 when multiple Reconciliation services may be available.
@@ -148,4 +151,4 @@ only looks up ACLs when a client first connects, and changes occurring
 while a connection is open will not be honoured.
 
 [Analysis of some of the issues with the current Auth
-service](auth/overview)
+service](auth/overview.md)

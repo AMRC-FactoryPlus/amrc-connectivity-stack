@@ -1,5 +1,8 @@
 # Create Users from the Admin UI
 
+> [!NOTE]
+> **Status: not built.** The [direct-to-KDC design](2026-11-10-create-user-direct-kdc.md) was built instead, in PR #898. This record is kept because it explains why the operator route was not used. For how to create a user today, see [Manage users and permissions](../guides/access/manage-users-and-permissions.md#create-a-user).
+
 ## Context
 
 Today, onboarding a new human user to Factory+ means: (1) manually running

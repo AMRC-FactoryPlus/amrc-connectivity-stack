@@ -1,10 +1,13 @@
 # Move an edge deployment to another host
 
+> [!NOTE]
+> **Status: built in PR #695.** For the steps an operator follows, see [Move a deployment to another host](../guides/edge/manage-edge-deployments.md#move-a-deployment-to-another-host).
+
 ## Problem
 
 A cell gateway PC in an edge cluster dies. The site fits a replacement machine,
 joins it to the same Kubernetes cluster, and it comes up as a healthy node under
-a new hostname (`fpcgw-pf662a11` where the dead one was `fpcgw-pf550f40`).
+a new hostname (`gateway-new` where the dead one was `gateway-old`).
 
 Everything in ACS is now stuck. The ACS Node was pinned to the dead hostname
 when it was first created, and that pin is written into the node's
@@ -70,15 +73,15 @@ own `hostname` last.
 Node page  /  Bridge page  /  Edge deployment
 ────────────────────────────────────────────
   Cluster Details
-    Cluster:  Sheffield Factory 2
-    Host:     fpcgw-pf550f40   ⚠ not a host in this cluster   [Move…]
+    Cluster:  Example cluster
+    Host:     gateway-old      ⚠ not a host in this cluster   [Move…]
          │
          ▼
 Move — 1. Choose target
 ───────────────────────
-  From:  fpcgw-pf550f40   (not currently a host in this cluster)
-  To:    ( ) fpcgw-pf662a11    arm64   nothing deployed here
-         ( ) fpcgw-pf318c22    amd64   2 deployments
+  From:  gateway-old      (not currently a host in this cluster)
+  To:    ( ) gateway-new       arm64   nothing deployed here
+         ( ) gateway-other     amd64   2 deployments
          ( ) Floating          any     run on any host in the cluster
   [Cancel]  [Next]
          │
@@ -86,7 +89,7 @@ Move — 1. Choose target
 Move — 2. Review what comes with it
 ───────────────────────────────────
   This deployment
-    Cell Gateway            edge agent · Sheffield/Cell_Gateway
+    Cell Gateway            edge agent · Example/Cell_Gateway
 
   Connections (3)
     Modbus PLC 1            no host paths
@@ -94,17 +97,17 @@ Move — 2. Review what comes with it
     Barcode reader          /dev/ttyACM0  →  [ /dev/ttyACM0        ]
 
     ⚠ Host paths have been carried over unchanged. ACS cannot check
-      whether these exist on fpcgw-pf662a11. Confirm them against the
+      whether these exist on gateway-new. Confirm them against the
       new machine.
 
   Devices (7)               unaffected, they follow the node
 
-  [Back]  [Move to fpcgw-pf662a11]
+  [Back]  [Move to gateway-new]
          │
          ▼
 Move — 3. Done
 ──────────────
-  Moved to fpcgw-pf662a11.
+  Moved to gateway-new.
   The edge agent will go offline and rebirth as it is rescheduled.
   → back to the node page, Host updated, warning gone
 ```

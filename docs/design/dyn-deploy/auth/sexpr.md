@@ -1,5 +1,8 @@
 # S-expression based permission templates
 
+> [!NOTE]
+> **Status: not built. This record describes the ACS v3 Auth model.** This 2024 proposal was an alternative to the [minimal Auth proposal](minimal.md), which was the one largely built. The only code is an experiment script, `acs-auth/bin/sexpr.js`. A grant in ACS is a principal, a permission, a target and a `plural` flag. For the permission model as it is today, see [Access control](../../../concepts/access-control.md).
+
 This is a proposal for an Auth service redesign based on s-expressions
 expressed as JSON arrays.
 
@@ -360,7 +363,7 @@ Here `lookup` is a new builtin which performs a Factory+ Service API
 call. It takes three parameters: a service function UUID, a path, and
 (optionally) an object ID relative to that path. The form with separate
 object ID should only be used for services supporting
-[../acs-rendezvous/docs/notify-v1.md](the new notify-v1 interface) and
+[the new notify-v1 interface](../notify-v1.md) and
 which allow the base path to be used as a channel URL.
 
 This definition of `DeviceAddress` results in a lot of deferred

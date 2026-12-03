@@ -1,5 +1,8 @@
 # General change-notify API
 
+> [!NOTE]
+> **Status: replaced by notify/v2. This record describes the ACS v3 design.** This 2024 proposal is part of the [dynamic deployment proposal](README.md). ACS implements change-notify as notify/v2 over a WebSocket instead, which is described in the [notify/v2 reference](../../reference/notify-v2.md). No code uses `/notify/v1`.
+
 Several services provide change-notify. This is a general interface to
 supplement/replace the existing `Last_Changed` MQTT interface, which is
 limited, wasteful and causing a number of problems.

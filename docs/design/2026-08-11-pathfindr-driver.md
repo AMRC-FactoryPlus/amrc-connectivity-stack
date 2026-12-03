@@ -1,5 +1,8 @@
 # Pathfindr asset tracking driver
 
+> [!NOTE]
+> **Status: built in PR #714** as the `edge-pathfindr` driver. For the driver as it is today, see [`edge-pathfindr`](../../edge-pathfindr/README.md).
+
 ## Problem
 
 A site has Pathfindr deployed. Beacons on fixtures, tooling and containers,

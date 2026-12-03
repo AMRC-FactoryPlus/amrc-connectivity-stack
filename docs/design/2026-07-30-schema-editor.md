@@ -1,5 +1,8 @@
 # Schema Editor
 
+> [!NOTE]
+> **Status: built in PR #702.** The status line below the title is the status when this pitch was written. For the editor as it is today, see [Schema editor](../services/schema-editor.md).
+
 *Shaped 2026-07-30. Status: pitched, not bet.*
 
 ## Problem
@@ -188,7 +191,7 @@ The whole feature needs about six strings. They should stay this short.
 | Publish, additive only | 4 devices use this schema. These changes are safe for them. |
 | Publish, breaking | Renaming Feed_Rate breaks the 4 devices using this schema, so this publishes as version 2. |
 | Blocked on a draft | Publish Spindle before publishing this schema. |
-| Superseded badge | Superseded by CNC Sheffield v2 |
+| Superseded badge | Superseded by CNC Site A v2 |
 
 The component picker line is doing real work. "Component" is not ACS
 vocabulary today and collides with "component" meaning an ACS service, so the

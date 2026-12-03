@@ -1,5 +1,8 @@
 # Custom driver UIs in the Manager
 
+> [!NOTE]
+> **Status: built in PR #714.** "The Manager" in this record means the edge management pages of the Admin. For driver authors, the current contract is in [Driver-supplied configuration UIs](../development/driver-custom-ui.md).
+
 ## Problem
 
 Look at what a driver author does today when their addresses are not paths.

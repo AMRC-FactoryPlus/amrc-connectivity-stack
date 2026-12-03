@@ -1,5 +1,8 @@
 # Design: Cross-realm Kerberos login for the Keycloak SPI
 
+> [!NOTE]
+> **Status: built in PR #698.** For the steps an operator follows, see [Let users from another Kerberos realm sign in](../guides/access/cross-realm-sign-in.md).
+
 ## Problem
 
 A user from a trusted foreign Kerberos realm cannot log in to an ACS
@@ -159,8 +162,8 @@ user's canonicalised UPN.
 
 Two properties fall out of this that random minting cannot give:
 
-1. **Every cluster agrees.** Compass, Wales, and anything stood up in
-   five years' time all independently derive the same UUID for
+1. **Every cluster agrees.** Every cluster, including anything stood up in
+   five years' time, independently derives the same UUID for
    `alice@HOME.EXAMPLE.ORG`, with no coordination and no outbound
    calls. The far cluster does not even have to exist.
 2. **Admins can pre-grant.** The UUID can be computed and permissions

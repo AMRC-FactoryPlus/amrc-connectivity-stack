@@ -1,5 +1,8 @@
 # Dynamic groups Auth proposal
 
+> [!NOTE]
+> **Status: built in the ACS v4 releases, without JSON grant targets. This record describes the ACS v3 Auth model.** Sparkplug addresses as Auth identities, Auth change-notify, groups as ConfigDB classes, object ownership and the `Mine` group were built. JSON grant targets were not, and grant targets are still single UUIDs. The permission names in the examples are proposals and may not match the permissions ACS defines. For the permission model as it is today, see [Access control](../../../concepts/access-control.md).
+
 This is an Auth service redesign proposal intended not to extend the
 existing systems any further than is needed. The extensions to the
 current data model are:

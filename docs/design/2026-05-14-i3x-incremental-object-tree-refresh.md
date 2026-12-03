@@ -1,5 +1,8 @@
 # Plan: Reactive pipeline + diff-driven incremental ObjectTree refresh
 
+> [!NOTE]
+> **Status: built in PR #625, then replaced in PR #797.** The reactive pipeline this plan describes was built, then replaced by ConfigSync (`acs-i3x/lib/sync.ts`), which keeps the object tree in SQLite and fetches only the ConfigDB entries whose ETags have changed. `lib/refresh.ts` no longer exists. The plan's incremental updates to the search index behind the i3X MCP endpoint no longer apply either, because that endpoint and its index were removed in ACS v6.17.0. For the current design, see [`acs-i3x/docs/design.md`](../../acs-i3x/docs/design.md).
+
 Option E from the design discussion on 2026-05-13/14. Replaces the
 merged-trigger + full-rebuild loop in `lib/refresh.ts` with a reactive
 pipeline whose emissions are diffed against the previous snapshot, so the

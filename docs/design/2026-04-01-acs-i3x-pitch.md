@@ -1,12 +1,15 @@
 # acs-i3x: i3X-Compatible Northbound API for ACS
 
+> [!NOTE]
+> **Status: built in PR #625, and changed a lot since.** This is the pitch for the i3X service, written against a draft of the i3X specification. ACS now implements i3X 1.0, takes each device's place in the hierarchy from its ISA-95 placement, and accepts more sign-in methods than HTTP Basic. For the service as it is today, see [i3X](../services/i3x.md).
+
 ## Problem
 
 ACS has no standard northbound API. If you're an external system, another facility, or a non-MQTT consumer, you have to learn our proprietary service APIs (Directory, ConfigDB, InfluxDB Flux) to get data out. Every integration is bespoke.
 
-Concrete story: the AMRC has a Star metrology database and an ACS deployment on the same shop floor. A data portal that wants to show time-series from both sources today needs two completely different integrations, two query languages, two auth mechanisms. There's no common query interface.
+Concrete story: a site has a metrology database and an ACS deployment on the same shop floor. A data portal that wants to show time-series from both sources today needs two completely different integrations, two query languages, two auth mechanisms. There's no common query interface.
 
-Meanwhile, i3X (Industrial Information Interoperability eXchange) is an open REST API spec backed by CESMII, AWS, Siemens, Rockwell, Inductive Automation, and others. It defines standard endpoints for discovery, live values, history, and subscriptions. If ACS speaks i3X, any i3X-compatible client (explorers, aggregators, dashboards, MES systems) can query it out of the box. And an i3X aggregator can stitch ACS and Star (or any other i3X source) into a single endpoint.
+Meanwhile, i3X (Industrial Information Interoperability eXchange) is an open REST API spec backed by CESMII, AWS, Siemens, Rockwell, Inductive Automation, and others. It defines standard endpoints for discovery, live values, history, and subscriptions. If ACS speaks i3X, any i3X-compatible client (explorers, aggregators, dashboards, MES systems) can query it out of the box. And an i3X aggregator can stitch ACS and that database (or any other i3X source) into a single endpoint.
 
 This also positions us to contribute to the spec while it's still alpha, as we did with Sparkplug.
 
@@ -69,8 +72,8 @@ CNC Machine (Object, elementId = ConfigDB UUID, type = CNC-v1)
   |-- Device_Information (Object, elementId = Instance_UUID, type = Device_Information-v1)
   |     |-- Manufacturer = "Siemens"           (leaf value)
   |     |-- ISA95_Hierarchy (Object, elementId = Instance_UUID, type = Hierarchy-v1)
-  |           |-- Enterprise = "AMRC"          (leaf value)
-  |           |-- Site = "Factory 2050"        (leaf value)
+  |           |-- Enterprise = "Example Corp"  (leaf value)
+  |           |-- Site = "Plant A"             (leaf value)
   |-- Axes/X (Object, elementId = Instance_UUID, type = Axis-v1)
   |     |-- Position (Object, elementId = Instance_UUID, type = Commanded_Value-v1)
   |           |-- Actual = 125.3               (leaf value)
@@ -168,4 +171,4 @@ Full compliance test suite covering every REQUIRED endpoint. Mock Factory+ servi
 
 ## Supporting Documents
 
-- [To-Improve Document (TID)](to-improve.md) — spec deviations and known limitations
+- [To-Improve Document (TID)](../../acs-i3x/docs/to-improve.md) — spec deviations and known limitations

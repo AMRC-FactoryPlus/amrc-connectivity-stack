@@ -1,5 +1,8 @@
 # Design notes for Rendezvous service
 
+> [!NOTE]
+> **Status: not built. This record describes the ACS v3 design.** It is part of the 2024 [dynamic deployment proposal](README.md). No Rendezvous service exists in ACS, and none of the UUIDs it proposes are used in code (the schema UUID in the request example is a metric schema from the schema library). The notify/v1 interface it relies on was replaced by [notify/v2](../../reference/notify-v2.md).
+
 The purpose of this service is to allow consumers and reconciliation
 services to communicate with each other.
 
@@ -118,7 +121,7 @@ requested.
     content:
       responseTo: 0fb4fd72-60dd-4b31-862f-92ae834e4e3e
       device: be7c6ed7-fa1b-4f24-bc0d-b94d787c40da
-      address: AMRC-F2050/Power_Monitoring/user1
+      address: Site1/Power_Monitoring/user1
       metric: Dynamic/a54fe
 
 The device identified will normally use the `Schema_UUID` _Dynamic_ 

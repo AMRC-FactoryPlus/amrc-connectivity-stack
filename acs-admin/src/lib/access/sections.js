@@ -71,9 +71,9 @@ const DATASET_PERMS = [
 /** The groups the menu sorts its sections into, in menu order. Home
  * sits above them all, in no group. */
 export const NavGroups = [
-  { key: 'monitor',  title: 'Monitor',  icon: 'wave-square' },
-  { key: 'data',     title: 'Data',     icon: 'layer-group' },
-  { key: 'edge',     title: 'Edge',     icon: 'server' },
+  { key: 'data',     title: 'Data',          icon: 'wave-square' },
+  { key: 'config',   title: 'Configuration', icon: 'screwdriver-wrench' },
+  { key: 'edge',     title: 'Edge',          icon: 'server' },
   { key: 'platform', title: 'Platform', icon: 'sliders' },
 ]
 
@@ -93,30 +93,10 @@ export const Sections = [
   }, {
     /* i3X filters what it returns by ReadObject on each device, or on
      * an ISA-95 node above it. */
-    key: 'explorer', group: 'monitor', title: 'Explorer', href: '/explorer', icon: 'compass',
+    key: 'explorer', group: 'data', title: 'Explorer', href: '/explorer', icon: 'compass',
     noun: 'the Explorer',
     blurb: 'Browse the hierarchy, current values and history.',
     can: c => c.can_any(READ_OBJECT),
-  }, {
-    /* Subscribes to the whole Sparkplug namespace, as Live Activity
-     * does. */
-    key: 'visualiser', group: 'monitor', title: 'Visualiser', href: '/visualiser', icon: 'circle-nodes',
-    noun: 'the visualiser',
-    blurb: 'Watch Sparkplug traffic move across the network as a graph.',
-    can: c => c.can_any(MQTT.ReadWholeNamespace),
-  }, {
-    /* Subscribes to the whole Sparkplug namespace. */
-    key: 'activity', group: 'monitor', title: 'Live Activity', href: '/activity', icon: 'table-cells',
-    noun: 'live device activity',
-    blurb: 'A live tile for every Sparkplug topic as data arrives.',
-    can: c => c.can_any(MQTT.ReadWholeNamespace),
-  }, {
-    /* The Directory returns the alerts of the types or devices the
-     * user may read. */
-    key: 'alerts', group: 'monitor', title: 'Alerts', href: '/alerts', icon: 'bell',
-    noun: 'alerts',
-    blurb: 'Active device and configuration alerts.',
-    can: c => c.can_any(Directory.ReadAlertType) || c.can_any(Directory.ReadDeviceAlerts),
   }, {
     /* Data Access lists the datasets the user may read. Anyone who
      * may build from a device, or use a dataset, can make one. */
@@ -125,17 +105,37 @@ export const Sections = [
     blurb: 'Build, share and download sets of historical data.',
     can: c => DATASET_PERMS.some(p => c.can_any(p)),
   }, {
-    key: 'schemas', group: 'data', title: 'Schemas', href: '/schemas', icon: 'shapes',
+    /* Subscribes to the whole Sparkplug namespace, as Live Activity
+     * does. */
+    key: 'visualiser', group: 'data', title: 'Visualiser', href: '/visualiser', icon: 'circle-nodes',
+    noun: 'the visualiser',
+    blurb: 'Watch Sparkplug traffic move across the network as a graph.',
+    can: c => c.can_any(MQTT.ReadWholeNamespace),
+  }, {
+    /* Subscribes to the whole Sparkplug namespace. */
+    key: 'activity', group: 'data', title: 'Live Activity', href: '/activity', icon: 'table-cells',
+    noun: 'live device activity',
+    blurb: 'A live tile for every Sparkplug topic as data arrives.',
+    can: c => c.can_any(MQTT.ReadWholeNamespace),
+  }, {
+    /* The Directory returns the alerts of the types or devices the
+     * user may read. */
+    key: 'alerts', group: 'data', title: 'Alerts', href: '/alerts', icon: 'bell',
+    noun: 'alerts',
+    blurb: 'Active device and configuration alerts.',
+    can: c => c.can_any(Directory.ReadAlertType) || c.can_any(Directory.ReadDeviceAlerts),
+  }, {
+    key: 'schemas', group: 'config', title: 'Schemas', href: '/schemas', icon: 'shapes',
     noun: 'schemas',
     blurb: 'The metric schemas devices publish against.',
     can: can_read_schemas,
   }, {
-    key: 'isa95', group: 'data', title: 'ISA-95', href: '/isa95', icon: 'sitemap',
+    key: 'isa95', group: 'config', title: 'ISA-95', href: '/isa95', icon: 'sitemap',
     noun: 'the ISA-95 hierarchy',
     blurb: 'Enterprise, sites, areas and where each device sits.',
     can: can_read_isa95,
   }, {
-    key: 'units', group: 'data', title: 'Units', href: '/units', icon: 'ruler',
+    key: 'units', group: 'config', title: 'Units', href: '/units', icon: 'ruler',
     noun: 'units',
     blurb: 'The engineering units metrics are measured in.',
     can: c => read_apps(c, [App.EngineeringUnit, App.Info]),

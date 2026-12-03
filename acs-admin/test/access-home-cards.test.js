@@ -45,8 +45,7 @@ describe('Home blocks', () => {
       { permission: BUILD_DATASETS, target: DEVICE },
     ]))
     expect(b.areas.map(a => [a.key, a.items.map(i => i.key)])).toEqual([
-      ['monitor', ['explorer']],
-      ['data', ['datasets']],
+      ['data', ['explorer', 'datasets']],
     ])
     expect(b.clusters).toBe(false)
     expect(b.devices).toBe(true)

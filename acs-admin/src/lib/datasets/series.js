@@ -1102,14 +1102,15 @@ export function device_status (status, last, now = Date.now(), quiet_after = QUI
  * ------------------------------------------------------------------ */
 
 // Keys i3X treats as metadata, not as objects.
-const I3X_METADATA_KEYS = new Set([
+export const I3X_METADATA_KEYS = new Set([
     'Schema_UUID', 'Instance_UUID', 'Method', 'Address', 'Path',
     'Documentation', 'Sparkplug_Type', 'Record_To_Historian',
     'Eng_Unit', 'Eng_Low', 'Eng_High', 'Deadband', 'Tooltip',
     'Value', 'value',
 ])
 
-function has_children (entry) {
+/** Whether i3X walks into an origin map entry, as an object. */
+export function has_children (entry) {
     for (const [k, v] of Object.entries(entry)) {
         if (I3X_METADATA_KEYS.has(k)) continue
         if (v != null && typeof v === 'object') return true
@@ -1117,7 +1118,8 @@ function has_children (entry) {
     return false
 }
 
-function i3x_id (entry, parent, key) {
+/** The elementId i3X gives an origin map entry under `parent`. */
+export function i3x_id (entry, parent, key) {
     return entry.Instance_UUID ?? uuidv5(`${parent}:${key}`, I3X_UUID_NAMESPACE)
 }
 

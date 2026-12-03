@@ -58,6 +58,9 @@ export const useDatasetsStore = defineStore('datasets', {
         // (devices_from_tree). People who cannot read the ConfigDB's
         // device list can still build datasets from these.
         i3xDevices: [],
+        // The ISA-95 levels i3X shows, for the Tree view:
+        // [{ elementId, displayName, parentId }].
+        i3xLevels: [],
         i3xReady: false,
         i3xError: null,
     }),
@@ -356,6 +359,9 @@ export const useDatasetsStore = defineStore('datasets', {
                         related.push(...await i3x.getRelatedBulk(ids.slice(i, i + I3X_LEVELS_PER_CALL), HAS_CHILDREN))
                     }
                     this.i3xDevices = devices_from_tree(levels, related)
+                    this.i3xLevels = levels
+                        .filter(l => l?.elementId)
+                        .map(l => ({ elementId: l.elementId, displayName: l.displayName, parentId: l.parentId ?? null }))
                     this.i3xError = null
                 }
                 catch (err) {

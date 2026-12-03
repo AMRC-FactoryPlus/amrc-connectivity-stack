@@ -1,0 +1,240 @@
+/*
+ * Copyright (c) University of Sheffield AMRC 2026.
+ */
+
+/**
+ * The Datasets tree: the i3X Explorer's hierarchy rebuilt from the
+ * store's levels and devices, its rows, paging, sticky header and the
+ * lines drawn in its lanes.
+ */
+
+import { describe, it, expect } from 'vitest'
+import {
+  build_hierarchy, object_children, tree_rows, sticky_rows, jump_offset, ancestor_indexes, visible_range, subtree_end,
+  devices_under, metric_chartable, line_path, fmt_value, ROW_H, CHILD_PAGE_SIZE, CHILD_PAGE_SLACK,
+} from '../src/lib/datasets/tree.js'
+import { i3x_leaf_id } from '../src/lib/datasets/series.js'
+import { NO_PATH } from '../src/lib/datasets/i3x-devices.js'
+
+const DEV1 = 'aaaaaaaa-0000-4000-8000-000000000001'
+const DEV2 = 'aaaaaaaa-0000-4000-8000-000000000002'
+const DEV3 = 'aaaaaaaa-0000-4000-8000-000000000003'
+
+const LEVELS = [
+  { elementId: 'ent', displayName: 'Example Engineering', parentId: '/' },
+  { elementId: 'north', displayName: 'North works', parentId: 'ent' },
+  { elementId: 'cell10', displayName: 'Cell 10', parentId: 'north' },
+  { elementId: 'cell9', displayName: 'Cell 9', parentId: 'north' },
+]
+
+const ORIGIN = {
+  Schema_UUID: 's',
+  Spindle: {
+    Schema_UUID: 's2',
+    Speed: { Sparkplug_Type: 'Double', Eng_Unit: 'rpm' },
+    Load: { Sparkplug_Type: 'Float', Record_To_Historian: false },
+  },
+  Program: { Sparkplug_Type: 'String' },
+  Notes: 'not an object',
+}
+
+const DEVICES = [
+  { uuid: DEV1, name: 'CNC-05', parent: 'cell9', path: ['Example Engineering', 'North works', 'Cell 9'], originMap: ORIGIN },
+  { uuid: DEV2, name: 'Robot R2', parent: null, path: ['Example Engineering', 'South works'], originMap: null },
+  { uuid: DEV3, name: 'Loose meter', parent: null, path: [], originMap: null },
+]
+
+const open_all = () => true
+
+describe('the hierarchy', () => {
+  const roots = build_hierarchy(LEVELS, DEVICES)
+
+  it('nests levels by parent, sorting names as numbers', () => {
+    expect(roots.map(r => r.name)).toEqual(['Example Engineering', NO_PATH])
+    const north = roots[0].children.find(c => c.name === 'North works')
+    expect(north.children.map(c => c.name)).toEqual(['Cell 9', 'Cell 10'])
+  })
+
+  it('puts a device under its deepest level', () => {
+    const cell9 = roots[0].children[0].children[0]
+    expect(cell9.children.map(c => c.name)).toEqual(['CNC-05'])
+  })
+
+  it('places a device i3X does not list by its path, making the missing level', () => {
+    const south = roots[0].children.find(c => c.name === 'South works')
+    expect(south.synthetic).toBe(true)
+    expect(south.children.map(c => c.device)).toEqual([DEV2])
+  })
+
+  it('puts devices with no path last', () => {
+    expect(roots[1].unplaced).toBe(true)
+    expect(roots[1].children.map(c => c.device)).toEqual([DEV3])
+  })
+
+  it('lists levels before devices', () => {
+    const r = build_hierarchy(
+      [{ elementId: 'a', displayName: 'A' }, { elementId: 'b', displayName: 'Zone', parentId: 'a' }],
+      [{ uuid: DEV1, name: 'Alpha', parent: 'a' }],
+    )
+    expect(r[0].children.map(c => c.kind)).toEqual(['level', 'device'])
+  })
+})
+
+describe("a device's components and metrics", () => {
+  const kids = object_children(ORIGIN, DEV1)
+
+  it('lists components and metrics as i3X does, skipping metadata', () => {
+    expect(kids.map(k => [k.kind, k.name])).toEqual([['component', 'Spindle'], ['metric', 'Program']])
+    expect(kids[0].children.map(k => k.path)).toEqual(['Spindle/Speed', 'Spindle/Load'])
+  })
+
+  it('gives each metric the elementId i3X gives it', () => {
+    const speed = kids[0].children[0]
+    expect(speed.id).toBe(i3x_leaf_id(ORIGIN, DEV1, 'Spindle/Speed'))
+    expect(speed.unit).toBe('rpm')
+  })
+
+  it('knows which metrics have a line', () => {
+    const [speed, load] = kids[0].children
+    expect(metric_chartable(speed)).toBe(true)
+    // Not recorded.
+    expect(metric_chartable(load)).toBe(false)
+    // A string.
+    expect(metric_chartable(kids[1])).toBe(false)
+  })
+
+  it('is empty without an origin map', () => {
+    expect(object_children(null, DEV2)).toEqual([])
+  })
+})
+
+describe('rows', () => {
+  const roots = build_hierarchy(LEVELS, DEVICES)
+
+  it('shows only roots while everything is closed', () => {
+    const rows = tree_rows(roots)
+    expect(rows.map(r => r.name)).toEqual(['Example Engineering', NO_PATH])
+    expect(rows[0].count).toBe(2)
+    expect(rows[0].open).toBe(false)
+  })
+
+  it('walks open nodes down to metrics, with depth and parent', () => {
+    const rows = tree_rows(roots, { is_open: open_all })
+    const speed = rows.find(r => r.path === 'Spindle/Speed')
+    expect(speed.depth).toBe(5)
+    expect(rows[speed.parentIndex].name).toBe('Spindle')
+    expect(speed.device).toBe(DEV1)
+  })
+
+  it('pages a long list of children', () => {
+    const many = Array.from({ length: CHILD_PAGE_SIZE + CHILD_PAGE_SLACK + 1 }, (_, i) => ({
+      uuid: `d-${String(i).padStart(3, '0')}`, name: `Device ${i}`, parent: 'ent',
+    }))
+    const rows = tree_rows(build_hierarchy(LEVELS.slice(0, 1), many), { is_open: open_all })
+    const more = rows.at(-1)
+    expect(more.kind).toBe('more')
+    expect(more.hidden).toBe(CHILD_PAGE_SLACK + 1)
+    const all = tree_rows(build_hierarchy(LEVELS.slice(0, 1), many), { is_open: open_all, limits: { ent: 1000 } })
+    expect(all.some(r => r.kind === 'more')).toBe(false)
+  })
+
+  it('shows a few over a page rather than a "Show more" row', () => {
+    const some = Array.from({ length: CHILD_PAGE_SIZE + CHILD_PAGE_SLACK }, (_, i) => ({ uuid: `d${i}`, name: `D${i}`, parent: 'ent' }))
+    const rows = tree_rows(build_hierarchy(LEVELS.slice(0, 1), some), { is_open: open_all })
+    expect(rows.some(r => r.kind === 'more')).toBe(false)
+  })
+
+  it('finds the end of a subtree', () => {
+    const rows = tree_rows(roots, { is_open: open_all })
+    const spindle = rows.findIndex(r => r.name === 'Spindle')
+    expect(rows[subtree_end(rows, spindle)].name).toBe('Program')
+  })
+
+  it('lists the devices under a level, up to a cap', () => {
+    expect(devices_under(roots[0])).toEqual([DEV1, DEV2])
+    expect(devices_under(roots[0], 1)).toEqual([DEV1])
+  })
+})
+
+describe('the sticky header', () => {
+  const rows = tree_rows(build_hierarchy(LEVELS, DEVICES), { is_open: open_all })
+  const at = name => rows.findIndex(r => r.name === name)
+
+  it('holds nothing at the top', () => {
+    expect(sticky_rows(rows, 0)).toEqual([])
+  })
+
+  it('holds the ancestors of the row just below the held rows', () => {
+    for (const k of [1, 3]) {
+      const held = sticky_rows(rows, k * ROW_H)
+      const below = Math.min(k + held.length, rows.length - 1)
+      expect(held).toEqual(ancestor_indexes(rows, below).slice(-3))
+    }
+  })
+
+  it('holds the right ancestors past depth 3', () => {
+    // Scrolled to Spindle, four deep, the three held rows cover it and
+    // the two metrics under it, so they are Program's ancestors. The i3X
+    // Explorer's rule, offset by the uncapped chain, ends on [0] here.
+    const k = at('Spindle')
+    const held = sticky_rows(rows, k * ROW_H)
+    expect(held).toHaveLength(3)
+    expect(held).toEqual(ancestor_indexes(rows, k + 3).slice(-3))
+  })
+
+  it('never holds more than three rows or a row below the top', () => {
+    for (let k = 1; k < rows.length; k++) {
+      const held = sticky_rows(rows, k * ROW_H)
+      expect(held.length).toBeLessThanOrEqual(3)
+      expect(held.every(i => i < k + held.length)).toBe(true)
+    }
+  })
+
+  it('holds the parent while scrolling through a long list of its children', () => {
+    const many = Array.from({ length: 100 }, (_, i) => ({ uuid: `d${i}`, name: `D${i}`, parent: 'ent' }))
+    const long = tree_rows(build_hierarchy(LEVELS.slice(0, 1), many), { is_open: open_all, limits: { ent: 1000 } })
+    expect(sticky_rows(long, ROW_H - 1)).toEqual([])
+    expect(sticky_rows(long, 40 * ROW_H).map(i => long[i].name)).toEqual(['Example Engineering'])
+  })
+
+  it('jumps to a held row just below the rows held above it', () => {
+    expect(jump_offset(rows, at('Spindle'))).toBe((at('Spindle') - 3) * ROW_H)
+    expect(jump_offset(rows, 0)).toBe(0)
+  })
+})
+
+describe('row windowing', () => {
+  it('takes the rows in view and a few either side', () => {
+    expect(visible_range(1000, 280, 560, 2)).toEqual({ first: 8, last: 32 })
+    expect(visible_range(5, 0, 560, 2)).toEqual({ first: 0, last: 4 })
+  })
+})
+
+describe('lane lines', () => {
+  it('fits the values in view into the lane', () => {
+    const d = line_path([[0, 0], [50, 10], [100, 5]], { from: 0, to: 100, width: 100, height: 28, pad: 4 })
+    // y_range adds a tenth either side: 0 and 10 sit inside the lane.
+    expect(d).toBe('M0 22.3L50 5.7L100 14')
+  })
+
+  it('lifts the pen over a gap and steps when asked', () => {
+    const d = line_path([[0, 1], [10, null], [20, 2], [30, 3]], { from: 0, to: 30, width: 30, height: 20, step: true, pad: 0 })
+    expect(d).toMatch(/^M0 [\d.]+M20 [\d.]+H30V[\d.]+$/)
+  })
+
+  it('draws nothing without values', () => {
+    expect(line_path([], { from: 0, to: 1, width: 10, height: 10 })).toBe('')
+    expect(line_path([[0, null]], { from: 0, to: 1, width: 10, height: 10 })).toBe('')
+  })
+})
+
+describe('latest values', () => {
+  it('words numbers, booleans and text', () => {
+    expect(fmt_value(11977)).toBe('11,977')
+    expect(fmt_value(11632.756)).toBe('11,633')
+    expect(fmt_value(38.6912)).toBe('38.69')
+    expect(fmt_value(true)).toBe('True')
+    expect(fmt_value('O1044')).toBe('O1044')
+    expect(fmt_value(null)).toBe('')
+  })
+})

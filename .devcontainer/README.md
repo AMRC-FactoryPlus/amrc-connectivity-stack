@@ -2,7 +2,7 @@
 
 This folder defines a development container for working on the AMRC Connectivity Stack (ACS) in VS Code or with the Dev Containers CLI. It is for contributors who want most of the build tools in one place without installing them on their own machine. The [contributor tutorial](../docs/development/README.md) covers the same work without the container.
 
-## Included tools
+## Tools in the dev container
 
 The container is based on `mcr.microsoft.com/devcontainers/javascript-node:22-bookworm` and adds:
 

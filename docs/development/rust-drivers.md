@@ -1,10 +1,16 @@
-# Adding a Rust Driver
+# Writing a Rust driver
 
-This page takes a new Rust split driver from an empty directory to an
-image that an Edge Agent can deploy. A split driver is a small
-container that runs beside the Edge Agent and talks to it over the
-agent's local MQTT broker. The protocol is described in
-[`acs-edge/docs/edge-split.md`](../../acs-edge/docs/edge-split.md),
+This page takes a new Rust driver from an empty directory to an image
+that an Edge Agent can deploy. It is for developers who have chosen
+Rust for a driver. [Writing a driver](writing-a-driver.md) explains
+what a driver does and compares the JavaScript, Python and Rust
+libraries, so read it first if you have not chosen a language yet.
+
+A driver is a small container that runs beside the Edge Agent in the
+same pod and talks to it over the agent's own MQTT broker
+([Edge Agent and drivers](../concepts/edge-agent-and-drivers.md)). The
+protocol between them is the
+[Edge Agent driver protocol](../reference/edge-driver-protocol.md),
 and [`lib/rs-edge-driver`](../../lib/rs-edge-driver/README.md)
 implements it for Rust, so a driver only has to talk to its device.
 
@@ -16,7 +22,7 @@ The steps below use a driver called `edge-foo` as the example. Replace
 Make a directory `edge-foo` at the top of the repository, next to the
 other `edge-*` drivers, with this layout:
 
-```
+```text
 edge-foo/
   Cargo.toml
   Cargo.lock
@@ -95,11 +101,12 @@ include ${mk}/acs.docker.mk
 A driver can take part in Edge Scout, which lets an operator scan the
 device from the Admin UI and pick addresses instead of typing them. Set
 `const SCOUTS: bool = true` on the handler and return a `Scouter` from
-`Handler::scouter`. [Adding scouting to a driver](../architecture/edge-management/edge-scout-drivers.md)
+`Handler::scouter`. [Edge Scout for driver authors](edge-scout-for-drivers.md)
 explains the rules for items and has a complete example, and
 [`edge-test-rs/src/scout.rs`](../../edge-test-rs/src/scout.rs) is the
 smallest real scouter. A driver that leaves `SCOUTS` false answers
-every scan with "This driver can't list its addresses."
+every scan with the `UNSUPPORTED` code, and the Admin UI tells the
+operator that the driver can't list its addresses.
 
 Give the driver definition a `scout` key as well (step 5).
 
@@ -137,8 +144,10 @@ template and every copy pin the same Rust version as the CI workflow
 ## 3. CI
 
 `.github/workflows/rust.yaml` runs `cargo fmt --check`,
-`cargo clippy --all-targets -- -D warnings` and `cargo test` on pull
-requests that touch Rust code. It finds every directory in the
+`cargo clippy --all-targets --locked -- -D warnings` and
+`cargo test --locked` on pull requests that touch Rust code. Run the
+same three commands in the driver's directory before you open a pull
+request. It finds every directory in the
 repository with a `Cargo.toml` checked in, so a new driver is checked
 without any change to the workflow.
 
@@ -162,11 +171,12 @@ for the Edge Agent and drivers: `build-arm-js-amd64`,
 `build-arm-js-arm64` and `build-arm-js-merge`. The first two build the
 image natively on amd64 and arm64 runners, and the merge job joins
 them into one multi-arch tag, `ghcr.io/amrc-factoryplus/edge-foo:<version>`.
-A driver left out of the arm64 or merge list gets only an
-`-amd64` tag, which an Edge Agent will not pull by default.
+A driver left out of the arm64 or merge list gets no plain version
+tag, only architecture-suffixed tags such as `-amd64`, which an Edge
+Agent will not pull by default.
 
-The jobs have "js" in their names for historical reasons. They build
-any directory with a Dockerfile, so Rust drivers use them as they are.
+The jobs have "js" in their names, but they build any directory with
+a Dockerfile, so Rust drivers use them as they are.
 
 Driver images are versioned with ACS, so a driver change ships in the
 next ACS release.
@@ -185,12 +195,13 @@ definition in the ConfigDB, which service setup loads from
    `polled`, the `presentation` text for the address and path fields,
    `image.repository: edge-foo` and a JSON `schema` for the
    connection details. The Modbus entry is a good model, and the
-   comment at the top of the configs section lists every field.
+   comment at the top of the configs section describes the
+   `presentation` and `scout` keys.
 4. If the driver scans, add a `scout` key with a `title`, an
    `address_form` and an `options` schema listing only the options the
    scouter reads. If it never will, `scout: false` hides the Addresses
    panel. See
-   [the driver definition](../architecture/edge-management/edge-scout-drivers.md#the-driver-definition).
+   [the driver definition](edge-scout-for-drivers.md#the-driver-definition).
 
 Set `hidden: true` until the image has been published in a release,
 so the Admin UI does not offer a driver whose image does not exist yet.
@@ -226,6 +237,11 @@ rs-edge-driver = { git = "https://github.com/AMRC-FactoryPlus/amrc-connectivity-
 Cargo finds the crate in `lib/rs-edge-driver` by its name, so no path
 is needed.
 
+> [!NOTE]
+> No `rs/edge-driver` tag has been made yet. Until the first one
+> exists, pin a commit instead, with `rev = "<commit SHA>"` in place
+> of `tag`.
+
 Library releases are tagged `rs/edge-driver/vX.Y.Z`, after the
 `js/edge-driver/vX.Y.Z` tags of the JS library, where `X.Y.Z` is the
 `version` in the library's `Cargo.toml`. To make one:
@@ -239,3 +255,11 @@ Library releases are tagged `rs/edge-driver/vX.Y.Z`, after the
 
 Nothing is published to crates.io, and `release.yaml` does nothing for
 an `rs/` tag, so a GitHub release for it is optional.
+
+## Next steps
+
+- [Edge Scout for driver authors](edge-scout-for-drivers.md) covers Edge
+  Scout in full.
+- [`lib/rs-edge-driver`](../../lib/rs-edge-driver/README.md) documents
+  the handler trait, writes, parallel polls and the driver's options.
+- [Testing](testing.md) lists the CI workflows that check drivers.

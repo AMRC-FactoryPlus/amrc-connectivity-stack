@@ -1,20 +1,26 @@
 # Driver-supplied configuration UIs
 
+This page is for driver developers. It explains how a driver can ship
+its own HTML panel for configuring a metric in the Admin's origin map
+editor, how the Admin sandboxes that panel, and the messages the panel
+and the Admin exchange. Custom panels need ACS 6.7.0 or later, and
+version 2 of the contract, which works with Edge Scout, needs ACS 7.6.0
+or later.
+
 ## Why
 
-Every driver in ACS gets the same two free-text boxes for a metric: "Device
-Address" and "Metric Path". A driver definition's `presentation` block can
-change the label, help text, icon and placeholder around those boxes, but it
-cannot change the fact that they are boxes.
+Without a custom panel, every driver gets the same two free-text boxes
+for a metric: "Device Address" and "Metric Path". A driver definition's
+`presentation` block can change the label, help text, icon and
+placeholder around those boxes, but it cannot change the fact that they
+are boxes.
 
-So driver authors encode structure into strings. ADS invented
-`symbol_name,cycle_time`. RTDE invented `json/jointData`. The test driver
-invented `sin:3000:50:bd`. Each is a private mini-language documented in a
-different README, and the operator has to learn it before they can configure
-anything.
-
-A driver author knows exactly what shape their input takes. This lets them
-say so.
+So driver authors encode structure into strings. ADS uses
+`symbol_name,cycle_time`, RTDE uses `json/jointData`, and the test
+driver uses `sin:3000:50:bd`. Each is a small syntax of its own,
+documented in a different README, and the operator has to learn it
+before they can configure anything. A custom panel lets the driver
+author present the input in the shape it really has.
 
 ## What a custom UI replaces
 
@@ -47,18 +53,29 @@ carries the driver's `schema` and `presentation`:
     # ...
 ```
 
-There is no second artefact to distribute. A third-party driver already has
-to get its definition into ConfigDB, and the deploy chart supports that
-today through the `EXTRA_DUMPS` ConfigMap mounted at `/dumps` by
-`deploy/templates/service-setup.yaml`. Shipping a UI is one more key in a
-file you were writing anyway.
+There is no second artefact to distribute, because the panel is one
+more key in the driver definition.
+
+A driver in this repository ships its definition in the service-setup
+dumps, as `edge-pathfindr` does in `acs-service-setup/dumps/edge.yaml`.
+The chart builds the dumps that service-setup loads from its own
+templates, and it has no values key for adding a site's own dumps, so
+a driver from outside this repository has to write its definition into
+ConfigDB another way. A driver definition is the `Edge.App.DriverDef`
+config (`454e5bec-de4a-11ef-bfea-4bc400f636a5`) on an object of class
+`Edge.Class.Driver` (`3874e06c-de4a-11ef-a68c-0f1c2d4d555c`). With
+ConfigDB's HTTP API, create the object with `POST /v2/object` and a
+body naming that class, then `PUT` the definition, as JSON, to
+`/v2/app/454e5bec-de4a-11ef-bfea-4bc400f636a5/object/<driver uuid>`.
+[Call the APIs](../guides/access/call-the-apis.md) explains how to
+authenticate.
 
 ### Size budget
 
 The **whole driver definition** must fit inside ConfigDB's body limit, which
 is 100kb by default (`configdb.bodyLimit` in `deploy/values.yaml`). A
-self-contained vanilla HTML panel fits comfortably; a bundled framework does
-not. Sites that genuinely need more can raise the limit, but the intent is
+self-contained plain HTML panel fits, and a bundled framework does
+not. A site that needs more can raise the limit, but the intent is
 that these panels stay small.
 
 ## The sandbox
@@ -68,11 +85,11 @@ two independent mechanisms contain it.
 
 **The iframe carries `sandbox="allow-scripts"` and deliberately not
 `allow-same-origin`.** The document gets an opaque origin and cannot reach
-the console, its storage, its tokens or the operator's session.
+the Admin, its storage, its tokens or the operator's session.
 
 **The frame is served with its own Content-Security-Policy.** It is loaded
 from `/driver-ui/host.html` rather than via `srcdoc`, because a srcdoc frame
-inherits the embedder's policy and that would force the whole console to
+inherits the embedder's policy and that would force the whole Admin to
 permit inline script. Its own policy is `default-src 'none'` with inline
 script and style allowed, so the document **cannot fetch, XHR, open a
 WebSocket, or load any subresource**. See `acs-admin/.docker/nginx.conf`.
@@ -91,29 +108,30 @@ property your connection schema marks `format: password` arrives as
 
 ## The contract
 
-Messages carry `fpDriverUi: 1` as a discriminator so the console can share a
-window with other postMessage traffic. The exchange is:
+Messages are sent with `postMessage` and carry `fpDriverUi: 1` as a
+discriminator, so the Admin can share a window with other postMessage
+traffic. The exchange is:
 
-```
+```text
   shell page loads
-      │
-      │  { fpDriverUi: 1, type: "host-ready" }          shell  → Manager
-      │
-      │  { fpDriverUi: 1, type: "document", document }  Manager → shell
-      │  (the shell writes your document and steps aside)
-      │
-      │  { fpDriverUi: 1, type: "ready" }               panel  → Manager
-      │
-      │  { fpDriverUi: 1, type: "init",                 Manager → panel
-      │    config, metric, constraints, theme }
-      │
-      │  { fpDriverUi: 1, type: "propose", values }     panel  → Manager
-      │  { fpDriverUi: 1, type: "resize", height }      panel  → Manager
+      |
+      |  { fpDriverUi: 1, type: "host-ready" }          shell -> Admin
+      |
+      |  { fpDriverUi: 1, type: "document", document }  Admin -> shell
+      |  (the shell writes your document and steps aside)
+      |
+      |  { fpDriverUi: 1, type: "ready" }               panel -> Admin
+      |
+      |  { fpDriverUi: 1, type: "init",                 Admin -> panel
+      |    config, metric, constraints, theme }
+      |
+      |  { fpDriverUi: 1, type: "propose", values }     panel -> Admin
+      |  { fpDriverUi: 1, type: "resize", height }      panel -> Admin
 ```
 
 **Announce `ready` only once your message listener is attached.** The
-Manager sends `init` in response, so announcing early races your own
-listener. If nothing announces within 5 seconds, the Manager gives up and
+Admin sends `init` in response, so announcing early races your own
+listener. If nothing announces within 5 seconds, the Admin gives up and
 shows the standard fields.
 
 ### `init`
@@ -124,7 +142,7 @@ shows the standard fields.
 | `metric` | Current values of the metric being edited |
 | `constraints.proposable` | Field names you may propose |
 | `constraints.allowed_types` | Sparkplug types this metric permits |
-| `theme` | Colour, radius and font tokens from the console |
+| `theme` | Colour, radius and font tokens from the Admin |
 
 Use `metric` to restore your controls when an operator reopens a metric they
 configured earlier, and `allowed_types` to pick a type the schema actually
@@ -135,7 +153,7 @@ foreign.
 
 ### `propose`
 
-Send the fields you want set. The Manager validates every one against an
+Send the fields you want set. The Admin validates every one against an
 allowlist and the metric schema before anything reaches the model, so a
 malformed proposal is reported rather than applied:
 
@@ -151,7 +169,7 @@ panel written against a later contract degrades rather than breaking.
 
 ## Contract version 2: Edge Scout
 
-Version 2 lets a panel use [Edge Scout](edge-scout-scanning.md), the
+Version 2 lets a panel use [Edge Scout](../guides/edge/scan-device-addresses.md), the
 list of addresses a scan found on the device's connection. A panel
 replaces the standard fields, so the operator loses the standard
 **Pick from scan** button. Version 2 gives the panel its own way to
@@ -170,8 +188,8 @@ scout:
   share_samples: false
 ```
 
-- **The envelope.** Every message between the Manager and your document
-  carries `fpDriverUi: 2`. The Manager answers each document in the
+- **The envelope.** Every message between the Admin and your document
+  carries `fpDriverUi: 2`. The Admin answers each document in the
   version its driver definition declares, so a version 1 document such
   as Pathfindr's keeps getting version 1 messages. A version 1 message
   that carries a version 2 type is ignored.
@@ -185,15 +203,15 @@ scout:
 
 The exchange adds these messages:
 
-```
-  { fpDriverUi: 2, type: "init", ..., scout }        Manager → panel
-  { fpDriverUi: 2, type: "scout-changed", scout }    Manager → panel
+```text
+  { fpDriverUi: 2, type: "init", ..., scout }            Admin -> panel
+  { fpDriverUi: 2, type: "scout-changed", scout }        Admin -> panel
 
-  { fpDriverUi: 2, type: "pick-address", filter }    panel  → Manager
-  { fpDriverUi: 2, type: "picked", item }            Manager → panel
+  { fpDriverUi: 2, type: "pick-address", filter }        panel -> Admin
+  { fpDriverUi: 2, type: "picked", item }                Admin -> panel
 
-  { fpDriverUi: 2, type: "scout-query", prefix, limit }  panel → Manager
-  { fpDriverUi: 2, type: "scout-items", items }      Manager → panel
+  { fpDriverUi: 2, type: "scout-query", prefix, limit }  panel -> Admin
+  { fpDriverUi: 2, type: "scout-items", items }          Admin -> panel
 ```
 
 ### `init.scout` and `scout-changed`
@@ -208,13 +226,13 @@ connection's scan:
 | `finished` | When the current scan finished, as an ISO 8601 string, or null |
 | `items` | How many items the current scan has, or 0 |
 
-The Manager sends `scout-changed` with the same `scout` object when a
+The Admin sends `scout-changed` with the same `scout` object when a
 scan starts, finishes or fails while the panel is open, so the panel
 can enable or update a "choose from the scan" control.
 
 ### `pick-address`
 
-Send `pick-address` to open the Manager's own address picker over your
+Send `pick-address` to open the Admin's own address picker over your
 panel. The picker shows the scan's tree with a search box. `filter` is
 optional:
 
@@ -223,8 +241,8 @@ optional:
 | `prefix` | Show only items whose address starts with this, at most 1024 characters |
 | `kind` | `value` or `folder`, to show only that kind |
 
-The Manager answers with `picked`. `item` is the item the operator
-chose, in the [item format](edge-scout-reference.md#fpedge1-protocol-additions),
+The Admin answers with `picked`. `item` is the item the operator
+chose, in the [item format](../reference/edge-scout.md#fpedge1-protocol-additions),
 or null when the operator closed the picker, the connection has no
 scan, or a picker was already open. A second `pick-address` while the
 picker is open is answered with `item: null` at once.
@@ -236,7 +254,7 @@ checks apply.
 ### `scout-query`
 
 Send `scout-query` with a `prefix` (a string, possibly empty) and a
-`limit` to read items without the picker. The Manager answers with
+`limit` to read items without the picker. The Admin answers with
 `scout-items`, holding the items whose `address` starts with `prefix`,
 in the order the scan found them. `limit` is cut to 500, and a missing
 or bad `limit` means 500. With no scan, `items` is empty. A
@@ -245,7 +263,7 @@ or bad `limit` means 500. With no scan, `items` is empty. A
 ### Samples
 
 An item's `sample` is the device's value when it was scanned, which
-may be sensitive. The Manager removes `sample` from every item it
+may be sensitive. The Admin removes `sample` from every item it
 sends to a panel unless the driver definition sets
 `scout.share_samples: true`.
 
@@ -266,10 +284,10 @@ the real shell page in jsdom. Copy its shape.
 
 The standard fields are shown whenever:
 
-- the driver definition has no `ui` key;
-- its `version` is one the Manager does not recognise;
-- the document fails to load, or never announces itself within 5 seconds;
-- the operator clicks **Use standard fields**.
+- the driver definition has no `ui` key
+- its `version` is one the Admin does not recognise
+- the document fails to load, or never announces itself within 5 seconds
+- the operator clicks **Use standard fields**
 
 That last one matters. A broken, confusing or outdated vendor UI must never
 be a wall between an operator and a metric they need to configure. When a
@@ -283,8 +301,8 @@ control appears to go back.
 `edge-pathfindr/tools/inline-ui.js`, and `edge-pathfindr/test/ui-sync.test.js`
 fails if the two drift. Copy its shape.
 
-## Next Steps
+## Next steps
 
-- [Scanning a device for addresses](edge-scout-scanning.md) - Edge Scout, which contract version 2 reads from
-- [Edge Deployments](edge-deployments.md) - deploying to edge clusters
-- [Edge Management Overview](overview.md) - return to the edge management overview
+- [Edge Scout for driver authors](edge-scout-for-drivers.md): add scanning to the driver itself, so version 2 panels have something to pick from
+- [Scan a device for addresses](../guides/edge/scan-device-addresses.md): what operators see of Edge Scout
+- [Writing a driver](writing-a-driver.md): the rest of a driver

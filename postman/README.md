@@ -1,113 +1,74 @@
 # Factory+ Postman collection
 
-A ready-to-use Postman collection covering every HTTP-facing service
-in the AMRC Connectivity Stack: auth, configdb, directory, cmdesc,
-files, git, cluster-manager and i3x. 127 requests, OAuth 2.0 set up
-once at the collection level, no per-request fiddling.
+This folder holds a Postman collection of requests for the ACS HTTP APIs, set up to sign you in through the install's Keycloak. It is for operators and developers who want to try or test the APIs by hand.
 
-## What's in it
+The collection has 128 requests in these folders, under `postman/collections/Factory+/` in this folder (`postman/postman/collections/Factory+/` from the repository root):
 
-| Folder | Coverage |
-|---|---|
-| `info` | `/ping` on every service + i3x `/v1/info`. Public, no auth. |
-| `auth` | `/v2` modern API + still-used legacy `/authz` endpoints + `/load` + `/token`. |
-| `configdb` | `/v2` (objects, classes, class relations, configs) + `/v1` (search, schemas, load). |
-| `directory` | Devices, addresses, schemas, service advertisements, alerts, links. |
-| `cmdesc` | Sparkplug command escalation by node/device address. |
-| `files` | List/get/put/post on the blob store. |
-| `git` | Repo status and storage management. (Use `git` itself for clone/push/fetch.) |
-| `cluster-manager` | Edge-cluster provisioning, bootstrap manifests, sealed-secret ops. |
-| `i3x` | i3X v1 REST/SSE - namespaces & types, objects, subscriptions. |
+| Folder | Requests | Covers |
+|---|---|---|
+| `info` | 8 | `GET /ping` on each service, and i3X's `GET /v1/info` |
+| `auth` | 25 | The Auth service: the `/v2` API, the older `/authz` routes, `/load` and `/token` |
+| `configdb` | 28 | ConfigDB: the `/v2` API (objects, classes, configs) and the `/v1` routes |
+| `directory` | 27 | Directory: devices, addresses, schemas, service advertisements, alerts and links |
+| `cmdesc` | 2 | Command Escalation by node or device address |
+| `files` | 4 | The Files service |
+| `git` | 4 | Git server status and storage. Use `git` itself to clone and push. |
+| `cluster-manager` | 7 | The Cluster Manager at `clusters.<baseUrl>` |
+| `i3x` | 23 | i3X 1.0: namespaces, types, objects and subscriptions |
 
-Services not listed (acs-monitor, historians, edge agents,
-uns-ingesters) speak only Sparkplug/MQTT and have no HTTP surface to
-test.
+There are no requests yet for Data Access, Gateway Depot, User Admin or the MetaDB. Services such as the historians and Edge Agents speak only MQTT and have no HTTP API.
 
-## Setup (one-time)
+## Before you begin
 
-The collection is OAuth-only. It uses the `acs-cli` public Keycloak
-client that service-setup provisions automatically on `helm install`
-or `helm upgrade`.
+- An ACS install at v6.0.0 or later, with `openid.enabled: true` (the default). Earlier releases do not accept Keycloak tokens.
+- A Factory+ user name and password on that install. See [Manage users and permissions](../docs/guides/access/manage-users-and-permissions.md).
+- Postman.
 
-1. Import `Factory+.postman_collection.json` into Postman
-   (drag & drop, or **File → Import**, or via the "Work with your
-   local codebase" workspace pointed at this repo).
-2. Click the collection → **Variables** tab. Set:
-   - `scheme`: `https` (or `http` for local/dev clusters)
-   - `domain`: your cluster's base hostname (the `acs.baseUrl` value
-     in your Helm values, e.g. `acs.example.com`)
-3. Click **Save**.
+## Open the collection
+
+The collection is stored in Postman's file format for collections kept in a Git repository: one YAML file per request, with the collection settings in `postman/collections/Factory+/.resources/definition.yaml`. There is no single JSON file to import. Open it with Postman's support for working from a local copy of a repository, pointed at your clone of this repository.
+
+## Point it at your install
+
+1. Open the collection's **Variables**.
+2. Set `scheme` to `https`, or `http` if your install has `acs.secure: false`.
+3. Set `domain` to your install's base URL (`acs.baseUrl`), for example `acs.example.com`.
+4. Save.
+
+Every request URL is built as `{{scheme}}://<service>.{{domain}}<path>`, so nothing else needs to change. To switch to another install, change `domain` and get a new token.
+
+The Keycloak realm `factory_plus` is written into the collection's sign-in URLs. If your install sets a different `openid.realm`, change the realm in the collection's **Authorization** settings too.
 
 ## Get a token
 
-1. Collection → **Authorization** tab → scroll down → **Get New Access
-   Token**.
-2. A browser tab opens to Keycloak. Log in with your F+ credentials.
-3. Browser redirects back; Postman captures the JWT. Click **Use
-   Token**.
+The collection signs in at collection level with OAuth 2.0 (Authorization Code with PKCE) through the `acs-cli` Keycloak client, which ACS creates on every install.
 
-Tokens last 5 minutes by default; Postman auto-refreshes via the
-refresh token, so once you've logged in once you can keep hitting
-requests for the rest of the SSO session without re-authenticating.
+1. Open the collection's **Authorization** settings and click **Get New Access Token**.
+2. Sign in on the ACS sign-in page that opens, with your user name and password.
+3. Click **Use Token**.
 
-## Use it
+Check: open `info` > `auth ping` and send it. The response is `200`.
 
-Every request inherits the collection-level OAuth, so just open any
-folder and click **Send**.
+Every request inherits the collection's token, so open a request and send it. Fill in placeholders such as `:uuid` in the request's path variables rather than editing the URL. Access tokens last 5 minutes by default, and Postman renews them with the refresh token while your Keycloak session lasts.
 
-Requests with placeholders (`:uuid`, `:app`, `:object`, etc.) expose
-them in the **Path Variables** table below the URL bar - fill those
-in rather than editing the raw URL.
+`GET /ping` needs a token like any other route. Only `i3x info` is sent with no authorization, because i3X serves `/v1/info` without sign-in.
 
-The `info` folder's pings opt out of auth so you can smoke-test
-reachability before getting a token. (i3x's `/v1/info` is the only
-non-ping that's publicly routed.)
+[Call the ACS APIs](../docs/guides/access/call-the-apis.md) explains the same sign-in for `curl` and scripts, and lists the token settings if you want to set up a request of your own.
 
-## Switching clusters
+## Known gaps
 
-Edit the `scheme` and `domain` collection variables, hit **Save**, and
-click **Get New Access Token** again (the previous token was for a
-different realm). Every request URL re-derives from `{{scheme}}://<service>.{{domain}}<path>`,
-so nothing else needs to change.
+- Six requests in the `i3x` folder use single-object routes, such as `GET /v1/objects/:elementId`, that i3X 1.0 does not serve. They return `404`. Use the bulk routes instead, for example `POST /v1/objects/list` and `POST /v1/objects/value`.
+- The collection does not cover Data Access, Gateway Depot, User Admin or the MetaDB.
 
-## Requirements
+## Change the collection
 
-The cluster must be running ACS **v5.2.0-i3x.6 or newer** (the JWT auth
-feature shipped on that release). Older releases reject Keycloak JWTs
-and need Basic or Negotiate auth instead - this collection won't work
-against them as-is.
+Edits you make in Postman, while it works from your clone of this repository, become changes to the YAML files, which you commit like any other change. Please keep:
 
-## Contributing changes
+- OAuth 2.0 at collection level, rather than on each request.
+- The `{{scheme}}://<service>.{{domain}}<path>` URL pattern.
+- `acs.example.com` as the stored value of `domain`, so that the repository never points at a real install.
 
-If you point Postman at this repo via "Work with your local codebase",
-edits in Postman become normal file changes you can commit:
+## Related
 
-```sh
-git status   # postman/Factory+.postman_collection.json will be modified
-git diff postman/
-git add postman/Factory+.postman_collection.json
-git commit
-```
-
-Otherwise: export from Postman (right-click collection → Export →
-Collection v2.1) and overwrite the file.
-
-Either way, please keep:
-
-- OAuth 2.0 at the collection level (don't switch to per-request).
-- The `{{scheme}}://<service>.{{domain}}<path>` URL convention.
-- The `acs.example.com` placeholder in the `domain` variable's *initial*
-  value, so the file in the repo doesn't ship pre-pointed at any
-  specific cluster. (Set your own cluster in the *current* value column
-  - that one isn't persisted to the file.)
-
-## See also
-
-- [`docs/auth/`](../docs/auth/) - the auth section. Start with the
-  [overview](../docs/auth/README.md), then drill into:
-  - [Direct API access with a Keycloak JWT](../docs/auth/cli-and-jwt.md) -
-    the flow this collection uses (Auth Code + PKCE, plus curl via
-    Device Authorization Grant for headless scripts).
-  - [Connecting OAuth applications](../docs/auth/oauth-clients.md) -
-    configuring new OIDC clients for web applications (different use
-    case from this collection - that one's for first-party web apps).
+- [Call the ACS APIs](../docs/guides/access/call-the-apis.md)
+- [Authentication reference](../docs/reference/authentication.md)

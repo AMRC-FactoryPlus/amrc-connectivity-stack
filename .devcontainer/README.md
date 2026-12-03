@@ -1,64 +1,65 @@
 # Dev container
 
-This gives you a ready-to-use environment for working on ACS: Node/TS,
-Python, Rust (`lib/rs-edge-driver`), and Java/Maven (`lib/java-service-client`),
-plus Docker, `kubectl`, and `helm`.
+This folder defines a development container for working on the AMRC Connectivity Stack (ACS) in VS Code or with the Dev Containers CLI. It is for contributors who want most of the build tools in one place without installing them on their own machine. The [contributor tutorial](../docs/development/README.md) covers the same work without the container.
 
-## Getting started
+## What is in it
 
-1. Open the repo in VS Code and run **Dev Containers: Reopen in
-   Container**, or, from the CLI:
+The container is based on `mcr.microsoft.com/devcontainers/javascript-node:22-bookworm` and adds:
+
+- Node.js 22, the version the JavaScript images run on.
+- Docker (Docker-in-Docker), so you can build images and run the `make` targets that call Docker.
+- `kubectl` and `helm`.
+- Python 3.11.
+- Rust, the latest stable release.
+- A JDK 17 and Maven, Kerberos client tools and headers (`libkrb5-dev`, `krb5-user`) and `build-essential`, installed when the container is first created.
+- The GitHub CLI and zsh.
+- The Claude Code CLI. The container sets `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`.
+
+Some of these differ from what CI uses, so check them before you rely on the container for a component:
+
+| Tool | In the container | What CI and the images use |
+|---|---|---|
+| npm | The version that ships with the Node.js 22 image | 11.6.0. Run `npm install -g npm@11.6.0`, because older npm crashes on the `file:` dependencies the services use. |
+| Python | 3.11 | 3.13. `lib/py-edge-driver` needs 3.13 or later, so it does not install in the container. |
+| Rust | Latest stable | 1.99. Run `rustup toolchain install 1.99` and set `RUSTUP_TOOLCHAIN=1.99` to match CI. |
+| Elixir and Erlang | Not installed | The versions in each project's `.tool-versions`. `acs-ingest`, `lib/ex-*` and `lib/erl-kerlberos` need them. |
+| JDK | 17 | CI builds the Java libraries, `acs-mqtt` and `acs-metadb` with JDK 25 and a Java 17 target. |
+
+## Start the container
+
+1. Open the repository in VS Code and run **Dev Containers: Reopen in Container**, or from the command line in the repository root:
+
    ```sh
    devcontainer up --workspace-folder .
    ```
-2. First build runs `onCreateCommand`, which installs Kerberos headers,
-   build tools, and a JDK/Maven via `apt-get`. Run `npm install` in `lib/`
-   yourself afterwards - other subdirs depend on it per the top-level
-   `Makefile`. Each individual service still needs its own `npm install`
-   before you work on it - the container doesn't bootstrap every service.
-3. Optional: set up kubeconfig access (see below) if you want
-   `kubectl`/`helm` in the container to reach your existing clusters.
 
-## Kubeconfig access (optional)
+2. The first start runs `onCreateCommand`, which installs the Kerberos packages, build tools, JDK and Maven with `apt-get`.
+3. Install npm 11.6.0 and each component's dependencies before you work on it. The container does not install any. For a JavaScript service, run this in its folder:
 
-By default `kubectl`/`helm` in the container have no cluster contexts -
-the kubeconfig mount falls back to a harmless no-op (`/dev/null`) when
-unconfigured, so the container builds and works fine without it. To opt
-in, copy the template and point it at a kubeconfig file on your host:
+   ```sh
+   npm install -g npm@11.6.0
+   npm install --no-save --install-links
+   ```
+
+   This is the install that `make setup` runs in the folder. `--no-save` stops npm writing a `package-lock.json` into a folder that does not track one, which would make the image build refuse to run. [Testing](../docs/development/testing.md) explains the install options.
+
+## Use your kubeconfig (optional)
+
+By default `kubectl` and `helm` in the container have no cluster contexts, because their config file, `/home/node/.kube/config`, is empty. To use a cluster from inside the container, give the container one kubeconfig file from your machine.
+
+`devcontainer.json` mounts the file named by the `KUBE_HOST_DIR` environment variable, read from the environment of the program that starts the container (`${localEnv:KUBE_HOST_DIR}`), at `/home/node/.kube/config`. If the variable is not set, it mounts `/dev/null`, so the container still starts. Set it in the shell you start VS Code or `devcontainer up` from:
 
 ```sh
-cp .devcontainer/devcontainer.env.example .devcontainer/devcontainer.env
-# then edit KUBE_HOST_DIR in that file
+export KUBE_HOST_DIR="$HOME/.kube/config"
+devcontainer up --workspace-folder .
 ```
 
-`devcontainer.env` is gitignored - it's machine-specific. `KUBE_HOST_DIR`
-is the absolute path to a single kubeconfig yaml file - your real
-`~/.kube/config`, or a separate file containing just the contexts you
-want available in the container, if `~/.kube/config` has contexts you'd
-rather not share. It's bind-mounted to `/home/node/.kube/config`.
+`devcontainer.env.example` documents the same variable, as a template for a `devcontainer.env` file that Git ignores.
 
-Notes:
-- `KUBE_HOST_DIR` must point at a file, not a directory. If you need to
-  merge multiple kubeconfig files, do that on the host first (e.g.
-  `KUBECONFIG=a:b kubectl config view --flatten > merged`) and point
-  `KUBE_HOST_DIR` at the merged result.
-- Contexts that rely on a cloud auth plugin (`gcloud`, `aws`, `az`, etc.)
-  need that CLI installed in the container too - the mount only shares
-  the config file, not the plugin binaries.
-- `devcontainer.json` can't dynamically fall back to "your real
-  `~/.kube/config`" when `KUBE_HOST_DIR` is unset - variable substitution
-  doesn't support nesting another variable inside a default value. That's
-  why the unconfigured state is a fixed `/dev/null` no-op rather than any
-  real kubeconfig file.
+- `KUBE_HOST_DIR` must name a single file, not a folder. To use contexts from several files, merge them on your machine first, for example with `KUBECONFIG=a:b kubectl config view --flatten > merged`, and point `KUBE_HOST_DIR` at the result.
+- To keep some contexts out of the container, point it at a separate file that holds only the contexts you want.
+- Contexts that sign in through a cloud plugin (`gcloud`, `aws`, `az` and similar) need that plugin installed in the container too, because the mount shares only the file.
 
 ## Forwarded ports
 
-`3000` (common Node service API default) and `5173` (`acs-admin`'s Vite
-dev server) are forwarded automatically. Add others as needed for
-whatever service you're running.
-
-## Building component images / using Docker
-
-The `docker-in-docker` feature gives you a working `docker` CLI so you
-can `docker build` and run `make` targets in this repo that shell out to
-Docker.
+The container forwards port 3000, the usual port for a Node.js service API, and port 5173, the Vite development server for `acs-admin`. Forward others in VS Code as you need them.

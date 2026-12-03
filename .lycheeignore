@@ -1,0 +1,27 @@
+# URL patterns that lychee never checks. Each line is a regular
+# expression matched against each URL. Used by
+# .github/workflows/docs.yaml.
+#
+# Add a pattern here only for a URL that can never be checked, such as
+# a placeholder in an example. Fix a broken link instead of hiding it.
+
+# Example and placeholder domains used in the docs.
+^https?://([^/]+\.)?example\.(com|org|net)([:/]|$)
+^https?://([^/]+\.)?[^/]*\.example([:/]|$)
+^https?://[^/]*<[^/]*>
+^https?://[^/]*\{[^/]*\}
+^https?://[^/]*(DOMAIN|BASE)([:/.]|$)
+
+# Addresses on the reader's own machine or network.
+^https?://localhost([:/]|$)
+^https?://127\.0\.0\.1([:/]|$)
+^https?://\[::1\]([:/]|$)
+^https?://([^/]+\.)?localhost([:/]|$)
+
+# RFC 5737 documentation addresses.
+^https?://192\.0\.2\.
+^https?://198\.51\.100\.
+^https?://203\.0\.113\.
+
+# Pages that only work for a signed-in GitHub user.
+^https://github\.com/AMRC-FactoryPlus/amrc-connectivity-stack/security/advisories/new$

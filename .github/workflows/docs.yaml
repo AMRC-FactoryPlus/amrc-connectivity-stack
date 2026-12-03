@@ -1,0 +1,91 @@
+name: Docs links
+
+# Checks the links in every Markdown file in the repository with
+# lychee (https://lychee.cli.rs).
+#
+# On a pull request that changes Markdown, lychee runs offline: it
+# checks links to files in the repository and the #anchors inside them,
+# and makes no network requests, so it never fails because another site
+# is down. It checks every Markdown file, not only the changed ones,
+# because moving or renaming a page breaks links in pages that did not
+# change.
+#
+# Once a week, and when run by hand, it also checks external links.
+# That run does not block anything. Look at its job summary for broken
+# links. URL patterns that should never be checked (placeholders and
+# local addresses in examples) are in .lycheeignore.
+#
+# lib/erl-kerlberos and acs-admin/i3x-explorer are vendored forks that
+# keep their upstream docs, so they are not checked. Hidden folders
+# such as .github are checked. lychee skips anything .gitignore lists.
+
+on:
+  pull_request:
+    branches:
+      - dev
+      - main
+      - 'feature/**'
+    paths:
+      - '**/*.md'
+      - '.lycheeignore'
+      - '.github/workflows/docs.yaml'
+  schedule:
+    # 06:00 UTC every Monday.
+    - cron: '0 6 * * 1'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  links:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Check links within the repository
+        uses: lycheeverse/lychee-action@v2.9.0
+        with:
+          args: >-
+            --offline
+            --include-fragments
+            --hidden
+            --no-progress
+            --extensions md
+            --root-dir '${{ github.workspace }}'
+            --exclude-path '(^|/)\.git/'
+            --exclude-path '(^|/)node_modules/'
+            --exclude-path '(^|/)lib/erl-kerlberos/'
+            --exclude-path '(^|/)acs-admin/i3x-explorer/'
+            -- .
+          fail: true
+
+  external-links:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      # 429 is accepted because some sites, GitHub included, rate-limit
+      # a burst of requests from one runner.
+      - name: Check all links, including external ones
+        uses: lycheeverse/lychee-action@v2.9.0
+        with:
+          args: >-
+            --include-fragments
+            --hidden
+            --no-progress
+            --extensions md
+            --accept '100..=103,200..=299,429'
+            --root-dir '${{ github.workspace }}'
+            --exclude-path '(^|/)\.git/'
+            --exclude-path '(^|/)node_modules/'
+            --exclude-path '(^|/)lib/erl-kerlberos/'
+            --exclude-path '(^|/)acs-admin/i3x-explorer/'
+            -- .
+          fail: true

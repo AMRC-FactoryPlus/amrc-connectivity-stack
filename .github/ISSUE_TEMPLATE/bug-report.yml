@@ -1,0 +1,90 @@
+name: Bug report
+description: Something in ACS does not work as its documentation says.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this form to report a bug in ACS. Ask questions in [Discussions](https://github.com/AMRC-FactoryPlus/amrc-connectivity-stack/discussions/categories/q-a) instead, and report security problems privately through the [security policy](https://github.com/AMRC-FactoryPlus/amrc-connectivity-stack/blob/dev/SECURITY.md).
+
+        Issues are public, so remove passwords, tokens, keytabs and the hostnames of real installations from everything you paste.
+  - type: input
+    id: acs-version
+    attributes:
+      label: ACS version
+      description: Run `helm list -A` and copy the APP VERSION of your ACS release. If you installed from a Git checkout, give the tag or commit you installed from, because the chart in a checkout carries a placeholder version.
+      placeholder: "7.12.0"
+    validations:
+      required: true
+  - type: input
+    id: kubernetes
+    attributes:
+      label: Kubernetes distribution and version
+      description: The distribution (for example k3s, RKE2 or a managed cloud service) and the server version that `kubectl version` prints.
+    validations:
+      required: true
+  - type: dropdown
+    id: install-method
+    attributes:
+      label: How did you install ACS?
+      options:
+        - Helm chart from the ACS Helm repository
+        - Helm chart from a Git checkout of this repository
+        - A GitOps tool such as Flux or Argo CD
+        - Other (say how in the description)
+    validations:
+      required: true
+  - type: input
+    id: component
+    attributes:
+      label: Component
+      description: Which part of ACS has the problem? For example the Admin, the Edge Agent, a driver such as `edge-modbus`, ConfigDB or the Helm chart. Write "not sure" if you do not know.
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened
+      description: Describe what you saw, including any error messages.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected to happen
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The steps someone else can follow to see the problem.
+      placeholder: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Paste the relevant log output between the code fences, for example from `kubectl logs -n <namespace> deploy/<name>`. The details block keeps long logs folded.
+      value: |
+        <details>
+        <summary>Logs</summary>
+
+        ```text
+
+        ```
+
+        </details>
+    validations:
+      required: false
+  - type: textarea
+    id: other
+    attributes:
+      label: Anything else
+      description: Helm values you changed, screenshots, or anything else that helps.
+    validations:
+      required: false

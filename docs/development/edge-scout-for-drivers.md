@@ -1,15 +1,18 @@
-# Adding scouting to a driver
+# Edge Scout for driver authors
 
-This page shows how to make a split driver list its device's addresses
-for Edge Scout, in JavaScript, Python and Rust. The driver libraries do
-the whole protocol with the Edge Agent, so a driver only has to walk
-its device and hand over what it finds. What operators see is in
-[Scanning a device for addresses](edge-scout-scanning.md), and the
-formats are in the [Edge Scout reference](edge-scout-reference.md).
+This guide is for developers who write edge drivers. It shows how to
+make a driver list its device's addresses for Edge Scout, and read
+their live values, in JavaScript, Python and Rust. The driver libraries
+from ACS 7.6.0 onwards do the whole protocol with the Edge Agent, so a
+driver only has to walk its device and hand over what it finds. What
+operators see is in
+[Scan a device for addresses](../guides/edge/scan-device-addresses.md),
+and the formats are in the
+[Edge Scout reference](../reference/edge-scout.md).
 
-The normative protocol is the "Scouting" section of
-[`acs-edge/docs/edge-split.md`](../../../acs-edge/docs/edge-split.md).
-You only need it if you write a driver without one of the libraries.
+The normative protocol is the [Scouting](../reference/edge-driver-protocol.md#scouting)
+section of the Edge Agent driver protocol. You only need it if you
+write a driver without one of the libraries.
 
 ## What the library does and what you do
 
@@ -21,7 +24,8 @@ The library, in all three languages:
 - answers the Edge Agent's hello from the handler class, so a driver
   whose configuration failed still answers correctly
 - numbers the messages, splits items into batches of at most 500 items
-  and 256 KiB, and sends progress at least every 5 s
+  and 256 KiB, sends progress at least every 5 s, and keeps to the
+  Edge Agent's flow-control window
 - clamps the limits, ends the scan at the item cap and at
   `limits.seconds` even if your code hangs, and stops it on a cancel
   or a new driver configuration
@@ -100,12 +104,14 @@ itself.
 
 `lib/js-edge-driver` exports `ScoutError` and `ScoutStopped`. The full
 interface is in
-[`lib/js-edge-driver/docs/driver.md`](../../../lib/js-edge-driver/docs/driver.md),
-and [`edge-sim/lib/scout.js`](../../../edge-sim/lib/scout.js) is the
+[`lib/js-edge-driver/docs/driver.md`](../../lib/js-edge-driver/docs/driver.md),
+and [`edge-sim/lib/scout.js`](../../edge-sim/lib/scout.js) is the
 reference scouter.
 
-The example walks a device whose client can look up a node and list a
-node's children. It is breadth first, applies the depth cap and
+The examples on this page, in all three languages, walk an imaginary
+device whose client can look up a node (`lookup`) and list a node's
+children (`list`). That client is not a real library, so replace it with
+your device's own. The walk is breadth first, applies the depth cap and
 handles branch scans.
 
 ```js
@@ -324,7 +330,7 @@ that has not returned 2 s after the scan stopped is cancelled.
 `ScoutEnd`, `ScoutError`, `Item`, `ScoutType`, `Access`, `Progress`,
 `Excluded`, `Truncation`, `Stop` and `CancellationToken`. The library
 README and rustdoc have the details, and
-[`edge-test-rs/src/scout.rs`](../../../edge-test-rs/src/scout.rs) is the
+[`edge-test-rs/src/scout.rs`](../../edge-test-rs/src/scout.rs) is the
 smallest real scouter.
 
 A Rust scan runs on its own task, without the handler's lock, so polls
@@ -503,6 +509,127 @@ scout:
 - `scout: false` hides the Addresses panel. A driver with no `scout`
   key gets the panel, and its hello decides what it shows.
 
+The drivers in this repository carry their driver definitions in the
+service-setup dumps (`acs-service-setup/dumps/edge.yaml`). A driver
+from outside the repository has to put its definition into ConfigDB
+itself, as [Driver-supplied configuration UIs](driver-custom-ui.md#shipping-one)
+explains.
+
+## Live values
+
+The Addresses panel can show the current value of the addresses on
+screen. While an operator has **Live values** turned on, the Edge Agent
+sends the driver a read of up to 40 addresses every 5 seconds by
+default, and the driver answers once with a value for each. A driver
+opts in separately from scanning, and the library reports the choice
+as `reads` in its hello, so without it the panel's switch stays
+disabled for your driver.
+
+Read on the connection to the device the handler already has. Never
+open a session, a subscription or a client for a read. A read runs
+beside a scan, and the library abandons a read that has not answered in
+4 s, after which the Edge Agent records `TIMEOUT` for every address in
+it. The library writes each value as text, so return the value in its
+natural type.
+
+**JavaScript.** Set `static reads = true` on the handler class and
+implement `read_values(addresses, signal)`. Return an array with one
+`{address, value, type, ts, error}` object per address. `type` is a
+Sparkplug type name without byte order, or null. `ts` is the source
+timestamp in milliseconds since the epoch, or null. `error` is null, or
+a short reason the address could not be read. `signal` aborts when the
+library gives up on the read.
+
+```js
+export class FooHandler {
+    static reads = true;
+
+    async read_values (addresses, signal) {
+        return Promise.all(addresses.map(async address => {
+            try {
+                const v = await this.client.read(address, { signal });
+                return { address, value: v.value, type: v.type ?? null,
+                    ts: v.timestamp ?? null, error: null };
+            }
+            catch (e) {
+                return { address, value: null, type: null, ts: null,
+                    error: e.message };
+            }
+        }));
+    }
+}
+```
+
+**Python.** Set `reads = True` on the handler class and implement
+`async def read_values(self, addresses)`, returning a list of
+`ReadValue` (exported by the library) or dicts with the same keys.
+
+```python
+from amrc.factoryplus.edge_driver import Handler, ReadValue, ScoutError
+
+
+class FooHandler(Handler):
+    reads = True
+
+    async def read_values(self, addresses):
+        if not self.client.connected:
+            raise ScoutError("CONN", "The driver is not connected to the device")
+        out = []
+        for address in addresses:
+            try:
+                v = await self.client.read(address)
+                out.append(ReadValue(address=address, value=v.value, type=v.type))
+            except Exception as e:
+                out.append(ReadValue(address=address, error=str(e)))
+        return out
+```
+
+**Rust.** Set `const READS: bool = true` and return a `Reader` from
+`reader()`, which the library asks for after each successful connect,
+as it does for `scouter()`. `Reader::read` returns one `ReadValue` per
+address, built with `ReadValue::new(address, value)` or
+`ReadValue::error(address, reason)` and the `with_type` and `with_ts`
+methods.
+
+```rust
+use std::sync::Arc;
+
+use async_trait::async_trait;
+use rs_edge_driver::{ReadValue, Reader, ScoutType};
+
+use crate::client::FooClient;
+
+// In impl Handler for FooHandler:
+//     const READS: bool = true;
+//     fn reader(&self) -> Option<Arc<dyn Reader>> {
+//         let client = self.client.clone()?;
+//         Some(Arc::new(FooReader { client }))
+//     }
+
+pub struct FooReader {
+    client: Arc<FooClient>,
+}
+
+#[async_trait]
+impl Reader for FooReader {
+    async fn read(&self, addresses: Vec<String>) -> Vec<ReadValue> {
+        let mut out = Vec::with_capacity(addresses.len());
+        for address in addresses {
+            out.push(match self.client.read(&address).await {
+                Ok(v) => ReadValue::new(address, v).with_type(ScoutType::Double),
+                Err(e) => ReadValue::error(address, e.to_string()),
+            });
+        }
+        out
+    }
+}
+```
+
+In every library a read fails as a whole with `UNSUPPORTED` when the
+handler does not opt in, `CONN` when the driver is not connected, and
+`ERR` when the handler throws or panics. In JavaScript and Python,
+throw `ScoutError` with `CONN` to say the device cannot be reached.
+
 ## Testing
 
 `lib/edge-scout-schemas` has a JSON Schema for every message and item,
@@ -525,17 +652,34 @@ fake Edge Agent in its tests that you can copy.
 ## Without a library
 
 A driver that does not use one of the three libraries must follow the
-"Scouting" section of `edge-split.md` in full. The parts that matter
-most:
+[Scouting](../reference/edge-driver-protocol.md#scouting) section of
+the driver protocol in full. The parts that matter most:
 
 - Read `features` first in every `addr` packet, before checking
   `version` or the addresses.
 - Subscribe to `scout` only after seeing `features.scout` equal to 1 on
   the current MQTT session, at most once a session, and never on
-  connect. Subscribing to `scout` on an Edge Agent from before this
-  release gets the driver disconnected, so a driver that subscribed
+  connect. Subscribing to `scout` on an Edge Agent from before ACS
+  7.6.0 gets the driver disconnected, so a driver that subscribed
   unconditionally would reconnect forever.
-- Answer every `hello` on `found/hello` with `seq` 0.
+- Answer every `hello` on `found/hello` with `seq` 0, and say in it
+  whether the driver scans (`supported`) and reads values (`reads`).
 - Number every other message on `found/<id>` from 0 with no gaps, and
   send exactly one `end`.
+- Honour the flow-control window. When a `start` carries `window`,
+  either repeat it in your `accept` and then never have more than
+  `window` `items` messages without an `ack` from the Edge Agent, or
+  leave `window` out of your `accept`, in which case you get no acks.
+  Keeping to the window is how a driver avoids overloading a small Edge
+  Agent.
+- Answer every `read` once on `found/<id>`, with a `values` message or
+  an `end` carrying `UNSUPPORTED`, `CONN` or `ERR`, within 4 s. A
+  driver whose hello says `reads: false`, or leaves `reads` out, never
+  gets a `read`.
 - Never hold up `data` messages to send `found` messages.
+
+## Related
+
+- [Writing a driver](writing-a-driver.md) covers the rest of a driver.
+- [Rust drivers](rust-drivers.md) walks through a Rust driver end to end.
+- [Driver-supplied configuration UIs](driver-custom-ui.md) explains how a driver's own metric panel can pick addresses from a scan.

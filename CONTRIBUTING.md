@@ -1,149 +1,118 @@
-# Contributor Guidelines
+# Contributing to ACS
 
-Thank you for considering contributing to the amrc-connectivity-stack!
-We appreciate your help in improving and maintaining the project. By
-following the guidelines below, we can ensure a smooth and collaborative
-experience for everyone involved.
+This guide explains how to contribute to the AMRC Connectivity Stack (ACS): how work reaches the `dev` branch, how to write commits and pull requests, and what a pull request needs before it can merge. It is for anyone who wants to report a bug, improve the documentation, fix a problem, or add a driver or a service.
 
-## Table of Contents
+## Ways to contribute
 
-- [How to Contribute](#how-to-contribute)
-    - [Reporting Issues](#reporting-issues)
-    - [Submitting Pull Requests](#submitting-pull-requests)
-        - [Guidelines For Pull requests](#guidelines-for-pull-requests)
-        - [Branch Naming](#branch-naming)
-        - [Commit Message Guidelines](#commit-message-guidelines)
-    - [Documentation](#documentation)
-    - [License](#license)
+- **Report a bug.** If ACS does not behave as its documentation says, [open a bug report](https://github.com/AMRC-FactoryPlus/amrc-connectivity-stack/issues/new/choose).
+- **Suggest a feature.** [Open a feature request](https://github.com/AMRC-FactoryPlus/amrc-connectivity-stack/issues/new/choose), or talk the idea through first in the [Ideas category](https://github.com/AMRC-FactoryPlus/amrc-connectivity-stack/discussions/categories/ideas) of Discussions.
+- **Improve the documentation.** Fix a mistake, add a missing step or clarify a page. See [Documentation changes](#documentation-changes).
+- **Change the code.** Fix a bug, or add a feature, a driver or a service.
 
-## How to Contribute
+Before you start a large change, open an issue or a discussion that describes it, so you can agree the approach with the maintainers before you write the code.
 
-There are several ways you can contribute to the project:
+To ask a question, use [GitHub Discussions](https://github.com/AMRC-FactoryPlus/amrc-connectivity-stack/discussions/categories/q-a), as [Getting help](SUPPORT.md) describes. To report a security vulnerability, follow the [security policy](SECURITY.md) and never open a public issue.
 
----
+## Set up a development environment
 
-### Reporting Issues
+The [contributor tutorial](docs/development/README.md) takes you from a clone to a passing test run and an image of your change. [Testing](docs/development/testing.md) has the test commands for every language and lists the CI workflows.
 
-If you encounter a bug, have a question, or want to request a feature,
-please [open an
-issue](https://github.com/AMRC-FactoryPlus/amrc-connectivity-stack/issues).
-When reporting an issue, please include:
+## Branches
 
-- A clear and descriptive title.
-- A detailed description of the problem or feature request.
-- Steps to reproduce the issue (if applicable).
-- Any relevant error messages or screenshots.
-- The environment (OS, version, etc.) where the issue occurred.
-- Use appropriate labels to categorize the issue (bug, enhancement, etc.).
+All work goes into `dev`, which is the default branch. `main` holds the latest full release and only moves when a release is published, so never open a pull request against `main`. Fixes for a release candidate or a released version also go into `dev`, because the next release is published from `dev`.
 
-----
+If you do not have write access to the repository, fork it and open your pull request from your fork.
 
-### Submitting Pull Requests
+Name your branch `initials/short-description`, for example `ab/fix-schema-validation`, and keep the name short. For work that spans several pull requests and needs testing as a whole, such as a set of performance changes to one service, maintainers create a `feature/short-description` branch. Those pull requests target the feature branch, and the feature branch is merged into `dev` once it has been tested as a whole.
 
-Pull requests for both bug fixes and feature additions can be submitted.
-Open them against `dev`, which is the default branch. `main` only moves
-when a release is made; see [Making a Release](./releasing.md) for how
-`dev` and `main` fit together.
+To bring your branch up to date with `dev`, rebase it onto `dev` instead of merging `dev` into it:
 
-Please consider the following guidance when creating one:
+```sh
+git fetch origin
+git rebase origin/dev
+git push --force-with-lease
+```
 
-#### Guidelines for Pull Requests
+In a fork, add this repository as a second remote (for example `upstream`) and rebase onto `upstream/dev` instead.
 
-Before submitting your pull request, ensure that it meets the following
-criteria:
+## Commits
 
-- **Title and description:** The PR has a descriptive title and includes
-  a clear explanation of the changes and why they are necessary.
-- **Small, focused changes:** The PR addresses only one issue or adds a
-  single feature and should, in general, be no more than a week of work.
-- **Documentation:** Any necessary documentation (e.g., README, usage
-  docs) has been updated to reflect the changes.
-- **Linked issues:** Any related issues are referenced with keywords
-  like Fixes #<issue-number> or Closes #< issue-number> to close them
-  automatically when the PR is merged.
-- **Rebase:** For a single PR (rather than a longer-running feature
-  branch), rebase the PR branch onto `dev` instead of merging dev into
-  it to maintain a cleaner commit history.
-- **Fixes to a release:** Fixes for a release candidate or a released
-  version also go into `dev`. The next release candidate is published
-  from `dev`, so it includes the fix along with anything else merged
-  since the last one.
+The `dev` branch only accepts signed commits, so sign every commit on your branch. GitHub's guide to [signing commits](https://docs.github.com/en/authentication/managing-commit-signature-verification/signing-commits) shows how to set up a GPG or SSH signing key. GitHub marks each signed commit as Verified in the pull request.
 
-#### Branch Naming
+Write each commit message for someone reading the history later:
 
-For consistency, please use the `initials/branch-description` naming
-convention for branches (eg:`bmz/update-schema`).
+- **Subject line.** Use the imperative mood ("Fix", "Add", "Update"), start with a capital letter and leave out the full stop at the end.
+- **Body.** If the change needs explaining, leave a blank line after the subject and say why the change was needed, what it fixes or improves, and any side effects. The code shows what changed, so the message should explain why.
+- **Issues.** Reference related issues, for example `Fixes #42`, so GitHub closes them when the pull request merges.
 
-For long-running feature branches, please use the `feature/xxx` 
-format (e.g. `feature/uns-namespace`). Use one when a piece of work
-spans several PRs that need testing together, such as a set of
-performance changes to one service: point those PRs at the feature
-branch, and merge it into `dev` once it has been tested as a whole.
+Keep each commit to one logical change. If a commit message is hard to write, the commit probably mixes unrelated changes. Do not reformat code you are not changing, or let your editor do so, because it hides the real change in the diff. If code does need reformatting, do it in a separate commit with no other changes.
 
-Please also remember to keep branch names relatively short.
+To correct an earlier commit on your branch, make a fixup commit and squash it in before review:
 
-#### Commit Message Guidelines
+```sh
+git commit --fixup <commit>
+git rebase -i --autosquash origin/dev
+```
 
-Good commit messages make it easier for others (and your future self) to
-understand the history of the project, why certain changes were made,
-and how to navigate through the codebase. Here are some guidelines to
-help you write effective and meaningful commit messages.
+Commit messages, pull requests and issues are public, so write them clearly and leave out internal hostnames, IP addresses, Kerberos realms and the names of real installations.
 
-- **Be clear and concise:** A commit message should be easy to
-  understand at a glance.
-- **Explain the "why":** While the code itself shows *what* was changed,
-  the commit message should explain *why* the change was necessary.
-- **Use the imperative mood:** Treat the message as if it's giving
-  commands, e.g., "Fix bug in login logic" instead of "Fixed bug in
-  login logic."
-- **Reference relevant issues:** Include issue numbers when applicable
-  (e.g. `Fixes #42`), which will help to automatically close the issue
-  when the PR is merged.
-- **Corrections:** Corrections to earlier commits should be squashed
-  into the previous commit with `git rebase -i`.
-- **For AMRC employees:** Remember that our commit messages are public
-  and will reflect on the project and the AMRC. Write in good English
-  and in a professional manner.
+## Pull requests
 
-Each commit should consist of the following:
+Open your pull request against `dev`, or against a `feature/` branch for work that is tested as a whole. Keep each pull request to one issue or one feature, and in general to no more than about a week of work, because small pull requests are faster to review.
 
-1. **Subject Line (title)**
-    - Start with a capital letter
-    - Use the imperative mood (e.g., "Add", "Fix", "Update", "Refactor")
-    - **Do not end with a period**
+The pull request template asks for:
 
-2. **Body**
-    - If the change is non-trivial or needs further explanation, include a
-body after the subject line. Separate the subject and body with a blank
-line.
-    - Explain the motivation for the change: Why is this change necessary?
-What does it fix or improve?
-    - Mention any consequences or side effects
-    - Include relevant issue numbers or references to previous commits
+- **What and why.** What the change does and why it is needed, with a link to the issue it fixes.
+- **How to test.** Numbered steps a reviewer can follow, with what they should see.
+- **Release notes.** One or two sentences for people who run ACS, or "None" if they will not notice the change. Include anything they must do before or after they upgrade.
+- **A checklist.** The target branch, signed commits, passing tests, updated docs, and no identifiers from real installations.
 
-3. **Commit Contents**
-    - Make sure the changes in a single commit make sense as a unit. If you
-are finding it hard to write a commit message it may be because you have
-unrelated changes mixed up together. Make sure not to commit unrelated
-changes by mistake.
-    - Don't reformat code you are not changing, or allow your IDE to do so; it
-makes the diffs confusing. Where reformatting is absolutely necessary it
-should be in a standalone commit with no functional changes.
-    - When editing existing code try to keep to the style of the surrounding
-code, even if it isn't how you would have written it
+Pull requests are merged either with a merge commit or by squashing into one commit. When a pull request is squashed, its title becomes the commit subject on `dev`, so write the title as a short summary of the change. Most titles name the area first, for example `Admin: group the menu into Data and Configuration` or `Edge Agent: apply the deadband set on a metric`.
 
-----
+Update any documentation and component README that describes what you changed, in the same pull request.
 
-### Documentation
+## Review and merge rules
 
-Help us improve our documentation! You can contribute by fixing typos,
-improving examples, or adding more detailed explanations.
+A ruleset on `dev` sets what a pull request needs before it can merge:
 
-To contribute:
-- Make changes to the appropriate .md files or [docs directory](../../docs)
-- Open a pull request with your improvements
+- **One approving review** from someone with write access.
+- **Approval of the latest push.** A new push dismisses earlier approvals, and the most recent push must be approved by someone other than the person who pushed it.
+- **Every review thread resolved.**
+- **The `lint` check passing.** This is the `helm-lint.yml` workflow, which runs `helm lint` on the ACS chart in `deploy/`.
+- **An up-to-date branch.** The required check is strict, so your branch must contain the latest `dev` before it can merge. Rebase onto `dev` when GitHub reports that the branch is out of date.
+- **Signed commits.**
 
-### License
+Other workflows also run on pull requests, most of them only when the pull request changes the paths they cover, as [Testing](docs/development/testing.md#ci-workflows) lists. Only `lint` blocks a merge, so check the results of the others yourself and fix any failure before you ask for a review.
 
-By contributing to this project, you agree that your contributions will
-be licensed under the [MIT licence](../../LICENSE) of this repository.
+The same rules apply to `testing/**` and `stable/**` branches. They do not apply to `feature/` branches, but they apply when a feature branch is merged into `dev`.
+
+## Code style
+
+Match the style of the code around your change. New JavaScript and TypeScript code follows the style of the core services (`acs-configdb`, `acs-directory`, `acs-files`, `acs-auth`, `acs-cmdesc`) and the `lib/js-*` libraries: ES modules with explicit `.js` extensions on imports, 4-space indentation, double-quoted strings, semicolons, and `snake_case` names for functions and methods. Elixir code passes `mix format`, `mix credo` and `mix compile --warnings-as-errors`. [Code style](docs/development/code-style.md) has the full rules.
+
+## Documentation changes
+
+The documentation lives in `docs/`, and each component has a README in its own folder. [The documentation index](docs/README.md) shows how the pages are organised.
+
+- Write in plain words, in the second person ("you") for guides and tutorials, with sentence-case headings and one top-level heading per page.
+- Use relative links between pages, so they work on GitHub and in a clone.
+- Use example names such as `example.com`, `acs.example.com`, `ACS.EXAMPLE.COM`, `my-org` and `cell-01`, and documentation IP addresses such as `192.0.2.10`, never names or addresses from a real installation.
+- Describe how ACS works now. Changes between versions belong in the [release notes](docs/reference/release-notes.md).
+
+On pull requests that change Markdown, the `docs.yaml` workflow checks every link between files in the repository, and the anchors in those links, in every Markdown file. [Testing](docs/development/testing.md#documentation) shows how to run the same check locally.
+
+## How releases work
+
+Maintainers publish release candidates from the head of `dev`, fix anything found by merging more pull requests into `dev`, and then promote an accepted release candidate to a full release on the same commit, after which `main` is fast-forwarded to it. So a change merged into `dev` ships in the next release candidate and then the next release. [Making a release](docs/development/releasing.md) has the details.
+
+## Licence
+
+ACS is released under the [MIT licence](LICENSE). By contributing, you agree that your contributions are licensed under the same licence.
+
+## Where to go next
+
+- [Develop ACS](docs/development/README.md): the contributor tutorial.
+- [Code style](docs/development/code-style.md).
+- [Testing](docs/development/testing.md).
+- [Writing a driver](docs/development/writing-a-driver.md).
+- [Writing a service](docs/development/writing-a-service.md).

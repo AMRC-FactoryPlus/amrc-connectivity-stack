@@ -24,7 +24,7 @@
             class="border-b border-slate-100 transition-[box-shadow] duration-700 ease-out last:border-0 hover:bg-slate-50 dark:border-graphite-800 dark:hover:bg-graphite-800/50">
           <td class="px-3.5 py-2.5"><StatusDot :status="row.status" :still="paused"/></td>
           <td class="max-w-0 px-3.5 py-2">
-            <RouterLink :to="row.explorer" class="group block" :title="`Open ${row.name} in Explorer`">
+            <RouterLink :to="row.view" class="group block" :title="`View ${row.name}`">
               <span class="block truncate font-semibold group-hover:underline dark:text-graphite-100">{{ row.name }}</span>
               <span class="mt-0.5 block truncate text-xs text-slate-500 dark:text-graphite-400">{{ row.location }}</span>
             </RouterLink>

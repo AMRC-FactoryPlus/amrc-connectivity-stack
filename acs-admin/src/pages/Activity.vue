@@ -170,7 +170,8 @@ function redraw_soon () {
   })
 }
 
-const explorer = uuid => ({ path: '/explorer', query: { object: uuid } })
+// A device opens in the Data Explorer's Data view, as its eye button does.
+const data_view = uuid => ({ path: '/data-explorer/hierarchy', query: { select: uuid, view: '1' } })
 
 /* The ISA-95 path starts at the enterprise, which every device shares.
  * The site is the level under it, and the location leaves the
@@ -189,7 +190,7 @@ const rows = computed(() => {
       name: d.name,
       site: site_of(d.path),
       location: location_of(d.path),
-      explorer: explorer(d.uuid),
+      view: data_view(d.uuid),
       status: status_of(st, t, state === 'offline'),
       rate: r,
       count: st.count,
@@ -266,7 +267,7 @@ const stream = computed(() => {
       time: clock(e.t),
       fresh: t - e.t < 500,
       device: by.get(e.uuid)?.name ?? e.uuid.slice(0, 8),
-      explorer: explorer(e.uuid),
+      view: data_view(e.uuid),
       points: e.items.slice(0, SHOW_POINTS).map(it => ({
         id: it.elementId, name: point_name(it.elementId), value: format_value(it.value), quality: it.quality,
       })),

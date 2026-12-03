@@ -452,8 +452,25 @@ watch(() => [route.query.select, roots.value, loading.value, ds.i3xReady || !!ds
   const i = rows.value.findIndex(row => row.key === id)
   if (i >= 0) frame.value?.scrollTo({ top: jump_offset(rows.value, i) })
   frame.value?.focus({ preventScroll: true })
-  if (viewIt && i >= 0 && pinnable(rows.value[i])) openSelected(rows.value[i])
+  if (viewIt) viewWhenReady(id)
 }, { immediate: true })
+
+/* Open a row in the Data view once its metrics are known: a device
+ * reached from another page may still be loading them. */
+let stopViewWait = null
+function viewWhenReady (id) {
+  stopViewWait?.()
+  let done = false
+  const stop = watch(() => rows.value.find(r => r.key === id), row => {
+    if (done || !row || !pinnable(row)) return
+    done = true
+    openSelected(row)
+  }, { immediate: true })
+  const timer = setTimeout(() => stopViewWait?.(), 20 * 1000)
+  stopViewWait = () => { stop(); clearTimeout(timer); stopViewWait = null }
+  if (done) stopViewWait()
+}
+onBeforeUnmount(() => stopViewWait?.())
 
 function showMore (row) {
   limits.value = { ...limits.value, [row.parent]: row.shown + CHILD_PAGE_SIZE * 4 }

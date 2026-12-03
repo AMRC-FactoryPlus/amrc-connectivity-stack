@@ -38,7 +38,7 @@
           :class="{ arrived: flashes && e.fresh }">
         <time class="pt-px font-mono text-xs text-slate-500 dark:text-graphite-400">{{ e.time }}</time>
         <div class="min-w-0">
-          <RouterLink :to="e.explorer" class="block truncate text-sm font-semibold hover:underline">{{ e.device }}</RouterLink>
+          <RouterLink :to="e.view" class="block truncate text-sm font-semibold hover:underline">{{ e.device }}</RouterLink>
           <div v-for="p in e.points" :key="p.id" class="flex justify-between gap-3 font-mono text-xs">
             <span class="truncate text-slate-600 dark:text-graphite-400" :title="p.name">{{ p.name }}</span>
             <span class="shrink-0 font-medium" :class="p.quality === 'Bad' ? 'text-red-700 dark:text-red-400' : ''">{{ p.value }}</span>
@@ -58,7 +58,7 @@ export default {
   name: 'ActivityStream',
 
   props: {
-    /* [{ key, time, fresh, device, explorer, points: [{ id, name, value, quality }], more }]
+    /* [{ key, time, fresh, device, view, points: [{ id, name, value, quality }], more }]
      * `fresh` updates flash green as they come in. */
     events: { type: Array, required: true },
     /* Whether new updates' rows light up green. */

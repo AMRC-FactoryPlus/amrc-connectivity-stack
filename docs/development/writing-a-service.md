@@ -1,14 +1,16 @@
 # Writing a central service
 
-This page explains how to add a new service to the central ACS cluster, from the code to the Helm chart that deploys it. It is for contributors who have built and tested an existing service ([Develop ACS](README.md) covers that) and now want to add one of their own.
+A central service is a long-running Node.js process in the central ACS cluster. Adding one takes more than the code, because the service also needs an account, permissions, an image and a place in the Helm chart that deploys it. Before you start, build and test an existing service, as [Develop ACS](README.md) shows.
 
-A central service is a long-running Node.js process in the central cluster. It signs in to the other Factory+ services with its own Kerberos account, reads and writes through ConfigDB, Auth and the other services, and may serve an HTTP API of its own. Writing the code is only part of the work, because the service also needs an account, permissions, an image and a place in the chart. This page uses the ISA-95 placement watcher, `acs-placement-watcher`, as its worked example, because it is one of the smallest complete services in the repository and shows every one of those parts. It has no HTTP API, so the HTTP parts come from `acs-configdb` and `acs-gateway-depot`.
+A central service signs in to the other Factory+ services with its own Kerberos account. The service reads and writes through ConfigDB, Auth and the other services, and it may serve an HTTP API of its own.
+
+The worked example is the ISA-95 placement watcher, `acs-placement-watcher`, because the watcher is one of the smallest complete services in the repository and has every one of those parts. The watcher has no HTTP API, so the HTTP parts come from `acs-configdb` and `acs-gateway-depot`.
 
 ## What the example does
 
-The placement watcher keeps each device's place in the ISA-95 hierarchy (enterprise, site, area and so on) up to date in its Edge Agent's configuration. It follows two things in ConfigDB through change notifications: the placements, and the names of the hierarchy levels. Whenever a device's place changes, it patches that device's tags in the configuration of the node the device is on.
+The placement watcher keeps each device's place in the ISA-95 hierarchy (enterprise, site, area and so on) up to date in its Edge Agent's configuration. The watcher follows the placements and the names of the hierarchy levels in ConfigDB through change notifications. Whenever a device's place changes, the watcher patches that device's tags in the configuration of the node the device is on.
 
-Adding it changed these files:
+Adding the watcher changed these files:
 
 | Area | Files |
 |---|---|
@@ -17,7 +19,7 @@ Adding it changed these files:
 | Account and permissions | `acs-service-setup/lib/uuids.js`, `acs-service-setup/dumps/isa95-placement.yaml`, `deploy/templates/auth/principals/service-clients.yaml` |
 | Deployment | `deploy/templates/placement-watcher/placement-watcher.yaml`, `deploy/values.yaml` |
 
-The sections below go through them in that order. For your own service, copy each file and use your service's name wherever the example says `placement-watcher` or `placementWatcher`.
+For your own service, copy each file and use your service's name wherever the example says `placement-watcher` or `placementWatcher`.
 
 ## 1. The code
 
@@ -37,7 +39,7 @@ acs-placement-watcher/
   Makefile
 ```
 
-The entry point goes in `bin/` and everything else goes in `lib/`. A service with an HTTP API calls its entry point `bin/api.js`. [Code style](code-style.md) has the full set of conventions.
+The entry point goes in `bin/` and everything else goes in `lib/`. A service with an HTTP API calls its entry point `bin/api.js`. [Code style](code-style.md) has the full set of conventions that reviewers check.
 
 ### `package.json`
 
@@ -62,11 +64,11 @@ The watcher's `package.json`, without its version, description and ESLint develo
 }
 ```
 
-The shared libraries come in as `file:` dependencies, and the Kerberos fork is an optional dependency that every service which signs in with Kerberos declares itself. [Shared libraries](libraries.md) explains both. A service with an HTTP API also depends on `"@amrc-factoryplus/service-api": "file:../lib/js-service-api"`.
+The shared libraries come in as `file:` dependencies, and the Kerberos fork is an optional dependency that every service which signs in with Kerberos declares itself. [Shared libraries](libraries.md) explains both and lists the other libraries a service can use. A service with an HTTP API also depends on `"@amrc-factoryplus/service-api": "file:../lib/js-service-api"`.
 
 ### The entry point
 
-`bin/watcher.js` creates the Factory+ client, creates the service's main object with it, and starts it:
+`bin/watcher.js` creates the Factory+ client, creates the service's main object with that client and starts the object:
 
 ```js
 #!/usr/bin/env node
@@ -96,7 +98,12 @@ const watcher = new PlacementWatcher({
 watcher.run();
 ```
 
-`RxClient` reads its settings from the environment. In the cluster the chart sets `DIRECTORY_URL`, from which the client finds every other service, and `VERBOSE`, which chooses the log channels. The client signs in with Kerberos, using the ticket that `k5start` keeps fresh from the service's keytab (see [the Deployment](#the-deployment)). Read any setting of your own from `env` here, in the entry point, and pass it in, so the classes in `lib/` never read the environment themselves.
+`RxClient` reads its settings from the environment. In the cluster the chart sets these variables:
+
+- `DIRECTORY_URL`, from which the client finds every other service
+- `VERBOSE`, which chooses the log channels
+
+The client signs in with Kerberos, using the ticket that `k5start` keeps fresh from the service's keytab, as [the Deployment](#the-deployment) shows. Read any setting of your own from `env` in the entry point and pass the setting in, so the classes in `lib/` never read the environment themselves.
 
 ### The service class
 
@@ -130,15 +137,15 @@ export class PlacementWatcher {
 }
 ```
 
-Three things in this class are worth copying.
+Copy these patterns from the class:
 
-- **It follows ConfigDB through `rxjs`.** `fplus.ConfigDB` on an `RxClient` returns Observables, such as `search_app(app)`, that emit again whenever the data changes. The service combines these and reacts to each change, so it never polls.
-- **Everything it talks to can be passed in.** The constructor uses `opts.cdb`, `opts.placements` and `opts.vocabulary` when they are given and builds them from `fplus` when they are not. The tests in `test/watcher.test.js` pass a fake ConfigDB and plain Observables, so they run with `npm test` and no cluster.
-- **It exits when it cannot carry on.** An error that ends the stream exits the process, and Kubernetes restarts the container. Errors it can recover from, such as a write that lost a race with another writer, are retried inside `apply()` and logged.
+- The class follows ConfigDB through `rxjs`. `fplus.ConfigDB` on an `RxClient` returns Observables, such as `search_app(app)`, that emit again whenever the data changes. The service combines these Observables and reacts to each change, so the service never polls.
+- Everything the class talks to can be passed in. The constructor uses `opts.cdb`, `opts.placements` and `opts.vocabulary` when they are given and builds them from `fplus` when they are not. The tests in `test/watcher.test.js` pass a fake ConfigDB and plain Observables, so the tests run with `npm test` and no cluster.
+- The service exits when it cannot carry on. An error that ends the stream exits the process, and Kubernetes restarts the container. `apply()` retries and logs the errors the service can recover from, such as a write that lost a race with another writer.
 
 ### Constants
 
-`lib/constants.js` holds the UUIDs the service uses, grouped into exported `PascalCase` objects. Well-known UUIDs that other components also use, such as the ConfigDB applications the watcher reads, are defined in `lib/js-service-client/lib/uuids.js` and imported as `UUIDs`.
+`lib/constants.js` holds the UUIDs the service uses, grouped into exported `PascalCase` objects. Well-known UUIDs that other components also use, such as the ConfigDB applications the watcher reads, live in `lib/js-service-client/lib/uuids.js`, and the service imports them as `UUIDs`.
 
 ### Tests
 
@@ -149,7 +156,7 @@ npm install --install-links
 npm test
 ```
 
-To run them on pull requests, add a workflow in `.github/workflows/` modelled on `acs-files-tests.yaml`, which installs the shared libraries' dependencies and then runs the service's tests. [Testing](testing.md) lists the existing workflows.
+To run the tests on pull requests, add a workflow in `.github/workflows/` modelled on `acs-files-tests.yaml`. `acs-files-tests.yaml` installs the shared libraries' dependencies and then runs the service's tests. [Testing](testing.md) lists the test commands and the existing workflows.
 
 ## 2. Serving an HTTP API
 
@@ -195,15 +202,16 @@ api.run();
 ```
 
 - `routes()` returns a function that receives the Express app and mounts the service's routers on it, as `acs-configdb/lib/routes.js` does.
-- `WebAPI` checks every request's credentials before your routes see it. It accepts Kerberos (`Negotiate`), a username and password (`Basic`, checked through Kerberos, which is why it needs `REALM`, `HOSTNAME` and the server keytab) and `Bearer` tokens. It also serves `/ping` with the `ping` object (behind the same authentication), and listens on `http_port`, which defaults to 80.
-- In a route handler, report an error by throwing `APIError` with an HTTP status, as in `throw new APIError(403)`. `WebAPI` turns it into the response. A `ServiceError` from a call to another service becomes a 503, and any other error becomes a 500.
+- `WebAPI` checks every request's credentials before your routes see the request. `WebAPI` accepts Kerberos (`Negotiate`), a username and password (`Basic`) and `Bearer` tokens. `Basic` credentials are checked through Kerberos, so `WebAPI` needs `REALM`, `HOSTNAME` and the server keytab.
+- `WebAPI` also serves `/ping` with the `ping` object, behind the same authentication, and listens on `http_port`, which defaults to 80.
+- In a route handler, report an error by throwing `APIError` with an HTTP status, as in `throw new APIError(403)`. `WebAPI` turns the error into the response. A `ServiceError` from a call to another service becomes a 503, and any other error becomes a 500.
 - Check the caller's permissions through `fplus.Auth`, in the way `acs-configdb/lib/auth.js` wraps `fetch_acl` and `check_acl`.
 
 `acs-gateway-depot/bin/api.js` is a newer example of the same shape.
 
 ## 3. Dockerfile and Makefile
 
-Copy `acs-placement-watcher/Dockerfile`, `.dockerignore` and `Makefile` and change the names. The Dockerfile builds on the ACS base images: `acs-base-js-build` installs the dependencies with `npm install --save=false --omit=dev --install-links`, and `acs-base-js-run` runs the service. The run image includes the Kerberos libraries and `k5start`. The last steps write the build's revision into `lib/git-version.js` and set the command, `CMD node bin/watcher.js`.
+Copy `acs-placement-watcher/Dockerfile`, `.dockerignore` and `Makefile` and change the names. The Dockerfile builds on the ACS base images: `acs-base-js-build` installs the dependencies with `npm install --save=false --omit=dev --install-links`, and `acs-base-js-run` runs the service. The run image includes the Kerberos libraries and `k5start`. The last steps of the Dockerfile write the build's revision into `lib/git-version.js` and set the command, `CMD node bin/watcher.js`.
 
 The `Makefile` names the image, the Kubernetes Deployment for `make deploy`, and the directories to lint:
 
@@ -219,20 +227,25 @@ eslint= bin lib
 include ${mk}/acs.js.mk
 ```
 
-`make build` lints the code, then builds the image and pushes it. Before you run it, set `registry` to a registry you can push to and `base_version=v4.1.0` (the version of the JavaScript base images) in `config.mk`, because the defaults point at a registry that outside contributors cannot write to and at a base image tag that does not exist. Commit your work first, because the build refuses to run while the service's directory has uncommitted changes. [Develop ACS](README.md) explains `config.mk` and the GNU make version you need.
+`make build` lints the code, then builds the image and pushes it. The defaults point at a registry that outside contributors cannot write to and at a base image tag that does not exist, so before you run `make build`, set these in `config.mk`:
+
+- `registry`, to a registry you can push to
+- `base_version=v4.1.0`, the version of the JavaScript base images
+
+Commit your work first, because the build refuses to run while the service's directory has uncommitted changes. [Develop ACS](README.md) explains `config.mk` and the GNU make version you need.
 
 ## 4. Build and publish
 
 - Add the directory to the `subdirs` list in the top-level `Makefile`, so `make` at the top of the repository builds it.
-- Add it to the `build-x86-js` service list in `.github/workflows/publish.yml`, so every ACS release builds and publishes `ghcr.io/amrc-factoryplus/<directory>:<version>`. Central services are built for amd64 only. A service that must also run on arm64 edge clusters goes in the three `build-arm-js-*` lists instead, as the Edge Agent and drivers do.
+- Add the directory to the `build-x86-js` service list in `.github/workflows/publish.yml`, so every ACS release builds and publishes `ghcr.io/amrc-factoryplus/<directory>:<version>`. Central services are built for amd64 only. A service that must also run on arm64 edge clusters goes in the three `build-arm-js-*` lists instead, as the Edge Agent and drivers do.
 
 ## 5. The account and its permissions
 
-The service signs in as its own Kerberos principal, and it can only do what its grants allow. Three files set this up.
+The service signs in as its own Kerberos principal and can only do what its grants allow. These files set up the principal and its grants:
 
-1. **A UUID for its role.** `acs-service-setup/lib/uuids.js` defines a UUID for a `ServiceRole` group that the service's account will belong to. The watcher's is `ISA95.Requirement.PlacementWatcher`. A service with an HTTP API also gives the service itself a UUID here (see `GatewayDepot.Service.GatewayDepot`), and uses the same value in its own `lib/constants.js`.
+1. A UUID for the service's role. `acs-service-setup/lib/uuids.js` defines a UUID for a `ServiceRole` group that the service's account will belong to. The watcher's is `ISA95.Requirement.PlacementWatcher`. A service with an HTTP API also gives the service itself a UUID here, such as `GatewayDepot.Service.GatewayDepot`, and uses the same value in its own `lib/constants.js`.
 
-2. **A dump with the group and its grants.** `acs-service-setup/dumps/isa95-placement.yaml` creates the group in ConfigDB as a subclass of `Auth.Class.CentralService`, then grants the group exactly the permissions the service needs. For the watcher that is reading five ConfigDB applications, writing the Edge Agent configuration, and reading the members of the ISA-95 level classes:
+2. A dump with the group and its grants. `acs-service-setup/dumps/isa95-placement.yaml` creates the group in ConfigDB as a subclass of `Auth.Class.CentralService`, then grants the group exactly the permissions the service needs. The watcher needs to read five ConfigDB applications, write the Edge Agent configuration and read the members of the ISA-95 level classes:
 
    ```yaml
    #-REQUIRE: auth isa95
@@ -264,7 +277,7 @@ The service signs in as its own Kerberos principal, and it can only do what its 
 
    The service-setup Job loads every file in `acs-service-setup/dumps/` each time ACS is installed or upgraded. Give each service's role its own dump file, because loading a dump replaces every grant of each principal it names. [`acs-service-setup/dumps/README.md`](../../acs-service-setup/dumps/README.md) explains the `!u` tag, the `#-REQUIRE` ordering comments and the lint script. [Access control](../concepts/access-control.md) explains grants.
 
-3. **A `KerberosKey` for the principal.** `deploy/templates/auth/principals/service-clients.yaml` holds the `KerberosKey` of the watcher and of many other service accounts (some services, such as Gateway Depot, keep theirs in their own template). The Kerberos keys operator creates the principal with a random key, stores the keytab in a Kubernetes Secret, creates the account in ConfigDB and Auth, and adds it to the groups listed:
+3. A `KerberosKey` for the principal. `deploy/templates/auth/principals/service-clients.yaml` holds the `KerberosKey` of the watcher and of many other service accounts. Some services, such as Gateway Depot, keep theirs in their own template. From each `KerberosKey`, the Kerberos keys operator creates the principal with a random key and stores the keytab in a Kubernetes Secret. The operator also creates the account in ConfigDB and Auth and adds the account to the groups listed:
 
    ```yaml
    {{- if .Values.placementWatcher.enabled }}
@@ -317,7 +330,7 @@ The image's registry and tag come from `acs.defaultRegistry` and `acs.defaultTag
 - the `krb5-conf` ConfigMap and the keytab Secret (`placement-watcher-keytabs`) mounted as volumes
 - the `amrc-connectivity-stack.wait-for-kdc` init container, which waits until the KDC accepts connections on port 88
 - the image from the `amrc-connectivity-stack.image` helper, given the service's values block
-- `command: [ "/usr/bin/k5start", "-Uf", "/keytabs/client" ]` with the real command in `args`, so `k5start` gets a Kerberos ticket from the keytab, keeps it renewed, and runs the service with it
+- `command: [ "/usr/bin/k5start", "-Uf", "/keytabs/client" ]` with the real command in `args`, so that `k5start` runs the service with a Kerberos ticket from the keytab and keeps the ticket renewed
 - the environment: `VERBOSE`, `KRB5_CONFIG=/config/krb5-conf/krb5.conf`, `DIRECTORY_URL=http://directory.<namespace>.svc.cluster.local`, and the service's own settings
 
 ### Extra parts for an HTTP service
@@ -341,7 +354,4 @@ Give the service a `README.md` in the shape of the other component READMEs (what
 
 ## Next steps
 
-- [Code style](code-style.md) has the conventions reviewers check.
-- [Shared libraries](libraries.md) lists the libraries a service can use.
-- [Testing](testing.md) lists the test commands and the CI workflows that run them.
-- [CONTRIBUTING.md](../../CONTRIBUTING.md) explains how to open the pull request.
+When the service is ready, open a pull request as [CONTRIBUTING.md](../../CONTRIBUTING.md) explains.

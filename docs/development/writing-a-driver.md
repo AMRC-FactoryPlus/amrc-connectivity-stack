@@ -1,22 +1,24 @@
 # Writing a driver
 
-This page explains how to add support for a new device protocol to ACS by writing a driver. It is for developers who know the protocol they want to support and have built and tested a service in this repository before ([Develop ACS](README.md) covers that). It walks through a JavaScript driver in full, then lists the steps that every driver needs whatever its language.
+A driver adds support for a device protocol to ACS. Before you write one, you need to know the protocol you want to support, and you need to have built and tested a service in this repository, as [Develop ACS](README.md) shows. The steps below build a JavaScript driver in full, then list the steps that every driver needs whatever its language.
 
-The Edge Agent speaks no device protocol itself, so every protocol is a driver. A driver is a small program in its own container, which runs beside the Edge Agent in the same Kubernetes pod and talks to it over the Edge Agent's own MQTT broker. [Edge Agent and drivers](../concepts/edge-agent-and-drivers.md) explains how the pieces fit together, and the wire protocol between the two is in the [Edge Agent driver protocol](../reference/edge-driver-protocol.md). You do not need to implement the protocol yourself, because a driver library does that for you.
+The Edge Agent speaks no device protocol itself, so every protocol is a driver. A driver is a small program in its own container. The driver runs beside the Edge Agent in the same Kubernetes pod and talks to the Edge Agent over the Edge Agent's own MQTT broker. [Edge Agent and drivers](../concepts/edge-agent-and-drivers.md) explains how the pieces fit together.
+
+A driver library implements the wire protocol between the driver and the Edge Agent for you. You need the [Edge Agent driver protocol](../reference/edge-driver-protocol.md) only to write a driver without a library.
 
 ## How a driver works
 
-A driver library handles the Edge Agent's side of the conversation. You write a **handler**, which handles the device's side. These are the ideas the handler deals with:
+A driver library handles the Edge Agent's side of the conversation, and you write a **handler** for the device's side. The handler deals with these ideas:
 
-- **Connection configuration.** The settings an operator types into the Admin for a connection, such as a host name and port. The Edge Agent passes them to the driver as JSON, and the library creates a new handler each time they change.
-- **Address.** A string, in a format your driver defines, that names one value on the device, such as a register number or a tag name. The operator types it into the device's origin map, and the Edge Agent passes it to the driver unchanged.
-- **Data packet.** What the driver returns for an address: a buffer of bytes. The Edge Agent decodes it with the device's payload format (for example JSON) and, where the format needs one, the metric's **path** inside the value. A driver that returns JSON is used with the JSON payload format and a path such as `$.value`.
-- **Polled or pushed.** A polled driver reads an address when the Edge Agent asks, at the connection's poll interval. An asynchronous driver sends data whenever the device produces it.
-- **Status.** The handler reports whether it reached the device: `UP`, `CONN` (cannot connect) or `AUTH` (the device refused the credentials). The library reports this to the Edge Agent and retries the connection.
+- Connection configuration: the settings an operator types into the Admin for a connection, such as a host name and port. The Edge Agent passes the settings to the driver as JSON, and the library creates a new handler each time they change.
+- Address: a string, in a format your driver defines, that names one value on the device, such as a register number or a tag name. The operator types the address into the device's origin map, and the Edge Agent passes it to the driver unchanged.
+- Data packet: what the driver returns for an address, which is a buffer of bytes. The Edge Agent decodes the packet with the device's payload format (for example JSON) and, where the format needs one, the metric's **path** inside the value. A driver that returns JSON is used with the JSON payload format and a path such as `$.value`.
+- Polled or pushed: a polled driver reads an address when the Edge Agent asks, at the connection's poll interval. An asynchronous driver sends data whenever the device produces it.
+- Status: the handler reports whether it reached the device, as `UP`, `CONN` (cannot connect) or `AUTH` (the device refused the credentials). The library passes the status to the Edge Agent and retries the connection.
 
 ## Choose a language
 
-There is a driver library for JavaScript, Python and Rust. Each one implements the protocol, so the choice depends on the protocol libraries you need and the language you know.
+ACS has a driver library for JavaScript, Python and Rust. Every library implements the driver protocol, so choose by the protocol libraries you need and the language you know.
 
 | | JavaScript | Python | Rust |
 |---|---|---|---|
@@ -29,11 +31,11 @@ There is a driver library for JavaScript, Python and Rust. Each one implements t
 | Drivers in this repository | `edge-test` (the reference), `edge-modbus`, `edge-bacnet` and seven others | None | `edge-test-rs` (the reference), `edge-opcua`, `edge-mqtt` and three others |
 | Step-by-step guide | This page | None yet (see [Python drivers](#python-drivers)) | [Writing a Rust driver](rust-drivers.md) |
 
-Typed writes give the handler a value of the metric's Sparkplug type (for example an `Int16` as a number) instead of raw bytes. Edge Scout lets an operator scan a device from the Admin and pick addresses instead of typing them, and [Edge Scout for driver authors](edge-scout-for-drivers.md) explains it for all three languages.
+Typed writes give the handler a value of the metric's Sparkplug type (for example an `Int16` as a number) instead of raw bytes. Edge Scout lets an operator scan a device from the Admin and pick addresses instead of typing them. [Edge Scout for driver authors](edge-scout-for-drivers.md) shows how to support Edge Scout in all three languages.
 
 ## Write a JavaScript driver
 
-The steps below make a driver called `edge-foo` that reads values from a device with an HTTP interface. Replace `foo` and `Foo` with your protocol's name. The reference driver is [`edge-test`](../../edge-test/README.md), which you can copy files from.
+These steps make a driver called `edge-foo` that reads values from a device with an HTTP interface. Replace `foo` and `Foo` with your protocol's name. You can copy files from the reference driver, [`edge-test`](../../edge-test/README.md).
 
 ### 1. Create the directory
 
@@ -158,9 +160,16 @@ const drv = new PolledDriver({
 drv.run();
 ```
 
-Each poll request from the Edge Agent lists one or more addresses, and the library always reads the addresses in one request one after another. `serial: true` also makes the library handle one poll request at a time, so later requests wait in a queue, which suits a device that cannot answer several requests at once. Each poll request times out after 30 seconds, and with `serial: true` the library drops a new request while 20 are already waiting, so keep the poll interval longer than a full round of reads takes.
+Each poll request from the Edge Agent lists one or more addresses, and the library always reads the addresses in one request one after another. `serial: true` also makes the library handle one poll request at a time, with later requests waiting in a queue. Use `serial: true` for a device that cannot answer several requests at once.
 
-For a device that pushes data, use `AsyncDriver` instead, give the handler a `subscribe(specs)` method that starts the device sending, and call `driver.data(spec, buffer)` when a value arrives. The library documents both classes, writes and the other optional methods in [`lib/js-edge-driver/docs/`](../../lib/js-edge-driver/docs/driver.md).
+Each poll request times out after 30 seconds. With `serial: true`, the library drops a new request while 20 are already waiting, so keep the poll interval longer than a full round of reads takes.
+
+For a device that pushes data, use `AsyncDriver` instead:
+
+- Give the handler a `subscribe(specs)` method that starts the device sending.
+- Call `driver.data(spec, buffer)` when a value arrives.
+
+The library's documentation in [`lib/js-edge-driver/docs/`](../../lib/js-edge-driver/docs/driver.md) covers both classes, writes and the other optional methods.
 
 The library reads these environment variables, which the Edge Agent's chart sets in the driver's container:
 
@@ -195,11 +204,11 @@ npm test
 npx eslint bin lib test
 ```
 
-To run the tests on pull requests, add `edge-foo` to the `driver` matrix and the `paths` list of `.github/workflows/edge-js-drivers.yaml`. That workflow runs `npm ci --install-links` and `npm test` for each driver in its matrix, so commit the `package-lock.json` that `npm install` wrote.
+To run the tests on pull requests, add `edge-foo` to the `driver` matrix and the `paths` list of `.github/workflows/edge-js-drivers.yaml`. The workflow runs `npm ci --install-links` and `npm test` for each driver in its matrix, so commit the `package-lock.json` that `npm install` wrote.
 
 ### 5. Add the Dockerfile
 
-Copy `edge-test/Dockerfile` and `edge-test/.dockerignore` into `edge-foo`. The Dockerfile installs the dependencies in a `node:22-alpine` build stage, with `lib/` passed in as the extra build context `lib`. It writes the build's revision into `lib/git-version.js`, then copies the result into a clean `node:22-alpine` image that runs `node bin/driver.js`. If your entry point has a different name, change the last line.
+Copy `edge-test/Dockerfile` and `edge-test/.dockerignore` into `edge-foo`. The Dockerfile installs the dependencies in a `node:22-alpine` build stage, with `lib/` passed in as the extra build context `lib`. The build stage also writes the build's revision into `lib/git-version.js`. The Dockerfile then copies the result into a clean `node:22-alpine` image that runs `node bin/driver.js`. If your entry point has a different name, change the last line of the Dockerfile.
 
 To build the image locally from the top of the repository:
 
@@ -207,7 +216,7 @@ To build the image locally from the top of the repository:
 docker buildx build --build-context lib=lib -t edge-foo edge-foo
 ```
 
-`make build` in `edge-foo` lints the code, then builds the image and pushes it to the registry set in `config.mk`. It refuses to run while the directory has uncommitted changes, unless `git.allow_dirty` is set. [Develop ACS](README.md) explains `config.mk`.
+`make build` in `edge-foo` lints the code, then builds the image and pushes it to the registry set in `config.mk`. `make build` refuses to run while the directory has uncommitted changes, unless `git.allow_dirty` is set. [Develop ACS](README.md) explains `config.mk`.
 
 Then carry on with the steps for every driver below.
 
@@ -217,17 +226,23 @@ Whatever the language, a driver needs these changes outside its own directory be
 
 ### Publish the image
 
-`.github/workflows/publish.yml` builds and pushes every image when an ACS release is published. Add the driver's directory name to all three service lists for the Edge Agent and drivers: `build-arm-js-amd64`, `build-arm-js-arm64` and `build-arm-js-merge`. The first two build the image on amd64 and arm64 runners, and the merge job joins them into one multi-arch tag, `ghcr.io/amrc-factoryplus/edge-foo:<version>`. A driver left out of the arm64 or merge list gets no plain version tag. The jobs have "js" in their names, but they build Rust drivers too.
+`.github/workflows/publish.yml` builds and pushes every image when an ACS release is published. Add the driver's directory name to all three service lists for the Edge Agent and drivers:
+
+- `build-arm-js-amd64` builds the image on amd64 runners.
+- `build-arm-js-arm64` builds the image on arm64 runners.
+- `build-arm-js-merge` joins the two images into one multi-arch tag, `ghcr.io/amrc-factoryplus/edge-foo:<version>`.
+
+A driver left out of the arm64 or merge list gets no plain version tag. The jobs have "js" in their names, but they build Rust drivers too.
 
 Driver images are versioned with ACS, so a driver change reaches sites in the next ACS release.
 
 ### Add the driver definition
 
-The Admin and the Edge Agent learn about a driver from its driver definition in ConfigDB, which the service-setup Job loads from [`acs-service-setup/dumps/edge.yaml`](../../acs-service-setup/dumps/edge.yaml) when ACS is installed or upgraded.
+The Admin and the Edge Agent learn about a driver from its driver definition in ConfigDB. The service-setup Job loads the driver definitions from [`acs-service-setup/dumps/edge.yaml`](../../acs-service-setup/dumps/edge.yaml) when ACS is installed or upgraded.
 
 1. Give the driver a new UUID in the `Driver` group of `acs-service-setup/lib/uuids.js`.
-2. Add it to the `Edge.Class.Driver` list near the top of `edge.yaml` with the name the Admin shows, as in `!u ACS.Driver.Foo: { name: "Foo" }`.
-3. Add its definition under `Edge.App.DriverDef`, with these keys. The Modbus entry is a good model, and the comment at the top of the `configs` section describes the `presentation` and `scout` keys.
+2. Add the driver to the `Edge.Class.Driver` list near the top of `edge.yaml` with the name the Admin shows, as in `!u ACS.Driver.Foo: { name: "Foo" }`.
+3. Add the driver's definition under `Edge.App.DriverDef`, with the keys below. The Modbus entry is a good model. The comment at the top of the `configs` section describes the `presentation` and `scout` keys.
 
    | Key | Meaning |
    |---|---|
@@ -242,7 +257,7 @@ Set `hidden: true` until the image has been published in a release, so the Admin
 
 ### Add an image alias in the edge-agent chart (optional)
 
-[`edge-helm-charts/charts/edge-agent/values.yaml`](../../edge-helm-charts/charts/edge-agent/values.yaml) lists short image names under `image`, such as `modbus` for `edge-modbus`. These are only used by drivers that someone deploys by hand through the chart's `drivers` value. Connections made in the Admin use the driver definition's `image` instead.
+[`edge-helm-charts/charts/edge-agent/values.yaml`](../../edge-helm-charts/charts/edge-agent/values.yaml) lists short image names under `image`, such as `modbus` for `edge-modbus`. Only drivers that someone deploys by hand through the chart's `drivers` value use these names. Connections made in the Admin use the driver definition's `image` instead.
 
 ### Document the driver
 
@@ -252,18 +267,16 @@ Give the driver a `README.md` in the shape of the other driver READMEs, with its
 
 `lib/py-edge-driver` is a port of the JavaScript library, with the same handler interface in Python: `create`, `connect`, `parseAddr` and `poll`, on a `PolledDriver` or an `AsyncDriver`. `lib/py-edge-driver/examples/test_driver.py` is a Python version of the test driver.
 
-No driver in this repository uses it yet, so there is no Dockerfile to copy and no publish route for the library. The library is not on PyPI and needs Python 3.13 or later. A Python driver in this repository would depend on it by path, in the way `acs-user-admin/pyproject.toml` depends on `lib/py-service-client`, and its Dockerfile would copy it in from the `lib` build context. It has no typed writes, so a handler gets writes as raw bytes through `cmd`.
+No driver in this repository uses the Python library yet, so there is no Dockerfile to copy and no publish route for the library. The library is not on PyPI and needs Python 3.13 or later. A Python driver in this repository would depend on the library by path, in the way `acs-user-admin/pyproject.toml` depends on `lib/py-service-client`. The driver's Dockerfile would copy the library in from the `lib` build context. The Python library has no typed writes, so a handler gets writes as raw bytes through `cmd`.
 
 ## Drivers outside this repository
 
-A driver does not have to live in this repository. Two things change if it does not.
+A driver does not have to live in this repository. For a driver outside the repository, the library and the deployment work differently:
 
-- **The library.** A JavaScript driver can install `@amrc-factoryplus/edge-driver` from npm, but the published versions lag the copy in `lib/js-edge-driver` (see [Published packages](libraries.md#published-packages)). A Rust driver depends on the library through git, as [Writing a Rust driver](rust-drivers.md#using-the-library-from-outside-this-repository) explains.
-- **Deployment.** The driver needs a driver definition in your ConfigDB, with its own image, or it can run outside the Edge Agent's pod as an **External driver**, which [Edge Agent and drivers](../concepts/edge-agent-and-drivers.md) describes.
+- Library: a JavaScript driver can install `@amrc-factoryplus/edge-driver` from npm, but the published versions lag the copy in `lib/js-edge-driver`, as [Published packages](libraries.md#published-packages) explains. A Rust driver depends on the library through git, as [Writing a Rust driver](rust-drivers.md#using-the-library-from-outside-this-repository) explains.
+- Deployment: the driver needs either a driver definition in your ConfigDB with its own image, or to run outside the Edge Agent's pod as an **External driver**, which [Edge Agent and drivers](../concepts/edge-agent-and-drivers.md) describes.
 
 ## Next steps
 
-- [Edge Scout for driver authors](edge-scout-for-drivers.md) shows how to let operators scan the device for addresses.
 - [Driver-supplied configuration UIs](driver-custom-ui.md) explains how a driver can ship its own panel for configuring a metric in the Admin's origin map editor.
-- [Edge Agent driver protocol](../reference/edge-driver-protocol.md) is the full protocol, for anyone who writes a driver without a library.
 - [Testing](testing.md) lists the CI workflows that check drivers.

@@ -1,6 +1,6 @@
 # Making a release
 
-This page describes how changes get from a pull request into a release of the AMRC Connectivity Stack (ACS), and what a release publishes. It is for maintainers who publish releases, and for contributors who want to know when their change will ship.
+Every change to the AMRC Connectivity Stack (ACS) reaches a release through the `dev` branch. Maintainers publish release candidates from `dev` and promote an accepted candidate to a full release. Every ACS release tag, a candidate included, publishes the component images, the Java libraries and the Helm chart.
 
 ## Branches
 
@@ -19,15 +19,15 @@ flowchart LR
     rel -- fast-forward --> main
 ```
 
-- Release candidates are published from the head of `dev`. A fix for a release candidate is merged into `dev` like any other change, and the next release candidate is published from the new head of `dev`, so it includes everything else merged since the last one.
+- Release candidates are published from the head of `dev`. A fix for a release candidate is merged into `dev` like any other change. The next release candidate comes from the new head of `dev`, so the candidate includes everything else merged since the last one.
 - A full release is tagged on exactly the commit of the release candidate that was accepted. Promoting a release candidate adds no new code.
-- `main` is never committed to directly. It only moves when a release is promoted, so it always points at the latest full release.
+- `main` is never committed to directly. The `main` branch only moves when a release is promoted, so `main` always points at the latest full release.
 
 ## Who can do what
 
 Only the repository's maintainers and admins can publish a release or update `main`, because repository rulesets protect every `v*` tag (full releases and pre-releases alike) and the `main` branch. Nobody can force-push or delete `main`. Everyone else works through pull requests into `dev` or a `feature/` branch, under the review rules in [Contributing](../../CONTRIBUTING.md).
 
-Releases are made by publishing a GitHub release. Publishing creates the tag and starts the `release.yaml` workflow, which chooses what to publish from the shape of the tag:
+A maintainer makes a release by publishing a GitHub release. Publishing creates the tag and starts the `release.yaml` workflow, which chooses what to publish from the shape of the tag:
 
 | Tag | Example | What is published |
 |---|---|---|
@@ -43,7 +43,7 @@ Branch from `dev` and open the pull request against `dev`. Work that spans sever
 
 Replace `vX.Y.Z` with the version you are releasing.
 
-Before you publish, check that the `## Unreleased` section of the [release notes](../reference/release-notes.md) covers every user-visible change on `dev` since the last release, and that it says what an operator must do before or after upgrading. If it does not, add the missing notes to `dev` in a pull request first, so the release candidate carries them.
+Before you publish, check that the `## Unreleased` section of the [release notes](../reference/release-notes.md) covers every user-visible change on `dev` since the last release, and that the section says what an operator must do before or after upgrading. If it does not, add the missing notes to `dev` in a pull request first, so the release candidate carries them.
 
 ```sh
 git fetch origin
@@ -74,13 +74,13 @@ Then update the documentation on `dev` for the new release, in one pull request:
 4. Change the chart version in the install and upgrade commands to the new version. The commands are in the top-level [`README.md`](../../README.md), [`docs/getting-started/install-acs.md`](../getting-started/install-acs.md), [`docs/guides/operate/install-for-production.md`](../guides/operate/install-for-production.md) and [`docs/guides/operate/upgrade.md`](../guides/operate/upgrade.md). To find every place, search for the previous version, for example `git grep -n "7\.12\.0"` when the previous release is v7.12.0. Leave the version where a page records a past release, such as an entry in the release notes.
 5. Follow the [Getting started](../getting-started/README.md) pages against the new release, and correct any step whose Admin page, button or field name no longer matches what the release shows.
 
-The release itself is not changed by this pull request, because the release is the release candidate's commit. Readers get the updated pages from `dev`, which is the repository's default branch.
+The documentation pull request does not change the release, because the release is the release candidate's commit. Readers get the updated pages from `dev`, which is the repository's default branch.
 
 ## Patch releases
 
 A patch release follows the same path: merge the fix into `dev`, publish `vX.Y.Z-rc.1` with the patch version from the head of `dev`, promote it, and update the documentation on `dev` as for any other release.
 
-The patch includes everything merged into `dev` since the last release, not only the fix. If that includes new features, consider making it a minor release instead.
+The patch includes everything merged into `dev` since the last release, not only the fix. If those changes include new features, consider making a minor release instead.
 
 ## Backing out unstable work
 
@@ -90,25 +90,25 @@ Do not rewind or force-push `dev` or `main`. When the work is ready again, rever
 
 ## Test builds of a branch
 
-To get images from a branch without making a release candidate, publish a pre-release tagged `vX.Y.Z-dev.N` with the branch as its target. These are test builds, not releases, and should not be installed outside test clusters.
+To get images from a branch without making a release candidate, publish a pre-release tagged `vX.Y.Z-dev.N` with the branch as its target. Test builds are not releases, so install them only on test clusters.
 
 ## What a release publishes
 
 An ACS release tag runs `.github/workflows/publish.yml`, which publishes:
 
-- **Images.** Every component image CI builds is pushed to `ghcr.io/amrc-factoryplus/<component>`, tagged with the release tag (for example `ghcr.io/amrc-factoryplus/acs-configdb:v7.12.0`), and signed with cosign. The Edge Agent, the drivers, `acs-edge-sync`, `acs-krb-keys-operator` and `acs-monitor` are built for `linux/amd64` and `linux/arm64`. The other central service images are built for `linux/amd64` only.
-- **Java libraries.** `lib/java-base-pom` and `lib/java-service-client` are published to GitHub Packages with the release version.
-- **The Helm chart.** The chart in `deploy/` is packaged with the release version, without its leading `v`, as both its chart version and app version. It is added to the `release` branch and served from the Helm repository at `https://amrc-factoryplus.github.io/amrc-connectivity-stack/build`.
+- Images: CI pushes every component image it builds to `ghcr.io/amrc-factoryplus/<component>`, tags the image with the release tag (for example `ghcr.io/amrc-factoryplus/acs-configdb:v7.12.0`), and signs it with cosign. The Edge Agent, the drivers, `acs-edge-sync`, `acs-krb-keys-operator` and `acs-monitor` are built for `linux/amd64` and `linux/arm64`. The other central service images are built for `linux/amd64` only.
+- Java libraries: `lib/java-base-pom` and `lib/java-service-client` go to GitHub Packages with the release version.
+- The Helm chart: the chart in `deploy/` is packaged with the release version, without its leading `v`, as both its chart version and app version. The packaged chart goes on the `release` branch, and the Helm repository at `https://amrc-factoryplus.github.io/amrc-connectivity-stack/build` serves it.
 
 Release candidates and test builds publish the same way, so their charts also appear in the Helm repository. Helm skips pre-release versions unless you pass `--devel` or name the version, so `helm install` and `helm upgrade` without a version only pick up full releases.
 
-Some images are not built by a release:
+A release does not build these images:
 
 - `acs-opensearch` and `acs-openmetadata` patch upstream images and carry the upstream version (`3.8.0-patched` and `2.0.6-patched`). A maintainer builds and pushes them with `make` in their folders when they change.
-- The base images (`acs-base-js-build`, `acs-base-js-run`, `acs-base-pg-build`, `acs-base-pg-run`, `acs-base-ex-build` and `acs-base-ex-run`) have their own versions, set by `BASE_JS_VERSION` and `BASE_EX_VERSION` at the top of `publish.yml`. A release builds them only when that version is missing from GHCR. So a change to a Dockerfile in `acs-base-images` takes effect only after you raise the version in `publish.yml`.
+- The base images (`acs-base-js-build`, `acs-base-js-run`, `acs-base-pg-build`, `acs-base-pg-run`, `acs-base-ex-build` and `acs-base-ex-run`) have their own versions, set by `BASE_JS_VERSION` and `BASE_EX_VERSION` at the top of `publish.yml`. A release builds a base image only when its version is missing from GHCR, so a change to a Dockerfile in `acs-base-images` takes effect only after you raise the version in `publish.yml`.
 
 ## Library releases
 
-JavaScript libraries under `lib/` are released by publishing a GitHub release whose tag names the library, such as `js/service-client/v2.1.0`. Tag them on `dev`. The `js-lib.yaml` workflow sets the package version from the tag and publishes the package to npm with npm trusted publishing, which has to be set up for each package on npmjs.com before its first release.
+To release a JavaScript library under `lib/`, publish a GitHub release whose tag names the library, such as `js/service-client/v2.1.0`, with `dev` as its target. The `js-lib.yaml` workflow sets the package version from the tag and publishes the package to npm with npm trusted publishing. Trusted publishing has to be set up for each package on npmjs.com before its first release.
 
 Rust library tags (`rs/<library>/vX.Y.Z`) publish nothing. [Writing a Rust driver](rust-drivers.md) explains how a driver outside this repository uses them.

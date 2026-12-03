@@ -1,8 +1,8 @@
 # Develop ACS
 
-This tutorial takes you from a fresh clone of the AMRC Connectivity Stack (ACS) to a passing test run for one service and one driver, and then to an image of your change in a container registry you control. It is for anyone who wants to change ACS code. The branch, commit and review rules are in [Contributing](../../CONTRIBUTING.md).
+Set up the AMRC Connectivity Stack (ACS) for development, from a fresh clone to a passing test run for one service and one driver. The later steps push an image of your change to a container registry you control. [Contributing](../../CONTRIBUTING.md) has the branch, commit and review rules.
 
-ACS is a monorepo, so every central service, edge driver, shared library and the Helm chart live in this one repository, each in its own folder with its own build. You do not need to build all of ACS to work on one part of it. The steps below use the ConfigDB service (`acs-configdb`) and the reference test driver (`edge-test`) as examples, and the same pattern works for the other JavaScript components.
+ACS is a monorepo, so every central service, edge driver and shared library lives in this one repository with the Helm chart. Each has its own folder and its own build, so you do not need to build all of ACS to work on one part of it. The steps use the ConfigDB service (`acs-configdb`) and the reference test driver (`edge-test`) as examples, and the same pattern works for the other JavaScript components.
 
 ## What you need
 
@@ -16,11 +16,16 @@ ACS is a monorepo, so every central service, edge driver, shared library and the
 | PostgreSQL client (`psql`) | 16 | Only for the ConfigDB database tests |
 
 > [!WARNING]
-> macOS ships GNU make 3.81, which does not understand the `!=` assignments in `mk/acs.git.mk`. With it, `make` builds images with an empty tag, such as `ghcr.io/amrc-factoryplus/acs-configdb:`. Install a newer make (with Homebrew, `brew install make`, which installs it as `gmake`) and use that.
+> macOS ships GNU make 3.81, which does not understand the `!=` assignments in `mk/acs.git.mk`. With make 3.81, `make` builds images with an empty tag, such as `ghcr.io/amrc-factoryplus/acs-configdb:`. Install a newer make and use that. Homebrew's `brew install make` installs it as `gmake`.
 
-Other parts of ACS need more tools: Rust 1.99 for the Rust drivers, Elixir and Erlang (versions in each project's `.tool-versions`) for `acs-ingest` and `lib/ex-*`, Python 3.13 and Poetry 2 for `lib/py-edge-driver`, and a JDK with Maven for the Java components. [Testing](testing.md) lists what each one needs.
+Other parts of ACS need more tools, and [Testing](testing.md) lists what each one needs:
 
-The [dev container](../../.devcontainer/README.md) has most of these tools in one place, if you use VS Code or the Dev Containers CLI. Read its README for the tools it leaves out.
+- Rust 1.99 for the Rust drivers
+- Elixir and Erlang for `acs-ingest` and `lib/ex-*`, at the versions in each project's `.tool-versions`
+- Python 3.13 and Poetry 2 for `lib/py-edge-driver`
+- a JDK with Maven for the Java components
+
+If you use VS Code or the Dev Containers CLI, the [dev container](../../.devcontainer/README.md) has most of these tools in one place. The dev container's README lists the tools it leaves out.
 
 ## Step 1: get the code
 
@@ -66,9 +71,9 @@ npm install --no-save --install-links
 npm test
 ```
 
-`--install-links` copies each `lib/js-*` library ConfigDB uses into its `node_modules` and installs the library's own dependencies, which is what the Docker build does. `--no-save` stops npm writing a `package-lock.json` into the folder, because ConfigDB does not track one and an untracked file would stop the image build in step 6. This is the install that `make setup` runs. If you change a library later, run the same install again to copy the change in.
+`--install-links` copies each `lib/js-*` library that ConfigDB uses into its `node_modules` and installs the library's own dependencies, as the Docker build does. `--no-save` stops npm writing a `package-lock.json` into the folder. ConfigDB does not track a lock file, so a new one would be an untracked file and would stop the image build in step 6. `make setup` runs the same install. If you change a library later, run the install again to copy the change in.
 
-The service client has an optional native module that needs the Kerberos development headers (`libkrb5-dev` on Debian and Ubuntu). The tests do not use it, so if you do not have the headers, run `npm install --no-save --install-links --omit=optional` instead.
+The service client has an optional native module that needs the Kerberos development headers (`libkrb5-dev` on Debian and Ubuntu). The tests do not use that module, so if you do not have the headers, run `npm install --no-save --install-links --omit=optional` instead.
 
 **Check:** the summary at the end of the test output reports no failures, and three suites are skipped with the message "set PGHOST etc. to a migrated ConfigDB database".
 
@@ -80,7 +85,7 @@ The three skipped suites need a PostgreSQL database with the ConfigDB schema. St
 docker run -d --name configdb-pg -e POSTGRES_PASSWORD=pw -p 5432:5432 postgres:16
 ```
 
-**Check:** `docker exec configdb-pg pg_isready -U postgres` prints `accepting connections`. If it does not yet, wait a few seconds and run it again.
+**Check:** `docker exec configdb-pg pg_isready -U postgres` prints `accepting connections`. If the database is not ready yet, wait a few seconds and run the check again.
 
 Create the database and run the migrations, then run the tests against it:
 
@@ -100,7 +105,7 @@ docker rm -f configdb-pg
 
 ## Step 5: run a driver's tests
 
-`edge-test` is the reference JavaScript driver. It uses the driver library in `lib/js-edge-driver`.
+`edge-test` is the reference JavaScript driver, and uses the driver library in `lib/js-edge-driver`.
 
 ```sh
 cd ../edge-test
@@ -130,10 +135,10 @@ suffix=-ab1
 ```
 
 - `registry` replaces the default, `ghcr.io/amrc-factoryplus`, which only the ACS release workflow can push to.
-- `base_version` is the version of the ACS base images that the JavaScript and PostgreSQL service Dockerfiles build from. Without it, the build asks for base images tagged with the latest ACS release, which do not exist. `v4.1.0` is the value of `BASE_JS_VERSION` at the top of `.github/workflows/publish.yml` in ACS 7.12.0, so check that file for the current value. Elixir services use `BASE_EX_VERSION` instead, which you set in the service's own `config.mk` (see [the Makefile reference](../../mk/README.md#settings)).
-- `suffix` is added to the image tag, which is otherwise the latest Git tag, so your image does not look like a release.
+- `base_version` is the version of the ACS base images that the JavaScript and PostgreSQL service Dockerfiles build from. Without `base_version`, the build asks for base images tagged with the latest ACS release, which do not exist. `v4.1.0` is the value of `BASE_JS_VERSION` at the top of `.github/workflows/publish.yml` in ACS 7.12.0, so check that file for the current value. Elixir services use `BASE_EX_VERSION` instead, which you set in the service's own `config.mk` as [the Makefile reference](../../mk/README.md#settings) describes.
+- `suffix` is added to the image tag so your image does not look like a release. Without a suffix, the tag is the latest Git tag.
 
-Commit your change first, because the build refuses to run when the component's folder has uncommitted changes. The build also runs ESLint, which needs the dependencies you installed in step 4. Then sign in to your registry and run the build (use `gmake` on macOS):
+Commit your change first, because the build refuses to run when the component's folder has uncommitted changes. The build also runs ESLint, which needs the dependencies you installed in step 4. Then sign in to your registry and run the build. On macOS, use `gmake` in place of `make`.
 
 ```sh
 docker login registry.example.com
@@ -157,20 +162,22 @@ configdb:
     pullPolicy: Always
 ```
 
-Apply it with a `helm upgrade` that uses the same chart version the cluster already runs and your full values file, as [Upgrade ACS](../guides/operate/upgrade.md) describes. If your registry needs credentials, list a pull secret in `acs.imagePullSecrets`.
+Apply the override with a `helm upgrade` that uses the same chart version the cluster already runs and your full values file, as [Upgrade ACS](../guides/operate/upgrade.md) describes. If your registry needs credentials, list a pull secret in `acs.imagePullSecrets`.
 
-After that, `make deploy` in a component folder rebuilds and pushes the image, restarts the component's Deployment and follows its logs. It works in components whose Makefile sets `k8s.deployment` (ConfigDB's is `configdb`), and uses your current `kubectl` context. Set `k8s.namespace` to the namespace ACS runs in:
+After that, `make deploy` in a component folder rebuilds and pushes the image, restarts the component's Deployment and follows its logs. `make deploy` works in components whose Makefile sets `k8s.deployment` (ConfigDB's is `configdb`), and it uses your current `kubectl` context.
+
+> [!WARNING]
+> Only run `make deploy` on a cluster you use for testing, because the command restarts the component straight away.
+
+Set `k8s.namespace` to the namespace ACS runs in:
 
 ```sh
 make -C acs-configdb deploy k8s.namespace=my-namespace
 ```
 
-> [!WARNING]
-> Only do this on a cluster you use for testing. `make deploy` restarts the component straight away.
-
 ## Step 8: open a pull request
 
-Push your branch and open a pull request against `dev`. The pull request template asks what the change does and why, how to test it, and what the release notes should say. Before you open it, read [Contributing](../../CONTRIBUTING.md), which covers signed commits, the review rules and the checks that must pass.
+Push your branch and open a pull request against `dev`. The pull request template asks what the change does and why, how to test it, and what the release notes should say. Before you open the pull request, read [Contributing](../../CONTRIBUTING.md), which covers signed commits, the review rules and the checks that must pass.
 
 ## Where to go next
 

@@ -1,35 +1,34 @@
 # Driver-supplied configuration UIs
 
-This page is for driver developers. It explains how a driver can ship
-its own HTML panel for configuring a metric in the Admin's origin map
-editor, how the Admin sandboxes that panel, and the messages the panel
-and the Admin exchange. Custom panels need ACS 6.7.0 or later, and
+A driver can ship its own HTML panel for configuring a metric in the
+Admin's origin map editor. The Admin runs the panel in a sandbox and
+exchanges messages with it. Custom panels need ACS 6.7.0 or later, and
 version 2 of the contract, which works with Edge Scout, needs ACS 7.6.0
 or later.
 
-## Why
+## Why drivers need custom panels
 
 Without a custom panel, every driver gets the same two free-text boxes
 for a metric: "Device Address" and "Metric Path". A driver definition's
 `presentation` block can change the label, help text, icon and
-placeholder around those boxes, but it cannot change the fact that they
-are boxes.
+placeholder around those boxes, but the inputs stay free-text boxes.
 
-So driver authors encode structure into strings. ADS uses
+As a result, driver authors encode structure into strings. ADS uses
 `symbol_name,cycle_time`, RTDE uses `json/jointData`, and the test
-driver uses `sin:3000:50:bd`. Each is a small syntax of its own,
-documented in a different README, and the operator has to learn it
+driver uses `sin:3000:50:bd`. Each format is a small syntax of its own,
+documented in a different README. The operator has to learn the syntax
 before they can configure anything. A custom panel lets the driver
 author present the input in the shape it really has.
 
 ## What a custom UI replaces
 
-**Only the per-metric configuration region:** address, path, Sparkplug type,
-engineering units and limits, deadband, historian flag.
+A custom UI replaces only the per-metric configuration region: address,
+path, Sparkplug type, engineering units and limits, deadband and
+historian flag.
 
-Everything else in the origin map editor stays exactly as it is: the tag
-tree, schema selection, static values, and the CSV import and export path.
-A custom UI is one focused form panel, not a replacement editor.
+Everything else in the origin map editor stays as it is, including the
+tag tree, schema selection, static values, and the CSV import and export
+path. A custom UI is one form panel, not a replacement editor.
 
 ## Shipping one
 
@@ -59,58 +58,68 @@ more key in the driver definition.
 A driver in this repository ships its definition in the service-setup
 dumps, as `edge-pathfindr` does in `acs-service-setup/dumps/edge.yaml`.
 The chart builds the dumps that service-setup loads from its own
-templates, and it has no values key for adding a site's own dumps, so
-a driver from outside this repository has to write its definition into
-ConfigDB another way. A driver definition is the `Edge.App.DriverDef`
-config (`454e5bec-de4a-11ef-bfea-4bc400f636a5`) on an object of class
-`Edge.Class.Driver` (`3874e06c-de4a-11ef-a68c-0f1c2d4d555c`). With
-ConfigDB's HTTP API, create the object with `POST /v2/object` and a
-body naming that class, then `PUT` the definition, as JSON, to
-`/v2/app/454e5bec-de4a-11ef-bfea-4bc400f636a5/object/<driver uuid>`.
-[Call the APIs](../guides/access/call-the-apis.md) explains how to
-authenticate.
+templates. The chart has no values key for adding a site's own dumps,
+so a driver from outside this repository has to write its definition
+into ConfigDB another way.
+
+A driver definition is the `Edge.App.DriverDef` config
+(`454e5bec-de4a-11ef-bfea-4bc400f636a5`) on an object of class
+`Edge.Class.Driver` (`3874e06c-de4a-11ef-a68c-0f1c2d4d555c`). To write
+one with ConfigDB's HTTP API, authenticate as
+[Call the APIs](../guides/access/call-the-apis.md) describes, then:
+
+1. Create the object with `POST /v2/object` and a body naming that
+   class.
+2. `PUT` the definition, as JSON, to
+   `/v2/app/454e5bec-de4a-11ef-bfea-4bc400f636a5/object/<driver uuid>`.
 
 ### Size budget
 
-The **whole driver definition** must fit inside ConfigDB's body limit, which
-is 100kb by default (`configdb.bodyLimit` in `deploy/values.yaml`). A
-self-contained plain HTML panel fits, and a bundled framework does
-not. A site that needs more can raise the limit, but the intent is
-that these panels stay small.
+The whole driver definition, panel included, must fit inside
+ConfigDB's body limit, which is 100kb by default (`configdb.bodyLimit`
+in `deploy/values.yaml`). A self-contained plain HTML panel fits, and a
+bundled framework does not. A site that needs more room can raise the
+limit, but these panels are meant to stay small.
 
 ## The sandbox
 
-A driver document is third-party code running in the operator's browser, so
-two independent mechanisms contain it.
+A driver document is third-party code running in the operator's
+browser, so the Admin contains it with an iframe sandbox and with a
+Content-Security-Policy of its own.
 
-**The iframe carries `sandbox="allow-scripts"` and deliberately not
-`allow-same-origin`.** The document gets an opaque origin and cannot reach
-the Admin, its storage, its tokens or the operator's session.
+The iframe carries `sandbox="allow-scripts"` and deliberately not
+`allow-same-origin`. The document gets an opaque origin, so it cannot
+reach the Admin, the Admin's storage or tokens, or the operator's
+session.
 
-**The frame is served with its own Content-Security-Policy.** It is loaded
-from `/driver-ui/host.html` rather than via `srcdoc`, because a srcdoc frame
-inherits the embedder's policy and that would force the whole Admin to
-permit inline script. Its own policy is `default-src 'none'` with inline
-script and style allowed, so the document **cannot fetch, XHR, open a
-WebSocket, or load any subresource**. See `acs-admin/.docker/nginx.conf`.
+The Admin loads the frame from `/driver-ui/host.html` rather than
+through `srcdoc`. A srcdoc frame inherits the embedder's policy, so the
+whole Admin would have to permit inline script. The host page is served
+with its own Content-Security-Policy, set in `acs-admin/.docker/nginx.conf`.
+That policy is `default-src 'none'` with inline script and style
+allowed, so the document cannot fetch, XHR, open a WebSocket, or load
+any subresource.
 
-Two consequences for authors:
+For a panel author, the sandbox means:
 
-- **Your document must be entirely self-contained.** No external scripts,
-  stylesheets, fonts or images. Inline everything, or use data: URIs.
-- **You cannot call your own API.** A panel describes the shape of a
-  protocol, not the contents of a particular deployment. If your UI needs a
-  device's serial number or node id, ask the operator for it.
+- Your document must be entirely self-contained, with no external
+  scripts, stylesheets, fonts or images. Inline everything, or use data:
+  URIs.
+- You cannot call your own API. A panel describes the shape of a
+  protocol, not the contents of a particular deployment. If your UI
+  needs a device's serial number or node id, ask the operator for it.
 
-The connection config is passed to the panel with **secrets redacted**: any
-property your connection schema marks `format: password` arrives as
-`"__redacted__"`. Do not design a panel that needs a credential.
+The Admin redacts secrets from the connection config it passes to the
+panel. Any property that your connection schema marks `format: password`
+arrives as `"__redacted__"`, so do not design a panel that needs a
+credential.
 
 ## The contract
 
-Messages are sent with `postMessage` and carry `fpDriverUi: 1` as a
-discriminator, so the Admin can share a window with other postMessage
-traffic. The exchange is:
+The panel and the Admin exchange messages with `postMessage`. Each
+message carries `fpDriverUi: 1` as a discriminator, so the Admin can
+share a window with other postMessage traffic. The exchange runs in this
+order:
 
 ```text
   shell page loads
@@ -129,7 +138,7 @@ traffic. The exchange is:
       |  { fpDriverUi: 1, type: "resize", height }      panel -> Admin
 ```
 
-**Announce `ready` only once your message listener is attached.** The
+Announce `ready` only once your message listener is attached. The
 Admin sends `init` in response, so announcing early races your own
 listener. If nothing announces within 5 seconds, the Admin gives up and
 shows the standard fields.
@@ -148,14 +157,14 @@ Use `metric` to restore your controls when an operator reopens a metric they
 configured earlier, and `allowed_types` to pick a type the schema actually
 permits rather than assuming one exists.
 
-Theme tokens are passed, not enforced. A panel that ignores them will look
-foreign.
+The Admin passes theme tokens but does not enforce them, and a panel
+that ignores them will look out of place in the Admin.
 
 ### `propose`
 
-Send the fields you want set. The Admin validates every one against an
-allowlist and the metric schema before anything reaches the model, so a
-malformed proposal is reported rather than applied:
+Send the fields you want set. The Admin validates every field against
+the allowlist below and the metric schema before anything reaches the
+model, so a malformed proposal is reported rather than applied.
 
 | Field | Type |
 |---|---|
@@ -164,19 +173,20 @@ malformed proposal is reported rather than applied:
 | `Sparkplug_Type` | one of `constraints.allowed_types` |
 | `Record_To_Historian` | boolean |
 
-`null` clears a field. Keys outside the allowlist are dropped silently, so a
-panel written against a later contract degrades rather than breaking.
+`null` clears a field. The Admin silently drops keys outside the
+allowlist, so a panel written against a later contract degrades rather
+than breaking.
 
 ## Contract version 2: Edge Scout
 
 Version 2 lets a panel use [Edge Scout](../guides/edge/scan-device-addresses.md), the
-list of addresses a scan found on the device's connection. A panel
-replaces the standard fields, so the operator loses the standard
+list of addresses a scan found on the device's connection. Because a
+panel replaces the standard fields, the operator loses the standard
 **Pick from scan** button. Version 2 gives the panel its own way to
-pick, and lets it read the scan to draw its own list. Everything in
+pick, and lets the panel read the scan to draw its own list. Everything in
 version 1 works the same in version 2.
 
-To use it, declare version 2 in the driver definition and send version
+To use version 2, declare it in the driver definition and send version
 2 in your messages:
 
 ```yaml
@@ -188,18 +198,17 @@ scout:
   share_samples: false
 ```
 
-- **The envelope.** Every message between the Admin and your document
-  carries `fpDriverUi: 2`. The Admin answers each document in the
-  version its driver definition declares, so a version 1 document such
-  as Pathfindr's keeps getting version 1 messages. A version 1 message
-  that carries a version 2 type is ignored.
-- **The shell stays on version 1.** The shell page's own messages,
+- Every message between the Admin and your document carries
+  `fpDriverUi: 2`. The Admin answers each document in the version its
+  driver definition declares, so a version 1 document such as
+  Pathfindr's keeps getting version 1 messages. The Admin ignores a
+  version 1 message that carries a version 2 type.
+- The shell stays on version 1. The shell page's own messages,
   `host-ready`, `host-failed` and `document`, always carry
-  `fpDriverUi: 1`. Your document never sees them.
-- **No scans from the sandbox.** No message starts or stops a scan, so
-  third-party code in the sandbox can never put load on production
-  equipment. Only an operator pressing Scan in the Addresses panel
-  can.
+  `fpDriverUi: 1`, and your document never sees them.
+- No message starts or stops a scan, so third-party code in the sandbox
+  can never put load on production equipment. Only an operator pressing
+  Scan in the Addresses panel can start a scan.
 
 The exchange adds these messages:
 
@@ -241,11 +250,12 @@ optional:
 | `prefix` | Show only items whose address starts with this, at most 1024 characters |
 | `kind` | `value` or `folder`, to show only that kind |
 
-The Admin answers with `picked`. `item` is the item the operator
+The Admin answers with `picked`. Its `item` is the item the operator
 chose, in the [item format](../reference/edge-scout.md#fpedge1-protocol-additions),
 or null when the operator closed the picker, the connection has no
-scan, or a picker was already open. A second `pick-address` while the
-picker is open is answered with `item: null` at once.
+scan, or a picker was already open. If a second `pick-address` arrives
+while the picker is open, the Admin answers it with `item: null` at
+once.
 
 To use the item, send `propose` as usual, for example
 `{ Address: item.address, Path: item.path }`. The same allowlist and
@@ -256,14 +266,15 @@ checks apply.
 Send `scout-query` with a `prefix` (a string, possibly empty) and a
 `limit` to read items without the picker. The Admin answers with
 `scout-items`, holding the items whose `address` starts with `prefix`,
-in the order the scan found them. `limit` is cut to 500, and a missing
-or bad `limit` means 500. With no scan, `items` is empty. A
-`scout-query` without a string `prefix` is ignored.
+in the order the scan found them. The Admin cuts `limit` to 500 and
+treats a missing or bad `limit` as 500. If the connection has no scan,
+`items` is empty. The Admin ignores a `scout-query` without a string
+`prefix`.
 
 ### Samples
 
-An item's `sample` is the device's value when it was scanned, which
-may be sensitive. The Admin removes `sample` from every item it
+An item's `sample` is the device's value at scan time, which may be
+sensitive. The Admin removes `sample` from every item it
 sends to a panel unless the driver definition sets
 `scout.share_samples: true`.
 
@@ -275,34 +286,35 @@ Every string in an item comes from the device. Show it with
 ### Test document
 
 `acs-admin/test/fixtures/driver-ui/scout-v2.html` is a working version
-2 panel. It shows the scan summary, lists two addresses with
+2 panel. The test panel shows the scan summary, lists two addresses with
 `scout-query`, and has a button that opens the picker and proposes the
 chosen address. `acs-admin/test/driver-ui-v2-host.test.js` runs it in
 the real shell page in jsdom. Copy its shape.
 
 ## Falling back
 
-The standard fields are shown whenever:
+The Admin shows the standard fields whenever:
 
 - the driver definition has no `ui` key
 - its `version` is one the Admin does not recognise
 - the document fails to load, or never announces itself within 5 seconds
 - the operator clicks **Use standard fields**
 
-That last one matters. A broken, confusing or outdated vendor UI must never
-be a wall between an operator and a metric they need to configure. When a
-custom UI is available but suppressed, a **Use the driver's interface**
-control appears to go back.
+The **Use standard fields** button matters, because a broken, confusing
+or outdated vendor UI must never stand between an operator and a metric
+they need to configure. When a custom UI is available but suppressed, a
+**Use the driver's interface** control lets the operator go back to the
+custom UI.
 
 ## Worked example
 
-`edge-pathfindr` ships one. The source is at
-`edge-pathfindr/ui/metric-panel.html`, it is inlined into the dump by
-`edge-pathfindr/tools/inline-ui.js`, and `edge-pathfindr/test/ui-sync.test.js`
-fails if the two drift. Copy its shape.
+`edge-pathfindr` ships a custom panel. The source is
+`edge-pathfindr/ui/metric-panel.html`, and
+`edge-pathfindr/tools/inline-ui.js` inlines it into the dump.
+`edge-pathfindr/test/ui-sync.test.js` fails if the source and the dump
+drift apart. Copy its shape.
 
 ## Next steps
 
 - [Edge Scout for driver authors](edge-scout-for-drivers.md): add scanning to the driver itself, so version 2 panels have something to pick from
-- [Scan a device for addresses](../guides/edge/scan-device-addresses.md): what operators see of Edge Scout
 - [Writing a driver](writing-a-driver.md): the rest of a driver

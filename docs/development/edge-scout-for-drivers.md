@@ -1,26 +1,25 @@
 # Edge Scout for driver authors
 
-This guide is for developers who write edge drivers. It shows how to
-make a driver list its device's addresses for Edge Scout, and read
-their live values, in JavaScript, Python and Rust. The driver libraries
-from ACS 7.6.0 onwards do the whole protocol with the Edge Agent, so a
-driver only has to walk its device and hand over what it finds. What
-operators see is in
-[Scan a device for addresses](../guides/edge/scan-device-addresses.md),
-and the formats are in the
-[Edge Scout reference](../reference/edge-scout.md).
+Make an edge driver list its device's addresses for Edge Scout, and
+read their live values, in JavaScript, Python or Rust. From ACS 7.6.0
+onwards the driver libraries handle the whole protocol with the Edge
+Agent, so a driver only walks its device and hands over what it finds.
 
-The normative protocol is the [Scouting](../reference/edge-driver-protocol.md#scouting)
-section of the Edge Agent driver protocol. You only need it if you
-write a driver without one of the libraries.
+[Scan a device for addresses](../guides/edge/scan-device-addresses.md)
+shows what operators see, and the
+[Edge Scout reference](../reference/edge-scout.md) gives the formats.
+The [Scouting](../reference/edge-driver-protocol.md#scouting) section
+of the Edge Agent driver protocol is the normative protocol, which you
+need only if you write a driver without one of the libraries.
 
 ## What the library does and what you do
 
-The library, in all three languages:
+In all three languages, the library:
 
 - subscribes to `fpEdge1/<Conn>/scout` only after the Edge Agent's
-  `addr` packet carries `features.scout`, and forgets that on every
-  reconnect, so a new driver never upsets an older Edge Agent
+  `addr` packet carries `features.scout`, and forgets `features.scout`
+  on every reconnect. A new driver therefore never upsets an older
+  Edge Agent.
 - answers the Edge Agent's hello from the handler class, so a driver
   whose configuration failed still answers correctly
 - numbers the messages, splits items into batches of at most 500 items
@@ -33,7 +32,7 @@ The library, in all three languages:
   samples, and turns an exception or panic into an `ERR` ending
 - runs one scan at a time and refuses a second `start` with `ERR`
 
-You:
+You do the rest:
 
 1. Mark the handler class as able to scan.
 2. Walk the device from `root`, or from its natural top when `root` is
@@ -43,75 +42,80 @@ You:
 4. Return how the scan ended, or throw an error with a code.
 5. Add a `scout` key to the driver's definition.
 
-Without step 1 the driver answers every scan with `UNSUPPORTED`, which
-the Admin UI shows as "This driver can't list its addresses."
+If you leave out step 1, the driver answers every scan with
+`UNSUPPORTED`, which the Admin UI shows as
+"This driver can't list its addresses."
 
 ## The rules for items
 
-These rules matter more than any code, because the Admin UI compares
-scans and matches items to metrics with them.
+The Admin UI compares scans and matches items to metrics by these
+rules, so the rules matter more than any code.
 
-- **`id` comes from the device alone.** Never build it from the scan's
+- `id` comes from the device alone. Never build an `id` from the scan's
   `root`, a counter or the order of the walk. A node must get the same
   `id` in a full scan and in every branch scan, or a branch scan
   cannot replace the folder it re-scans. A NodeId, a topic or a tag
-  name is a good `id`. It must be unique in the scan and at most 512
-  characters.
-- **`address` is canonical.** A value's `address` must parse with the
+  name is a good `id`. The `id` must be unique in the scan and at most
+  512 characters.
+- `address` is canonical. A value's `address` must parse with the
   driver's own address parser and be in the form the driver prints
   from a parsed address. An operator's metric uses that address, so
   the driver must read exactly the value the item describes.
-- **`path` matches the metric's `Path`.** Use it for a part of the data
-  packet, such as a JSONPath into a payload. Leave it null when a
-  metric reads the whole packet. The pair (address, path) is what the
-  Admin UI binds to a metric.
-- **`kind` is `folder` or `value`.** A folder is structure only and
+- `path` matches the metric's `Path`. Use `path` for a part of the
+  data packet, such as a JSONPath into a payload, and leave it null
+  when a metric reads the whole packet. The Admin UI binds the pair
+  (address, path) to a metric.
+- `kind` is `folder` or `value`. A folder is structure only and
   cannot be bound. A value can be bound, and may also have children.
   If a thing can be both, as an MQTT topic with topics under it can,
   list a value and a separate folder with a different `id`.
-- **`type` is a plain Sparkplug B name** such as `Int16`, `Double` or
+- `type` is a plain Sparkplug B name such as `Int16`, `Double` or
   `String`, without `BE` or `LE`, or null when you cannot tell.
-- **`more: true`** on a folder says it has children the scan did not
-  list, for example at the depth cap. The operator can then scan that
-  branch.
-- **`root`** on a folder is what to send back as `root` to scan that
-  folder alone, when that is not the folder's `id`. The MQTT driver
-  uses it for `plant/line1/#`.
-- **Branch scans.** When `folder_id` is set, the scan re-scans that
-  folder. Its first item must be the folder itself, with `id` equal to
-  `folder_id`. The Edge Agent fixes up that item's parent.
-- **`excluded`** lists, in the result, parts of the device the scan
-  skipped on purpose, with address prefixes that fall inside them when
-  you can give them. The Admin UI then never calls an address in them
-  missing. edge-opcua uses `{id: "i=2253", reason: "skipped",
+- `more: true` on a folder says the folder has children the scan did
+  not list, for example at the depth cap. The operator can then scan
+  that branch.
+- `root` on a folder is the value to send back as `root` to scan that
+  folder alone, when that value is not the folder's `id`. The MQTT
+  driver uses a `root` for `plant/line1/#`.
+- When `folder_id` is set, the scan is a branch scan that re-scans
+  that folder. The first item must be the folder itself, with `id`
+  equal to `folder_id`, and the Edge Agent fixes up that item's parent.
+- `excluded` in the result lists parts of the device the scan skipped
+  on purpose, with the address prefixes that fall inside them when you
+  can give them. The Admin UI then never calls an address in those
+  parts missing. edge-opcua uses `{id: "i=2253", reason: "skipped",
   prefixes: ["i="]}` for the OPC UA Server object.
-- **`exhaustive`** is true when your walk can find everything there is
-  within the caps, as an OPC UA browse can. It is false when a quiet
+- `exhaustive` is true when your walk can find everything there is
+  within the caps, as an OPC UA browse can, and false when a quiet
   thing can be missed, as with an MQTT listen. Only exhaustive scans
   can say an address is gone.
-- **Strings come from the device.** The Admin UI shows them as text
-  only, and the Edge Agent cuts them to length: `name` 256 characters,
+- Strings come from the device. The Admin UI shows them as text only,
+  and the Edge Agent cuts them to length: `name` 256 characters,
   `address`, `path` and `description` 1024, `unit` 64, `sample` 256,
   and `detail` 2 KiB as JSON.
 
-The codes you may end a scan with are `OPTIONS` (a bad `root`,
-`folder_id` or option, with a message that says which), `CONN` (the
-device cannot be reached), `AUTH` (the device refused the driver) and
-`ERR` (anything else). The library sends `UNSUPPORTED` and `CANCELLED`
-itself.
+You may end a scan with these codes:
+
+- `OPTIONS`: a bad `root`, `folder_id` or option, with a message that
+  says which
+- `CONN`: the device cannot be reached
+- `AUTH`: the device refused the driver
+- `ERR`: anything else
+
+The library sends `UNSUPPORTED` and `CANCELLED` itself.
 
 ## JavaScript
 
-`lib/js-edge-driver` exports `ScoutError` and `ScoutStopped`. The full
-interface is in
-[`lib/js-edge-driver/docs/driver.md`](../../lib/js-edge-driver/docs/driver.md),
-and [`edge-sim/lib/scout.js`](../../edge-sim/lib/scout.js) is the
+`lib/js-edge-driver` exports `ScoutError` and `ScoutStopped`.
+[`lib/js-edge-driver/docs/driver.md`](../../lib/js-edge-driver/docs/driver.md)
+has the full interface, and
+[`edge-sim/lib/scout.js`](../../edge-sim/lib/scout.js) is the
 reference scouter.
 
-The examples on this page, in all three languages, walk an imaginary
-device whose client can look up a node (`lookup`) and list a node's
-children (`list`). That client is not a real library, so replace it with
-your device's own. The walk is breadth first, applies the depth cap and
+The examples in all three languages walk an imaginary device whose
+client can look up a node (`lookup`) and list a node's children
+(`list`). The client is not a real library, so replace it with your
+device's own. The walk is breadth first, applies the depth cap and
 handles branch scans.
 
 ```js
@@ -206,7 +210,7 @@ export class FooHandler {
 `out` has:
 
 - `add(items)` takes one item or an array, and resolves once they are
-  queued, so the handler slows to the speed of the broker. It rejects
+  queued, so the handler slows to the speed of the broker. `add` rejects
   with `ScoutStopped` once the scan has stopped, including at the item
   cap.
 - `progress({visited, note})` records how far the scan has got.
@@ -216,17 +220,17 @@ export class FooHandler {
   to anything that can take one.
 - `limits` is the same as `req.limits`.
 
-The library also drops items deeper than `limits.depth`, working depth
-out from each item's parent, and then ends the scan truncated with
+The library also drops items deeper than `limits.depth`, working out
+depth from each item's parent, and then ends the scan truncated with
 reason `depth`. Do the depth check yourself anyway, as above, so the
-folders at the cap carry `more: true` and the device is not walked
-further than needed. After the scan stops, `scout` has 2 s to return
-before the library ends the scan without it.
+folders at the cap carry `more: true` and the driver walks the device
+no further than needed. After the scan stops, `scout` has 2 s to
+return before the library ends the scan without it.
 
 ## Python
 
 `lib/py-edge-driver` exports `ScoutEnd`, `ScoutError`, `ScoutRequest`,
-`ScoutSink` and `ScoutStopped`. The library README has the details.
+`ScoutSink` and `ScoutStopped`, and the library README has the details.
 
 ```python
 from amrc.factoryplus.edge_driver import Handler, ScoutEnd, ScoutError
@@ -309,8 +313,8 @@ class FooHandler(Handler):
 ```
 
 `request` is a `ScoutRequest` with `root`, `folder_id`, `options` and
-`limits`, a dict with `items`, `depth`, `seconds`, `pace_ms` and
-`samples`. `out` is a `ScoutSink`:
+`limits`. `limits` is a dict with `items`, `depth`, `seconds`,
+`pace_ms` and `samples`. `out` is a `ScoutSink`:
 
 - `await out.add(items)` takes one item or a list, waits while batches
   go out, and raises `ScoutStopped` once the scan has stopped.
@@ -334,9 +338,9 @@ README and rustdoc have the details, and
 smallest real scouter.
 
 A Rust scan runs on its own task, without the handler's lock, so polls
-and writes carry on during a scan. The handler hands out a `Scouter`,
-usually a small struct holding a clone of the device client, in the
-same way as a `Poller`.
+and writes carry on during a scan. The handler hands out a `Scouter`
+in the same way as a `Poller`. A `Scouter` is usually a small struct
+holding a clone of the device client.
 
 ```rust
 use std::sync::Arc;
@@ -461,8 +465,6 @@ impl Scouter for FooScouter {
 }
 ```
 
-Points to know:
-
 - `sink.add` and `sink.pace` return `Result<(), Stop>`. Return a `Stop`
   with `?`, and the library ends the scan correctly: truncated at the
   item cap, `CANCELLED` after a cancel.
@@ -473,8 +475,8 @@ Points to know:
 - The library does not see the device's structure, so a Rust scouter
   must keep to `limits.depth` itself, as above.
 - The library ends the scan at `limits.seconds` even if `scout` never
-  returns, aborts a scouter that has not stopped 3 s after a cancel,
-  and turns a panic into `ERR`.
+  returns. The library also aborts a scouter that has not stopped 3 s
+  after a cancel, and turns a panic into `ERR`.
 - `ScoutEnd::exclude(Excluded::new("i=2253", "skipped").with_prefixes(["i="]))`
   reports a part of the device the scan skipped on purpose.
 
@@ -499,20 +501,22 @@ scout:
 
 - `address_form` names how the Admin UI compares a metric's address
   with a scanned one. Use `exact` unless the driver accepts more than
-  one spelling of the same address, and if it does, ask for a
-  normaliser in `acs-admin/src/lib/scout/model.js`. No code comes from
-  the DriverDef.
+  one spelling of the same address. If the driver does, ask for a
+  normaliser in `acs-admin/src/lib/scout/model.js`, because no code
+  comes from the DriverDef.
 - The Admin UI builds an options form from `options.properties` and
   sends the values, defaults included, as the request's `options`.
   Read only the options you list, and refuse values you cannot use
   with `OPTIONS`. Do not list an option your driver ignores.
 - `scout: false` hides the Addresses panel. A driver with no `scout`
-  key gets the panel, and its hello decides what it shows.
+  key gets the panel, and the driver's hello decides what the panel
+  shows.
 
 The drivers in this repository carry their driver definitions in the
 service-setup dumps (`acs-service-setup/dumps/edge.yaml`). A driver
-from outside the repository has to put its definition into ConfigDB
-itself, as [Driver-supplied configuration UIs](driver-custom-ui.md#shipping-one)
+from outside the repository must put its own definition into ConfigDB,
+as
+[Driver-supplied configuration UIs](driver-custom-ui.md#shipping-one)
 explains.
 
 ## Live values
@@ -520,25 +524,29 @@ explains.
 The Addresses panel can show the current value of the addresses on
 screen. While an operator has **Live values** turned on, the Edge Agent
 sends the driver a read of up to 40 addresses every 5 seconds by
-default, and the driver answers once with a value for each. A driver
-opts in separately from scanning, and the library reports the choice
-as `reads` in its hello, so without it the panel's switch stays
-disabled for your driver.
+default, and the driver answers once with a value for each.
+
+A driver opts in to reads separately from scanning, and the library
+reports the choice as `reads` in its hello. If your driver does not
+opt in, the panel's switch stays disabled for the driver.
 
 Read on the connection to the device the handler already has. Never
 open a session, a subscription or a client for a read. A read runs
-beside a scan, and the library abandons a read that has not answered in
-4 s, after which the Edge Agent records `TIMEOUT` for every address in
-it. The library writes each value as text, so return the value in its
-natural type.
+beside a scan. The library abandons a read that has not answered in
+4 s, and the Edge Agent then records `TIMEOUT` for every address in
+the read. The library writes each value as text, so return the value
+in its natural type.
 
-**JavaScript.** Set `static reads = true` on the handler class and
+In JavaScript, set `static reads = true` on the handler class and
 implement `read_values(addresses, signal)`. Return an array with one
-`{address, value, type, ts, error}` object per address. `type` is a
-Sparkplug type name without byte order, or null. `ts` is the source
-timestamp in milliseconds since the epoch, or null. `error` is null, or
-a short reason the address could not be read. `signal` aborts when the
-library gives up on the read.
+`{address, value, type, ts, error}` object per address:
+
+- `type` is a Sparkplug type name without byte order, or null.
+- `ts` is the source timestamp in milliseconds since the epoch, or
+  null.
+- `error` is null, or a short reason the address could not be read.
+
+`signal` aborts when the library gives up on the read.
 
 ```js
 export class FooHandler {
@@ -560,7 +568,7 @@ export class FooHandler {
 }
 ```
 
-**Python.** Set `reads = True` on the handler class and implement
+In Python, set `reads = True` on the handler class and implement
 `async def read_values(self, addresses)`, returning a list of
 `ReadValue` (exported by the library) or dicts with the same keys.
 
@@ -584,12 +592,12 @@ class FooHandler(Handler):
         return out
 ```
 
-**Rust.** Set `const READS: bool = true` and return a `Reader` from
-`reader()`, which the library asks for after each successful connect,
-as it does for `scouter()`. `Reader::read` returns one `ReadValue` per
-address, built with `ReadValue::new(address, value)` or
-`ReadValue::error(address, reason)` and the `with_type` and `with_ts`
-methods.
+In Rust, set `const READS: bool = true` and return a `Reader` from
+`reader()`. The library asks for a reader after each successful
+connect, as it does for `scouter()`. `Reader::read` returns one
+`ReadValue` per address, built with `ReadValue::new(address, value)`
+or `ReadValue::error(address, reason)` and the `with_type` and
+`with_ts` methods.
 
 ```rust
 use std::sync::Arc;
@@ -625,10 +633,14 @@ impl Reader for FooReader {
 }
 ```
 
-In every library a read fails as a whole with `UNSUPPORTED` when the
-handler does not opt in, `CONN` when the driver is not connected, and
-`ERR` when the handler throws or panics. In JavaScript and Python,
-throw `ScoutError` with `CONN` to say the device cannot be reached.
+In every library a read fails as a whole with one of these codes:
+
+- `UNSUPPORTED` when the handler does not opt in
+- `CONN` when the driver is not connected
+- `ERR` when the handler throws or panics
+
+In JavaScript and Python, throw `ScoutError` with `CONN` to say the
+device cannot be reached.
 
 ## Testing
 
@@ -643,24 +655,29 @@ draft 2020-12 validator, as the drivers in this repository do:
 - Rust: `jsonschema` 0.33 as a dev-dependency, without default
   features
 
-Test at least: a full scan, a branch scan whose items and parents
-equal the full scan's subtree, the depth cap giving `more: true`, a
-bad root giving `OPTIONS`, a cancel ending within a second or two, and
-that the driver keeps sending data during a scan. Each library has a
-fake Edge Agent in its tests that you can copy.
+Test at least these cases:
+
+- a full scan
+- a branch scan whose items and parents equal the full scan's subtree
+- the depth cap giving `more: true`
+- a bad root giving `OPTIONS`
+- a cancel ending within a second or two
+- the driver still sending data during a scan
+
+Each library has a fake Edge Agent in its tests that you can copy.
 
 ## Without a library
 
 A driver that does not use one of the three libraries must follow the
 [Scouting](../reference/edge-driver-protocol.md#scouting) section of
-the driver protocol in full. The parts that matter most:
+the driver protocol in full. These parts matter most:
 
 - Read `features` first in every `addr` packet, before checking
   `version` or the addresses.
 - Subscribe to `scout` only after seeing `features.scout` equal to 1 on
   the current MQTT session, at most once a session, and never on
-  connect. Subscribing to `scout` on an Edge Agent from before ACS
-  7.6.0 gets the driver disconnected, so a driver that subscribed
+  connect. An Edge Agent from before ACS 7.6.0 disconnects a driver
+  that subscribes to `scout`, so a driver that subscribed
   unconditionally would reconnect forever.
 - Answer every `hello` on `found/hello` with `seq` 0, and say in it
   whether the driver scans (`supported`) and reads values (`reads`).
@@ -669,9 +686,8 @@ the driver protocol in full. The parts that matter most:
 - Honour the flow-control window. When a `start` carries `window`,
   either repeat it in your `accept` and then never have more than
   `window` `items` messages without an `ack` from the Edge Agent, or
-  leave `window` out of your `accept`, in which case you get no acks.
-  Keeping to the window is how a driver avoids overloading a small Edge
-  Agent.
+  leave `window` out of your `accept` and get no acks. A driver keeps
+  to the window so that it does not overload a small Edge Agent.
 - Answer every `read` once on `found/<id>`, with a `values` message or
   an `end` carrying `UNSUPPORTED`, `CONN` or `ERR`, within 4 s. A
   driver whose hello says `reads: false`, or leaves `reads` out, never

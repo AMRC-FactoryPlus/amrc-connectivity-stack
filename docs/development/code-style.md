@@ -1,8 +1,8 @@
 # Code style
 
-This page sets out how JavaScript, TypeScript and Elixir code in ACS is written. It is for anyone who changes code in this repository, and reviewers check pull requests against it, because services that look alike are quicker to read, review and fix.
+ACS has one house style for code in JavaScript, TypeScript and Elixir, because services that look alike are quicker to read, review and fix. Reviewers check pull requests against the house style, and [CONTRIBUTING.md](../../CONTRIBUTING.md) explains how to open one.
 
-The rules describe the code that already exists. When this page and the code around your change disagree, match the file you are editing and mention the difference in your pull request.
+The rules describe the code that already exists. If these rules and the code around your change disagree, match the file you are editing and mention the difference in your pull request.
 
 ## Reference code
 
@@ -11,7 +11,7 @@ The JavaScript style is the style of the core services and the shared JavaScript
 - `acs-configdb`, `acs-directory`, `acs-files`, `acs-auth` and `acs-cmdesc`
 - the `lib/js-*` libraries
 
-Read an existing file in one of these before you add a new one, and copy its shape. The four files that show most of the rules are `acs-configdb/bin/api.js`, `acs-configdb/lib/api-v1.js`, `acs-configdb/lib/auth.js` and `acs-configdb/lib/notify.js`.
+Before you add a new file, read an existing one in one of these and copy its shape. The four files that show most of the rules are `acs-configdb/bin/api.js`, `acs-configdb/lib/api-v1.js`, `acs-configdb/lib/auth.js` and `acs-configdb/lib/notify.js`.
 
 For Elixir, `lib/ex-sparkplug` is the reference.
 
@@ -20,7 +20,7 @@ For Elixir, `lib/ex-sparkplug` is the reference.
 ### Language and modules
 
 - Write ES modules, with `"type": "module"` in `package.json`.
-- JavaScript and TypeScript are both fine, so use the language the service already uses. Most core services are plain JavaScript. `acs-edge` and `acs-i3x` are TypeScript.
+- JavaScript and TypeScript are both fine, so use the language the service already uses. Most core services are plain JavaScript, and `acs-edge` and `acs-i3x` are TypeScript.
 - Every import uses an explicit `.js` extension, relative imports included (`./foo.js`, not `./foo`). TypeScript source does the same, so the import specifier is still `.js`.
 - Shared libraries come in through `file:` dependencies on `lib/js-*`, such as `"@amrc-factoryplus/service-client": "file:../lib/js-service-client"`. [Shared libraries](libraries.md) explains how these install.
 - A TypeScript service keeps the same shape as the JavaScript services: the same `bin/` and `lib/` layout, the same naming and the same start-up pattern. Use TypeScript for its types, not as a reason to restructure.
@@ -43,28 +43,28 @@ For Elixir, `lib/ex-sparkplug` is the reference.
 | Module-level scalar constants | `SCREAMING_SNAKE_CASE` | `GIT_VERSION` |
 | File names | `kebab-case.js` | `api-v1.js`, `git-version.js`, `rx-util.js` |
 
-Do not use `camelCase` for methods. This is the most common difference from the house style in new code, so reviewers look for it.
+Do not use `camelCase` for methods. Reviewers look for `camelCase` methods, because they are the most common difference from the house style in new code.
 
 ### Service shape
 
 These rules apply to a central service, which is a long-running Node.js process that runs in the ACS cluster. [Writing a central service](writing-a-service.md) walks through a real one.
 
 - `bin/` holds the entry point and `lib/` holds the code. An HTTP service's entry point is `bin/api.js`. There is no `src/` and no compiled `dist/`.
-- The entry point follows the pattern in `acs-configdb/bin/api.js`:
-  - it creates the Factory+ client at the top level with `await new RxClient({ env, ... }).init()`
-  - it creates each collaborator with `new Class({ fplus, ... })`, and awaits `.init()` on those that need it
-  - it passes `routes()` to `new WebAPI({ ... }).init()` from `@amrc-factoryplus/service-api`
-  - it calls `.run()` on each long-running object at the bottom of the file
+- Write the entry point in the pattern of `acs-configdb/bin/api.js`:
+  - create the Factory+ client at the top level with `await new RxClient({ env, ... }).init()`
+  - create each collaborator with `new Class({ fplus, ... })`, and await `.init()` on those that need it
+  - pass `routes()` to `new WebAPI({ ... }).init()` from `@amrc-factoryplus/service-api`
+  - call `.run()` on each long-running object at the bottom of the file
 - A constructor takes a single `opts` object and copies what it needs from it, as in `this.fplus = opts.fplus`. Do not use positional arguments.
-- A class gets its logger from `opts.fplus.debug.bound("module-name")`, or from `opts.debug.bound(...)` when it is passed `debug` instead of `fplus`. Store it as `this.log` and call it with a printf-style format string, as in `this.log("message %s %o", a, b)`.
+- A class gets its logger from `opts.fplus.debug.bound("module-name")`, or from `opts.debug.bound(...)` when it is passed `debug` instead of `fplus`. Store the logger as `this.log` and call it with a printf-style format string, as in `this.log("message %s %o", a, b)`.
 - Check permissions through `fplus.Auth` with the `fetch_acl` and `check_acl` pattern in `acs-configdb/lib/auth.js`. Do not write your own permission checks.
 - In a route handler, report an HTTP error by throwing `APIError` from `@amrc-factoryplus/service-api`, and let `WebAPI` turn it into the response. Do not write your own wrappers for async handlers.
 - UUIDs and other protocol constants go in `lib/constants.js`, as exported `PascalCase` objects that group related values.
 
 ### Reactive code
 
-- Use `rxjs` for streams and change notification. Import it as `import * as rx from "rxjs"` and use `rx.pipe`, `rx.map` and the other operators from that namespace. `acs-configdb/lib/notify.js` shows the usual shape.
-- `@amrc-factoryplus/rx-util` (`lib/js-rx-util`) holds operators that several services share. Use one of these before you write your own.
+- Use `rxjs` for streams and change notification. Import `rxjs` as `import * as rx from "rxjs"` and use `rx.pipe`, `rx.map` and the other operators from that namespace. `acs-configdb/lib/notify.js` shows the usual shape.
+- `@amrc-factoryplus/rx-util` (`lib/js-rx-util`) holds operators that several services share. Use those operators before you write your own.
 
 ### File headers
 
@@ -82,7 +82,7 @@ Older files say `Copyright <year> AMRC`, and some say `Copyright (c) University 
 
 ### Linting
 
-There is no Prettier configuration and no `.editorconfig`, so the formatting rules above are checked by review. ESLint flat configurations (`eslint.config.mjs`) exist in several services, in `edge-test` and in five of the `lib/js-*` libraries. A component whose `Makefile` sets `eslint=` runs ESLint over those directories before `make build` builds its image, and CI runs ESLint for `edge-test` and `lib/js-edge-driver`. [Testing](testing.md) lists what each CI workflow runs.
+There is no Prettier configuration and no `.editorconfig`, so reviewers check the formatting rules above. ESLint flat configurations (`eslint.config.mjs`) exist in several services, in `edge-test` and in five of the `lib/js-*` libraries. A component whose `Makefile` sets `eslint=` runs ESLint over those directories before `make build` builds its image, and CI runs ESLint for `edge-test` and `lib/js-edge-driver`. [Testing](testing.md) lists what each CI workflow runs.
 
 ### Where the code differs
 
@@ -123,7 +123,7 @@ The Elixir code is in the libraries `lib/ex-sparkplug` and `lib/ex-service-clien
 
 - Use processes for state that lives at run time (connections, caches, buffers), not to organise code. Plain functions run in the caller's process.
 - A library takes options and does not read application configuration with `Application.get_env`. A library that needs processes gives the application a child spec for its supervision tree instead of starting its own.
-- A library never stops the VM. It reports problems through return values, logs or `:telemetry`, and the application decides what to do.
+- A library never stops the VM. Instead, the library reports problems through return values, logs or `:telemetry`, and the application decides what to do.
 
 ### Docs, logs and tests
 
@@ -145,11 +145,5 @@ Generated files keep the header their generator writes.
 
 ## Other languages
 
-- **Rust.** Drivers and `lib/rs-edge-driver` must pass `cargo fmt --check` and `cargo clippy --all-targets --locked -- -D warnings`, which `.github/workflows/rust.yaml` runs on every Rust project. [Writing a Rust driver](rust-drivers.md) covers the rest.
-- **Python, Java and shell.** There are no written rules beyond matching the code around your change.
-
-## Next steps
-
-- [Testing](testing.md) gives the test commands for each language and the CI workflows that run them.
-- [Writing a central service](writing-a-service.md) applies the service rules to a real service.
-- [CONTRIBUTING.md](../../CONTRIBUTING.md) explains how to open a pull request.
+- Rust drivers and `lib/rs-edge-driver` must pass `cargo fmt --check` and `cargo clippy --all-targets --locked -- -D warnings`, which `.github/workflows/rust.yaml` runs on every Rust project. [Writing a Rust driver](rust-drivers.md) covers the rest.
+- Python, Java and shell code have no written rules beyond matching the code around your change.

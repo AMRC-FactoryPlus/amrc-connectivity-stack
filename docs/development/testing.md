@@ -1,8 +1,8 @@
 # Testing ACS
 
-This page tells you how to run the tests for each kind of ACS component on your own machine, and which GitHub Actions workflow runs them on a pull request. It is for contributors. If you have not set up a development environment yet, start with the [contributor tutorial](README.md).
+Each ACS component is built and tested on its own, and a GitHub Actions workflow runs its tests on a pull request. CI runs only the workflows whose paths the pull request touches, so before you open a pull request, run the tests for each component you changed. The commands below are the ones CI runs.
 
-Each component is built and tested on its own, and CI runs only the workflows whose paths a pull request touches. So before you open a pull request, run the tests for each component you changed, with the commands below, which are the ones CI runs.
+If you have not set up a development environment yet, start with the [contributor tutorial](README.md).
 
 ## JavaScript and TypeScript
 
@@ -10,19 +10,19 @@ Each component is built and tested on its own, and CI runs only the workflows wh
 
 The JavaScript services and drivers depend on the shared libraries in `lib/js-*` through `file:` dependencies, such as `"@amrc-factoryplus/service-client": "file:../lib/js-service-client"`. You need:
 
-- **Node.js 22**, which the JavaScript service and driver images run on. CI runs most suites on Node.js 22 and a few (the Admin, ConfigDB and the JavaScript driver library) on Node.js 24.
-- **npm 11.6.0**. The npm that ships with Node.js 22 crashes on `file:` dependencies, so install the version CI and the base images use:
+- Node.js 22, which the JavaScript service and driver images run on. CI runs most suites on Node.js 22 and a few (the Admin, ConfigDB and the JavaScript driver library) on Node.js 24.
+- npm 11.6.0. The npm that ships with Node.js 22 crashes on `file:` dependencies, so install the version CI and the base images use:
 
   ```sh
   npm install -g npm@11.6.0
   ```
 
-There are two ways to install a package's dependencies, and CI uses both:
+You can install a package's dependencies in either of these ways, and CI uses both:
 
-1. **Copy the libraries in.** Run `npm install --no-save --install-links` in the package folder, which is what `make setup` runs. npm copies each `lib/js-*` library into the package's `node_modules` and installs its dependencies there, which is what the Docker builds do. `--no-save` stops npm writing a `package-lock.json` into a folder that does not track one, which would make `make build` refuse to run. If you then change a library, run the install again to copy the change in.
-2. **Link the libraries.** Run `npm install` in each `lib/js-*` library the package uses, then in the package itself. npm links each library instead of copying it, so a change to a library is seen at once, but a linked library finds its own dependencies in its own folder, which is why each one needs its own install.
+1. Copy the libraries in. Run `npm install --no-save --install-links` in the package folder, the same command that `make setup` runs. npm copies each `lib/js-*` library into the package's `node_modules` and installs the library's dependencies there, as the Docker builds do. `--no-save` stops npm writing a `package-lock.json` into a folder that does not track one. A new lock file there would make `make build` refuse to run. If you then change a library, run the install again to copy the change in.
+2. Link the libraries. Run `npm install` in each `lib/js-*` library the package uses, then in the package itself. npm links each library instead of copying it, so the package sees a change to a library at once. A linked library finds its own dependencies in its own folder, so each library needs its own install.
 
-The service client has an optional native module, `@amrc-factoryplus/gssapi`, which needs the Kerberos development headers to build (`libkrb5-dev` on Debian and Ubuntu). The client loads it only when it is installed, and the unit tests do not use it, so if you do not have the headers, add `--omit=optional` to each `npm install`.
+The service client has an optional native module, `@amrc-factoryplus/gssapi`, that needs the Kerberos development headers to build (`libkrb5-dev` on Debian and Ubuntu). The client loads the module only when it is installed. The unit tests do not use the module, so if you do not have the headers, add `--omit=optional` to each `npm install`.
 
 ### Run the tests
 
@@ -39,15 +39,15 @@ In the packages with no tests, `npm test` fails, either because there is no test
 
 Some packages need more than `npm test`:
 
-- **`acs-admin`.** CI installs the linked libraries' dependencies (`lib/js-service-client`, `lib/js-rx-client`, `lib/js-rx-util` and `lib/js-sparkplug-app`, each with `--omit=optional`), then runs `npm ci` and `npm test` in `acs-admin`.
-- **`acs-edge`.** CI runs `npx jest --ci`, then type-checks the cluster test rig with `npx tsc -p tests/rig --noEmit`. The golden-output tests run the reference driver on `lib/js-edge-driver`, so run `npm ci` in `lib/js-edge-driver` as well.
-- **`acs-configdb`.** Three suites need a migrated PostgreSQL database and are skipped without one, with the message "set PGHOST etc. to a migrated ConfigDB database". The [contributor tutorial](README.md#run-the-database-tests) shows how to run them against PostgreSQL 16 in Docker.
-- **`lib/js-pg-client`.** The tests need a PostgreSQL server and `libpq-dev`. Install with `npm install --no-package-lock`, because the lock file pins a libpq binding that is too old to build on current Node.js, then run `npm test` with `PGHOST`, `PGUSER`, `PGPASSWORD` and `PGDATABASE` set.
-- **`lib/js-edge-driver`.** One test runs a mosquitto broker in Docker and is skipped when Docker is not available. Set `SCOUT_MOSQUITTO=1`, as CI does, to make it fail instead of skip.
+- `acs-admin`: CI installs the linked libraries' dependencies (`lib/js-service-client`, `lib/js-rx-client`, `lib/js-rx-util` and `lib/js-sparkplug-app`, each with `--omit=optional`), then runs `npm ci` and `npm test` in `acs-admin`.
+- `acs-edge`: CI runs `npx jest --ci`, then type-checks the cluster test rig with `npx tsc -p tests/rig --noEmit`. The golden-output tests run the reference driver on `lib/js-edge-driver`, so run `npm ci` in `lib/js-edge-driver` as well.
+- `acs-configdb`: three suites need a migrated PostgreSQL database and are skipped without one, with the message "set PGHOST etc. to a migrated ConfigDB database". The [contributor tutorial](README.md#run-the-database-tests) shows how to run them against PostgreSQL 16 in Docker.
+- `lib/js-pg-client`: the tests need a PostgreSQL server and `libpq-dev`. Install with `npm install --no-package-lock`, because the lock file pins a libpq binding that is too old to build on current Node.js. Then run `npm test` with `PGHOST`, `PGUSER`, `PGPASSWORD` and `PGDATABASE` set.
+- `lib/js-edge-driver`: one test runs a mosquitto broker in Docker and is skipped when Docker is not available. Set `SCOUT_MOSQUITTO=1`, as CI does, to make it fail instead of skip.
 
 ### Lint
 
-Packages with an `eslint.config.mjs` (or `.eslintrc.yaml` in `lib/js-edge-driver`) are linted with ESLint. In a package whose Makefile sets `eslint=`, `make lint` lints the folders it lists, and `make build` runs `make lint` first. CI lints only `edge-test` (`npx eslint bin lib test`) and `lib/js-edge-driver` (`npx eslint lib`).
+ESLint lints the packages that have an `eslint.config.mjs` (or `.eslintrc.yaml` in `lib/js-edge-driver`). In a package whose Makefile sets `eslint=`, `make lint` lints the folders it lists, and `make build` runs `make lint` first. CI lints only `edge-test` (`npx eslint bin lib test`) and `lib/js-edge-driver` (`npx eslint lib`).
 
 ### Check the library imports
 
@@ -59,7 +59,7 @@ node mk/tools/check-imports.mjs lib/js-*
 
 ## Python
 
-**`lib/py-edge-driver`** needs Python 3.13 and Poetry 2:
+`lib/py-edge-driver` needs Python 3.13 and Poetry 2:
 
 ```sh
 cd lib/py-edge-driver
@@ -68,9 +68,9 @@ poetry install --with test
 poetry run pytest
 ```
 
-As in the JavaScript driver library, one test runs mosquitto in Docker and `SCOUT_MOSQUITTO=1` makes it fail instead of skip.
+As in the JavaScript driver library, one test runs mosquitto in Docker, and `SCOUT_MOSQUITTO=1` makes that test fail instead of skip.
 
-**`acs-briefcase`** has JavaScript unit tests and a check of a sample briefcase with the BagIt and RO-Crate validators and pyarrow:
+`acs-briefcase` has JavaScript unit tests and a check of a sample briefcase with the BagIt and RO-Crate validators and pyarrow:
 
 ```sh
 cd acs-briefcase
@@ -86,7 +86,7 @@ python test/validate/check.py "$out"/*.zip
 
 ## Rust
 
-The Rust driver library and every Rust driver use Rust 1.99, the version the driver images are built with. From the project folder (for example `lib/rs-edge-driver` or `edge-test-rs`):
+The Rust driver library and every Rust driver use Rust 1.99, the version the driver images are built with. Run these checks from the project folder, for example `lib/rs-edge-driver` or `edge-test-rs`:
 
 ```sh
 cargo fmt --check
@@ -94,9 +94,9 @@ cargo clippy --all-targets --locked -- -D warnings
 cargo test --locked
 ```
 
-Two drivers have integration tests that need more than Rust:
+The integration tests of two drivers need more than Rust:
 
-- `edge-mqtt` runs some tests against a real mosquitto broker. They need `mosquitto`, `mosquitto_passwd` and `openssl` on your `PATH`, and the scan tests also need mosquitto's dynamic security plugin, which the Debian and Ubuntu packages include. Without them the tests are skipped. Set `EDGE_MQTT_MOSQUITTO=1`, as CI does, to make them fail instead of skip.
+- `edge-mqtt` runs some tests against a real mosquitto broker. These tests need `mosquitto`, `mosquitto_passwd` and `openssl` on your `PATH`. The scan tests also need mosquitto's dynamic security plugin, which the Debian and Ubuntu packages include. Without these tools the tests are skipped. Set `EDGE_MQTT_MOSQUITTO=1`, as CI does, to make them fail instead of skip.
 - `edge-opcua` runs its integration tests against a node-opcua server from the `acs-edge` dependencies, and only when `EDGE_OPCUA_SERVER_TESTS` is set:
 
   ```sh
@@ -122,7 +122,7 @@ Tests tagged `:acs_local` need a running ACS test cluster and are excluded by de
 
 ## Java
 
-The Keycloak extension in `acs-keycloak-spi` has unit tests and Testcontainers integration tests. No CI workflow runs them. The extension builds against the Java libraries in `lib/`, so `make -C lib` first installs them into the local Maven repository in `lib/mvn`. The Maven settings in [the Makefile reference](../../mk/README.md#settings) apply if Java and Maven are not installed under `/usr`.
+The Keycloak extension in `acs-keycloak-spi` has unit tests and Testcontainers integration tests, but no CI workflow runs them. The extension builds against the Java libraries in `lib/`, so `make -C lib` first installs those libraries into the local Maven repository in `lib/mvn`. If Java and Maven are not installed under `/usr`, the Maven settings in [the Makefile reference](../../mk/README.md#settings) apply.
 
 ```sh
 make -C lib
@@ -141,31 +141,31 @@ mvn -B verify    # unit and integration tests, needs Docker
 
 ## Driver end-to-end tests
 
-Three workflows test the Edge Agent and the drivers together. They need several drivers built and extra services, so they usually run only in CI, on your pull request. To run one locally, follow the setup steps in its workflow file:
+The workflows below test the Edge Agent and the drivers together. These workflows need several drivers built and extra services, so they usually run only in CI, on your pull request. To run one locally, follow the setup steps in its workflow file.
 
-- `split-driver-golden.yaml` builds each Rust driver that replaced a connection built into older Edge Agents, runs the golden-output harness in `acs-edge/tests/golden` against it, and checks that its Sparkplug output matches the recorded output of the old connection.
+- `split-driver-golden.yaml` builds each Rust driver that replaced a connection built into older Edge Agents and runs the golden-output harness in `acs-edge/tests/golden` against the driver. The harness checks that the driver's Sparkplug output matches the recorded output of the old connection.
 - `scout-e2e.yaml` runs the Edge Scout end-to-end test (`acs-edge/tests/scout/e2e.test.ts`) with the Edge Agent, mosquitto, a node-opcua server and several drivers. The test is skipped unless `SCOUT_E2E=1` is set.
 - `edge-opcua.yaml` runs the OPC UA driver's integration tests against a node-opcua server.
 
 ### Golden-output harness and the move tests
 
-Version 7 removed the Edge Agent's built-in REST, MQTT, OPC UA and UDP connections and moved each connection to a driver (`edge-rest`, `edge-mqtt`, `edge-opcua` or `edge-udp`). The [golden-output harness](../../acs-edge/tests/golden/README.md) in `acs-edge/tests/golden` shows that each of these drivers makes the Edge Agent publish the same Sparkplug output as the built-in connection it replaced. The built-in code is gone, so the harness compares against runs of the built-in connections that were recorded before it was removed and are committed in `acs-edge/tests/golden/recorded/`. The harness README says what to do now that those runs cannot be recorded again.
+Version 7 removed the Edge Agent's built-in REST, MQTT, OPC UA and UDP connections and moved each connection to a driver (`edge-rest`, `edge-mqtt`, `edge-opcua` or `edge-udp`). The [golden-output harness](../../acs-edge/tests/golden/README.md) in `acs-edge/tests/golden` shows that each of these drivers makes the Edge Agent publish the same Sparkplug output as the built-in connection it replaced. The built-in code is gone, so the harness compares against recorded runs of the built-in connections. The runs were recorded before the built-in code was removed and are committed in `acs-edge/tests/golden/recorded/`. The harness README says what to do now that those runs cannot be recorded again.
 
-Run the harness when you change the Edge Agent or one of those four drivers. A new driver for another protocol has nothing recorded to compare with, so it does not need the harness. From `acs-edge`, after `npm install --save=false --install-links` there and `npm ci` in `lib/js-edge-driver`, run:
+Run the harness when you change the Edge Agent or one of those four drivers. A new driver for another protocol has nothing recorded to compare with, so it does not need the harness. To run the harness, run `npm install --save=false --install-links` in `acs-edge` and `npm ci` in `lib/js-edge-driver`, then run this from `acs-edge`:
 
 ```sh
 npx jest tests/golden
 ```
 
-Without `GOLDEN_DRIVER` set, this runs only the REST cases, against the reference REST driver. The harness README explains how to run it against a built driver.
+If `GOLDEN_DRIVER` is not set, the harness runs only the REST cases, against the reference REST driver. The harness README explains how to run the harness against a built driver.
 
-The move tests in `acs-service-setup/test/` (`rest-move.test.js`, `mqtt-move.test.js`, `udp-move.test.js` and `opcua-move.test.js`) check that service-setup's move turns the site in each folder's `site.json` into exactly the connections in its `moved.json`. The golden harness replays those moved connections through the drivers, so between them the two show that a moved site publishes what it did before. They run with the rest of the service-setup tests (`npm test` in `acs-service-setup`).
+The move tests in `acs-service-setup/test/` (`rest-move.test.js`, `mqtt-move.test.js`, `udp-move.test.js` and `opcua-move.test.js`) check that service-setup's move turns the site in each folder's `site.json` into exactly the connections in its `moved.json`. The golden harness replays those moved connections through the drivers, so together the move tests and the harness show that a moved site publishes what it did before. The move tests run with the rest of the service-setup tests (`npm test` in `acs-service-setup`).
 
 ### Cluster test rig
 
-The [cluster test rig](../../acs-edge/tests/rig/README.md) in `acs-edge/tests/rig` tests the same move on a development cluster. It runs mock OPC UA, HTTP, MQTT and UDP devices, puts Edge Agent connections that read them onto the cluster through ConfigDB, records what the Edge Agents publish, and compares two recordings, such as one from before an upgrade and one from after. The loader and the remover only print what they would do until you add `--yes`. The [runbook](../../acs-edge/tests/rig/RUNBOOK.md) describes how the version 7 upgrade was tested with it.
+The [cluster test rig](../../acs-edge/tests/rig/README.md) in `acs-edge/tests/rig` tests the same move on a development cluster. The rig runs mock OPC UA, HTTP, MQTT and UDP devices and puts Edge Agent connections that read them onto the cluster through ConfigDB. The rig then records what the Edge Agents publish and compares two recordings, such as one from before an upgrade and one from after. The rig's loader and remover only print what they would do until you add `--yes`. The [runbook](../../acs-edge/tests/rig/RUNBOOK.md) describes how the version 7 upgrade was tested with the rig.
 
-A rig made from a site's real connection configs names real hosts, topics and devices, so keep those configs, the rig and its recordings outside the repository. Only the made-up examples in `acs-edge/tests/rig/examples/` belong in it. CI does not run the rig, but `acs-edge-tests.yaml` type-checks it.
+A rig made from a site's real connection configs names real hosts, topics and devices, so keep those configs, the rig and its recordings outside the repository. Only the made-up examples in `acs-edge/tests/rig/examples/` belong in the repository. CI does not run the rig, but `acs-edge-tests.yaml` type-checks the rig's code.
 
 ## Documentation
 
@@ -179,11 +179,11 @@ lychee --offline --include-fragments --hidden --extensions md \
   -- .
 ```
 
-`--offline` checks only links to files in the repository and the anchors in them. A weekly run of the same workflow also checks external links. URL patterns that are never checked, such as `example.com` placeholders, are in `.lycheeignore`.
+`--offline` checks only links to files in the repository and the anchors in them. A weekly run of the same workflow also checks external links. `.lycheeignore` lists the URL patterns that are never checked, such as `example.com` placeholders.
 
 ## CI workflows
 
-Every workflow below runs on pull requests, and `docs.yaml` also runs once a week. Most run only when the pull request changes the paths listed. Only `lint` is a required check, so check the results of the others yourself before you ask for a review.
+Every workflow below runs on pull requests, and `docs.yaml` also runs once a week. Most workflows run only when the pull request changes the paths listed. Only `lint` is a required check, so check the results of the others yourself before you ask for a review.
 
 | Workflow | Pull requests into | Runs when these change | What it runs |
 |---|---|---|---|
@@ -210,7 +210,7 @@ Every workflow below runs on pull requests, and `docs.yaml` also runs once a wee
 
 Each workflow also runs when its own file changes. The workflow files in [`.github/workflows`](../../.github/workflows) hold the exact path lists.
 
-Three more workflows build and publish releases and do not run on pull requests: `release.yaml`, `publish.yml` and `js-lib.yaml`. [Making a release](releasing.md) describes them.
+`release.yaml`, `publish.yml` and `js-lib.yaml` build and publish releases and do not run on pull requests. [Making a release](releasing.md) describes these workflows.
 
 ## Where to go next
 

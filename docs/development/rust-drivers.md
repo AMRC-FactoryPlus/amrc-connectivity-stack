@@ -1,18 +1,18 @@
 # Writing a Rust driver
 
-This page takes a new Rust driver from an empty directory to an image
-that an Edge Agent can deploy. It is for developers who have chosen
-Rust for a driver. [Writing a driver](writing-a-driver.md) explains
+Take a new Rust driver from an empty directory to an image that an
+Edge Agent can deploy. If you have not chosen a language yet, read
+[Writing a driver](writing-a-driver.md) first, because it explains
 what a driver does and compares the JavaScript, Python and Rust
-libraries, so read it first if you have not chosen a language yet.
+libraries.
 
 A driver is a small container that runs beside the Edge Agent in the
-same pod and talks to it over the agent's own MQTT broker
-([Edge Agent and drivers](../concepts/edge-agent-and-drivers.md)). The
-protocol between them is the
-[Edge Agent driver protocol](../reference/edge-driver-protocol.md),
-and [`lib/rs-edge-driver`](../../lib/rs-edge-driver/README.md)
-implements it for Rust, so a driver only has to talk to its device.
+same pod and talks to the agent over the agent's own MQTT broker
+([Edge Agent and drivers](../concepts/edge-agent-and-drivers.md)).
+The driver and the agent talk the
+[Edge Agent driver protocol](../reference/edge-driver-protocol.md).
+[`lib/rs-edge-driver`](../../lib/rs-edge-driver/README.md) implements
+the protocol for Rust, so a driver only has to talk to its device.
 
 The steps below use a driver called `edge-foo` as the example. Replace
 `foo` and `Foo` with your protocol's name.
@@ -60,29 +60,31 @@ strip = true
 
 `serde_json` is needed because `Handler::create` receives the
 connection's configuration as a `serde_json::Value`. Write the
-handler as the library's README describes.
+handler as the library's README describes. The README documents
+the handler trait, writes, parallel polls and the driver's options.
 
 [`edge-test-rs`](../../edge-test-rs/README.md) is the reference
-driver: copy its layout rather than the library's
-`examples/test_driver.rs`, which is a smaller sketch and does not
-match the JS test driver. In `edge-test-rs`, `main.rs` only sets up
-logging and runs the driver, and the rest sits in a `src/lib.rs` crate
-with one module for address parsing (with unit tests), one for the
-device and one for the `Handler`. A `lib.rs` is what lets the files in
-`tests/` reach the handler. Its `tests/driver.rs` runs the whole
-driver against the fake Edge Agent in
-`lib/rs-edge-driver/tests/common/`, loaded with a `#[path]` module,
-which needs `rumqttc` and tokio's `full` features as
-dev-dependencies.
+driver, so copy its layout rather than the library's
+`examples/test_driver.rs`. The example is a smaller sketch and does
+not match the JS test driver.
 
-Commit `Cargo.lock`. The Dockerfile and CI both build with `--locked`,
-so a missing or stale lock file fails the build rather than picking
-new dependency versions silently.
+In `edge-test-rs`, `main.rs` only sets up logging and runs the driver.
+The rest sits in a `src/lib.rs` crate with one module for address
+parsing (with unit tests), one for the device and one for the
+`Handler`. The `lib.rs` crate lets the files in `tests/` reach the
+handler. `tests/driver.rs` in `edge-test-rs` runs the whole driver
+against the fake Edge Agent in `lib/rs-edge-driver/tests/common/`. The
+test loads the fake Edge Agent with a `#[path]` module, which needs
+`rumqttc` and tokio's `full` features as dev-dependencies.
 
-If the driver should report its version, read it at compile time with
-`option_env!("GIT_VERSION")`. The image build sets it from the
-`revision` build argument, in the same way the JS drivers get
-`lib/git-version.js`.
+The Dockerfile and CI both build with `--locked`, so a missing or
+stale lock file fails the build instead of silently picking new
+dependency versions. Commit `Cargo.lock`.
+
+If the driver should report its version, read the version at compile
+time with `option_env!("GIT_VERSION")`. The image build sets
+`GIT_VERSION` from the `revision` build argument, in the same way the
+JS drivers get `lib/git-version.js`.
 
 The `Makefile` gives the driver the same `make build` as the other
 services:
@@ -104,9 +106,9 @@ device from the Admin UI and pick addresses instead of typing them. Set
 `Handler::scouter`. [Edge Scout for driver authors](edge-scout-for-drivers.md)
 explains the rules for items and has a complete example, and
 [`edge-test-rs/src/scout.rs`](../../edge-test-rs/src/scout.rs) is the
-smallest real scouter. A driver that leaves `SCOUTS` false answers
-every scan with the `UNSUPPORTED` code, and the Admin UI tells the
-operator that the driver can't list its addresses.
+smallest real scouter. If a driver leaves `SCOUTS` false, the driver
+answers every scan with the `UNSUPPORTED` code, and the Admin UI tells
+the operator that the driver can't list its addresses.
 
 Give the driver definition a `scout` key as well (step 5).
 
@@ -114,18 +116,18 @@ Give the driver definition a `scout` key as well (step 5).
 
 Copy `lib/rs-edge-driver/driver-template/Dockerfile` and
 `.dockerignore` into the driver's directory and leave them unchanged.
-What the Dockerfile does:
+The template Dockerfile:
 
-- It builds with the official `rust` image, then copies only the
-  binary into `gcr.io/distroless/cc-debian13:debug-nonroot`, so the
-  image holds glibc, CA certificates, a busybox shell and the driver,
-  and runs as the non-root user 65532.
-- It builds the dependencies against a stub `main.rs` first, so a
-  change to the driver's own code rebuilds only the driver crate and
-  not every dependency.
-- It reads the library from the extra build context `lib`, which both
-  `publish.yml` and `mk/acs.docker.mk` pass, so the driver's
-  `../lib/rs-edge-driver` path resolves inside the build.
+- builds with the official `rust` image, then copies only the binary
+  into `gcr.io/distroless/cc-debian13:debug-nonroot`, so the image
+  holds glibc, CA certificates, a busybox shell and the driver, and
+  runs as the non-root user 65532.
+- builds the dependencies against a stub `main.rs` first, so a change
+  to the driver's own code rebuilds only the driver crate and not
+  every dependency.
+- reads the library from the extra build context `lib`, so the
+  driver's `../lib/rs-edge-driver` path resolves inside the build.
+  Both `publish.yml` and `mk/acs.docker.mk` pass that build context.
 
 The shell in the runtime image is there for the edge-agent chart,
 whose startup probe runs `sh -c true` in every driver container. An
@@ -145,27 +147,28 @@ template and every copy pin the same Rust version as the CI workflow
 
 `.github/workflows/rust.yaml` runs `cargo fmt --check`,
 `cargo clippy --all-targets --locked -- -D warnings` and
-`cargo test --locked` on pull requests that touch Rust code. Run the
-same three commands in the driver's directory before you open a pull
-request. It finds every directory in the
-repository with a `Cargo.toml` checked in, so a new driver is checked
-without any change to the workflow.
+`cargo test --locked` on pull requests that touch Rust code. The
+workflow finds every directory in the repository with a `Cargo.toml`
+checked in, so a new driver is checked without any change to the
+workflow. Run the same three commands in the driver's directory
+before you open a pull request. [Testing](testing.md) lists the CI
+workflows that check drivers.
 
 The workflow pins the Rust version in `RUSTUP_TOOLCHAIN`, and the
 Dockerfiles pin the same version in `rust_version`. Change both
 together, so that the code CI passes is the code the images build.
 
 A driver that replaces a built-in Edge Agent connection must also give
-the same Sparkplug output as the built-in, which the golden-output
-harness in `acs-edge/tests/golden` checks.
+the same Sparkplug output as the built-in. The golden-output harness
+in `acs-edge/tests/golden` checks that output.
 `.github/workflows/split-driver-golden.yaml` builds each such driver
 and runs the harness against it. Add the driver's directory and the
-protocol of the fixtures it replaces to its matrix, and the directory
-to its `paths`.
+protocol of the fixtures it replaces to the workflow's matrix, and add
+the directory to the workflow's `paths`.
 
 ## 4. Publishing the image
 
-Images are built and pushed by `.github/workflows/publish.yml` when an
+`.github/workflows/publish.yml` builds and pushes the images when an
 ACS release is published. Add `edge-foo` to all three service lists
 for the Edge Agent and drivers: `build-arm-js-amd64`,
 `build-arm-js-arm64` and `build-arm-js-merge`. The first two build the
@@ -189,7 +192,7 @@ definition in the ConfigDB, which service setup loads from
 
 1. Give the driver a UUID in the `Driver` group of
    `acs-service-setup/lib/uuids.js`.
-2. Add it to the `Edge.Class.Driver` list near the top of `edge.yaml`
+2. Add the driver to the `Edge.Class.Driver` list near the top of `edge.yaml`
    with a display name: `!u ACS.Driver.Foo: { name: "Foo" }`.
 3. Add its definition under the `Edge.App.DriverDef` configs, with
    `polled`, the `presentation` text for the address and path fields,
@@ -199,9 +202,10 @@ definition in the ConfigDB, which service setup loads from
    `presentation` and `scout` keys.
 4. If the driver scans, add a `scout` key with a `title`, an
    `address_form` and an `options` schema listing only the options the
-   scouter reads. If it never will, `scout: false` hides the Addresses
-   panel. See
-   [the driver definition](edge-scout-for-drivers.md#the-driver-definition).
+   scouter reads, as
+   [the driver definition](edge-scout-for-drivers.md#the-driver-definition)
+   section of the Edge Scout guide describes. If the driver will never
+   scan, `scout: false` hides the Addresses panel.
 
 Set `hidden: true` until the image has been published in a release,
 so the Admin UI does not offer a driver whose image does not exist yet.
@@ -212,8 +216,8 @@ so the Admin UI does not offer a driver whose image does not exist yet.
 has a list of short image names under `image`, such as `modbus` for
 `edge-modbus`. A connection deployed by hand through the chart's
 `drivers` value can use the short name. Connections made in the Admin
-UI use the driver definition's `image` instead, so this step is only
-needed if people will write chart values by hand:
+UI use the driver definition's `image` instead, so you need this step
+only if people will write chart values by hand:
 
 ```yaml
 image:
@@ -226,7 +230,7 @@ image:
 Drivers in this repository depend on `lib/rs-edge-driver` by path, as
 above, so they always build against the library in the same commit.
 
-A driver kept in another repository depends on it by git. Pin a
+A driver kept in another repository depends on the library by git. Pin a
 release tag, not a branch, so the driver only changes when you choose
 to move it:
 
@@ -242,24 +246,17 @@ is needed.
 > exists, pin a commit instead, with `rev = "<commit SHA>"` in place
 > of `tag`.
 
-Library releases are tagged `rs/edge-driver/vX.Y.Z`, after the
-`js/edge-driver/vX.Y.Z` tags of the JS library, where `X.Y.Z` is the
-`version` in the library's `Cargo.toml`. To make one:
+Library releases are tagged `rs/edge-driver/vX.Y.Z`, where `X.Y.Z` is
+the `version` in the library's `Cargo.toml`. The tags follow the
+pattern of the `js/edge-driver/vX.Y.Z` tags of the JS library. To make
+a library release:
 
 1. Bump `version` in `lib/rs-edge-driver/Cargo.toml` in a pull
    request. While the version is below 1.0, bump the minor version for
    a change that breaks existing drivers and the patch version for
    anything else.
-2. Once it is merged into `dev`, tag that merge commit
+2. Once the pull request is merged into `dev`, tag that merge commit
    `rs/edge-driver/vX.Y.Z` and push the tag.
 
 Nothing is published to crates.io, and `release.yaml` does nothing for
-an `rs/` tag, so a GitHub release for it is optional.
-
-## Next steps
-
-- [Edge Scout for driver authors](edge-scout-for-drivers.md) covers Edge
-  Scout in full.
-- [`lib/rs-edge-driver`](../../lib/rs-edge-driver/README.md) documents
-  the handler trait, writes, parallel polls and the driver's options.
-- [Testing](testing.md) lists the CI workflows that check drivers.
+an `rs/` tag, so a GitHub release for the tag is optional.

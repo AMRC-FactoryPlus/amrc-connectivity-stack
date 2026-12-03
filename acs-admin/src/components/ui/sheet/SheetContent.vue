@@ -54,9 +54,9 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
       <slot />
 
       <DialogClose
-        class="absolute right-4 top-4 rounded-sm opacity-70 ring-offset-white transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-slate-950 focus:ring-offset-2 disabled:pointer-events-none data-[state=open]:bg-slate-100 dark:ring-offset-slate-950 dark:focus:ring-slate-300 dark:data-[state=open]:bg-slate-800"
+        class="absolute right-4 top-4 rounded-sm opacity-70 ring-offset-white transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-slate-950 focus:ring-offset-2 disabled:pointer-events-none data-[state=open]:bg-slate-100 dark:ring-offset-graphite-950 dark:focus:ring-graphite-300 dark:data-[state=open]:bg-slate-800"
       >
-        <X class="w-4 h-4 text-slate-500 dark:text-slate-400" />
+        <X class="w-4 h-4 text-slate-500 dark:text-graphite-400" />
       </DialogClose>
     </DialogContent>
   </DialogPortal>

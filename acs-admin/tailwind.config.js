@@ -51,7 +51,25 @@ module.exports = {
   			md: 'calc(var(--radius) - 2px)',
   			sm: 'calc(var(--radius) - 4px)'
   		},
-  		colors: {}
+  		colors: {
+  			/* Dark mode's greys, after Grafana's dark theme: near neutral,
+  			 * with only a trace of blue, where Tailwind's slate is clearly
+  			 * blue. 950 is the page, 900 a panel, 800 a border or a hover,
+  			 * 200 body text and 400 quieter text. Light mode keeps slate. */
+  			graphite: {
+  				50: '#f0f0f4',
+  				100: '#dcdce4',
+  				200: '#ccccdc',
+  				300: '#b0b1bf',
+  				400: '#8e8e9e',
+  				500: '#6c6d78',
+  				600: '#4a4c54',
+  				700: '#34363c',
+  				800: '#26282e',
+  				900: '#181b1f',
+  				950: '#111217',
+  			},
+  		}
   	}
   },
   plugins: [animate, require("tailwindcss-animate"), container_queries],

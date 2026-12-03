@@ -18,6 +18,9 @@ export const useLayoutStore = defineStore('layout', {
   state: () => {
     return {
       fullscreen: false,
+      /* light or dark, from the button in the rail or the address
+       * (lib/display-query.js). The address wins. */
+      theme: 'light',
       ready: true,
       /* The rail area whose panel shows, and whether the panel is open. */
       area: null,
@@ -26,10 +29,11 @@ export const useLayoutStore = defineStore('layout', {
       panel_width: PANEL_WIDTH,
     }
   },
-  /* The panel's open state and width last across reloads. */
+  /* The panel's open state and width, and the theme, last across
+   * reloads. */
   persist: {
     enabled: true,
-    strategies: [{ storage: localStorage, paths: ['panel', 'panel_width'] }],
+    strategies: [{ storage: localStorage, paths: ['panel', 'panel_width', 'theme'] }],
   },
   actions: {
     toggleFullscreen (state = null) {

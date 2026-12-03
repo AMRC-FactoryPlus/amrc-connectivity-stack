@@ -56,10 +56,10 @@
         <!-- Speech Bubble -->
         <Transition name="speech">
           <div v-if="robotBeep"
-               class="absolute z-10 left-1/2 top-[32%] transform -translate-x-1/2 bg-white dark:bg-slate-800 px-4 py-2 rounded-lg shadow-md border border-slate-200 dark:border-slate-700">
+               class="absolute z-10 left-1/2 top-[32%] transform -translate-x-1/2 bg-white dark:bg-graphite-800 px-4 py-2 rounded-lg shadow-md border border-slate-200 dark:border-graphite-700">
             <div class="text-sm font-medium">{{ robotBeep }}</div>
             <!-- Speech bubble triangle -->
-            <div class="absolute bottom-0 left-1/2 transform -translate-x-1/2 translate-y-1/2 rotate-45 w-2 h-2 bg-white dark:bg-slate-800 border-r border-b border-slate-200 dark:border-slate-700"></div>
+            <div class="absolute bottom-0 left-1/2 transform -translate-x-1/2 translate-y-1/2 rotate-45 w-2 h-2 bg-white dark:bg-graphite-800 border-r border-b border-slate-200 dark:border-graphite-700"></div>
           </div>
         </Transition>
         <EmptyState

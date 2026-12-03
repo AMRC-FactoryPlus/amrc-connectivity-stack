@@ -3,52 +3,51 @@
   -->
 
 <!-- The stream beside the table: each update i3X sends, newest first,
-     with the values it changed. With a device picked, it shows only
-     that device, and its current values above. -->
+     with the values it changed. A device's name opens it in Explorer,
+     the bolt in the header turns its rows' green highlight off and on,
+     and the eye beside it hides the stream. The table's edge flash
+     stays either way. -->
 <template>
-  <aside aria-label="Live stream" class="flex min-w-0 flex-col overflow-hidden rounded-lg border bg-white">
-    <div class="flex flex-col gap-2.5 border-b px-4 py-3">
-      <h3 class="text-base font-semibold">Live stream</h3>
-      <div v-if="device" class="flex flex-wrap items-center gap-2 text-sm text-slate-600">
-        <span class="inline-flex h-7 items-center gap-1 rounded-full bg-slate-900 pl-3 pr-1 font-semibold text-white">
-          {{ device.name }}
-          <button type="button" class="inline-flex size-5 items-center justify-center rounded-full text-slate-300 hover:bg-slate-700"
-              aria-label="Show all devices" @click="$emit('select', null)">
-            <i class="fa-solid fa-xmark text-[10px]" aria-hidden="true"></i>
+  <aside aria-label="Live stream" class="flex min-w-0 flex-col overflow-hidden rounded-lg border bg-white dark:border-graphite-800 dark:bg-graphite-900 dark:text-graphite-100">
+    <div class="border-b px-4 py-3 dark:border-graphite-800">
+      <div class="flex items-center justify-between gap-2">
+        <h3 class="text-base font-semibold">Live stream</h3>
+        <div class="-my-1 -mr-1.5 flex items-center gap-0.5">
+          <button type="button" :aria-pressed="flashes" :aria-label="flashes ? 'Turn row highlights off' : 'Turn row highlights on'"
+              :title="flashes ? 'Turn row highlights off' : 'Turn row highlights on'"
+              class="inline-flex size-8 items-center justify-center rounded-md transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950 dark:hover:bg-graphite-800"
+              :class="flashes ? 'text-slate-700 dark:text-graphite-200' : 'text-slate-400 dark:text-graphite-500'"
+              @click="$emit('flashes', !flashes)">
+            <!-- The icon kit has no crossed-out bolt, so off draws the line. -->
+            <span class="relative inline-flex" aria-hidden="true">
+              <i class="fa-solid fa-bolt"></i>
+              <span v-if="!flashes" class="absolute left-1/2 top-1/2 h-[1.5px] w-[1.15rem] -translate-x-1/2 -translate-y-1/2 rotate-45 rounded-full bg-current ring-2 ring-white dark:ring-graphite-900"></span>
+            </span>
           </button>
-        </span>
-        <RouterLink :to="device.explorer" class="ml-auto text-xs font-medium text-slate-700 underline">
-          Open in Explorer
-        </RouterLink>
+          <button type="button" aria-label="Hide stream" title="Hide stream"
+              class="inline-flex size-8 items-center justify-center rounded-md text-slate-700 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950 dark:text-graphite-200 dark:hover:bg-graphite-800"
+              @click="$emit('hide')">
+            <i class="fa-solid fa-eye-slash" aria-hidden="true"></i>
+          </button>
+        </div>
       </div>
     </div>
 
-    <div v-if="device" class="max-h-64 overflow-y-auto border-b bg-slate-50 px-4 py-3">
-      <h4 class="mb-2 text-xs font-semibold text-slate-500">Current values</h4>
-      <dl v-if="points.length" class="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1.5 text-xs">
-        <template v-for="p in points" :key="p.id">
-          <dt class="truncate font-mono text-slate-700" :title="p.name">{{ p.name }}</dt>
-          <dd class="text-right font-mono font-medium" :class="p.quality === 'Bad' ? 'text-red-700' : ''">{{ p.value }}</dd>
-        </template>
-      </dl>
-      <p v-else class="text-xs text-slate-500">No values yet.</p>
-    </div>
-
     <ol class="min-h-0 flex-1 overflow-y-auto">
-      <li v-for="e in events" :key="e.key" class="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-2.5 border-b border-slate-100 px-4 py-2"
-          :class="{ arrived: e.fresh }">
-        <time class="pt-px font-mono text-xs text-slate-500">{{ e.time }}</time>
+      <li v-for="e in events" :key="e.key" class="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-2.5 border-b border-slate-100 px-4 py-2 dark:border-graphite-800"
+          :class="{ arrived: flashes && e.fresh }">
+        <time class="pt-px font-mono text-xs text-slate-500 dark:text-graphite-400">{{ e.time }}</time>
         <div class="min-w-0">
-          <div class="truncate text-sm font-semibold">{{ e.device }}</div>
+          <RouterLink :to="e.explorer" class="block truncate text-sm font-semibold hover:underline">{{ e.device }}</RouterLink>
           <div v-for="p in e.points" :key="p.id" class="flex justify-between gap-3 font-mono text-xs">
-            <span class="truncate text-slate-600" :title="p.name">{{ p.name }}</span>
-            <span class="shrink-0 font-medium" :class="p.quality === 'Bad' ? 'text-red-700' : ''">{{ p.value }}</span>
+            <span class="truncate text-slate-600 dark:text-graphite-400" :title="p.name">{{ p.name }}</span>
+            <span class="shrink-0 font-medium" :class="p.quality === 'Bad' ? 'text-red-700 dark:text-red-400' : ''">{{ p.value }}</span>
           </div>
           <div v-if="e.more" class="text-xs text-slate-500">and {{ e.more }} more</div>
         </div>
       </li>
       <li v-if="!events.length" class="px-4 py-6 text-center text-sm text-slate-500">
-        {{ device ? `No updates from ${device.name} since you opened this page.` : 'Waiting for updates.' }}
+        Waiting for updates.
       </li>
     </ol>
   </aside>
@@ -59,16 +58,14 @@ export default {
   name: 'ActivityStream',
 
   props: {
-    /* The picked device's row, or null for all devices. */
-    device: { type: Object, default: null },
-    /* Its current values: [{ id, name, value, quality }]. */
-    points: { type: Array, default: () => [] },
-    /* [{ key, time, fresh, device, points: [{ id, name, value, quality }], more }]
+    /* [{ key, time, fresh, device, explorer, points: [{ id, name, value, quality }], more }]
      * `fresh` updates flash green as they come in. */
     events: { type: Array, required: true },
+    /* Whether new updates' rows light up green. */
+    flashes: { type: Boolean, default: true },
   },
 
-  emits: ['select'],
+  emits: ['flashes', 'hide'],
 }
 </script>
 
@@ -79,6 +76,17 @@ export default {
 
 @keyframes arrived {
   from { background-color: rgb(220 252 231); }
+  to { background-color: transparent; }
+}
+
+/* Scoped, so .arrived gets this component's attribute and .dark is
+ * the page's, from App.vue. */
+.dark .arrived {
+  animation-name: arrived-dark;
+}
+
+@keyframes arrived-dark {
+  from { background-color: rgb(34 197 94 / 0.3); }
   to { background-color: transparent; }
 }
 

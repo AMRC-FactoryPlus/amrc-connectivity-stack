@@ -4,13 +4,13 @@
 
 <!-- The table view of Live Activity: one row per device, for scanning
      many at once. The columns have fixed widths, so they hold still as
-     the numbers change length. Picking a device filters the stream beside it. The
+     the numbers change length. A device's name opens it in Explorer. The
      page calls flash() on each update, which marks the row's edge. -->
 <template>
-  <div class="overflow-x-auto rounded-lg border bg-white">
+  <div class="overflow-x-auto rounded-lg border bg-white dark:border-graphite-800 dark:bg-graphite-900">
     <table class="w-full table-fixed border-collapse text-sm">
       <thead>
-        <tr class="border-b bg-slate-50 text-left text-xs font-semibold text-slate-500">
+        <tr class="border-b bg-slate-50 text-left text-xs font-semibold text-slate-500 dark:border-graphite-800 dark:bg-graphite-800/50 dark:text-graphite-400">
           <th scope="col" class="w-24 px-3.5 py-2.5">Status</th>
           <th scope="col" class="px-3.5 py-2.5">Device</th>
           <th scope="col" class="hidden w-52 px-3.5 py-2.5 lg:table-cell">Updates, last 10 min</th>
@@ -21,15 +21,13 @@
       </thead>
       <tbody>
         <tr v-for="row in rows" :key="row.uuid" :ref="el => flasher.set(row.uuid, el)"
-            class="border-b border-slate-100 transition-[box-shadow] duration-700 ease-out last:border-0"
-            :class="row.uuid === selected ? 'bg-slate-100' : 'hover:bg-slate-50'">
+            class="border-b border-slate-100 transition-[box-shadow] duration-700 ease-out last:border-0 hover:bg-slate-50 dark:border-graphite-800 dark:hover:bg-graphite-800/50">
           <td class="px-3.5 py-2.5"><StatusDot :status="row.status" :still="paused"/></td>
           <td class="max-w-0 px-3.5 py-2">
-            <button type="button" class="block w-full text-left" :aria-pressed="row.uuid === selected"
-                @click="$emit('select', row.uuid === selected ? null : row.uuid)">
-              <span class="block truncate font-semibold hover:underline">{{ row.name }}</span>
-              <span class="mt-0.5 block truncate text-xs text-slate-500">{{ row.location }}</span>
-            </button>
+            <RouterLink :to="row.explorer" class="group block" :title="`Open ${row.name} in Explorer`">
+              <span class="block truncate font-semibold group-hover:underline dark:text-graphite-100">{{ row.name }}</span>
+              <span class="mt-0.5 block truncate text-xs text-slate-500 dark:text-graphite-400">{{ row.location }}</span>
+            </RouterLink>
           </td>
           <td class="hidden px-3.5 py-2.5 lg:table-cell">
             <div class="flex h-5 w-40 items-end gap-px" role="img" aria-label="Updates every 30 seconds over the last 10 minutes">
@@ -38,12 +36,12 @@
             </div>
           </td>
           <td class="px-3.5 py-2.5 text-right tabular-nums" :title="`${row.count} ${row.count === 1 ? 'update' : 'updates'} since you opened this page`">
-            {{ row.count_text }}
+            <span class="dark:text-graphite-200">{{ row.count_text }}</span>
           </td>
           <td class="px-3.5 py-2.5 text-right tabular-nums">
-            <strong>{{ row.rate_text }}</strong><span class="text-slate-500">/min</span>
+            <strong class="dark:text-white">{{ row.rate_text }}</strong><span class="text-slate-500 dark:text-graphite-400">/min</span>
           </td>
-          <td class="whitespace-nowrap px-3.5 py-2.5 text-right text-xs text-slate-600 tabular-nums">{{ row.ago }}</td>
+          <td class="whitespace-nowrap px-3.5 py-2.5 text-right text-xs text-slate-600 tabular-nums dark:text-graphite-400">{{ row.ago }}</td>
         </tr>
       </tbody>
     </table>
@@ -55,11 +53,11 @@ import StatusDot from './StatusDot.vue'
 import { Flasher } from './flasher.js'
 
 const BAR = {
-  live: 'bg-slate-400',
-  quiet: 'bg-amber-300',
-  stale: 'bg-slate-200',
-  offline: 'bg-red-200',
-  nodata: 'bg-slate-200',
+  live: 'bg-slate-400 dark:bg-graphite-500',
+  quiet: 'bg-amber-300 dark:bg-amber-600',
+  stale: 'bg-slate-200 dark:bg-graphite-700',
+  offline: 'bg-red-200 dark:bg-red-900',
+  nodata: 'bg-slate-200 dark:bg-graphite-700',
 }
 
 export default {
@@ -69,11 +67,8 @@ export default {
 
   props: {
     rows: { type: Array, required: true },
-    selected: { type: String, default: null },
     paused: { type: Boolean, default: false },
   },
-
-  emits: ['select'],
 
   created () {
     this.BAR = BAR

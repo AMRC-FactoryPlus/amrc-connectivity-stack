@@ -23,7 +23,7 @@ const delegatedProps = computed(() => {
 <template>
   <ComboboxSeparator
     v-bind="delegatedProps"
-    :class="cn('-mx-1 h-px bg-slate-200 dark:bg-slate-800', props.class)"
+    :class="cn('-mx-1 h-px bg-slate-200 dark:bg-graphite-800', props.class)"
   >
     <slot />
   </ComboboxSeparator>

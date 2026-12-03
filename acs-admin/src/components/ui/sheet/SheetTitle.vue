@@ -23,7 +23,7 @@ const delegatedProps = computed(() => {
 <template>
   <DialogTitle
     :class="
-      cn('text-lg font-semibold text-slate-950 dark:text-slate-50', props.class)
+      cn('text-lg font-semibold text-slate-950 dark:text-graphite-50', props.class)
     "
     v-bind="delegatedProps"
   >

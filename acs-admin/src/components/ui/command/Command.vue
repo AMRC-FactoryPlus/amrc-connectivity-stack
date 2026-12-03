@@ -44,7 +44,7 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
     v-bind="forwarded"
     :class="
       cn(
-        'flex h-full w-full flex-col overflow-hidden rounded-md bg-white text-slate-950 dark:bg-slate-950 dark:text-slate-50',
+        'flex h-full w-full flex-col overflow-hidden rounded-md bg-white text-slate-950 dark:bg-graphite-950 dark:text-graphite-50',
         props.class
       )
     "

@@ -75,7 +75,7 @@ async function mount (render, check) {
 }
 
 const areas = el => [...el.querySelectorAll('nav button')].map(b => b.getAttribute('aria-label'))
-  .filter(l => !l.startsWith('Account'))
+  .filter(l => !l.startsWith('Account') && !l.endsWith(' mode'))
 const links = el => [...el.querySelectorAll('aside a')].map(a => a.textContent.trim())
 const placeholders = el => el.querySelectorAll('nav [aria-hidden="true"]').length
 
@@ -107,6 +107,19 @@ describe('NavRail', () => {
     access.check = make_checker({ status: Status.Ready, acl: DEVICE_DATA })
     await nextTick()
     expect(areas(el)).toEqual(['Home', 'Data'])
+  })
+})
+
+describe('NavRail theme button', () => {
+  it('switches between light and dark', async () => {
+    const { el, layout } = await mount(() => h(NavRail), make_checker({ status: Status.Ready, acl: [] }))
+    expect(layout.theme).toBe('light')
+    el.querySelector('button[aria-label="Dark mode"]').click()
+    await nextTick()
+    expect(layout.theme).toBe('dark')
+    el.querySelector('button[aria-label="Light mode"]').click()
+    await nextTick()
+    expect(layout.theme).toBe('light')
   })
 })
 

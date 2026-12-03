@@ -5,8 +5,9 @@
 <!-- The icon rail down the left edge: one icon per area of the Admin.
      An area shows only when the user can open something in it
      (lib/access/sections.js). Choosing an area opens its first page,
-     and the panel beside the rail lists the rest. The avatar at the
-     foot opens the account menu: who is signed in, and Log out. -->
+     and the panel beside the rail lists the rest. At the foot, the sun
+     or moon switches between light and dark, and the avatar opens the
+     account menu: who is signed in, and Log out. -->
 <script setup>
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
@@ -28,6 +29,7 @@ const router = useRouter()
 const emit = defineEmits(['logout'])
 
 const areas = computed(() => rail_areas(access.check))
+const dark = computed(() => l.theme === 'dark')
 const loading = computed(() => s.loaded && access.check.status === Status.Loading)
 
 function choose (area) {
@@ -44,7 +46,7 @@ function choose (area) {
 </script>
 
 <template>
-  <nav aria-label="Main" class="flex w-14 shrink-0 flex-col items-center gap-1 border-r bg-white py-3">
+  <nav aria-label="Main" class="flex w-14 shrink-0 flex-col items-center gap-1 border-r bg-white py-3 dark:border-graphite-800 dark:bg-graphite-950">
     <RouterLink to="/" class="mb-3 flex size-8 items-center justify-center" :title="`ACS ${ACS_VERSION}`">
       <img src="/favicon.svg" alt="ACS home" class="size-6">
     </RouterLink>
@@ -55,7 +57,7 @@ function choose (area) {
             :aria-label="area.title"
             :aria-current="l.area === area.key ? 'page' : undefined"
             class="flex size-10 items-center justify-center rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950"
-            :class="l.area === area.key ? 'bg-slate-900 text-white hover:bg-slate-900/90' : 'text-slate-900 hover:bg-slate-100'">
+            :class="l.area === area.key ? 'bg-slate-900 text-white hover:bg-slate-900/90 dark:bg-graphite-700' : 'text-slate-900 hover:bg-slate-100 dark:text-graphite-300 dark:hover:bg-graphite-800'">
           <i :class="`fa-solid fa-${area.icon} fa-fw`"></i>
         </button>
       </TooltipTrigger>
@@ -68,8 +70,17 @@ function choose (area) {
     <div class="mt-auto flex flex-col items-center gap-1">
       <Tooltip>
         <TooltipTrigger as-child>
+          <button type="button" :aria-label="dark ? 'Light mode' : 'Dark mode'" @click="l.theme = dark ? 'light' : 'dark'"
+              class="flex size-10 items-center justify-center rounded-md text-slate-900 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950 dark:text-graphite-300 dark:hover:bg-graphite-800">
+            <i :class="dark ? 'fa-solid fa-sun fa-fw' : 'fa-solid fa-moon fa-fw'"></i>
+          </button>
+        </TooltipTrigger>
+        <TooltipContent side="right">{{ dark ? 'Light mode' : 'Dark mode' }}</TooltipContent>
+      </Tooltip>
+      <Tooltip>
+        <TooltipTrigger as-child>
           <a href="https://factoryplus.app.amrc.co.uk" target="_blank" rel="noopener" aria-label="About Factory+"
-              class="flex size-10 items-center justify-center rounded-md text-slate-900 hover:bg-slate-100">
+              class="flex size-10 items-center justify-center rounded-md text-slate-900 hover:bg-slate-100 dark:text-graphite-300 dark:hover:bg-graphite-800">
             <i class="fa-solid fa-circle-info fa-fw"></i>
           </a>
         </TooltipTrigger>

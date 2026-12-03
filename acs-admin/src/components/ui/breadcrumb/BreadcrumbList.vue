@@ -14,7 +14,7 @@ const props = defineProps({
   <ol
     :class="
       cn(
-        'flex flex-wrap items-center gap-1 break-words text-sm text-slate-500 dark:text-slate-400',
+        'flex flex-wrap items-center gap-1 break-words text-sm text-slate-500 dark:text-graphite-400',
         props.class,
       )
     "

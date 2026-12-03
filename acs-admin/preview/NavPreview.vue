@@ -14,24 +14,24 @@
   -->
 
 <template>
-  <SidebarProvider class="h-svh overflow-hidden bg-white">
+  <SidebarProvider class="h-svh overflow-hidden bg-white dark:bg-graphite-950">
     <NavRail/>
     <NavPanel/>
     <SidebarInset class="min-w-0 overflow-y-auto">
-      <header class="sticky top-0 z-10 flex h-16 shrink-0 items-center justify-between border-b bg-white px-4 lg:px-6">
+      <header class="sticky top-0 z-10 flex h-16 shrink-0 items-center justify-between border-b bg-white px-4 lg:px-6 dark:border-graphite-800 dark:bg-graphite-950 dark:text-graphite-100">
         <div class="flex items-center gap-2">
           <i :class="`fa-solid fa-${$route.params.deviceuuid ? 'microchip' : page?.icon ?? 'house'}`"></i>
           <h3 class="text-lg font-bold tracking-tight">{{ $route.params.deviceuuid ? 'Device' : page?.title ?? 'Home' }}</h3>
         </div>
         <div class="flex items-center gap-1">
-          <div class="mr-2 hidden h-9 w-56 items-center gap-2 rounded-md border bg-white px-3 text-sm text-slate-400 sm:flex">
+          <div class="mr-2 hidden h-9 w-56 items-center gap-2 rounded-md border bg-white px-3 text-sm text-slate-400 sm:flex dark:border-graphite-700 dark:bg-graphite-900">
             <i class="fa-solid fa-magnifying-glass text-xs"></i>
             <span>Search devices</span>
-            <kbd class="ml-auto rounded border bg-slate-50 px-1.5 font-sans text-[11px] text-slate-500">⌘K</kbd>
+            <kbd class="ml-auto rounded border bg-slate-50 px-1.5 font-sans text-[11px] text-slate-500 dark:border-graphite-700 dark:bg-graphite-800 dark:text-graphite-400">⌘K</kbd>
           </div>
           <Button title="Toggle fullscreen" variant="ghost" size="icon"><i class="fa-solid fa-expand"></i></Button>
-          <Badge variant="outline" class="ml-2 gap-1 font-mono font-medium text-slate-700" title="ACS version">
-            <span class="text-slate-400">ACS</span>{{ version }}
+          <Badge variant="outline" class="ml-2 gap-1 font-mono font-medium text-slate-700 dark:border-graphite-700 dark:text-graphite-300" title="ACS version">
+            <span class="text-slate-400 dark:text-graphite-500">ACS</span>{{ version }}
           </Badge>
         </div>
       </header>
@@ -76,6 +76,13 @@ export default {
     return { l: useLayoutStore() }
   },
 
+  /* &theme=dark starts the preview dark, as the Admin's own address
+   * does (lib/display-query.js). */
+  created () {
+    const t = this.$route.query.theme
+    if (t === 'light' || t === 'dark') this.l.theme = t
+  },
+
   computed: {
     version: () => ACS_VERSION.replace(/^\((.*)\)$/, '$1'),
 
@@ -90,6 +97,13 @@ export default {
       immediate: true,
       handler (p) {
         this.l.area = p?.key && p.key !== 'home' ? area_of({ path: p.href }) : 'home'
+      },
+    },
+    /* Light or dark, as App.vue sets it, from the button in the rail. */
+    'l.theme': {
+      immediate: true,
+      handler (t) {
+        document.documentElement.classList.toggle('dark', t === 'dark')
       },
     },
   },

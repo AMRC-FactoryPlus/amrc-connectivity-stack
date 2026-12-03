@@ -21,8 +21,8 @@ const SpB = sparkplug.get("spBv1.0")!;
 export const Limits = {
     /* DDATA per second after / before. Above `rate_warn` it warns and
      * above `rate_fail` it fails. A split driver must not multiply the
-     * broker's load (ACS-45), but the Edge Agent can only group what
-     * arrives together, and ACS-45 measured split OPC UA sending a
+     * broker's load, but the Edge Agent can only group what
+     * arrives together, and a rig run measured split OPC UA sending a
      * little more DDATA than the built-in connection with every value
      * the same, which it reports as a warning. Ungrouped values were
      * hundreds of times more. */

@@ -31,8 +31,8 @@ const cluster = (uuid, name, gateway = null, hosts = []) => ({ uuid, name, repor
 describe('cluster join candidates', () => {
   it('matches each cluster to the gateway the service names', () => {
     const a = first('a', 'c-a')
-    const choices = join_choices([cluster('c-a', 'Tapeline', 'a', ['h1', 'h2'])], [a, me], me)
-    expect(choices).toEqual([{ key: 'c-a', name: 'Tapeline', gateway: a, not_ready: false, hosts: 2 }])
+    const choices = join_choices([cluster('c-a', 'Cell01', 'a', ['h1', 'h2'])], [a, me], me)
+    expect(choices).toEqual([{ key: 'c-a', name: 'Cell01', gateway: a, not_ready: false, hosts: 2 }])
     expect(can_join(choices[0])).toBe(true)
   })
 
@@ -44,18 +44,18 @@ describe('cluster join candidates', () => {
   })
 
   it('treats a cluster whose gateway record has been removed the same way', () => {
-    const [ch] = join_choices([cluster('c-a', 'Tapeline', 'removed')], [me], me)
+    const [ch] = join_choices([cluster('c-a', 'Cell01', 'removed')], [me], me)
     expect(ch.gateway).toBe(null)
     expect(needs_manual('c-a', ch)).toBe(true)
   })
 
   it('cannot join a cluster whose control plane is not in contact', () => {
-    const [ch] = join_choices([cluster('c-a', 'Tapeline', 'a')], [first('a', 'c-a', { online: false }), me], me)
+    const [ch] = join_choices([cluster('c-a', 'Cell01', 'a')], [first('a', 'c-a', { online: false }), me], me)
     expect(can_join(ch)).toBe(false)
   })
 
   it('cannot join a cluster whose control plane has not finished onboarding', () => {
-    const [ch] = join_choices([cluster('c-a', 'Tapeline', 'a')], [first('a', 'c-a', { state: 'onboarding' }), me], me)
+    const [ch] = join_choices([cluster('c-a', 'Cell01', 'a')], [first('a', 'c-a', { state: 'onboarding' }), me], me)
     expect(ch.not_ready).toBe(true)
     expect(can_join(ch)).toBe(false)
   })
@@ -63,14 +63,14 @@ describe('cluster join candidates', () => {
   it('follows a replaced gateway to the one that took over its cluster', () => {
     const old = first('old', 'c-a', { state: 'replaced', online: false, replaced_by: 'new' })
     const fresh = first('new', 'c-a', { replaces: 'old' })
-    const [ch] = join_choices([cluster('c-a', 'Tapeline', 'old')], [old, fresh, me], me)
+    const [ch] = join_choices([cluster('c-a', 'Cell01', 'old')], [old, fresh, me], me)
     expect(ch.gateway).toBe(fresh)
     expect(can_join(ch)).toBe(true)
   })
 
   it('does not offer the cluster this gateway made itself', () => {
     const retry = { ...me, state: 'failed', onboard: { mode: 'create', cluster: { uuid: 'c-me', name_given: 'Mine' } } }
-    expect(join_choices([cluster('c-me', 'Mine', 'me'), cluster('c-a', 'Tapeline', 'a')], [first('a', 'c-a'), retry], retry).map(c => c.key))
+    expect(join_choices([cluster('c-me', 'Mine', 'me'), cluster('c-a', 'Cell01', 'a')], [first('a', 'c-a'), retry], retry).map(c => c.key))
       .toEqual(['c-a'])
   })
 
@@ -105,12 +105,12 @@ describe('cluster join candidates', () => {
 })
 
 describe('the cluster name', () => {
-  const clusters = [cluster('1', 'Tape Line 2'), cluster('2', 'Weld')]
+  const clusters = [cluster('1', 'Cell 01 B'), cluster('2', 'Weld')]
 
   it('compares names the way Factory+ does', () => {
-    expect(cluster_key(' Tape-Line  2 ')).toBe('tape_line_2')
-    expect(cluster_name_taken('tape_line-2', clusters, me)).toBe(true)
-    expect(cluster_name_taken('Tapeline', clusters, me)).toBe(false)
+    expect(cluster_key(' Cell-01  B ')).toBe('cell_01_b')
+    expect(cluster_name_taken('cell_01-B', clusters, me)).toBe(true)
+    expect(cluster_name_taken('Cell01', clusters, me)).toBe(false)
   })
 
   it('does not warn about the name this gateway already gave', () => {
@@ -131,14 +131,14 @@ describe('the cluster name', () => {
 
 describe('validating and sending', () => {
   const a = first('a', 'c-a')
-  const choices = join_choices([cluster('c-a', 'Tapeline', 'a'), cluster('c-x', 'Legacy'), cluster('c-d', 'Down', 'd')],
+  const choices = join_choices([cluster('c-a', 'Cell01', 'a'), cluster('c-x', 'Legacy'), cluster('c-d', 'Down', 'd')],
     [a, first('d', 'c-d', { online: false }), me], me)
   const form = over => ({ ...new_onboard_form(me), ...over })
 
   it('creating a cluster needs only its name', () => {
     expect(validate_onboard(form({ cluster: ' ' }), '', choices, false)).toEqual({ cluster: 'Enter a name for the cluster.' })
-    expect(validate_onboard(form({ cluster: 'Tapeline' }), '', choices, false)).toEqual({})
-    expect(onboard_body(form({ cluster: ' Tapeline ' }), '', choices, false)).toEqual({ mode: 'create', cluster_name: 'Tapeline' })
+    expect(validate_onboard(form({ cluster: 'Cell01' }), '', choices, false)).toEqual({})
+    expect(onboard_body(form({ cluster: ' Cell01 ' }), '', choices, false)).toEqual({ mode: 'create', cluster_name: 'Cell01' })
   })
 
   it('a replacement gateway needs nothing but the button', () => {
@@ -148,7 +148,7 @@ describe('validating and sending', () => {
 
   it('never sends a username or a password', () => {
     for (const body of [
-      onboard_body(form({ cluster: 'Tapeline' }), '', choices, false),
+      onboard_body(form({ cluster: 'Cell01' }), '', choices, false),
       onboard_body(form({}), '', choices, true),
       onboard_body(form({ mode: 'join', server: 'c-a' }), '', choices, false),
     ]) {
@@ -176,10 +176,10 @@ describe('validating and sending', () => {
         url: 'Enter the address in the form https://host:6443.',
         token: 'Enter the join token.',
       })
-      const full = form({ mode: 'join', server, url: ' https://10.31.4.9:6443 ' })
+      const full = form({ mode: 'join', server, url: ' https://192.0.2.9:6443 ' })
       expect(validate_onboard(full, 'K10abc::server:xyz', choices, false)).toEqual({})
       expect(onboard_body(full, ' K10abc::server:xyz ', choices, false))
-        .toEqual({ mode: 'join', k3s_url: 'https://10.31.4.9:6443', k3s_token: 'K10abc::server:xyz' })
+        .toEqual({ mode: 'join', k3s_url: 'https://192.0.2.9:6443', k3s_token: 'K10abc::server:xyz' })
     }
   })
 

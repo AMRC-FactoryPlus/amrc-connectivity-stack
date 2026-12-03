@@ -19,7 +19,8 @@ class AsyncDriver(Driver):
             edge_username: Username to connect to edge MQTT
             edge_mqtt: Edge MQTT host
             edge_password: Password to connect to edge MQTT
-            reconnect_delay: Delay in reconnecting to the southbound device
+            reconnect_delay: Seconds to wait before reconnecting to the
+                southbound device
         """
         super().__init__(**opts)
 

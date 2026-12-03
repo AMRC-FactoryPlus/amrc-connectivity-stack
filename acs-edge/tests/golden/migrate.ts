@@ -42,7 +42,7 @@ export const PayloadFormatMap: { [protocol: string]: { [f: string]: string } } =
  * have the same properties. The built-in never read a path for its
  * value, but the Edge Agent used to keep one metric per address and
  * path, so dropping the paths of two metrics on one node hid all but
- * one of them in the recorded built-in runs (ACS-27): the OPC UA
+ * one of them in the recorded built-in runs: the OPC UA
  * recordings were corrected by hand, see tests/golden/README.md. A
  * run of an entry
  * service-setup already moved keeps whatever paths it has, so a path

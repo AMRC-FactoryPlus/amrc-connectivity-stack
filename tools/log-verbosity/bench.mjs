@@ -65,7 +65,7 @@ function device_config () {
         schema: "e5073693-62a9-4704-a69f-3405f029e656",
         createdAt: "2026-09-30T09:53:29.670Z",
         connection: "d0b02634-54e5-4ffa-a218-03e802ed6cad",
-        deviceId: "Bristol_CCTV_Camera_464",
+        deviceId: "Site_A_CCTV_Camera_001",
         originMap,
     };
 }

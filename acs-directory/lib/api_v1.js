@@ -78,14 +78,14 @@ export default class API {
         api.get("/service/:service", h("service_providers"));
 
         api.route("/service/:service/advertisment")
-            .get((req,res) => res.status(403))
-            .put((req,res) => res.status(403));
+            .get((req,res) => res.status(403).end())
+            .put((req,res) => res.status(403).end());
         /* Delete unimplemented for now. */
         //    .delete(this.service_advert_del.bind(this));
 
         api.route("/service/:service/advertisment/:owner")
-            .get((req,res) => res.status(403))
-            .put((req,res) => res.status(403));
+            .get((req,res) => res.status(403).end())
+            .put((req,res) => res.status(403).end());
         /* Delete unimplemented for now. */
         //    .delete(this.service_advert_del.bind(this));
 

@@ -30,7 +30,8 @@ class PullSpec extends imm.Record({
             uuid, branch,
             interval:   duration_or_never(conf.interval ?? "1h"),
             ff:         conf.merge,
-            secret:     conf.auth.secretRef,
+            /* A public repo needs no auth. */
+            secret:     conf.auth?.secretRef,
         });
     }
 

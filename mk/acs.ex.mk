@@ -3,7 +3,9 @@
 ifndef .acs.ex.mk
 .acs.ex.mk=1
 
-base_version?=	${git.tag}
+# The base image version, not the ACS version. Keep this in step with
+# BASE_EX_VERSION in .github/workflows/publish.yml.
+base_version?=	v1.0.0
 
 build_args+=	--build-arg base_version="${base_version}"
 

@@ -1181,6 +1181,35 @@ influxdb2:
     requests:
       cpu: 250m
       memory: 1Gi
+  # Query limits. With none, one query over a long range of a fast
+  # metric can grow InfluxDB by several GiB in minutes and run its node
+  # out of memory, taking everything else on the node with it. These
+  # make InfluxDB refuse such a query and keep running.
+  #
+  # Flux queries (i3X history): at most 512 MiB each and 1.5 GiB for
+  # all at once, 10 running and 100 waiting. The starting allowance
+  # must be set, because InfluxDB will not start unless 10 queries'
+  # starting allowance fits in the total.
+  #
+  # InfluxQL queries (Data Access, Grafana): at most 100 million points
+  # read by one SELECT. InfluxDB checks this once a second, so a query
+  # stops shortly after it passes the limit.
+  #
+  # This is a list, so a site's own `env` replaces it rather than adding
+  # to it: copy these into a site's values if it sets `env`.
+  env:
+    - name: INFLUXD_QUERY_CONCURRENCY
+      value: "10"
+    - name: INFLUXD_QUERY_QUEUE_SIZE
+      value: "100"
+    - name: INFLUXD_QUERY_INITIAL_MEMORY_BYTES
+      value: "33554432"
+    - name: INFLUXD_QUERY_MEMORY_BYTES
+      value: "536870912"
+    - name: INFLUXD_QUERY_MAX_MEMORY_BYTES
+      value: "1610612736"
+    - name: INFLUXD_INFLUXQL_MAX_SELECT_POINT
+      value: "100000000"
   adminUser:
     organization: default
     existingSecret: influxdb-auth

@@ -138,15 +138,15 @@ configs:
       polled: true
       presentation:
         address:
-          title: "Device ID"
-          description: "The Bacnet device identifier (numeric ID of the device)"
+          title: "Object Address"
+          description: "Numbers separated by commas: object-type,instance[,property]. The property defaults to 85 (Present Value). e.g. 2,1 is analog-value 1"
           icon: "building"
-          placeholder: "e.g. 1234"
+          placeholder: "e.g. 2,1"
         path:
-          title: "Object ID"
-          description: "The Bacnet object identifier (format: object-type:instance-number, e.g. analog-value:1)"
-          icon: "cube"
-          placeholder: "e.g. analog-value:1"
+          title: "JSON Path"
+          description: "The driver sends each value as JSON such as {\"type\": 4, \"value\": 21.5}. Use $.value"
+          icon: "code"
+          placeholder: "e.g. $.value"
       image:
         repository: edge-bacnet
       schema:
@@ -436,7 +436,7 @@ configs:
             type: string
           port:
             default: 30001
-            description: "RTDE interface port. Common ports: 30001 (RTDE configuration/setup), 30002 (Dashboard server), 30003 (Primary/Secondary interface), 30004 (RTDE data exchange - most common for real-time streaming)"
+            description: "The controller's primary (30001) or secondary (30002) client interface port. The real-time (30003) and RTDE (30004) ports send other formats, which this driver cannot read."
             minLength: 1
             options:
               order: 2
@@ -480,7 +480,7 @@ configs:
                Copyright 2026 University of Sheffield AMRC
 
                This document is embedded in the driver definition and rendered by the
-               ACS Manager in a sandboxed frame. It has no network access by design
+               ACS Admin UI in a sandboxed frame. It has no network access by design
                (see acs-admin/.docker/nginx.conf), so it describes the Pathfindr API
                rather than a particular tenant: the operator reads their asset serial
                off the beacon or the portal and types it here.

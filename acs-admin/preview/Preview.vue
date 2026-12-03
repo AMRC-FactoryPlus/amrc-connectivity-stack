@@ -258,6 +258,7 @@ export default {
    * page the way a user would:
    *   isa95&demo=duplicate     the tree, open, with a duplicate selected
    *   isa95&demo=add           adding an Area that already exists
+   *   isa95&empty=1&demo=first naming the first Enterprise
    *   isa95-picker&demo=warning  the picker's duplicate warning
    *   edge-cluster&demo=confirm  the Delete cluster confirmation */
   async mounted () {
@@ -285,6 +286,12 @@ export default {
       button('Expand all')?.click()
       await wait(200)
       if (demo === 'duplicate') row('NW')?.click()
+      if (demo === 'first') {
+        button('Enterprise')?.click()
+        await wait(200)
+        const input = document.activeElement
+        if (input?.tagName === 'INPUT') await type(input, 'Acme Manufacturing')
+      }
       if (demo === 'add') {
         const r = row('South Works')
         r?.click()

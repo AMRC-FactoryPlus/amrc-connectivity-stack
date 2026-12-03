@@ -3,7 +3,7 @@
  * JSON (Batched) publishes Boolean metrics, false included
  * Copyright 2026 University of Sheffield
  *
- * Before ACS-13 a Boolean metric on a JSON (Batched) connection never
+ * Before a fix, a Boolean metric on a JSON (Batched) connection never
  * published false, because false failed the "has a value" check, so
  * after its first true every later value matched and nothing more was
  * published.

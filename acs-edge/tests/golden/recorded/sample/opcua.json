@@ -1,5 +1,5 @@
 {
- "source": "built-in connection, recorded 2026-11-17 before ACS 7 removed it; Metric_02 added 2026-11-17 (ACS-27): the recording dropped its path, which hid its values",
+ "source": "built-in connection, recorded 2026-11-17 before ACS 7 removed it; Metric_02 added 2026-11-17: the recording dropped its path, which hid its values",
  "label": "built-in",
  "fixture": "sample-opcua",
  "duration_ms": 5000,

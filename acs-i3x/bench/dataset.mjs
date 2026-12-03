@@ -4,17 +4,17 @@
  * Deterministic synthetic fleet for the bulk-value benchmark and the
  * InfluxDB equivalence test.
  *
- * The shape copies a real device class on the dev cluster (a traffic
+ * The shape copies a real device class from a test install (a traffic
  * signal with Address, Cyber_Profile, Device_Information/ISA95_Hierarchy
  * and Location sub-objects) and the tag schema that historian-sparkplug
  * writes (acs-ingest/lib/ingest/sparkplug_historian.ex).
  *
- * Edge cases seen on the dev cluster, or needed for equivalence, are
+ * Edge cases seen in that install's data, or needed for equivalence, are
  * spread across the fleet by device index:
  *   i % 5  == 1  renamed device: every series exists twice, with
  *                `device` = "Traffic Signal i" and "Traffic_Signal_i".
  *                The second copy is newer and holds different values.
- *                (390 of 2,120 dev devices look like this.)
+ *                (About one real device in five looks like this.)
  *   i % 10 == 3  extra top-level leaf "Model" with no path, whose
  *                measurement also exists under Device_Information.
  *   i % 20 == 9  static values written only 20 to 26 days ago, so the
@@ -35,8 +35,8 @@ const NS = "6f1c2c6e-4a1d-4f55-9a57-3b8a0f7d2b10";
 const HIERARCHY_SCHEMA_UUID = "84ac3397-f3a2-440a-99e5-5bb9f6a75091";
 const DEVICE_INFO_SCHEMA = "2dd093e9-1450-44c5-be8c-c0d78e48219b";
 
-export const GROUP = "AMRC-Central";
-export const NODE = "Bristol";
+export const GROUP = "My-Org";
+export const NODE = "Site-A";
 
 const id = (name) => uuidv5(name, NS);
 const SCHEMA = {
@@ -94,7 +94,7 @@ const SUBS = {
         ["Uptime", "UInt32", "live"],
     ],
 };
-const ISA95 = [["Enterprise", "AMRC"], ["Site", "Bristol"], ["Area", "Central"], ["Work Center", "Signals"]];
+const ISA95 = [["Enterprise", "My-Org"], ["Site", "Site-A"], ["Area", "Central"], ["Work Center", "Signals"]];
 
 const SUFFIX = {
     Int8: "i", Int16: "i", Int32: "i", Int64: "i",

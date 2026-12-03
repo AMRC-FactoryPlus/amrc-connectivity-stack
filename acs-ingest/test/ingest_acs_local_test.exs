@@ -1,9 +1,9 @@
 # ACS Ingest
-# Tests for the whole service against the acs-local cluster
+# Tests for the whole service against a local ACS install
 # Copyright 2026 University of Sheffield
 
 defmodule IngestACSLocalTest do
-  # Needs the acs-local cluster and the sv1warehouse keytab; see the
+  # Needs a local ACS install and the sv1warehouse keytab; see the
   # README.
 
   use ExUnit.Case, async: false

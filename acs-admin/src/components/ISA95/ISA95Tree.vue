@@ -196,7 +196,7 @@ export default {
 
   components: { Button, EditRow, WarningRow },
 
-  emits: ['select', 'toggle', 'open', 'move', 'merge', 'reveal', 'clear-search', 'expand-under'],
+  emits: ['select', 'toggle', 'open', 'move', 'merge', 'reveal', 'clear-search', 'expand-under', 'cancel'],
 
   props: {
     vocab: { type: Object, required: true },
@@ -314,6 +314,7 @@ export default {
     cancel () {
       const key = this.edit?.key
       this.edit = null
+      this.$emit('cancel')
       nextTick(() => {
         if (key) this.focusKey = key
         this.$refs.tree?.focus()

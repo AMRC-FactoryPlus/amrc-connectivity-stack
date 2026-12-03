@@ -480,7 +480,7 @@ configs:
                Copyright 2026 University of Sheffield AMRC
 
                This document is embedded in the driver definition and rendered by the
-               ACS Manager in a sandboxed frame. It has no network access by design
+               ACS Admin UI in a sandboxed frame. It has no network access by design
                (see acs-admin/.docker/nginx.conf), so it describes the Pathfindr API
                rather than a particular tenant: the operator reads their asset serial
                off the beacon or the portal and types it here.

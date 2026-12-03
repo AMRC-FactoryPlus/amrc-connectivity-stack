@@ -1,13 +1,13 @@
 /*
  * ACS Edge Agent
- * Split-driver cluster rig: make the ACS-35 change on a rig connection
+ * Split-driver cluster rig: make the batching change on a rig connection
  * Copyright 2026 University of Sheffield
  *
  *   batched --rig <rig.json> --connection <id> [--yes]
  *
  * Sets the connection's payload format to `JSON (Batched)` and removes
- * the image pin from its Edge Agent's Deployment, together, as ACS-35
- * changes the busiest production agent. Without --yes it prints the
+ * the image pin from its Edge Agent's Deployment, together, as a site
+ * does for its busiest agent. Without --yes it prints the
  * writes and makes none. See `batch()` in objects.ts.
  */
 

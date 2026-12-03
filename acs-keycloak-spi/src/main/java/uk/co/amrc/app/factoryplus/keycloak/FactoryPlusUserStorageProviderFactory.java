@@ -11,9 +11,8 @@
  * that URL; otherwise the NullFactoryPlusUserStore singleton is used so
  * the SPI loads cleanly with no F+ dependency.
  *
- * Phase 4 will add Kerberos config (auth.principal, auth.keytab.path)
- * and switch the store to use lib/java-service-client's
- * FPGssClientKeytab.
+ * Kerberos config (auth.principal, auth.keytab.path) makes the store
+ * authenticate with lib/java-service-client's FPGssClientKeytab.
  *
  * Copyright 2026 University of Sheffield AMRC
  */

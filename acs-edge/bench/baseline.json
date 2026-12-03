@@ -3,7 +3,7 @@
   "date": "2026-11-17T10:56:36.537Z",
   "git": {
     "commit": "e5672d2c",
-    "branch": "acs-14-edge-agent-benchmark-ba7fa0"
+    "branch": "edge-agent-benchmark"
   },
   "machine": {
     "cpu": "Apple M3 Max",

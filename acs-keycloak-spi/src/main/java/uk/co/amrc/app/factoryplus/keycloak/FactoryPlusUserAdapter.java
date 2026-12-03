@@ -82,7 +82,7 @@ public class FactoryPlusUserAdapter extends AbstractUserAdapter {
     }
 
     /**
-     * Convenience accessor for callers (e.g. claim mappers in Phase 7) that
+     * Convenience accessor for callers (e.g. the claim mappers) that
      * need the underlying F+ UUID without parsing the storage id.
      */
     public String getFactoryPlusUuid() {
@@ -184,9 +184,8 @@ public class FactoryPlusUserAdapter extends AbstractUserAdapter {
     @Override
     public SubjectCredentialManager credentialManager() {
         // Standard plumbing: routes credential validation back through any
-        // CredentialInputValidator the SPI implements. Phase 1 has none, so
-        // any credential check returns false. Phase 6 wires in the Kerberos
-        // delegate.
+        // CredentialInputValidator the SPI implements, which checks
+        // passwords against Kerberos.
         return new UserCredentialManager(session, realm, this);
     }
 }

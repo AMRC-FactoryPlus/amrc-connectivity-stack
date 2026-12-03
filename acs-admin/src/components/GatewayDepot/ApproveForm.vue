@@ -88,7 +88,7 @@
               @update:model-value="v => typed('admin', v)"/>
         </FormField>
         <FormField label="Note" optional info="A few words to tell this gateway apart from the others.">
-          <Input :model-value="F.note" placeholder="e.g. tapeline" input-class="text-base lg:text-sm"
+          <Input :model-value="F.note" placeholder="e.g. cell-01" input-class="text-base lg:text-sm"
               @update:model-value="v => typed('note', v)"/>
         </FormField>
         <FormField label="SSH public keys" optional info="One key per line, for the admin user." :error="message('keys')">

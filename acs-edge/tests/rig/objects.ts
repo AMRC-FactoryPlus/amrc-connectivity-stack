@@ -247,7 +247,7 @@ export async function remove (rig: Rig, opts: { cluster?: string, dry: boolean }
     return { deletions: w.writes };
 }
 
-/* The ACS-35 change for one connection, as a site makes it in the
+/* The batching change for one connection, as a site makes it in the
  * Manager: the connection's payload format becomes `JSON (Batched)`
  * (in its ConnectionConfiguration, and in its Edge Agent config entry
  * and every device there, because the agent copies the connection's

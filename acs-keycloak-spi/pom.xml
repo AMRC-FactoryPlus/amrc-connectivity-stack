@@ -64,7 +64,7 @@
             <scope>provided</scope>
         </dependency>
         <dependency>
-            <!-- Holds AbstractOIDCProtocolMapper for Phase 7 claim mappers. -->
+            <!-- Holds AbstractOIDCProtocolMapper for the claim mappers. -->
             <groupId>org.keycloak</groupId>
             <artifactId>keycloak-services</artifactId>
             <version>${keycloak.version}</version>
@@ -128,9 +128,9 @@
         </dependency>
         <dependency>
             <!-- Wiremock provides an in-process HTTP server we can stub
-                 to simulate the Factory+ auth API. Used here for Phase 2
-                 unit tests (the store calls real HTTP against localhost
-                 Wiremock); reused in Phase 5 for the integration test
+                 to simulate the Factory+ auth API. Used here for the
+                 store's unit tests (the store calls real HTTP against
+                 localhost Wiremock), and for the integration test
                  that runs Wiremock as a sibling container alongside
                  Keycloak. -->
             <groupId>org.wiremock</groupId>

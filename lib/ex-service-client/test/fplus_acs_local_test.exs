@@ -1,5 +1,5 @@
 # ACS Service Client
-# Tests for the whole client against the acs-local cluster
+# Tests for the whole client against a local ACS install
 # Copyright 2026 University of Sheffield
 
 defmodule FPlusACSLocalTest do

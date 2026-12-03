@@ -24,6 +24,7 @@ Surfaces are selected by query parameter, after the hash:
 | `#/?surface=raw` | the raw JSON escape hatch |
 | `#/?surface=i3x-device` | a device with its i3X access button; click it for the dialog |
 | `#/?surface=i3x-isa95` | the ISA-95 page, with the i3X access column |
+| `#/?surface=isa95&empty=1` | the ISA-95 page on a fresh install, with no hierarchy yet. Either Enterprise button opens the name field for the first Enterprise |
 | `#/?surface=scout` | the Edge Scout Addresses panel with a scan and a previous scan, beside the real metric fields |
 | `#/?surface=scout&state=running` | the same, mid-scan. Also `never`, `offline`, `noperm`, `refused`, `failed`, `unsupported`, `empty` and `truncated` |
 | `#/?surface=scout&live=ask` | the panel with the Live values dialog open. `&live=on` turns live values on without the dialog, and a fake Edge Agent reads the rows on screen every 5 s, with one address that fails. Add `&dropped=7` for an agent that left 7 addresses out at its cap of 40 |

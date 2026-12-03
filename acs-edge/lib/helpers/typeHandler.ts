@@ -281,7 +281,7 @@ export class Metrics {
                  * value, not only the last: two metrics can read one
                  * address with the same path, which every OPC UA
                  * metric has once its path is removed on the move to
-                 * the split driver (ACS-27). */
+                 * the split driver. */
                 (this.#addrPathIndex[addr][path] ??= []).push(i);
             }
         }

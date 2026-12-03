@@ -29,7 +29,7 @@
  * the device goes offline and comes back.
  *
  * --batched runs the named connections with payload format
- * `JSON (Batched)`, as the ACS-35 change leaves them.
+ * `JSON (Batched)`, as the batching change leaves them.
  *
  * --write sends one DCMD for a metric to the agent, as the Command
  * Escalation service would, and the mock's status at the end shows

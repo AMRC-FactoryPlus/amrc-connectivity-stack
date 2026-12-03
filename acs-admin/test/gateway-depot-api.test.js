@@ -69,8 +69,8 @@ describe('the Gateway Depot API', () => {
     expect(await get_settings(settings)).toEqual({ defaults: { admin_user: 'fplus' }, k3s_version: 'v1.34.13+k3s1' })
     expect(settings.calls[0]).toMatchObject({ url: 'v1/settings', method: 'GET' })
 
-    const clusters = fake_client(json(200, [{ uuid: 'c', name: 'Tapeline', gateway: 'a' }]))
-    expect(await list_clusters(clusters)).toEqual([{ uuid: 'c', name: 'Tapeline', gateway: 'a' }])
+    const clusters = fake_client(json(200, [{ uuid: 'c', name: 'Cell01', gateway: 'a' }]))
+    expect(await list_clusters(clusters)).toEqual([{ uuid: 'c', name: 'Cell01', gateway: 'a' }])
     expect(clusters.calls[0]).toMatchObject({ url: 'v1/cluster', method: 'GET' })
   })
 
@@ -87,7 +87,7 @@ describe('the Gateway Depot API', () => {
 
   it('onboards and removes by the gateway\'s id, escaped for the path', async () => {
     const client = fake_client(json(200, { gateway: { id: 'a/b' } }))
-    await onboard_gateway(client, 'a/b', { mode: 'create', cluster_name: 'Tapeline' })
+    await onboard_gateway(client, 'a/b', { mode: 'create', cluster_name: 'Cell01' })
     await remove_gateway(client, 'a/b')
     expect(client.calls.map(c => [c.method, c.url])).toEqual([
       ['POST', 'v1/gateway/a%2Fb/onboard'],

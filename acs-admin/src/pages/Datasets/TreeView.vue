@@ -55,8 +55,14 @@
               <TreeIcon name="search" :size="13" class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"/>
               <input v-model="filterText" type="text" placeholder="Filter" aria-label="Filter hierarchy"
                      title="Enter searches everything"
-                     class="h-full w-full border-0 bg-transparent pl-8 pr-8 text-[13px] font-normal text-[#333] placeholder:text-slate-400 focus:outline-none"
+                     class="h-full w-full border-0 bg-transparent pl-8 text-[13px] font-normal text-[#333] placeholder:text-slate-400 focus:outline-none"
+                     :class="filterText ? 'pr-[118px]' : 'pr-8'"
                      @keydown.enter.prevent="openSearch(filterText)" @keydown.esc="filterText = ''" @keydown.stop>
+              <button v-if="filterText" type="button" aria-label="Search everything"
+                      class="absolute right-8 top-1/2 flex h-5 -translate-y-1/2 items-center gap-1 whitespace-nowrap rounded-full bg-[rgba(51,51,51,0.07)] px-2 text-[11px] font-normal text-slate-500 hover:bg-[rgba(51,51,51,0.12)] hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3b82f6]"
+                      @click="openSearch(filterText)">
+                <span aria-hidden="true" class="text-[12px] leading-none">&#8629;</span>to search
+              </button>
               <button v-if="filterText" type="button" aria-label="Clear the filter"
                       class="absolute right-2 top-1/2 grid size-5 -translate-y-1/2 place-items-center rounded text-slate-400 hover:bg-[rgba(51,51,51,0.08)] hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3b82f6]"
                       @click="filterText = ''">

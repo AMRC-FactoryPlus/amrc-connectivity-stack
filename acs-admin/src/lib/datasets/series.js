@@ -1092,12 +1092,6 @@ export function device_status (status, last, now = Date.now(), quiet_after = QUI
     return { state: 'live', label: 'Live', dot: 'bg-green-500', text: 'text-green-700', since: null }
 }
 
-/** The amber note on a quiet device lane. */
-export function quiet_note (last, now = Date.now()) {
-    if (last === null) return 'No data in the last 30 days'
-    return `No data since ${fmt_since(last, now)}`
-}
-
 /* ------------------------------------------------------------------
  * i3X leaf IDs (design 1.4)
  *

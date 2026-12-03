@@ -108,7 +108,7 @@
 
       <div v-if="entries.length" class="flex flex-wrap items-center gap-2">
         <TimelineToolbar :zoom="labels.zoom ?? ''" :label="labels.label" :date-value="labels.dateValue" :now="data.now.value"
-                         :searchable="false" :fine="true" :step-text="stepText"
+                         :fine="true" :step-text="stepText"
                          @go="t => setView(go_view(base, t, maxTo))"
                          @step="d => setView(step_view(base, d, maxTo))"
                          @zoom="setZoom"/>

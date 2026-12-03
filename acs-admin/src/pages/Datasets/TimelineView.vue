@@ -13,7 +13,7 @@
      lib/datasets/timeline.js. -->
 <template>
   <div class="flex flex-col gap-3">
-    <TimelineToolbar v-model:search="query" :zoom="zoom" :label="label" :date-value="dateValue" :now="now"
+    <TimelineToolbar :zoom="zoom" :label="label" :date-value="dateValue" :now="now"
                      @go="goTo" @step="stepBy" @zoom="setZoom">
       <template #actions><slot name="actions"/></template>
     </TimelineToolbar>
@@ -95,8 +95,7 @@
 
           <template v-for="row in shownRows" :key="row.key">
             <DeviceLane v-if="row.kind === 'device'" :row="row" :track-width="range.width" :label-width="labelW"
-                        :strip="data.deviceCells(row.device)" :last="data.lastOf(row.device)"
-                        :quiet="quietNote(row.device)" :now="now"/>
+                        :strip="data.deviceCells(row.device)" :last="data.lastOf(row.device)" :now="now"/>
             <TimelineLane v-else :row="row" :track-width="range.width" :label-width="labelW"
                           :blocks="row.kind === 'equipment' ? placed(row.uuid) : undefined"
                           :strip="row.kind === 'equipment' && !row.open ? data.equipmentCells(row.uuid) : null"
@@ -112,10 +111,6 @@
                            @close="sel = null" @make="makeDataset"/>
           </Teleport>
         </div>
-      </div>
-
-      <div v-if="query.trim() && !layout.matched" class="p-6 text-center text-sm text-gray-500">
-        No equipment or devices match "{{ query.trim() }}".
       </div>
 
       <div v-if="data.stripNote.value" class="text-xs text-slate-500">
@@ -155,7 +150,6 @@ import SelectionCard from '@/components/Datasets/timeline/SelectionCard.vue'
 import { window_gaps } from '@/lib/datasets/gaps.js'
 import TimelineLegend from '@/components/Datasets/timeline/TimelineLegend.vue'
 import { useTimelineData } from '@/components/Datasets/timeline/useTimelineData.js'
-import { device_status, quiet_note } from '@/lib/datasets/series.js'
 import { useAccessStore } from '@store/useAccessStore.js'
 import { dataset_access } from '@/lib/datasets/access.js'
 
@@ -186,7 +180,6 @@ const zoom = ref(saved.zoom in ZOOMS ? saved.zoom : 'hours')
 const expanded = ref(saved.expanded && typeof saved.expanded === 'object' ? saved.expanded : {})
 // The width the person asked for. `labelW`, below, is what fits the frame.
 const labelWanted = ref(clamp_label_w(saved.label_w))
-const query = ref('')
 
 watch([zoom, expanded, labelWanted], () => {
   try {
@@ -371,7 +364,6 @@ const layout = computed(() => build_rows({
   eq_devices: eqDevices.value,
   devices: ds.deviceIndex,
   expanded: expanded.value,
-  query: query.value,
   dataset_of: deviceDataset,
 }))
 
@@ -396,27 +388,10 @@ function placed (uuid) {
 }
 
 /* ------------------------------------------------------------------
- * Data: arrival strips at every zoom, and "quiet since" for every lane.
+ * Data: arrival strips at every zoom.
  * ------------------------------------------------------------------ */
 
 const data = useTimelineData({ zoom, range, xWindow, rows: shownRows, eqDevices })
-
-/* The amber note on a quiet lane, from the time its data stopped. It
- * stays in view when that time is off to the left, and is shown only
- * with the strips. */
-function quietNote (device) {
-  if (!data.strips.value) return null
-  const last = data.lastOf(device)
-  if (last === undefined) return null
-  const row_status = ds.deviceIndexByUuid[device]?.status ?? null
-  const st = device_status(row_status, last, now.value)
-  if (st.state === 'live' || (last != null && st.since == null)) return null
-  const r = range.value
-  const viewLeft = Math.max(0, view.left)
-  const x = last == null ? viewLeft : Math.max(viewLeft, x_of(Math.max(last, r.start), r))
-  if (nowX.value != null && x > nowX.value) return null
-  return { x, text: quiet_note(last, now.value) }
-}
 
 /* ------------------------------------------------------------------
  * Selection: press on a device lane and drag across lanes and time.
@@ -559,9 +534,6 @@ useEventListener(window, 'keydown', e => {
   sel.value = null
   e.stopPropagation()
 }, { capture: true })
-
-// A search or a change in the lanes can remove the selected rows.
-watch(query, () => { sel.value = null })
 
 function makeDataset () {
   if (!selection.value?.devices.length) return

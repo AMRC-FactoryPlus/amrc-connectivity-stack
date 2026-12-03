@@ -18,7 +18,7 @@ import {
     bucket_start, bucket_end, live_number, tail_window, replace_tail,
     chart_pairs, extent, sparkline_path,
     density_alpha, density_colour, bucket_cells, bin_counts, window_strip, sum_counts, StripCache,
-    fmt_since, device_status, quiet_note,
+    fmt_since, device_status,
     i3x_leaf_ids, i3x_leaf_id, metric_label, axis_ticks,
     serial,
 } from '../src/lib/datasets/series.js'
@@ -382,11 +382,6 @@ describe('quiet since', () => {
         expect(s.label).toBe('Offline since 07:00')
         expect(s.since).toBe(now - HOUR)
         expect(device_status(null, now, now).state).toBe('unknown')
-    })
-
-    it('words the lane note', () => {
-        expect(quiet_note(Date.parse('2026-10-08T07:51:00.000Z'), now)).toBe('No data since 08:51')
-        expect(quiet_note(null, now)).toBe('No data in the last 30 days')
     })
 })
 

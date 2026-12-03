@@ -2,8 +2,8 @@
   - Copyright (c) University of Sheffield AMRC 2026.
   -->
 
-<!-- The timeline toolbar: quick jumps, the date popover, arrows, zoom
-     and search on the left; the page's own actions (the #actions slot)
+<!-- The timeline toolbar: quick jumps, the date popover, arrows and
+     zoom on the left; the page's own actions (the #actions slot)
      on the right. It only emits; the timeline (or the Data tab charts)
      moves the view. -->
 <template>
@@ -50,13 +50,7 @@
         </TabsList>
       </Tabs>
     </div>
-    <div v-if="searchable || $slots.actions" class="flex flex-wrap items-center gap-2">
-      <div v-if="searchable" class="relative w-[220px]">
-        <i class="fa-solid fa-search pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400"></i>
-        <input :value="search" type="search" placeholder="Equipment or devices..." aria-label="Search equipment or devices"
-               class="flex h-10 w-full rounded-md border border-slate-200 bg-white pl-9 pr-3 text-sm placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950 focus-visible:ring-offset-2"
-               @input="e => emit('update:search', e.target.value)">
-      </div>
+    <div v-if="$slots.actions" class="flex flex-wrap items-center gap-2">
       <slot name="actions"/>
     </div>
   </div>
@@ -76,17 +70,14 @@ const props = defineProps({
   label: { type: String, required: true },
   // "YYYY-MM-DD" of the centre of the view, for the date input.
   dateValue: { type: String, default: '' },
-  search: { type: String, default: '' },
   now: { type: Number, required: true },
-  // Show the search box (the timeline does; the Data tab charts do not).
-  searchable: { type: Boolean, default: true },
   // The Data tab charts: offer the Seconds and Minutes zooms, and leave
   // out the Today and Yesterday buttons. The timeline keeps its own.
   fine: { type: Boolean, default: false },
   // What the arrows move by, when not the zoom's own step.
   stepText: { type: String, default: null },
 })
-const emit = defineEmits(['go', 'step', 'zoom', 'update:search'])
+const emit = defineEmits(['go', 'step', 'zoom'])
 
 const zooms = computed(() => props.fine ? CHART_ZOOMS : ZOOMS)
 const dateOpen = ref(false)

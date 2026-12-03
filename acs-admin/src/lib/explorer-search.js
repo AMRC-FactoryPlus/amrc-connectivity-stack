@@ -1,11 +1,12 @@
 /*
  * ACS Admin
- * ⌘K / Ctrl+K from any page opens the i3X Explorer's search
+ * ⌘K / Ctrl+K on the Explorer page opens the i3X Explorer's search
  * Copyright 2026 University of Sheffield
  */
 
-/* The shortcut is caught by the console on every page. It goes to the
- * Explorer page and asks the Explorer, in its frame, to open its search.
+/* The shortcut is caught by the console on every page. On the Explorer
+ * page it asks the Explorer, in its frame, to open its search (App.vue;
+ * elsewhere it opens HierarchySearch).
  * The frame may not be loaded yet, so a request made before the Explorer
  * has registered waits for it. While the Explorer's frame has focus it
  * catches ⌘K itself. */

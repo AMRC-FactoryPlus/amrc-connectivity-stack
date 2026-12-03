@@ -22,10 +22,10 @@
           <h3 class="text-lg font-bold tracking-tight">{{$route.meta.name}}</h3>
         </div>
         <div class="flex items-center justify-center gap-1">
-          <button v-if="can_explore" type="button" @click="open_search"
+          <button v-if="can_search" type="button" @click="open_search"
               class="mr-2 hidden h-9 w-56 items-center gap-2 rounded-md border bg-white px-3 text-sm text-slate-400 hover:bg-slate-50 sm:flex dark:border-graphite-700 dark:bg-graphite-900 dark:hover:bg-graphite-800">
             <i class="fa-solid fa-magnifying-glass text-xs"></i>
-            <span>Search devices</span>
+            <span>Search</span>
             <kbd class="ml-auto rounded border bg-slate-50 px-1.5 font-sans text-[11px] text-slate-500 dark:border-graphite-700 dark:bg-graphite-800 dark:text-graphite-400">{{ search_keys }}</kbd>
           </button>
           <Button title="Toggle fullscreen" variant="ghost" size="icon" @click="l.toggleFullscreen"><i class="fa-solid fa-expand"></i></Button>
@@ -58,6 +58,7 @@
              its subscriptions and pop-out window while you look
              elsewhere. See ExplorerFrame.vue. -->
         <ExplorerFrame v-if="explorer_kept && s.loaded && can_explore" v-show="$route.path === '/explorer'"/>
+        <HierarchySearch v-if="s.loaded && can_search" v-model:open="search_open"/>
       </main>
     </SidebarInset>
   </SidebarProvider>
@@ -138,11 +139,14 @@ export default {
       }, { immediate: true })
     })
 
-    /* ⌘K / Ctrl+K on any page opens the Explorer's search, and so
-     * does the search box in the header. */
+    /* ⌘K / Ctrl+K on any page opens the search, and so does the search
+     * box in the header. It finds levels, devices, components and
+     * metrics and opens the Datasets Tree view at the one chosen. On the
+     * Explorer page it opens the Explorer's own search instead. */
+    const search_open = ref(false)
     const open_search = () => {
-      if (router.currentRoute.value.path !== '/explorer') router.push('/explorer')
-      request_explorer_search()
+      if (router.currentRoute.value.path === '/explorer') request_explorer_search()
+      else search_open.value = true
     }
     useEventListener(window, 'keydown', event => {
       if (!is_search_shortcut(event)) return
@@ -173,11 +177,15 @@ export default {
      * anything through i3X: its page says so instead. */
     const access = useAccessStore()
     const can_explore = computed(() => can_see(access.check, 'explorer'))
+    // The search opens the Datasets page, or the Explorer's search.
+    const can_search = computed(() => can_explore.value || can_see(access.check, 'datasets'))
 
     return {
       acs_version: ACS_VERSION,
       explorer_kept,
       can_explore,
+      can_search,
+      search_open,
       open_search,
       search_keys,
       s,
@@ -187,6 +195,7 @@ export default {
 
   components: {
     ExplorerFrame: defineAsyncComponent(() => import('@components/Explorer/ExplorerFrame.vue')),
+    HierarchySearch: defineAsyncComponent(() => import('@components/Search/HierarchySearch.vue')),
     NewClusterDialog,
     NewEdgeDeploymentDialog,
     MoveHostDialog,

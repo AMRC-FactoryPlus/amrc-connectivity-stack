@@ -39,7 +39,7 @@ async function bulk (client, url, body) {
     body: JSON.stringify(body),
     headers: { 'Content-Type': 'application/json' },
   })
-  return { status: res.status, results: res.body.results ?? [] }
+  return { status: res.status, results: res.body.results ?? [], detail: res.body.responseDetail ?? null }
 }
 
 // i3X 1.0 reads objects, values, history and relationships in bulk
@@ -99,6 +99,17 @@ export function objects_of (edges) {
 export function children_of (objects) {
   return objects.filter(o =>
     o.sourceRelationship === REL.HasChildren || o.sourceRelationship === REL.HasComponent)
+}
+
+// What a server says it will send in one history read, per client:
+// read from /info once. An older i3X says nothing and never cuts.
+const history_limits = new WeakMap()
+
+/** { maxValues, maxRangeMs } from an i3X /info answer; null where unset. */
+export function limits_of (info) {
+  const q = info?.capabilities?.query ?? {}
+  const num = v => Number.isFinite(v) && v > 0 ? v : null
+  return { maxValues: num(q.historyMaxValues), maxRangeMs: num(q.historyMaxRangeMs) }
 }
 
 function get (client, url, query) {
@@ -205,8 +216,28 @@ export function useI3xClient () {
         .then(r => r.result)
     },
 
-    getHistoryBulk (params) {
-      return bulk(c(), 'v1/objects/history', params).then(r => r.results)
+    // `partial` is set when the server cut an id's values short (HTTP
+    // 206): it sends each id's earliest values in the range, up to its
+    // limit (historyLimits), and the rest needs another read.
+    async getHistoryBulk (params) {
+      const { status, results, detail } = await bulk(c(), 'v1/objects/history', params)
+      return { results, partial: status === 206, detail }
+    },
+
+    // The most values, and the longest range, one history read may
+    // cover, from /info once per client. Null where there is no limit.
+    historyLimits () {
+      const client = c()
+      let p = history_limits.get(client)
+      if (!p) {
+        p = this.getInfo().then(limits_of, err => {
+          history_limits.delete(client)
+          console.warn('i3X: server limits did not load', err)
+          return limits_of(null)
+        })
+        history_limits.set(client, p)
+      }
+      return p
     },
 
     createSubscription (clientId, displayName) {

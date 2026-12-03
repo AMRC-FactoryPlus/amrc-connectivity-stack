@@ -64,6 +64,9 @@ export function useTextStates (ids, view) {
     // it again.
     if (reading?.key === key && !reading.done && covers(reading, v)) return
     const my = ++gen
+    const { maxValues: max, maxRangeMs: maxRange } = await i3x.historyLimits()
+    if (my !== gen) return
+    const limits = { max, maxRange }
     // A refresh, or a view that moved on past what was read, reads only
     // what is new since the last read.
     if (loaded?.key === key && loaded.from <= v.from) {
@@ -74,8 +77,8 @@ export function useTextStates (ids, view) {
       try {
         await read_back({
           ids: list, from: loaded.to - REFRESH_MS, to: now, budget: TEXT_BUDGET,
-          fetch: read, stopped: () => my !== gen,
-          onWindow: results => add(next, results),
+          fetch: read, stopped: () => my !== gen, ...limits,
+          onWindow: (results, a, b) => add(next, whole(results, b)),
         })
         if (my !== gen) return
         values.value = next
@@ -100,10 +103,12 @@ export function useTextStates (ids, view) {
     try {
       const reached = await read_back({
         ids: list, from, to, budget: TEXT_BUDGET,
-        fetch: read, stopped: () => my !== gen,
+        fetch: read, stopped: () => my !== gen, ...limits,
         onWindow: (results, a, b, part) => {
-          add(next, results)
-          for (const id of part) mine.at.set(id, a)
+          const done = whole(results, b)
+          add(next, done)
+          const short = new Set(results.filter(r => !done.includes(r)).map(r => r.elementId))
+          for (const id of part) if (!short.has(id)) mine.at.set(id, a)
           // Values already drawn stay until the whole read is in; a
           // metric with none yet shows each window as it arrives.
           const shown = new Map(values.value)
@@ -132,6 +137,11 @@ export function useTextStates (ids, view) {
     startTime: new Date(a).toISOString(),
     endTime: new Date(b).toISOString(),
   })
+
+  /* The results that cover their whole window. A metric whose budget
+   * ran out part way leaves a gap before the newer values, and a state
+   * drawn across it would not be measured, so its part is left out. */
+  const whole = (results, b) => results.filter(r => !r.covered || r.covered[1] >= b)
 
   /* Put a window's values into `next`, each metric's kept in time order. */
   function add (next, results) {

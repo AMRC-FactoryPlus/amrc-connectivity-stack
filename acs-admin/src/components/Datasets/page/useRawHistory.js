@@ -46,9 +46,11 @@ export function useRawHistory () {
                     byGap.get(k).ids.push(id)
                 }
             }
+            const { maxValues, maxRangeMs } = await i3x.historyLimits()
             for (const { gap: [a, b], ids: list } of byGap.values()) {
                 await read_back({
                     ids: list, from: a, to: b, budget: RAW_BUDGET, perCall: PER_CALL,
+                    max: maxValues, maxRange: maxRangeMs,
                     fetch: (part, lo, hi) => i3x.getHistoryBulk({
                         elementIds: part,
                         startTime: new Date(lo).toISOString(),
@@ -63,7 +65,10 @@ export function useRawHistory () {
                                 const v = live_number(x.value)
                                 if (Number.isFinite(t) && v != null && good_quality(x.quality)) pts.push([t, v])
                             }
-                            raw_store.add(r.elementId, lo, hi, pts)
+                            // Only the stretch read: a budget that ran out part
+                            // way leaves the rest to read another time.
+                            const [ca, cb] = r.covered ?? [lo, hi]
+                            if (cb > ca) raw_store.add(r.elementId, ca, cb, pts)
                         }
                     },
                 })

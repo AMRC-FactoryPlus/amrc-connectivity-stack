@@ -60,7 +60,7 @@ You write a `values.yaml` that sets your organisation, base URL and Kerberos rea
 ```sh
 helm repo add acs https://amrc-factoryplus.github.io/amrc-connectivity-stack/build
 helm repo update
-helm install acs acs/amrc-connectivity-stack --version 7.12.0 \
+helm install acs acs/amrc-connectivity-stack \
   --namespace factory-plus --create-namespace \
   -f values.yaml --wait --timeout 30m
 ```

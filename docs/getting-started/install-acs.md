@@ -2,7 +2,7 @@
 
 Install ACS on a test Kubernetes cluster with Helm, then sign in to the ACS Admin web console as `admin`. Work through [Before you begin](before-you-begin.md) first.
 
-The steps are written for ACS 7.12.0. The examples use the values below, so put your own in their place:
+The examples use the values below, so put your own in their place:
 
 - the base URL `acs.example.com`
 - the realm `ACS.EXAMPLE.COM`
@@ -63,14 +63,14 @@ Check:
 helm search repo acs/amrc-connectivity-stack
 ```
 
-The `CHART VERSION` column shows `7.12.0` or later.
+The command lists `acs/amrc-connectivity-stack` with its newest chart version.
 
 ## Step 3: Install the chart
 
 The release name must be `acs`, because several templates refer to the Traefik and InfluxDB services by the names Helm gives them under that release name. The namespace can be any name, and this guide uses `factory-plus`.
 
 ```sh
-helm install acs acs/amrc-connectivity-stack --version 7.12.0 \
+helm install acs acs/amrc-connectivity-stack \
   --namespace factory-plus --create-namespace \
   -f values.yaml --wait --timeout 30m
 ```
@@ -83,7 +83,7 @@ Check: Helm prints `STATUS: deployed`, followed by the chart's notes.
 > `--wait` makes Helm wait for the ACS services to start. Helm can still return before ACS is configured, because the setup Job is a plain Job and not a Helm hook. Step 5 waits for that Job.
 
 > [!NOTE]
-> To install from a git checkout of this repository instead of the Helm repository, also set `acs.defaultTag` to the image tag you want, such as `v7.12.0`. The chart version in `deploy/Chart.yaml` is a placeholder that the release workflow replaces, and the image tags follow it.
+> To install from a git checkout of this repository instead of the Helm repository, also set `acs.defaultTag` to the image tag you want, such as `v7.13.0`. The chart version in `deploy/Chart.yaml` is a placeholder that the release workflow replaces, and the image tags follow it.
 
 ## Step 4: Point DNS at ACS
 
@@ -166,16 +166,14 @@ Use a browser window at least 1024 pixels wide for the [getting-started path](RE
 | Area | Pages |
 |---|---|
 | Home | An overview of the install, its edge clusters and active alerts |
-| Monitor | **Explorer**, **Visualiser**, **Live Activity**, **Alerts** |
-| Data | **Datasets**, **Schemas**, **ISA-95**, **Units** |
+| Data | **Data Explorer**, **Visualiser**, **Live Activity**, **Alerts** |
+| Configuration | **Schemas**, **ISA-95**, **Units** |
 | Edge | **Gateway Depot**, **Bridges**, **Cassettes**, and the **Edge Clusters & Devices** tree |
 | Platform | **Access Control**, **ConfigDB**, **Files** |
 
 A user sees only the areas and pages they have permission to use, and `admin` sees them all.
 
-Releases after 7.12.0 group these pages differently. Their **Data** area holds **Data Explorer**, **Visualiser**, **Live Activity** and **Alerts**, and a **Configuration** area holds **Schemas**, **ISA-95** and **Units**. The **Data Explorer** replaces both **Explorer** and **Datasets**. Where a page moves, this guide gives the 7.12.0 place first and the newer place in brackets.
-
-**Data > ISA-95** means the **ISA-95** page in the **Data** area, and every other place in the Admin follows the same **Area > Page** form.
+**Configuration > ISA-95** means the **ISA-95** page in the **Configuration** area, and every other place in the Admin follows the same **Area > Page** form.
 
 ## If something went wrong
 

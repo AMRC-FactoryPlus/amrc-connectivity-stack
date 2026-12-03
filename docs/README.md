@@ -3,7 +3,7 @@
 Start here to try the AMRC Connectivity Stack (ACS), run it, connect devices to it, read data from it or change its code.
 
 > [!NOTE]
-> The pages on the `dev` branch follow `dev`, so they can describe changes that are not in a release yet. If you run a released version of ACS, switch the GitHub branch selector to that version's tag, because the pages on the tag match your install. Tags up to `v7.12.0` have the older documentation, and the getting-started path here is written for `v7.12.0`.
+> The pages on the `dev` branch follow `dev`, so they can describe changes that are not in a release yet. If you run a released version of ACS, switch the GitHub branch selector to that version's tag, because the pages on the tag match your install. Tags up to `v7.13.0` have the older documentation.
 
 ## Where do you want to start
 

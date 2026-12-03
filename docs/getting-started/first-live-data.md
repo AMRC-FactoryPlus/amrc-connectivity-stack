@@ -26,6 +26,8 @@ A pod whose name starts with `edge-agent-` reaches the `Running` status, which c
 
 ## Step 2: Add a Test connection
 
+A new connection starts on the **JSON** payload format, but the Test driver sends each value as raw bytes, so its connection needs **Buffer**.
+
 1. Select `Cell Gateway` in the **Nodes** tab to open its page.
 2. Open the **Connections** tab, which reads **No Connections** until you add one, and select **Add Connection**.
 3. In the **Create a New Connection** dialog, fill in:
@@ -34,9 +36,6 @@ A pod whose name starts with `edge-agent-` reaches the `Running` status, which c
    - **Payload Format**: **Buffer**
    - **Poll Interval (ms)**: leave it at `1000`, so the Edge Agent reads the driver once a second
 4. Select **Create Connection**.
-
-> [!WARNING]
-> **Payload Format** starts as **Defined by Protocol** (**JSON** in releases after 7.12.0). A connection left on **Defined by Protocol** sends no data, because the Edge Agent has no way to read the driver's values with it. The Test driver sends raw bytes, so choose **Buffer** on every release.
 
 Check: the tab now reads **1 Connection** and lists `Test Connection`.
 
@@ -50,6 +49,8 @@ The Test driver runs in its own container in the Edge Agent's pod, next to the E
 4. Select **Create Device**.
 
 Check: the Admin says **Created Sine Wave**, and the **Devices** tab lists `Sine Wave`.
+
+The device's Sparkplug device ID is its name, `Sine Wave`. On windows at least 1280 pixels wide, the device's page shows the ID as **Sparkplug Device ID** in the panel on the right.
 
 ## Step 4: Give the device a schema
 
@@ -96,17 +97,18 @@ Check: the Admin says **Origin Map updated successfully**.
 
 ## Step 7: Watch the data in Live Activity
 
-Open **Monitor > Live Activity** (**Data > Live Activity** in releases after 7.12.0).
+Open **Data > Live Activity**.
 
-Check: a tile for `Sine Wave`, the device's Sparkplug device ID, appears, and the count in its corner rises as the device sends. If the page is empty, wait a few seconds, because the page adds a tile only when a device sends after you open the page.
+Check: a card named `Sine Wave` appears, with `my-org` under the name, and the number of updates at the bottom of the card rises as the device sends. If the page says **Waiting for a device to send**, wait a few seconds, because the page shows a device only once the device sends after you open the page.
 
-In releases after 7.12.0 the page lists every device you may read as a card named `Sine Wave`, and the number of updates on the card rises as the device sends.
+## Step 8: Browse the data in the Data Explorer
 
-## Step 8: Browse the data in the Explorer
+The Data Explorer reads the ISA-95 hierarchy and live values through the i3X API, signed in as you. In the tree, each name is a link that opens the Data view over the tree, so open a row with the arrow to the left of its name.
 
-Open **Monitor > Explorer** (**Data > Data Explorer** in releases after 7.12.0). The Explorer reads the ISA-95 hierarchy, current values and history through the i3X API, signed in as you.
+1. Open **Data > Data Explorer**. The page opens on the **Hierarchy** view, with `Sine Wave` under `my-org`.
+2. Select the arrow to the left of `Sine Wave`. The device's `Value` metric appears under it.
 
-Check: expand `my-org` until you reach the `Sine Wave` device and select its `Value`. The value is a number between -50 and 50 that changes as the wave moves.
+Check: the `Value` row shows a number between -50 and 50 at the right of the names column, and the number changes as the wave moves.
 
 ## Step 9: See the history in Grafana
 
@@ -120,7 +122,7 @@ Check: the dashboard draws the sine wave. The historian writes to InfluxDB in ba
 
 | What you see | What to check |
 |---|---|
-| Nothing for `Sine Wave` in Live Activity, and no value in the Explorer | The connection's **Payload Format**. Select `Test Connection` on the **Connections** tab, set **Buffer**, then select **Save Connection**. |
+| Live Activity still says **Waiting for a device to send**, and the `Value` row in the Data Explorer has no value | The connection's **Payload Format**. Select `Test Connection` on the **Connections** tab, set **Buffer**, then select **Save Connection**. |
 | Values that are far too large or too small | The metric's **Type** does not match the packing in the address. `bd` needs **DoubleBE**, and `ld` needs **DoubleLE**. |
 | No `edge-agent-` pod on the edge machine | `Cell 01` reports in, as in [Connect an edge cluster](connect-an-edge-cluster.md#step-6-check-that-the-edge-cluster-reports-in), and its **Nodes** tab lists `Cell Gateway`. |
 | Anything else | The Edge Agent log, on the edge machine as root: `kubectl logs -n <namespace> <pod> -c edge-agent`, with the namespace and pod name from `kubectl get pods -A`. |

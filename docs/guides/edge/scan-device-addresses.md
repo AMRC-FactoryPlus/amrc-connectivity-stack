@@ -1,12 +1,14 @@
-# Scanning a device for addresses
+# Scan a device for addresses
 
-Edge Scout asks a device's driver to list the addresses the device
-offers, such as the nodes of an OPC UA server or the topics on an MQTT
-broker. You can then pick addresses in the origin map editor instead of
+This guide is for administrators who map device addresses to metrics in
+the Admin's origin map editor. It shows how to use Edge Scout to list
+the addresses a device offers, such as the nodes of an OPC UA server or
+the topics on an MQTT broker, so you can pick addresses instead of
 typing them, map many at once, and see what changed on the device since
-the last scan. This page explains how to do that. The formats behind it
-are in the [Edge Scout reference](edge-scout-reference.md), and what
-each driver finds is in [Edge Scout driver notes](edge-scout-driver-notes.md).
+the last scan. Edge Scout needs ACS 7.6.0 or later. What each driver
+finds is in [Edge Scout driver notes](scan-device-addresses-driver-notes.md),
+and the formats behind the feature are in the
+[Edge Scout reference](../../reference/edge-scout.md).
 
 A scan reads from the device and never changes it, and it never changes
 the origin map by itself. Nothing you pick is stored until you press
@@ -18,21 +20,21 @@ collection carries on while a scan runs.
 You need all of these:
 
 - **Administrator rights.** Scanning needs the "Scan device addresses"
-  permission, which only administrators hold in this release. Other
-  users can still open a scan someone else ran, if they can read it.
+  permission, which by default only administrators hold. Other users
+  can still open a scan someone else ran, if they can read it.
 - **A saved and deployed device.** A scan belongs to a connection, and
   the Addresses panel lives in a device's origin map editor. The
   connection needs at least one device, saved and deployed to its Edge
   Agent, because the Admin UI leaves a connection with no devices out
   of the Edge Agent's configuration, so its driver never starts.
-- **An Edge Agent and a driver from this ACS release or later.** An
-  older Edge Agent cannot scan, and a driver built on an older driver
-  library answers that it was built before scouting.
+- **An Edge Agent and a driver from ACS 7.6.0 or later.** An older
+  Edge Agent cannot scan, and a driver built on an older driver library
+  answers that it was built before scouting.
 - **A driver that can scan.** OPC UA, MQTT, the simulator and the two
   test drivers can. Every other driver in ACS, which is Modbus, ADS,
   BACnet, FTP, Pathfindr, RTDE, Open Protocol, TP-Link smart plug,
   REST, UDP and FOCAS, cannot, and the panel says the driver can't list
-  its addresses. See [the driver table](edge-scout-driver-notes.md#which-drivers-can-scan).
+  its addresses. See [the driver table](scan-device-addresses-driver-notes.md#which-drivers-can-scan).
 
 ## Run a scan
 
@@ -50,7 +52,7 @@ You need all of these:
    what a scan does, with a **Scan** button under the text. If the
    driver has scan options, the button beside Scan shows them. After
    the first scan they are under **Options**. Each driver's options are
-   in [the driver notes](edge-scout-driver-notes.md). The defaults suit
+   in [the driver notes](scan-device-addresses-driver-notes.md). The defaults suit
    most devices.
 4. Press **Scan**. The button's tooltip says what the driver does, such
    as "Scan the server's address space".
@@ -74,13 +76,13 @@ its header says how many there are and when they were scanned, such as
 
 Every scan uses the Edge Agent's default limits: at most 20,000
 addresses, 8 levels deep and 120 seconds, with a 20 ms pause between
-requests to the device. Current values are not read, so the sample
-column stays empty. If a limit stops a scan early, the panel says
+requests to the device. If a limit stops a scan early, the panel says
 which, and you can scan one branch at a time to see the rest.
 
 Only one scan runs on a connection at a time, and an Edge Agent runs
-one scan at a time across all its connections unless your site has
-raised that. A second operator who opens the panel during a scan sees
+one scan at a time across all its connections unless
+`SCOUT_MAX_CONCURRENT` is raised on the Edge Agent (see the
+[Edge Agent settings](../../reference/edge-scout.md#edge-agent-settings)). A second operator who opens the panel during a scan sees
 the same scan running, with its **Stop** button in place of Scan. If
 two people press Scan at the same moment, the second is told a scan is
 already running and can choose **Follow the running scan**.
@@ -97,7 +99,7 @@ its place after you scan one branch again.
 - **Search** with the box above the tree. It matches any part of a
   name, address, path, description, unit or id, ignoring case, so part
   of a serial number inside a topic such as
-  `shellies/shellyhtg3-0a1b2c3d4e5f/online` finds it. Each word you
+  `site/sensor-0a1b2c3d4e5f/online` finds it. Each word you
   type must match, and separators such as `-`, `/` and `:` are
   optional. The tree shows each match with the folders above it and a
   count of matches. A folder that matches stays in the tree even with
@@ -154,9 +156,10 @@ when you need them.
 
 The switch is greyed out, with the reason in its tooltip, when the Edge
 Agent is offline, when you don't have the Scan device addresses
-permission, or when the driver can't read values. Only some drivers
-read values, starting with OPC UA, MQTT and the simulator, and an Edge
-Agent or driver from before this release can't either.
+permission, or when the driver can't read values. The drivers that
+scan also read values (see
+[the driver table](scan-device-addresses-driver-notes.md#which-drivers-can-scan)),
+and an Edge Agent or driver from before ACS 7.6.0 can't.
 
 If the Edge Agent refuses, the panel turns live values off and says
 why:
@@ -319,12 +322,12 @@ Edge Agent too old|"This Edge Agent can't scan. Upgrade it to the current ACS re
 Untrusted status|"The scan status for this connection was written by an Edge Agent that does not host it, so the panel ignores it."|Check that the device's connection is on the Edge Agent you expect. A scan from the right Edge Agent replaces the entry
 Not deployed|"Save and deploy this connection before scanning it."|Save the device and wait for the Edge Agent to load its configuration, then press Scan
 Driver cannot scan|"The REST driver can't list its addresses. Type them in the metric panel." There is no Scan button|Type addresses in the metric pane
-Driver too old|"This driver was built before scouting. Update the driver image."|Deploy the driver image from this ACS release. For a driver from outside ACS, deploy an image built on the driver library from this release
-Driver not running|"The driver isn't ready." with the reason it reported, such as a configuration problem, an address it could not read, or that it cannot reach the device|Fix the driver's problem, which the device's status and the driver's log show, then press Try again
+Driver too old|"This driver was built before scouting. Update the driver image."|Deploy the driver image from your ACS release. For a driver from outside ACS, deploy an image built on a driver library from ACS 7.6.0 or later
+Driver not running|"The driver isn't ready." followed by what the Edge Agent reported, which repeats that sentence and names the driver's status, such as `CONF` (a configuration problem), `ADDR` (an address it could not read) or `CONN` (it cannot reach the device)|Fix the driver's problem, which the device's status and the driver's log show, then press Try again
 No permission|"Scanning needs the Scan device addresses permission." There is no Scan button|Ask an administrator to scan. You can still browse a scan that exists
 Never scanned|"Not scanned yet" and "A scan asks the driver to list the addresses its device offers, so you can pick them instead of typing them. Data collection carries on while it runs.", with a Scan button under it|Press Scan
 Sending|"Sending the request to the Edge Agent."|Wait a moment
-Waiting|"The Edge Agent didn't record the request. Its log says why, and a missing grant is the usual cause."|The Edge Agent had not recorded the request 15 s after it was sent. Check its log and that service-setup has run for this release, then press Try again
+Waiting|"The Edge Agent didn't record the request. Its log says why, and a missing grant is the usual cause."|The Edge Agent had not recorded the request 15 s after it was sent. Check its log and that service-setup has run for your ACS release, then press Try again
 Refused|A reason from the codes table below|See the table
 Queued|"The scan is waiting for the Edge Agent to start it."|Wait, or press Stop
 Running|"Found 3,420 addresses, 41 s."|Wait, or press Stop
@@ -365,7 +368,7 @@ Code|What the panel says|What to do
 `TIMEOUT`|"The scan took too long, or the driver stopped answering."|Check the driver's log. Scan a branch to make the scan smaller
 `LOST`|"Messages from the driver went missing, so the scan stopped."|Try again. If it repeats, check the Edge Agent's host for load
 `INTERRUPTED`|"The Edge Agent or the driver restarted during the scan."|Try again
-`STORE`|"The Edge Agent could not save the result." and the Files or ConfigDB answer|Check that service-setup has run for this release, so the Edge Agent has its grants, and that the Files service is up
+`STORE`|"The Edge Agent could not save the result." and the Files or ConfigDB answer|Check that service-setup has run for your ACS release, so the Edge Agent has its grants, and that the Files service is up
 `AGENT`|"The Edge Agent failed during the scan." and the reason|Check the Edge Agent's log. A driver that sends invalid messages also gives this
 
 ## Load on the device and the Edge Agent
@@ -379,14 +382,13 @@ can spare the load, and prefer a branch scan to a full one on a large
 server.
 
 On the Edge Agent, live data comes first. The agent works on a scan
-only while it has CPU to spare under its limit, and the driver may send
-only a few messages ahead of what the agent has handled, so a scan on a
-busy or small Edge Agent takes longer instead of delaying data.
-Measured with the edge-agent chart's 100m CPU and 200Mi memory, a
-50,000-address scan took about 21 seconds, memory stayed under
-114 MiB, and data from the same agent reached Sparkplug as usual during
-it, with a median delay of 12 ms and a 95th percentile of 22 ms. Expect
-a longer scan on an Edge Agent that is already busy with data.
+only while it uses less than 60% of its CPU limit, and the driver may
+send only a few messages ahead of what the agent has handled, so a scan
+on a busy or small Edge Agent takes longer instead of delaying data.
+The project's end-to-end tests check this with the Edge Agent held to
+the edge-agent chart's limits of 100m CPU and 200Mi memory, and fail if
+a scan of about 50,000 addresses slows the delivery of the same agent's
+data past the test's threshold.
 
 ## Drivers with their own metric panel
 
@@ -399,6 +401,6 @@ a scan.
 
 ## Next steps
 
-- [Edge Scout driver notes](edge-scout-driver-notes.md) - what each driver finds, its options and its limits
-- [Edge Scout reference](edge-scout-reference.md) - the status entry, snapshots, codes, permissions and settings
-- [Edge Scout design](edge-scout.md) - how it works and why
+- [Edge Scout driver notes](scan-device-addresses-driver-notes.md): what each driver finds, its options and its limits
+- [Edge Scout reference](../../reference/edge-scout.md): the status entry, snapshots, codes, permissions and settings
+- [Edge Scout design](../../design/edge-scout.md): how it works and why

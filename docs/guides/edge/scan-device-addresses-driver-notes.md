@@ -1,9 +1,11 @@
 # Edge Scout driver notes
 
-Each driver decides what a scan of its device lists. This page says
-what the drivers in this repository find, which options they take, and
-how they keep the load on the device down. How to run a scan is in
-[Scanning a device for addresses](edge-scout-scanning.md).
+This page is for administrators who scan devices with Edge Scout and
+for driver developers. Each driver decides what a scan of its device
+lists, so this page says what the drivers in this repository find,
+which options they take, and how they keep the load on the device down.
+How to run a scan is in
+[Scan a device for addresses](scan-device-addresses.md).
 
 Every scan also keeps to the limits the Edge Agent sends: at most
 20,000 addresses, 8 levels and 120 seconds by default, with a 20 ms
@@ -13,15 +15,15 @@ scan correctly.
 
 ## Which drivers can scan
 
-Driver|Scans|What a scan lists
----|---|---
-edge-opcua|Yes|The server's address space, from Objects
-edge-mqtt|Yes|The topics heard on the broker during a short window, and the leaves of JSON payloads
-edge-sim|Yes|The loaded cassette's channels and the player's own addresses
-edge-test, edge-test-rs|Yes|A made-up tree, for testing scans
-edge-ads, edge-bacnet, edge-ftp, edge-pathfindr, edge-rtde, edge-tplink-smartplug, edge-focas|Not yet|The panel says the driver cannot list its addresses. ADS symbol upload is the likely next scan
-edge-modbus, edge-openprotocol, edge-rest, edge-udp|No|The protocol has nothing to list, and the panel says the driver cannot list its addresses
-Drivers outside this repository|Depends|"Built before scouting" until the driver is rebuilt on a driver library from this release, then whatever it implements
+Driver|Scans|Reads live values|What a scan lists
+---|---|---|---
+edge-opcua|Yes|Yes|The server's address space, from Objects
+edge-mqtt|Yes|Yes|The topics heard on the broker during a short window, and the leaves of JSON payloads
+edge-sim|Yes|Yes|The loaded cassette's channels and the player's own addresses
+edge-test, edge-test-rs|Yes|Yes|A made-up tree, for testing scans
+edge-ads, edge-bacnet, edge-ftp, edge-pathfindr, edge-rtde, edge-tplink-smartplug, edge-focas|Not yet|No|The panel says the driver cannot list its addresses
+edge-modbus, edge-openprotocol, edge-rest, edge-udp|No|No|The protocol has nothing to list, and the panel says the driver cannot list its addresses
+Drivers outside this repository|Depends|Depends|"Built before scouting" until the driver is rebuilt on a driver library from ACS 7.6.0 or later, then whatever it implements
 
 Every driver in this repository is built on the driver library in the
 same ACS release, so each one either scans or answers that it can't.
@@ -86,9 +88,9 @@ attributes, or fewer when the server's OperationLimits say so. When a
 server answers `BadTooManyOperations`, the batch halves and the pause
 doubles, up to 2 s, for the rest of the scan. Every variable costs one
 Browse slot and five attributes in a Read, so a server's limits decide
-how many requests a scan takes. On the test server, 20,445 nodes took
-1,420 requests: about 3 s with no pause, and about 28 s more with the
-default 20 ms pause.
+how many requests a scan takes. On the project's test server, a tree of
+20,445 nodes took 1,420 requests, so the default 20 ms pause alone adds
+about 28 s to that scan.
 
 **Options.**
 
@@ -98,9 +100,9 @@ Include the Server object|off|List the Server object too
 Read engineering units|off|Read each variable's EngineeringUnits property into its unit. A variable at the depth limit gets no unit
 List array elements|off|List each element of an array of up to 64 elements as its own address
 
-The options form also shows a **Start at** field, which the driver in
-this release ignores. To scan part of a server, scan the whole server
-and then use **Scan this branch** on the folder you want.
+The options form also shows a **Start at** field, which the driver
+ignores. To scan part of a server, scan the whole server and then use
+**Scan this branch** on the folder you want.
 
 **Errors.** A lost session ends the scan with `CONN`, and the driver
 does not retry it. A branch whose node does not exist, or is not an
@@ -180,8 +182,8 @@ List JSON leaves|on|List one address per leaf of a JSON payload
 Client ID|derived|The scan connection's client id
 
 **Brokers that restrict reading.** Brokers answer a subscription the
-client may not make in different ways. We checked mosquitto 2.0.21 and
-2.1.4:
+client may not make in different ways. The driver was tested against
+mosquitto 2.0.21 and 2.1.4:
 
 - With an `acl_file`, mosquitto accepts every subscription, even to
   `#`, and then leaves out the messages the client may not read. A scan
@@ -244,5 +246,5 @@ See [`edge-test/README.md`](../../../edge-test/README.md) and
 
 ## Next steps
 
-- [Scanning a device for addresses](edge-scout-scanning.md)
-- [Adding scouting to a driver](edge-scout-drivers.md)
+- [Scan a device for addresses](scan-device-addresses.md): how to run a scan and use what it finds
+- [Edge Scout for driver authors](../../development/edge-scout-for-drivers.md): how to add scanning to a driver

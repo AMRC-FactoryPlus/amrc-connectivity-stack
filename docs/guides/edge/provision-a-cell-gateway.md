@@ -1,0 +1,143 @@
+# Provision a cell gateway
+
+This guide turns a blank PC into a cell gateway that runs as an ACS edge cluster, using the Gateway Depot in the Admin. It is for operators who set up edge hardware and would rather not install Linux, Kubernetes and the edge bootstrap by hand.
+
+The Gateway Depot installs Ubuntu Server and K3s on the PC, sets up its network and firewall, and onboards it as an edge cluster with an [enrolment token](add-an-edge-cluster.md#enrolment-tokens), so nobody types anything on the gateway itself. The [Gateway Depot](../../services/gateway-depot.md) reference explains how it works, its trust model and its Helm values.
+
+This page describes ACS v7.12.0. The Gateway Depot pages are the same on `dev`.
+
+## Before you begin
+
+You need:
+
+- An ACS install with the Gateway Depot enabled. It is on by default (`gatewayDepot.enabled: true`), and its host `gateway-depot.acs.example.com` must resolve.
+- An Admin account with the Provision gateways permission. Administrators have it.
+- A USB stick of at least 2 GB.
+- A gateway PC, which is a small amd64 (x86_64) PC with a disk the install may erase and, usually, two wired network ports. The *northbound* port connects to the site network, and the *southbound* port connects to the machine's own network. The gateway never routes between them.
+
+The northbound network needs:
+
+- A DHCP server, because the northbound port takes its address by DHCP. Give the gateway a DHCP reservation, because its edge cluster records the address it had when it was onboarded.
+- Access to the ACS load balancer on the ports in [Add an edge cluster](add-an-edge-cluster.md#before-you-begin).
+- Access to the Ubuntu package archive and the container registry, or to the mirrors your site set in `gatewayDepot.gateway.aptMirror` and `gatewayDepot.gateway.registryMirror`.
+
+The gateway only makes outbound connections, so nothing needs to reach it from outside.
+
+The gateway's locale, keyboard and timezone come from the `gatewayDepot.gateway` Helm values, which default to United Kingdom settings. Change them in your ACS values before you provision gateways at a site elsewhere.
+
+## Step 1: Make the depot stick
+
+ACS builds one depot stick for every gateway, and it holds no settings or secrets, so you only need to make it once.
+
+1. In the Admin, select **Edge** in the icon rail, then **Gateway Depot**.
+2. Download the stick. While the depot has no gateways, the page says **No gateways yet** and has a **Download depot stick** button. Once there are gateways, the download is in the **More actions** menu (the three dots) of the first group of gateways.
+
+   If the button says **Building the depot stick** or **No depot stick yet**, or the menu item is greyed out with **The depot stick is being built** or **There is no depot stick yet**, the install's stick Job has not finished, so try again later.
+
+3. Write the downloaded image to the USB stick with an image writer such as balenaEtcher, or `dd` on Linux or macOS.
+
+Check: your image writer reports that it wrote and verified the image. A PC booted from the stick does not touch its disk until someone approves it in the Admin.
+
+## Step 2: Boot the gateway from the stick
+
+1. Plug a network cable from the site network into the PC.
+2. Plug in the depot stick and boot the PC from it. On most PCs you choose the boot device from a key pressed at power-on, such as F12.
+
+Check: the gateway appears on the **Gateway Depot** page under **Needs you**, in the state **Waiting for approval**.
+
+## Step 3: Approve the gateway
+
+Approving tells the gateway how to install itself, and erases the disk you choose.
+
+1. On the **Gateway Depot** page, select the gateway.
+2. Compare **Serial number** with the label on the PC. If they differ, select **Reject** and check which machine you booted.
+3. If the form asks **Does this gateway replace one that has died?**, leave **No, this is a new gateway** selected. The question only appears when a gateway in the depot could be replaced. [Replace a gateway that has died](#replace-a-gateway-that-has-died) covers the other choice.
+4. Under **Network ports**, find out which port is which by plugging or unplugging a cable and watching which port changes on the page.
+5. In **Northbound port**, choose the port connected to the site network.
+6. In **Southbound port**, choose the port for the machine network, or **No southbound port** if the gateway reads only devices on the site network.
+7. In **Southbound address**, type the gateway's address on the machine network with its prefix length, such as `192.168.1.200/24`, or type `dhcp`.
+8. In **Disk to install on**, choose the disk. The install erases everything on it.
+9. In **Admin username**, keep `fplusadmin` or type another name. This is the login for the gateway's console and SSH.
+10. Optionally, type a **Note** to tell this gateway apart from others, such as its location, and paste **SSH public keys** for the admin user, one per line.
+11. Select **Erase disk and install**, then confirm with **Erase disk and install** in **Erase this disk and install?**.
+12. The Admin shows **Admin login for this gateway** with a username and password. It says **This password will not be shown again once you hide it**, so copy the password to your password manager now, then select **I have recorded it**.
+
+Check: the gateway moves to **Working...** in the state **Installing**, and its page says that it powers off when the install finishes. You can follow the install in **Log from the installer**.
+
+## Step 4: Install the gateway at the edge
+
+When the install finishes, the gateway powers off and its state becomes **Installed**.
+
+1. Remove the USB stick.
+2. Carry the gateway to its place at the edge.
+3. Plug the site network cable into the northbound port, and the machine's cable into the southbound port.
+4. Power it on.
+
+Check: the gateway's state becomes **Ready to onboard**, and the page shows it as in contact.
+
+Onboard the gateway only once it is in its final place, because its edge cluster permanently records its northbound address.
+
+## Step 5: Onboard the gateway
+
+1. Select the gateway on the **Gateway Depot** page.
+2. Under **How to onboard**, choose **Create a new edge cluster**.
+3. In **Cluster name**, keep the gateway's hostname, which is made from its serial number, or type a name such as `Cell 01`. If the Admin says **Factory+ already has a cluster with this name**, choose another name, unless you mean to use that cluster.
+4. Select **Start onboarding**.
+
+Check: the gateway moves to **Working...** in the state **Onboarding**, then to **In service**. Its page says **Listed as a host of its cluster** and shows the K3s version.
+
+Then open the cluster under **Edge** in the **Edge Clusters & Devices** panel.
+
+Check: the cluster's hosts tab lists the gateway as **Online**. While the depot is still setting the cluster up, the cluster page names the gateway and links to it with **Open in the Gateway Depot**.
+
+The gateway is now an ordinary edge cluster, so carry on with [Connect a device](connect-a-device.md).
+
+## Add a gateway to an existing cluster
+
+A second gateway can join the cluster of one that is already in service, for example to share the load in one cell. Most sites give each gateway its own cluster, which is why the Admin calls joining **Rare**.
+
+1. Provision the new gateway with Steps 1 to 4.
+2. In Step 5, choose **Join an existing edge cluster**.
+3. Under **Which edge cluster is this gateway joining?**, choose the cluster. Its control plane gateway must be in service and in contact.
+
+   For a cluster that the Gateway Depot did not make, choose **A cluster that is not listed**, type the Kubernetes API address in **Address of the cluster** (such as `https://192.0.2.10:6443`), and paste the **Join token**. To get the token, run this on the cluster's control plane host:
+
+   ```sh
+   sudo cat /var/lib/rancher/k3s/server/node-token
+   ```
+
+4. Select **Start onboarding**.
+
+Check: the gateway reaches **In service**, and the cluster's hosts tab lists both gateways.
+
+## Replace a gateway that has died
+
+A replacement takes over the dead gateway's edge cluster. By default it also takes the old gateway's hostname, so the deployments pinned to that host start on the new machine without being moved. This example replaces `gateway-old` with a new PC.
+
+1. Boot the new PC from the depot stick, as in Step 2.
+2. When you approve it, under **Does this gateway replace one that has died?**, choose `gateway-old`. The form now starts from the old gateway's settings, so check the ports before you continue.
+3. Leave **Keep the hostname gateway-old** ticked. If you untick it, the new gateway gets its own hostname and you must [move each deployment](manage-edge-deployments.md#move-a-deployment-to-another-host) to it.
+4. Finish the approval and install as in Steps 3 and 4.
+5. Onboard it. The form says **This gateway replaces another** and needs no cluster choice, so select **Start onboarding**.
+
+Check: the new gateway reaches **In service**, and the old one moves to **Out of service** in the state **Replaced**.
+
+Passwords and other secrets that were saved in connections on the old gateway do not carry over, because they were sealed for the old cluster's key. The new gateway's page says **Enter the connection secrets again**, so open each connection on the cluster's nodes and type its passwords again.
+
+## If something goes wrong
+
+| What you see | What to do |
+|---|---|
+| The gateway never appears on the page | Check that the northbound cable is in, that the site network has DHCP, and that `gateway-depot.acs.example.com` resolves from the site network. The page lists a gateway soon after its scout calls in |
+| **The install failed.** | Read **Journal from the installer**. The cause is usually a few lines above the end, on a line starting `E:` or containing `error`. Fix it, select **Remove this entry**, then power the gateway off and on with the USB stick in, and it appears again as a new gateway waiting for approval |
+| **This gateway is not in contact, so it cannot be onboarded yet.** | Check that the gateway is powered on and its northbound cable is plugged in |
+| **Onboarding failed.** | Read **Log from the gateway**, correct the details and select **Try again** |
+| An in-service gateway is not in contact | If the hardware has failed, [replace it](#replace-a-gateway-that-has-died) |
+
+To take a gateway off the list, select it and select **Reject** (while it waits for approval) or **Remove from list**. This removes the record only and does not change the gateway or its edge cluster. To retire the cluster as well, shut the gateway down and [delete the cluster](manage-edge-deployments.md#delete-a-cluster).
+
+## Next steps
+
+- [Connect a device](connect-a-device.md) adds an Edge Agent to the new cluster and reads data from a machine.
+- [Manage edge deployments](manage-edge-deployments.md) covers moving deployments between gateways and deleting clusters.
+- [Gateway Depot](../../services/gateway-depot.md) is the reference for the service, its API and its Helm values.

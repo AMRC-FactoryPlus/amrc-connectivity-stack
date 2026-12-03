@@ -21,6 +21,7 @@ import { Button } from '@components/ui/button'
 import ActivityCards from '@components/Activity/ActivityCards.vue'
 import ActivityTable from '@components/Activity/ActivityTable.vue'
 import ActivityStream from '@components/Activity/ActivityStream.vue'
+import ActivitySites from '@components/Activity/ActivitySites.vue'
 import ActivityRate from '@components/Activity/ActivityRate.vue'
 import { query_with } from '@/lib/display-query.js'
 import { useI3xClient, REL } from '@/composables/useI3xClient.js'
@@ -448,17 +449,9 @@ onBeforeUnmount(() => {
   <div class="flex flex-col flex-1">
     <div v-if="devices" class="flex flex-col gap-4 p-4 lg:p-0">
       <div v-if="controls" class="flex flex-wrap items-center justify-between gap-3">
-        <div v-if="places.length > 1 || place !== 'all'" role="group" aria-label="Filter by site" class="flex flex-wrap items-center gap-2">
-          <button v-for="c in [{ key: 'all', label: 'All sites', n: heard.length }, ...places]" :key="c.key"
-              type="button" :aria-pressed="place === c.key"
-              class="inline-flex h-8 items-center gap-2 rounded-full border px-3 text-sm transition-colors"
-              :class="place === c.key ? 'border-slate-900 bg-slate-900 text-white dark:border-graphite-100 dark:bg-graphite-100 dark:text-graphite-900' : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 dark:border-graphite-700 dark:bg-graphite-900 dark:text-graphite-300 dark:hover:border-graphite-500'"
-              @click="place = c.key">
-            {{ c.label }}
-            <span class="text-xs tabular-nums" :class="place === c.key ? 'text-slate-300 dark:text-graphite-500' : 'text-slate-500 dark:text-graphite-400'">{{ c.n }}</span>
-          </button>
-        </div>
-        <div class="ml-auto flex flex-wrap items-center gap-2">
+        <ActivitySites v-if="places.length > 1 || place !== 'all'" v-model="place" class="min-w-48 flex-1"
+            :chips="[{ key: 'all', label: 'All sites', n: heard.length }, ...places]"/>
+        <div class="ml-auto flex shrink-0 flex-wrap items-center gap-2">
           <!-- The stream hides from its own header, so this shows only
                to bring it back. -->
           <Button v-if="view === 'table' && !show_stream" variant="outline" size="sm" class="h-9 gap-2"

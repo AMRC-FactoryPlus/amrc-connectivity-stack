@@ -1,6 +1,6 @@
 # Getting help with ACS
 
-This page tells you where to ask a question about the AMRC Connectivity Stack (ACS), where to report a bug and where to suggest a feature. It is for anyone who installs, runs or builds on ACS.
+Ask questions about the AMRC Connectivity Stack (ACS) in GitHub Discussions, and report bugs and suggest features as GitHub issues.
 
 ## Check the documentation first
 
@@ -35,7 +35,7 @@ To suggest a change or a new feature, [open a feature request](https://github.co
 
 ## Report a security vulnerability
 
-Do not use Discussions or issues for a security problem. Follow the [security policy](SECURITY.md), which explains how to report it privately.
+Do not use Discussions or issues for a security problem. To report a security problem privately, follow the [security policy](SECURITY.md).
 
 ## Contribute a fix
 

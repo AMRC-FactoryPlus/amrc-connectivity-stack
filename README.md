@@ -2,7 +2,7 @@
 
 Collect, model and share industrial data with an open Factory+ stack on Kubernetes.
 
-[Factory+](https://factoryplus.app.amrc.co.uk) is an open framework, published by the AMRC, for how factory machines and applications find each other, exchange data and keep it secure. ACS is its reference implementation, delivered as a Helm chart for a central Kubernetes cluster plus the charts and images that run on edge clusters beside your machines.
+[Factory+](https://factoryplus.app.amrc.co.uk) is an open framework, published by the AMRC, for how factory machines and applications find each other, exchange data and keep that data secure. ACS is the reference implementation of Factory+. ACS ships as a Helm chart for a central Kubernetes cluster, plus the charts and images that run on edge clusters beside your machines.
 
 [![Latest release](https://img.shields.io/github/v/release/AMRC-FactoryPlus/amrc-connectivity-stack)](https://github.com/AMRC-FactoryPlus/amrc-connectivity-stack/releases/latest)
 [![Licence](https://img.shields.io/github/license/AMRC-FactoryPlus/amrc-connectivity-stack)](LICENSE)
@@ -11,12 +11,12 @@ Collect, model and share industrial data with an open Factory+ stack on Kubernet
 
 ## What ACS does
 
-- **Connects devices.** An Edge Agent reads your devices through drivers for Modbus TCP, OPC UA, MQTT, REST, UDP, FTP, Beckhoff ADS and more. Edge Agents and their drivers run on Kubernetes edge clusters near your machines, and you set up and manage those edge clusters from the central cluster.
-- **Models them.** Each device has a schema that describes its metrics, and a place in your site's ISA-95 hierarchy (enterprise, site, area, work center and work unit).
-- **Publishes live data.** Edge Agents publish to the central MQTT broker in Sparkplug B, a standard MQTT payload format for industrial data, and ACS republishes every value as JSON on a Unified Namespace (UNS) topic named from the ISA-95 hierarchy.
-- **Keeps history.** InfluxDB stores every value, and you can see it in Grafana and in the ACS Admin web console.
-- **Shares data.** Datasets collect the history of chosen devices for people and applications to download, and the i3X API serves the hierarchy, live values and history to other systems.
-- **Controls access.** One permission model decides who may read and change what, across every service and the MQTT broker, with sign-in through Kerberos or Keycloak.
+- Connects devices. An Edge Agent reads your devices through drivers for Modbus TCP, OPC UA, MQTT, REST, UDP, FTP, Beckhoff ADS and more. Edge Agents and their drivers run on Kubernetes edge clusters near your machines, and you set up and manage those edge clusters from the central cluster.
+- Models devices. Each device has a schema that describes its metrics, and a place in your site's ISA-95 hierarchy (enterprise, site, area, work center and work unit).
+- Publishes live data. Edge Agents publish to the central MQTT broker in Sparkplug B, a standard MQTT payload format for industrial data. ACS republishes every value as JSON on a Unified Namespace (UNS) topic named from the ISA-95 hierarchy.
+- Keeps history. InfluxDB stores every value, and you can see the history in Grafana and in the ACS Admin web console.
+- Shares data. Datasets collect the history of chosen devices for people and applications to download. The i3X API serves the hierarchy, live values and history to other systems.
+- Controls access. One permission model decides who may read and change what, across every service and the MQTT broker. People and programs sign in through Kerberos or Keycloak.
 
 ## How ACS fits together
 
@@ -55,7 +55,7 @@ flowchart LR
 
 You need a Kubernetes cluster with amd64 nodes, a default StorageClass and a load balancer, a DNS zone where you can add a wildcard record, and Helm 3.14 or later (or Helm 4) with kubectl. [Before you begin](docs/getting-started/before-you-begin.md) has a command that checks each one.
 
-You write a `values.yaml` that sets your organisation, base URL and Kerberos realm, and says how ACS serves TLS. [Install ACS](docs/getting-started/install-acs.md) gives a complete one for a test install. With that file, the install is three commands:
+You write a `values.yaml` that sets your organisation, base URL and Kerberos realm, and says how ACS serves TLS. [Install ACS](docs/getting-started/install-acs.md) gives a complete values file for a test install. With that file, install ACS with these commands:
 
 ```sh
 helm repo add acs https://amrc-factoryplus.github.io/amrc-connectivity-stack/build
@@ -69,9 +69,9 @@ The release name must be `acs`. [Install ACS](docs/getting-started/install-acs.m
 
 ## What you get
 
-Every service is served at `<name>.<baseUrl>`, where `<baseUrl>` is the base URL from your values file. These are the ones people open first.
+Every service is served at `<name>.<baseUrl>`, where `<baseUrl>` is the base URL from your values file. People usually open these services first:
 
-| Hostname | What it is |
+| Hostname | Service |
 |---|---|
 | `admin.<baseUrl>` | The ACS Admin, the web console where you set up edge clusters, devices, schemas and users, and browse live data and history |
 | `grafana.<baseUrl>` | Grafana, with data sources for the stored history |

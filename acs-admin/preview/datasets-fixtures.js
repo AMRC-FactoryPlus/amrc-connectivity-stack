@@ -170,9 +170,16 @@ function series (body) {
   for (const e of body.mean ?? []) {
     const d = byUuid.get(e.device)
     if (!d) continue
+    // The newest value before the window: the fixtures change every
+    // second, so the value a second before `from`.
+    const before = from - 1000
+    const prior = body.prior && before < until(d) && active(d, before)
+      ? [before, (v => typeof v === 'boolean' ? +v : v)(value(d, e.metric, before))]
+      : null
     out.metrics.push({
       device: e.device, metric: e.metric, type: e.type ?? null,
-      points: buckets
+      ...(body.prior ? { prior } : {}),
+      points: e.type === 's' ? [] : buckets
         .filter(t => t < Date.now() && t < until(d))
         .map(t => {
           const mid = t + width(t) * 500

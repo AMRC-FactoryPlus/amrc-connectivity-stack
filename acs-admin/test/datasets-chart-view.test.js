@@ -222,6 +222,26 @@ describe('values sent on change', () => {
         expect(rows).toContainEqual([T0 + 6 * MIN, 5])
     })
 
+    it('starts at the left edge with the value from before the window', () => {
+        const m = { points: [[T0 + 4 * MIN, 6000, 1]] }
+        const { rows } = display_rows(m, every, { active, until: T0 + 10 * MIN, prior: [T0 - 3 * 60 * MIN, 8000], from: T0 })
+        expect(rows[0]).toEqual([T0, 8000])
+        expect(rows[3]).toEqual([T0 + 3 * MIN, 8000])
+        expect(rows[4]).toEqual([T0 + 4 * MIN, 6000])
+    })
+
+    it('draws the value from before the window when nothing changed inside it', () => {
+        const { rows } = display_rows({ points: [] }, every, { active, until: T0 + 10 * MIN, prior: [T0 - MIN, 3], from: T0 })
+        expect(rows[0]).toEqual([T0, 3])
+        expect(rows.every(r => r[1] === 3)).toBe(true)
+    })
+
+    it('ignores the value from before the window once a point starts it', () => {
+        const m = { points: [[T0, 1, 1]] }
+        const { rows } = display_rows(m, every, { active, until: T0 + 2 * MIN, prior: [T0 - MIN, 9], from: T0 })
+        expect(rows[0]).toEqual([T0, 1])
+    })
+
     it('ends the newest raw value at its own time, not at now', () => {
         const m = { points: [[T0, 1, 1]], tail: [[T0 + 9 * MIN + 30 * SEC, 2]] }
         const { rows } = display_rows(m, every, { active, until: T0 + 9 * MIN + 50 * SEC })

@@ -132,7 +132,7 @@ export const DEVICE_STORE = 'uns'
  * request reads; a dataset request reads what its dataset reads, so
  * it never sends one.
  */
-export function series_request ({ devices = null, dataset = null, from, to, every = null, points = null, count = false, mean = [], last = null, store = null }) {
+export function series_request ({ devices = null, dataset = null, from, to, every = null, points = null, count = false, mean = [], last = null, store = null, prior = false }) {
     const body = {
         from: new Date(from).toISOString(),
         to: new Date(to).toISOString(),
@@ -147,6 +147,8 @@ export function series_request ({ devices = null, dataset = null, from, to, ever
     if (count) body.count = true
     if (mean?.length) body.mean = mean
     if (last) body.last = last === true ? true : { lookback: last }
+    // Each mean metric's newest point before `from` (devices only).
+    if (prior && !dataset) body.prior = true
     return body
 }
 
@@ -630,19 +632,24 @@ export function sparkline_path (rows, { from, to, w, h, step = false, pad = 2, r
  * at its own end, or at `until` (now) if sooner; the newest raw value
  * ends at its own time.
  */
-export function display_rows (m, every, { active = null, until = Infinity } = {}) {
+export function display_rows (m, every, { active = null, until = Infinity, prior = null, from = null } = {}) {
     const pts = m?.points ?? []
     const tail = (m?.tail ?? []).filter(([t]) => t <= until)
     if (!STEP_MS[every]) return { rows: [], step: true }
     const busy = active ?? (() => true)
     const rows = []
     const rawFrom = tail.length ? bucket_start(tail[0][0], every) : Infinity
-    let last = null
-    if (pts.length) {
+    // The value that held before the window starts the line at its left
+    // edge, rather than at the first change inside it.
+    const lead = from != null && typeof prior?.[1] === 'number' && prior[0] < from
+        && (!pts.length || pts[0][0] > from)
+    let last = lead ? prior[1] : null
+    if (pts.length || lead) {
         const means = new Map(pts.map(p => [p[0], p[1]]))
-        const lastBucket = bucket_end(pts[pts.length - 1][0], every)
+        const start = lead ? bucket_start(from, every) : pts[0][0]
+        const lastBucket = pts.length ? bucket_end(pts[pts.length - 1][0], every) : start
         const end = Math.min(Number.isFinite(until) ? until : lastBucket, rawFrom)
-        for (let t = pts[0][0], i = 0; t < end && i < 20000; t = bucket_end(t, every), i++) {
+        for (let t = start, i = 0; t < end && i < 20000; t = bucket_end(t, every), i++) {
             if (means.has(t)) {
                 last = means.get(t)
                 rows.push([t, last])

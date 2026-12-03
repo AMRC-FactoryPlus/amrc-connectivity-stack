@@ -798,7 +798,7 @@ function groupOf (row) {
 
 /* Text metrics on screen draw their values as states, from i3X. */
 const textOnScreen = computed(() => onScreen.value.filter(isText).slice(0, LIMITS.mean))
-const texts = useTextStates(() => textOnScreen.value.map(r => r.id), viewRange)
+const texts = useTextStates(() => textOnScreen.value.map(r => ({ id: r.id, device: r.device, path: r.path })), viewRange)
 function statesOf (row) {
   if (!isText(row)) return null
   const pts = texts.points(row.id)

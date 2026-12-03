@@ -99,6 +99,11 @@ export function useChartSeries (record, entries, { view = null, width = 600, str
     return caches.get(e)
   }
 
+  // Each metric's newest point before the loaded range, by key, so a
+  // line starts at its left edge with the value that held there.
+  const priors = shallowRef(new Map())
+  let priorFor = null
+
   // Raw live values, per metric, in the shape append_live_items takes.
   const tails = shallowRef({ asOf: -Infinity, every: '10s', devices: {}, metrics: {} })
 
@@ -131,9 +136,18 @@ export function useChartSeries (record, entries, { view = null, width = 600, str
     const need = cache.missing(from, Math.min(range.value.to, n + s), n)
     // The newest edge, if it went stale while another bucket size was in view.
     const gap = cache.stale(range.value.to, n)
-    if (!need && !gap) { plan(); return }
+    // Device requests only: a dataset's windows decide what it may read.
+    const priorKey = rec.uuid ? null : `${meansKey.value}|${e}|${from}`
+    const needPrior = priorKey != null && priorKey !== priorFor
+    if (!need && !gap && !needPrior) { plan(); return }
     loading.value = true
     try {
+      if (needPrior) {
+        const ans = await fetch_series(sc.client, request(from, from + s, e, { prior: true, count: false }))
+        if (my !== gen) return
+        priors.value = new Map(keys.value.map((k, i) => [k, ans?.metrics?.[i]?.prior ?? null]))
+        priorFor = priorKey
+      }
       for (const p of need ? cache.pieces(need.from, need.to) : []) {
         const ans = await fetch_series(sc.client, request(p.from, p.to, e))
         if (my !== gen) return
@@ -285,7 +299,8 @@ export function useChartSeries (record, entries, { view = null, width = 600, str
     const active = counted
       ? t => cache.active(m.device, t)
       : t => newest != null && t < newest
-    return display_rows(m, s.every, { active, until })
+    const from = range.value.from - LEAD_BUCKETS * step.value
+    return display_rows(m, s.every, { active, until, prior: priors.value.get(key), from })
   }
 
   return {

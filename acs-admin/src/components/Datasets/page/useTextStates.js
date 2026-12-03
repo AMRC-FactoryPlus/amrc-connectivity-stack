@@ -5,6 +5,9 @@
 import { onBeforeUnmount, shallowRef, toValue, watch } from 'vue'
 import { useDocumentVisibility } from '@vueuse/core'
 import { useI3xClient } from '@composables/useI3xClient.js'
+import { useServiceClientStore } from '@store/serviceClientStore.js'
+import { fetch_series } from '@/lib/datasets/api.js'
+import { DEVICE_STORE, LIMITS, series_request } from '@/lib/datasets/series.js'
 
 const DEBOUNCE_MS = 400
 const REFRESH_MS = 30 * 1000
@@ -16,14 +19,19 @@ const PER_CALL = 50
  * drawing as states (state_bands in lib/datasets/tree.js). Data Access
  * only averages numbers, so text comes from i3X. The view is widened
  * by half its span each side, so a little scrolling does not ask again.
+ * Each metric's value from before the view comes from Data Access
+ * (`prior`), so its first band starts at the left edge.
  *
- * @param ids   ref or getter: the elementIds of the text metrics to read
+ * @param ids   ref or getter: the text metrics to read, as elementIds or
+ *              as { id, device, path }; only those with a device and path
+ *              get the value from before the view
  * @param view  ref or getter: { from, to } in ms
  * @returns { points(id) }: [[ms, value]] in time order, or undefined
  *   until read
  */
 export function useTextStates (ids, view) {
   const i3x = useI3xClient()
+  const sc = useServiceClientStore()
   const visibility = useDocumentVisibility()
   const values = shallowRef(new Map())
   let loaded = null
@@ -33,7 +41,11 @@ export function useTextStates (ids, view) {
   const covers = (have, v) => have && have.from <= v.from && have.to >= Math.min(v.to, Date.now())
 
   async function load (force = false) {
-    const list = [...new Set(toValue(ids) ?? [])]
+    const items = new Map((toValue(ids) ?? [])
+      .map(x => typeof x === 'string' ? { id: x } : x)
+      .filter(x => x?.id)
+      .map(x => [x.id, x]))
+    const list = [...items.keys()]
     const v = toValue(view)
     if (!list.length || !v || !(v.to > v.from)) return
     const key = list.slice().sort().join(',')
@@ -62,11 +74,39 @@ export function useTextStates (ids, view) {
             .sort((a, b) => a[0] - b[0]))
         }
       }
+      await addPriors([...items.values()].filter(x => x.device && x.path), from, next, my)
+      if (my !== gen) return
       values.value = next
       loaded = { key, from, to }
     }
     catch (err) {
       console.warn('Datasets: text values did not load from i3X', err)
+    }
+  }
+
+  /* The newest value before `from`, put first where the values read
+   * start later. An older Data Access sends no prior: nothing changes. */
+  async function addPriors (list, from, next, my) {
+    for (let i = 0; i < list.length; i += LIMITS.mean) {
+      const part = list.slice(i, i + LIMITS.mean)
+      let ans
+      try {
+        ans = await fetch_series(sc.client, series_request({
+          devices: part.map(x => x.device), store: DEVICE_STORE,
+          from, to: from + 10 * 1000, every: '10s', prior: true,
+          mean: part.map(x => ({ device: x.device, metric: x.path, type: 's' })),
+        }))
+      }
+      catch (err) {
+        console.warn('Datasets: text values before the view did not load', err)
+        return
+      }
+      if (my !== gen) return
+      part.forEach((x, j) => {
+        const p = ans?.metrics?.[j]?.prior
+        const pts = next.get(x.id) ?? []
+        if (p && p[0] < from && !(pts[0]?.[0] <= from)) next.set(x.id, [[p[0], p[1]], ...pts])
+      })
     }
   }
 
@@ -77,7 +117,8 @@ export function useTextStates (ids, view) {
 
   watch(() => {
     const v = toValue(view)
-    return [[...new Set(toValue(ids) ?? [])].sort().join(','), v?.from, v?.to]
+    const list = (toValue(ids) ?? []).map(x => typeof x === 'string' ? x : x?.id)
+    return [[...new Set(list)].sort().join(','), v?.from, v?.to]
   }, schedule, { immediate: true })
   // While the view reaches now, read again for new values.
   const timer = setInterval(() => {

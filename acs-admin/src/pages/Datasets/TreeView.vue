@@ -46,19 +46,19 @@
         <!-- Header: names column and tick labels. -->
         <div class="sticky top-0 z-30 flex border-b border-[#dcdcdc] bg-white"
              :style="{ height: `${HEADER_H}px`, width: `${fullWidth}px` }">
-          <div class="sticky left-0 z-10 flex shrink-0 items-center gap-1.5 border-r border-[#dcdcdc] bg-white px-2 text-sm font-medium text-slate-500"
+          <div class="sticky left-0 z-10 flex shrink-0 items-stretch border-r border-[#dcdcdc] bg-white text-sm font-medium text-slate-500"
                :style="{ width: `${labelW}px` }">
             <!-- The filter box, as the i3X Explorer's: typing filters the
                  tree and opens the matches' parents. Enter opens search
                  with the same text. -->
             <div class="relative min-w-0 flex-1">
-              <TreeIcon name="search" :size="13" class="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-slate-400"/>
+              <TreeIcon name="search" :size="13" class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"/>
               <input v-model="filterText" type="text" placeholder="Filter" aria-label="Filter hierarchy"
                      title="Enter searches everything"
-                     class="h-7 w-full rounded-md border border-transparent bg-[rgba(51,51,51,0.05)] pl-7 pr-7 text-[13px] font-normal text-[#333] placeholder:text-slate-400 hover:bg-[rgba(51,51,51,0.08)] focus:border-[#3b82f6] focus:bg-white focus:outline-none"
+                     class="h-full w-full border-0 bg-transparent pl-8 pr-8 text-[13px] font-normal text-[#333] placeholder:text-slate-400 focus:outline-none"
                      @keydown.enter.prevent="openSearch(filterText)" @keydown.esc="filterText = ''" @keydown.stop>
               <button v-if="filterText" type="button" aria-label="Clear the filter"
-                      class="absolute right-1 top-1/2 grid size-5 -translate-y-1/2 place-items-center rounded text-slate-400 hover:bg-[rgba(51,51,51,0.08)] hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3b82f6]"
+                      class="absolute right-2 top-1/2 grid size-5 -translate-y-1/2 place-items-center rounded text-slate-400 hover:bg-[rgba(51,51,51,0.08)] hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3b82f6]"
                       @click="filterText = ''">
                 <i class="fa-solid fa-xmark text-[11px]"></i>
               </button>

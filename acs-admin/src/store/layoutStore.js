@@ -18,6 +18,8 @@ export const useLayoutStore = defineStore('layout', {
   state: () => {
     return {
       fullscreen: false,
+      /* light or dark. Set from the address (lib/display-query.js). */
+      theme: 'light',
       ready: true,
       /* The rail area whose panel shows, and whether the panel is open. */
       area: null,

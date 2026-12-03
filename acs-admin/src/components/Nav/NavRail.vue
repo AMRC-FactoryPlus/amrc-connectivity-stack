@@ -44,7 +44,7 @@ function choose (area) {
 </script>
 
 <template>
-  <nav aria-label="Main" class="flex w-14 shrink-0 flex-col items-center gap-1 border-r bg-white py-3">
+  <nav aria-label="Main" class="flex w-14 shrink-0 flex-col items-center gap-1 border-r bg-white py-3 dark:border-slate-800 dark:bg-slate-950">
     <RouterLink to="/" class="mb-3 flex size-8 items-center justify-center" :title="`ACS ${ACS_VERSION}`">
       <img src="/favicon.svg" alt="ACS home" class="size-6">
     </RouterLink>
@@ -55,7 +55,7 @@ function choose (area) {
             :aria-label="area.title"
             :aria-current="l.area === area.key ? 'page' : undefined"
             class="flex size-10 items-center justify-center rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950"
-            :class="l.area === area.key ? 'bg-slate-900 text-white hover:bg-slate-900/90' : 'text-slate-900 hover:bg-slate-100'">
+            :class="l.area === area.key ? 'bg-slate-900 text-white hover:bg-slate-900/90 dark:bg-slate-700' : 'text-slate-900 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'">
           <i :class="`fa-solid fa-${area.icon} fa-fw`"></i>
         </button>
       </TooltipTrigger>

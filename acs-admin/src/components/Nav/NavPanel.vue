@@ -52,7 +52,7 @@ onBeforeUnmount(stop)
 
 <template>
   <aside v-if="area && l.panel" :aria-label="area.title" :style="{ width: `${width}px` }"
-      class="relative hidden shrink-0 flex-col border-r bg-white md:flex">
+      class="relative hidden shrink-0 flex-col border-r bg-white md:flex dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100">
     <div role="separator" aria-orientation="vertical" tabindex="0"
         aria-label="Resize panel" title="Drag to resize, double-click to reset"
         :aria-valuenow="width" :aria-valuemin="200" :aria-valuemax="560"
@@ -60,7 +60,7 @@ onBeforeUnmount(stop)
         :class="dragging && 'after:bg-slate-400'"
         @pointerdown.prevent="grab" @dblclick="l.panel_width = PANEL_WIDTH"
         @keydown.left.prevent="nudge(-16)" @keydown.right.prevent="nudge(16)"></div>
-    <div class="flex h-16 shrink-0 items-center justify-between border-b px-4">
+    <div class="flex h-16 shrink-0 items-center justify-between border-b px-4 dark:border-slate-800">
       <h2 class="text-base font-semibold tracking-tight">{{ area.title }}</h2>
       <button type="button" title="Hide panel" aria-label="Hide panel" @click="l.panel = false"
           class="flex size-7 items-center justify-center rounded-md text-slate-900 hover:bg-slate-100">
@@ -71,9 +71,9 @@ onBeforeUnmount(stop)
       <ul v-if="area.items.length" class="flex flex-col gap-0.5 px-2">
         <li v-for="item in area.items" :key="item.key">
           <RouterLink :to="item.href"
-              class="flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm text-slate-900 hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-950"
+              class="flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm text-slate-900 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-950"
               :class="($route.meta.section === item.key || $route.meta.name === item.title) && 'bg-slate-100 font-medium'">
-            <i :class="`fa-solid fa-${item.icon} fa-fw text-xs text-slate-900`"></i>
+            <i :class="`fa-solid fa-${item.icon} fa-fw text-xs text-slate-900 dark:text-slate-300`"></i>
             <span>{{ item.title }}</span>
           </RouterLink>
         </li>

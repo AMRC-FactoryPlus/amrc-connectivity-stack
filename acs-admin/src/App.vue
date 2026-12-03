@@ -4,7 +4,7 @@
 
 <template>
   <Toaster visible-toasts="5" rich-colors class="pointer-events-auto"/>
-  <SidebarProvider class="h-svh overflow-hidden bg-white">
+  <SidebarProvider class="h-svh overflow-hidden bg-white dark:bg-slate-950">
     <template v-if="!l.fullscreen && s.loaded">
       <NavRail @logout="logout"/>
       <NavPanel/>
@@ -12,7 +12,7 @@
 
     <SidebarInset>
       <header v-if="!l.fullscreen && s.loaded"
-          class="flex justify-between items-center border-b px-4 h-16 flex-shrink-0 lg:px-6 sticky top-0 bg-white z-10">
+          class="flex justify-between items-center border-b px-4 h-16 flex-shrink-0 lg:px-6 sticky top-0 bg-white z-10 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100">
         <div class="flex items-center justify-center gap-2">
           <Button v-if="!l.panel && l.area && l.area !== 'home'" variant="ghost" size="icon"
               title="Show panel" aria-label="Show panel" class="hidden md:inline-flex -ml-2" @click="l.panel = true">
@@ -79,9 +79,10 @@ import { useLayoutStore } from '@/store/layoutStore.js'
 import { useAccessStore } from '@/store/useAccessStore.js'
 import { area_of, can_see } from '@/lib/access/sections.js'
 import { useEventListener } from '@vueuse/core'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import { is_search_shortcut, request_explorer_search } from '@/lib/explorer-search.js'
+import { display_from_query, display_query, query_with } from '@/lib/display-query.js'
 import { Toaster } from '@/components/ui/sonner'
 import { Sidebar, SidebarContent, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader, SidebarInput, SidebarInset, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarRail, SidebarTrigger } from '@/components/ui/sidebar'
 import NewClusterDialog from '@components/EdgeManager/EdgeClusters/NewClusterDialog.vue'
@@ -115,9 +116,30 @@ export default {
       l.toggleFullscreen()
     })
 
+    const router = useRouter()
+    const route = useRoute()
+
+    /* Full screen and the theme follow the address, so a link can open
+     * the Admin as a wall display: ?fullscreen=true&theme=dark. The
+     * address is read whenever it changes, and a change in the page
+     * (Esc, say) is written back, so the address always shows the
+     * current state. A parameter left out changes nothing, so moving
+     * to a page that does not name them keeps them as they are. */
+    watch(() => display_from_query(route.query), want => {
+      if (want.fullscreen !== undefined) l.toggleFullscreen(want.fullscreen)
+      if (want.theme) l.theme = want.theme
+    }, { immediate: true, deep: true })
+    watch(() => l.theme, t => document.documentElement.classList.toggle('dark', t === 'dark'),
+      { immediate: true })
+    router.isReady().then(() => {
+      watch(() => [l.fullscreen, l.theme, route.path], () => {
+        const next = query_with(route.query, display_query(l))
+        if (next) router.replace({ query: next })
+      }, { immediate: true })
+    })
+
     /* ⌘K / Ctrl+K on any page opens the Explorer's search, and so
      * does the search box in the header. */
-    const router = useRouter()
     const open_search = () => {
       if (router.currentRoute.value.path !== '/explorer') router.push('/explorer')
       request_explorer_search()
@@ -225,14 +247,6 @@ export default {
       }
       this.$router.push("/login");
     }
-  },
-
-  async mounted () {
-    this.$router.isReady().then(() => {
-      if (this.$route.query.fullscreen) {
-        this.l.toggleFullscreen(this.$route.query.fullscreen === 'true')
-      }
-    })
   },
 
   data () {

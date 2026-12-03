@@ -1,7 +1,7 @@
 # Edge Agent driver protocol
 
 The Edge Agent driver protocol is the MQTT protocol between the Edge
-Agent and its drivers, as of ACS v7.12.0. The Edge Agent handles
+Agent and its drivers. The Edge Agent handles
 configuration, Sparkplug encoding, report-by-exception and everything
 else that talks to the rest of Factory+. A driver gets data out of a
 southbound device and hands it to the Edge Agent. Since ACS 7.0.0 every

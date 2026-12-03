@@ -1,6 +1,6 @@
 # Drivers
 
-A driver is the program that talks to a device in its own protocol and hands the values to the Edge Agent. The drivers below are those in the ACS repository at v7.12.0, with how far each one has been tested.
+A driver is the program that talks to a device in its own protocol and hands the values to the Edge Agent. The drivers below are those in the ACS repository, with how far each one has been tested.
 
 Since ACS 7.0.0 every driver is a split driver, and the Edge Agent has no protocols built in. A split driver runs as its own container beside the Edge Agent, in the Edge Agent's pod. The driver talks to the Edge Agent over a local MQTT broker on topics under `fpEdge1/<connection>/`. [Edge Agent and drivers](../concepts/edge-agent-and-drivers.md) explains the arrangement. The [Edge Agent driver protocol](edge-driver-protocol.md) is the contract between a driver and the Edge Agent, and a driver from outside this repository must follow it too.
 

@@ -4,8 +4,6 @@ Deploy an OPC UA server on an edge cluster to publish values from the ACS Unifie
 
 The server runs from the `opcua-server` edge chart, which ACS offers as **OPC UA Server** in **New Edge Deployment**. Once deployed, the server subscribes on the central MQTT broker to the UNS topics you choose, and turns each topic into an OPC UA variable. Clients cannot write back to devices through the server, because the server is read-only. [Data and the UNS](../../concepts/data-and-the-uns.md) explains the UNS topics and messages.
 
-The steps are written for ACS v7.12.0, and the chart is the same on `dev`.
-
 ## Before you begin
 
 You need:
@@ -32,7 +30,7 @@ The ISA-95 levels stop at the deepest level the device is placed at, and the met
 | `UNS/v1/my-org/Site A/Machining/Cell 1/#` | Every device placed in `Cell 1` |
 | `UNS/v1/my-org/Site A/Machining/Cell 1/Edge/press-01/Coolant/Temperature` | One metric |
 
-Choose filters as narrow as your clients need, because the server keeps a variable for every topic it has seen. The topic levels are the ISA-95 names you see in the Explorer and the device's Sparkplug device ID, which is the device's name exactly as you typed it in the Admin, such as `press-01`. To list the exact topics, subscribe to `UNS/v1/#` with an MQTT client that has UNS read access.
+Choose filters as narrow as your clients need, because the server keeps a variable for every topic it has seen. The topic levels are the ISA-95 names you see in the Data Explorer and the device's Sparkplug device ID, which is the device's name exactly as you typed it in the Admin, such as `press-01`. To list the exact topics, subscribe to `UNS/v1/#` with an MQTT client that has UNS read access.
 
 ## Deploy the server
 

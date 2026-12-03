@@ -56,7 +56,7 @@ Grant what the person needs:
 
 | The user needs | Grant | How |
 |---|---|---|
-| **Explorer** and **Live Activity** for some devices | `Read i3X objects` on each device, on an ISA-95 node (covers every device below it) or on Wildcard (every device) | [Give access to a device or ISA-95 node](#give-access-to-a-device-or-isa-95-node) |
+| **Data Explorer** and **Live Activity** for some devices | `Read i3X objects` on each device, on an ISA-95 node (covers every device below it) or on Wildcard (every device) | [Give access to a device or ISA-95 node](#give-access-to-a-device-or-isa-95-node) |
 | The same, and to build datasets from those devices | `Device data` on the device or ISA-95 node | [Give access to a device or ISA-95 node](#give-access-to-a-device-or-isa-95-node) |
 | The **Visualiser**, and raw Sparkplug traffic over MQTT | Membership of the `Sparkplug global reader` group | [Add the user to a group](#add-the-user-to-a-group) |
 | The whole UNS over MQTT | Membership of the `UNS global reader` group | [Add the user to a group](#add-the-user-to-a-group) |
@@ -68,7 +68,7 @@ Grafana needs no grant for read-only use, because anyone who signs in becomes a 
 
 ### Give access to a device or ISA-95 node
 
-The device page, the **ISA-95** page and the **Explorer** each have a **Manage access** button that shows who can reach that device or node and lets you add more.
+The device page, the **ISA-95** page and the **Data Explorer** each have a **Manage access** control that shows who can reach that device or node and lets you add more. In the Data Explorer, **Manage access** shows when you hover over a device's or node's row.
 
 1. Open the device or ISA-95 node and click **Manage access**.
 2. Click **Give access**.
@@ -77,7 +77,7 @@ The device page, the **ISA-95** page and the **Explorer** each have a **Manage a
 5. Under **Allow**, tick **Browse in i3X**, and **Build datasets from it** if the person makes datasets.
 6. Click the button at the bottom of the dialog, which names who gets access and to what.
 
-Check: the person appears in the dialog's list with the access you gave. When they next load the Explorer, they see the device.
+Check: the person appears in the dialog's list with the access you gave. When they next load the Data Explorer, they see the device.
 
 ### Add the user to a group
 
@@ -112,7 +112,7 @@ The command signs in with the user name and password. [Call the ACS APIs](call-t
 
 ### How quickly changes take effect
 
-- ACS services may cache Auth's answers for up to 300 seconds by default (`acs.cacheMaxAge`), so API calls, the Explorer and Live Activity can take a few minutes to see a change.
+- ACS services may cache Auth's answers for up to 300 seconds by default (`acs.cacheMaxAge`), so API calls, the Data Explorer and Live Activity can take a few minutes to see a change.
 - Keycloak caches each user's details for 60 seconds, and a token carries the permissions from the moment it was issued. Applications that read permissions from the token, such as Grafana, see a change at the user's next sign-in after that minute.
 - Grafana sets the role on every sign-in, so removing `Grafana editor` turns an Editor back into a Viewer at their next sign-in.
 

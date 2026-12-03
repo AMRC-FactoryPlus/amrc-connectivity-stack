@@ -113,7 +113,7 @@ The move runs on every install and upgrade, so a site that upgrades from any ver
 Use the string `hold`, not `null`. Version 6 took `null` to leave a protocol alone, but Helm 4.0 drops a `null` from your values before the Job sees the value, and the connections would then move. The chart's CI runs `deploy/test/split-drivers-values.sh` to check that `hold` reaches the Job on each Helm version the chart supports. To check your own values file, render the Job and look at the configuration it receives:
 
 ```sh
-helm template acs acs/amrc-connectivity-stack --version 7.12.0 -f values.yaml \
+helm template acs acs/amrc-connectivity-stack -f values.yaml \
   --show-only templates/service-setup.yaml | grep -A1 'name: SS_CONFIG'
 ```
 

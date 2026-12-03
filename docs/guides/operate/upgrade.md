@@ -33,17 +33,17 @@ Upgrades between major versions have their own guide as well:
 
 ## Run the upgrade
 
-1. Update the Helm repository and check the version you want is there:
+1. Update the Helm repository and list the versions it has:
 
    ```sh
    helm repo update
    helm search repo acs/amrc-connectivity-stack --versions | head
    ```
 
-2. Upgrade, pinned to that version:
+2. Upgrade ACS. Helm upgrades to the newest full release. To move to a particular release instead, add `--version` with its chart version, for example `--version 7.13.0`.
 
    ```sh
-   helm upgrade acs acs/amrc-connectivity-stack --version 7.12.0 \
+   helm upgrade acs acs/amrc-connectivity-stack \
      --namespace factory-plus -f values.yaml --wait --timeout 30m
    ```
 

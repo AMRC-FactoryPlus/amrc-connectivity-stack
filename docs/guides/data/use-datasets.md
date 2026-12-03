@@ -27,9 +27,9 @@ Administrators have full access to every dataset already.
 
 ## Make a dataset
 
-1. In the Admin, open **Data > Datasets** (**Data > Data Explorer** after v7.12.0).
+1. In the Admin, open **Data > Data Explorer**.
 
-   Check: the Datasets page opens on the **Timeline** view, and **List** shows the same datasets as a table. If **Datasets** is missing from the menu, you have no dataset or device access yet. After v7.12.0 the page opens on the **Hierarchy** view, with **New dataset** beside the view tabs.
+   Check: the Data Explorer opens on the **Hierarchy** view, with the **Datasets** view on the next tab and **New dataset** beside the tabs. If **Data Explorer** is missing from the menu, you have no dataset or device access yet.
 
 2. Select **New dataset**.
 
@@ -54,7 +54,7 @@ Administrators have full access to every dataset already.
 
 6. Select **Create dataset**.
 
-   Check: the dataset's page opens on its **Overview** tab, with **Data**, **Use** and **Structure** among the other tabs, and the dataset appears on the Datasets page. If a device has no ISA-95 placement, the builder names it and offers to remove it.
+   Check: the dataset's page opens on its **Overview** tab, with **Data**, **Use** and **Structure** among the other tabs, and the dataset appears in the Data Explorer's **Datasets** view. If a device has no ISA-95 placement, the builder names it and offers to remove it.
 
 You own every dataset you make, so you can edit, duplicate and delete it from the actions menu on its page. You cannot add a time window to a dataset, or remove one, after you create it, so select **Duplicate** to make a copy with or without a window instead.
 
@@ -62,9 +62,9 @@ You own every dataset you make, so you can edit, duplicate and delete it from th
 
 You do not need to make a dataset for a single device. Every device with an ISA-95 placement has a default dataset with the same name as the device, and anyone with **Device data** access to the device can read it and use it in their own datasets.
 
-To open a device's default dataset, select the device in **Monitor > Explorer** and choose **Show dataset**. **Build dataset** in the same place starts a new dataset with that device already added. After v7.12.0, open **Data > Data Explorer**, select **Datasets** and select the device's name instead. In those releases **Build dataset** is on the device's page under **Edge**.
+To open a device's default dataset, open **Data > Data Explorer**, select **Datasets** and select the device's name. **Build dataset** on the device's page under **Edge** starts a new dataset with that device already added.
 
-Nobody can rename, edit or delete a default dataset, because ACS keeps it in step with its device. A default dataset stays after its device is deleted, so its history can still be read. The Datasets page then stops listing the dataset, and the dataset's page says **Device deleted**.
+Nobody can rename, edit or delete a default dataset, because ACS keeps it in step with its device. A default dataset stays after its device is deleted, so its history can still be read. The **Datasets** view then stops listing the dataset, and the dataset's page says **Device deleted**.
 
 ## Look at the data
 
@@ -98,7 +98,7 @@ Sharing adds a permission grant in the Auth service, so you need the right to ma
 
 An administrator gives people access to a device's data so that they can build datasets from the device.
 
-1. Find the device in **Monitor > Explorer**, or an ISA-95 level in **Data > ISA-95**. After v7.12.0 these pages are **Data > Data Explorer** and **Configuration > ISA-95**, and in the Data Explorer **Manage access** shows when you hover over the device's row. The device list of a node under **Edge** has the same control.
+1. Find the device or ISA-95 level in **Data > Data Explorer**, where **Manage access** shows when you hover over its row. **Configuration > ISA-95** has the same control for a level, and the device list of a node under **Edge** has it for a device.
 2. Select **Manage access**, then **Give access**.
 3. Choose who gets access. Under **Allow**, tick **Browse in i3X** and **Build datasets from it**.
 4. Confirm.
@@ -148,7 +148,7 @@ A device's default dataset has a UUID that follows from the device's UUID (the U
 
 - A download needs a time window, from the dataset or from the request.
 - A request can name at most 100 metrics.
-- Charts on the Datasets pages are limited to 500 devices and 50 metrics a request, and to 14 days of point counts at steps under one hour. The [limits and errors](../../services/data-access.md#limits-and-errors) table has the rest.
+- Charts in the Data Explorer and on dataset pages are limited to 500 devices and 50 metrics a request, and to 14 days of point counts at steps under one hour. The [limits and errors](../../services/data-access.md#limits-and-errors) table has the rest.
 - Day and week steps on the timelines start at UK midnight (`Europe/London`) on every site.
 - A dataset has no data from before its devices were on the UNS.
 

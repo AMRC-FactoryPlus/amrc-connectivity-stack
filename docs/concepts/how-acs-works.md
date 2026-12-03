@@ -146,7 +146,7 @@ The device's origin map, which you edit in the Admin, maps the device's schema t
 ### 5. People read the value
 
 - Grafana at `grafana.<baseUrl>` has a **Factory+** folder of dashboards that read the `default` bucket. The **By Device** dashboard lists every value of the `device` tag, so choosing `press-01` shows a chart for each of its measurements, including `Temperature:d`.
-- i3X at `i3x.<baseUrl>` builds its tree of objects from the devices and placements in ConfigDB, takes live values from the UNS and reads history from the `uns` bucket. The Admin's Explorer page is an i3X client, so the same value appears there under the device's place in the ISA-95 hierarchy.
+- i3X at `i3x.<baseUrl>` builds its tree of objects from the devices and placements in ConfigDB, takes live values from the UNS and reads history from the `uns` bucket. The Admin's Data Explorer is an i3X client, so the same value appears there under the device's place in the ISA-95 hierarchy.
 - Data Access keeps a default dataset for every placed device, so a person with the right grant can download the history of `press-01` from the `uns` bucket as a file.
 - The Visualiser, and the Visualiser page in the Admin, show Sparkplug traffic live as it crosses the broker.
 

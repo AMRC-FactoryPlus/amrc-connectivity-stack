@@ -56,7 +56,7 @@ An entry is an object with these properties.
     * `ref` (required) is the branch or tag to pull from the remote repository.
     * `interval` is how often to pull, as a duration such as `1h` or `30m`, or `never` to pull only once when the server starts. The default is `1h`.
     * `merge` names another local branch to move along with the pulled branch, as [Mirror an external repository](#mirror-an-external-repository) describes.
-    * `auth` holds credentials for a private repository. The one property of `auth`, `secretRef`, names the credentials, as in [Mirror a private repository](#mirror-a-private-repository).
+    * `auth` holds credentials for a private repository. Leave `auth` out for a public repository. The one property of `auth`, `secretRef`, names the credentials, as in [Mirror a private repository](#mirror-a-private-repository).
 * `hooks` (optional) maps a branch name to the name of a [hook](#hooks) to run when that branch moves.
 
 The ConfigSchema for the application is in `acs-service-setup/dumps/git.yaml`, so ConfigDB refuses an entry with the wrong shape.
@@ -84,19 +84,15 @@ serviceSetup:
             ref: main
             interval: 1h
             merge: main
-            auth: {}
 ```
 
-The empty `auth` object is needed even for a public repository, for the reason in the warning below.
+The entry has no `auth` object, so the server pulls the repository as a public one.
 
 **Check:** after the upgrade, `git ls-remote https://git.acs.example.com/git/shared/example` lists the `upstream` and `main` branches.
 
 A pulled branch always matches the remote, because the server ignores any local commits on the branch and moves it to the remote commit. Changing `url` or `ref` makes the server pull at once, and the branch moves to the new commit whatever its relation to the old one.
 
 If a `merge` branch sits at the same commit as the pulled branch before a pull, the server moves the `merge` branch to the pulled commit after the pull. Otherwise the server leaves the `merge` branch alone. The `merge` branch therefore follows the remote until a local administrator makes their own commits on it, and from then on the administrator merges from the pulled branch by hand. To make the `merge` branch follow the remote again, hard-reset it to the pulled branch.
-
-> [!WARNING]
-> In v7.12.0, every `pull` entry must have an `auth` object, even for a public repository. The server reads `auth.secretRef` from each pull entry without checking that `auth` is there, so a pull entry with no `auth` object can stop automatic pulls for every repository. For a public repository, give an empty `auth` object (`auth: {}`). Releases after 7.12.0 treat a pull entry with no `auth` object as a public repository.
 
 ## Mirror a private repository
 
@@ -191,7 +187,7 @@ The server's base URL can also be found through the Directory, under the service
 | `GET` | `/v1/storage` | A JSON array of the UUIDs of every repository that has storage on disk. A repository that is in the ConfigDB but has never been used is not listed. A repository that was removed from the ConfigDB but is still listed keeps its contents and history if it is created again | Manage repo storage on the null UUID |
 | `DELETE` | `/v1/storage/:uuid` | Deletes the storage of a repository for good. If the repository is still in the ConfigDB, or is created again, it starts empty | Manage repo storage on the null UUID |
 | `GET` | `/v1/status` | A JSON array of the UUIDs of every configured repository | Authentication only |
-| `GET` | `/v1/status/:uuid` | The repository's branches, as an object mapping each branch name to its commit SHA-1. In v7.12.0 a request for a UUID that is not a configured repository gets no response, so set a timeout on the client. Releases after 7.12.0 answer `404` | Authentication only |
+| `GET` | `/v1/status/:uuid` | The repository's branches, as an object mapping each branch name to its commit SHA-1. A request for a UUID that is not a configured repository gets `404` | Authentication only |
 
 The server also offers both `/v1/status` paths through the [change-notify interface](../reference/notify-v2.md), so a client can watch them.
 
@@ -204,8 +200,8 @@ The Git server uses these permissions in the Auth service. All of them are membe
 | Pull from repo | `12ecb694-b4b9-4d2a-927e-d100019f7ebe` | A repository UUID, or a repository group |
 | Push to repo | `b2d8d437-5060-4202-bcc2-bd2beda09651` | A repository UUID, or a repository group |
 | Manage repo storage | `7fd8a8c1-6050-4950-97bd-a35bb83ff750` | The null UUID. There is no per-repository storage permission |
-| Create repo | `3668660f-f949-4657-be76-21967144c1a2` | Defined, but not checked by the server in v7.12.0 |
-| delete repo | `55870092-91b6-4d5e-828f-7637d080bf1c` | Defined, but not checked by the server in v7.12.0 |
+| Create repo | `3668660f-f949-4657-be76-21967144c1a2` | Defined, but not checked by the server |
+| delete repo | `55870092-91b6-4d5e-828f-7637d080bf1c` | Defined, but not checked by the server |
 
 Administrators hold the whole Git permission group on every target. The Cluster Manager may pull from both repository groups, push to the edge cluster repositories and manage storage. Each edge cluster's Flux account may pull from the Shared repo group, and from its own cluster's repository.
 

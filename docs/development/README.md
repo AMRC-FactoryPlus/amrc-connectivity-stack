@@ -146,7 +146,7 @@ make -C acs-configdb
 
 `make -n` prints the commands without running them, so you can check the image name before anything is pushed. The real build runs ESLint, then `docker buildx build --push`.
 
-**Check:** the `docker buildx build` line in the `make -n` output has `-t "registry.example.com/my-org/acs-configdb:v7.12.0-ab1"`, where the version is the latest tag in your clone, and after the real build your registry has that image.
+**Check:** the `docker buildx build` line in the `make -n` output has `-t "registry.example.com/my-org/acs-configdb:v7.13.0-ab1"`, where the version is the latest tag in your clone, and after the real build your registry has that image.
 
 ## Step 7: try your image on a test cluster
 
@@ -156,7 +156,7 @@ To run your image in a test installation of ACS, override that component's image
 configdb:
   image:
     registry: registry.example.com/my-org
-    tag: v7.12.0-ab1
+    tag: v7.13.0-ab1
     pullPolicy: Always
 ```
 

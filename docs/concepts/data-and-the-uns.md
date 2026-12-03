@@ -86,7 +86,7 @@ Schemas live in ConfigDB. While `acs.schemas.load` is true, the chart loads a st
 ISA-95 is the standard plant hierarchy: Enterprise, Site, Area, Work Center and Work Unit. In ACS you build an **ISA-95 vocabulary**, a tree of named nodes such as `My Org`, `Site A` and `Machining`, on the Admin's ISA-95 page. Each device then gets a **placement**: the one vocabulary node it sits at. ConfigDB stores the placement once, and the placement decides:
 
 - whether the device is on the UNS, and its UNS topic
-- where i3X and the Admin's Explorer show the device
+- where i3X and the Admin's Data Explorer show the device
 - which grants on ISA-95 nodes cover the device, because a grant on a node covers every device placed at or under it.
 
 The placement reaches the device's birth through its Edge Agent config. The placement watcher (`acs-placement-watcher`) watches placements and the vocabulary, renders each placement into `Device_Information/ISA95_Hierarchy` tags, and writes the tags into the device's entry in its node's Edge Agent config. Renaming or moving a vocabulary node therefore changes the topic of every device under the node, without anyone editing those devices.
@@ -127,7 +127,7 @@ ACS gives several ways to read the same data, and they check permissions in diff
 
 i3X (Industrial Information Interoperability eXchange) is an open REST and Server-Sent Events API specification for browsing industrial objects and reading their live values and history. ACS implements version 1.0 of the specification in `acs-i3x`, served at `i3x.<baseUrl>` under `/v1/`. The i3X service builds its object tree from ConfigDB (devices, their schemas and their ISA-95 placements), takes live values from the UNS and reads history from the `uns` bucket. The service is read-only. A device with no placement is not in the i3X tree.
 
-Reading a device through i3X needs the **Read i3X objects** permission on the device, on a class of devices, or on an ISA-95 node above it. The Admin's Explorer page is an i3X client, so it shows each person the devices they may read. [i3X](../services/i3x.md) is the service reference.
+Reading a device through i3X needs the **Read i3X objects** permission on the device, on a class of devices, or on an ISA-95 node above it. The Admin's Data Explorer is an i3X client, so it shows each person the devices they may read. [i3X](../services/i3x.md) is the service reference.
 
 ### Datasets
 
@@ -138,7 +138,7 @@ A **dataset** is a named selection of device history that the Data Access servic
 - **Union components**: several datasets together.
 - **Session limits**: another dataset cut to a time window.
 
-Data Access makes one **default dataset** of the UNS device kind for every placed device, named after the device. The default dataset is the only whole-device dataset Data Access allows for that device. Anyone with **Build datasets from device** on a device can read and use its default dataset and build new datasets from the device. The composite permission **Device data** grants both Build datasets from device and Read i3X objects. You work with datasets on the Admin's Datasets page. [Use datasets](../guides/data/use-datasets.md) shows how, and [Data Access](../services/data-access.md) is the API reference.
+Data Access makes one **default dataset** of the UNS device kind for every placed device, named after the device. The default dataset is the only whole-device dataset Data Access allows for that device. Anyone with **Build datasets from device** on a device can read and use its default dataset and build new datasets from the device. The composite permission **Device data** grants both Build datasets from device and Read i3X objects. You work with datasets in the Admin's Data Explorer. [Use datasets](../guides/data/use-datasets.md) shows how, and [Data Access](../services/data-access.md) is the API reference.
 
 ### Grafana
 

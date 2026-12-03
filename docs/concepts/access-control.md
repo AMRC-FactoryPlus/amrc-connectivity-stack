@@ -125,7 +125,7 @@ An administrator gives a user more access with grants or group memberships such 
 
 | To see | Grant |
 |---|---|
-| Devices and their values in the Admin's Explorer and Live Activity pages, and in i3X | **Read i3X objects** on the devices, on a class of devices, on an ISA-95 node above them, or on Wildcard |
+| Devices and their values in the Admin's Data Explorer and Live Activity pages, and in i3X | **Read i3X objects** on the devices, on a class of devices, on an ISA-95 node above them, or on Wildcard |
 | Device values in i3X, and the right to build datasets from those devices | The composite permission **Device data** |
 | The Visualiser, and raw Sparkplug traffic over MQTT | Membership of **Sparkplug global reader** |
 | The whole UNS over MQTT | Membership of **UNS global reader** |

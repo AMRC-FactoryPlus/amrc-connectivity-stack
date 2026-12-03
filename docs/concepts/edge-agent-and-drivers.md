@@ -74,7 +74,7 @@ A driver sends each value as a data packet, and the Edge Agent decodes the packe
 - **Pass-through drivers** (such as REST and MQTT) send the bytes they received from the device unchanged, so the payload format matches what the device sends (JSON, JSON (Batched), XML, Delimited String or Buffer) and each metric's path picks a value out of it.
 - **Decoded-value drivers** (such as OPC UA) send one JSON object per address, `{"value": ..., "timestamp": ...}`, so the payload format is JSON and the metric paths are empty.
 
-The connection form also offers **Defined by Protocol**, and the form selects that format by default (releases after 7.12.0 select **JSON**). Defined by Protocol gives the Edge Agent nothing to decode for a driver, so the device publishes no values. The agent logs a warning at startup that names the device, but only when the edge-agent chart's `debug` value is on, and `debug` is off by default. A connection must use the format its driver sends. [Drivers](../reference/drivers.md) gives the format for each driver.
+The connection form starts a new connection on **JSON**. The form also offers **Defined by Protocol**, which an existing connection with no stored format opens on. Defined by Protocol gives the Edge Agent nothing to decode for a driver, so the device publishes no values. The agent logs a warning at startup that names the device, but only when the edge-agent chart's `debug` value is on, and `debug` is off by default. A connection must use the format its driver sends. [Drivers](../reference/drivers.md) gives the format for each driver.
 
 ## Drivers that ship with ACS
 

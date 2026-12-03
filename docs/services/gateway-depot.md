@@ -43,7 +43,7 @@ The gateway side is a set of shell scripts and one Python script in `acs-gateway
 
 The agent only ever calls out, and nothing connects in to the gateway.
 
-The K3s and Ubuntu versions are pinned in `acs-gateway-depot/gateway/versions.env`. In v7.12.0 they are K3s `v1.34.13+k3s1` and Ubuntu Server `24.04.5`.
+`acs-gateway-depot/gateway/versions.env` sets the K3s and Ubuntu versions: K3s `v1.34.13+k3s1` and Ubuntu Server `24.04.5`.
 
 ### Package updates
 

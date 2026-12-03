@@ -6,7 +6,7 @@ The ACS Helm chart installs the central cluster of the AMRC Connectivity Stack (
 |---|---|
 | Chart name | `amrc-connectivity-stack` |
 | Helm repository | `https://amrc-factoryplus.github.io/amrc-connectivity-stack/build` |
-| Chart version | The same as the ACS release, without the `v` (release `v7.12.0` is chart `7.12.0`) |
+| Chart version | The same as the ACS release, without the `v` (release `v7.13.0` is chart `7.13.0`) |
 | Release name | Must be `acs` |
 | Images | `ghcr.io/amrc-factoryplus/<component>:v<chart version>` |
 
@@ -50,10 +50,12 @@ The chart declares no minimum Kubernetes version. The release must be called `ac
 ```sh
 helm repo add acs https://amrc-factoryplus.github.io/amrc-connectivity-stack/build
 helm repo update
-helm install acs acs/amrc-connectivity-stack --version 7.12.0 \
+helm install acs acs/amrc-connectivity-stack \
   --namespace factory-plus --create-namespace \
   -f values.yaml --wait --timeout 30m
 ```
+
+Helm installs the newest full release. To install a particular release, add `--version` with its chart version, for example `--version 7.13.0`.
 
 `helm install` can return before ACS is ready, because the `service-setup` Job that configures the services is a plain Job, not a Helm hook. Wait for the Job to complete:
 
@@ -90,9 +92,12 @@ The [Helm values reference](../docs/reference/helm-values.md) describes the valu
 
 ```sh
 helm repo update
-helm upgrade acs acs/amrc-connectivity-stack --version <new version> \
+helm upgrade acs acs/amrc-connectivity-stack \
   --namespace factory-plus -f values.yaml --wait --timeout 30m
 ```
+
+Helm upgrades to the newest full release. To move to a particular release, add `--version` with its chart version, for example `--version 7.13.0`.
+
 
 - Read the [release notes](../docs/reference/release-notes.md) for every version between yours and the new one first.
 - Pass your full values file with `-f`. Never use `--reuse-values`, because that flag replays the values saved with the old release. Those values lack any section the new chart added, so the upgrade fails. If you do not have your values file, use `--reset-then-reuse-values` (Helm 3.14 or later) instead.
@@ -118,6 +123,6 @@ The `configdb-backups` volume is not kept, so copy any backups you want off the 
 
 ## Installing from a Git checkout
 
-`version` in [`Chart.yaml`](Chart.yaml) is a placeholder (`3.1.0`) that the release workflow replaces. Image tags default to `v<chart version>`, so a chart installed from a checkout pulls `v3.1.0` images unless you set `acs.defaultTag` to a real release tag, for example `v7.12.0`. Before you install from a checkout, run `helm dependency build deploy` to fetch the subcharts.
+`version` in [`Chart.yaml`](Chart.yaml) is a placeholder (`3.1.0`) that the release workflow replaces. Image tags default to `v<chart version>`, so a chart installed from a checkout pulls `v3.1.0` images unless you set `acs.defaultTag` to a real release tag, for example `v7.13.0`. Before you install from a checkout, run `helm dependency build deploy` to fetch the subcharts.
 
 The release workflow packages the chart in [`build/`](build/README.md), and [`test/`](test/) holds chart checks that CI runs. Neither folder changes what the chart installs.

@@ -32,7 +32,7 @@ The Elixir and Alpine versions in `Dockerfile.ex-build`, the Alpine version in `
 
 The base images have their own version numbers, separate from ACS releases. The versions in use are set in `.github/workflows/publish.yml`:
 
-| Variable | Value in ACS 7.12.0 | Images |
+| Variable | Value | Images |
 |---|---|---|
 | `BASE_JS_VERSION` | `v4.1.0` | `js-build`, `js-run`, `pg-build` and `pg-run` |
 | `BASE_EX_VERSION` | `v1.0.0` | `ex-build` and `ex-run` |

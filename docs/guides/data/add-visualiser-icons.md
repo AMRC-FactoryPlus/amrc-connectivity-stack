@@ -2,7 +2,7 @@
 
 Store an SVG icon in the ConfigDB against a metric schema, so that devices of that kind show a recognisable icon in the visualiser.
 
-The visualiser draws live Sparkplug traffic as a graph. In the Admin the visualiser is the **Visualiser** page (**Monitor > Visualiser**, or **Data > Visualiser** after v7.12.0), and the same graph is also served on its own at `https://visualiser.<acs.baseUrl>`. Each node and device in the graph is drawn with the icon for the schema it publishes as its top-level `Schema_UUID`. A schema with no icon is drawn as a plain circle.
+The visualiser draws live Sparkplug traffic as a graph. In the Admin the visualiser is the **Visualiser** page (**Data > Visualiser**), and the same graph is also served on its own at `https://visualiser.<acs.baseUrl>`. Each node and device in the graph is drawn with the icon for the schema it publishes as its top-level `Schema_UUID`. A schema with no icon is drawn as a plain circle.
 
 Icons are entries in the **Schema icon** ConfigDB application (`65c0ccba-151d-48d3-97b4-d0026a811900`), one entry per schema, keyed by the schema's UUID. The service-setup Job creates this application and ships icons for a few schemas, such as the Service, Monitor, power monitoring and circuit schemas.
 
@@ -68,7 +68,7 @@ path: >-
 
 ## 3. Find the schema's UUID
 
-In the Admin, open **Data > Schemas** (**Configuration > Schemas** after v7.12.0) and select the schema. The detail panel shows its **Schema UUID**.
+In the Admin, open **Configuration > Schemas** and select the schema. The detail panel shows its **Schema UUID**.
 
 ## 4. Store the icon in the ConfigDB
 

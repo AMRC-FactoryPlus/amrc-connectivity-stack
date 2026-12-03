@@ -4,8 +4,6 @@ Connect a Kubernetes cluster near your machines to ACS as an edge cluster, so th
 
 ACS sets up its own components on the edge cluster. ACS does not install Linux or Kubernetes, join machines into a cluster, or configure firewalls, so you do those first. For a first trial on one machine, [Connect an edge cluster](../../getting-started/connect-an-edge-cluster.md) installs K3s and runs these steps for you. [Edge clusters](../../concepts/edge-clusters.md) explains what bootstrap sets up and why.
 
-The steps are written for ACS v7.12.0, and the edge pages of the Admin are the same on `dev`.
-
 ## Before you begin
 
 You need:

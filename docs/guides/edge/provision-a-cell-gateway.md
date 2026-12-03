@@ -4,8 +4,6 @@ Turn a blank PC into a cell gateway that runs as an ACS edge cluster, using the 
 
 The Gateway Depot installs Ubuntu Server and K3s on the PC, sets up its network and firewall and onboards the PC as an edge cluster with an [enrolment token](add-an-edge-cluster.md#enrolment-tokens). Nobody types anything on the gateway itself, and nobody installs Linux, Kubernetes or the edge bootstrap by hand. The [Gateway Depot](../../services/gateway-depot.md) reference explains how the service works, its trust model and its Helm values.
 
-The steps are written for ACS v7.12.0, and the Gateway Depot pages are the same on `dev`.
-
 ## Before you begin
 
 You need:

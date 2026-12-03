@@ -4,8 +4,6 @@ On an edge cluster that is already running, add a deployment, move one to anothe
 
 An edge deployment is anything ACS runs on an edge cluster from a Helm chart. Most are nodes (Edge Agents), which you add with **Add Node**, and the rest are other charts such as the OPC UA Server or an edge MQTT broker. [Edge clusters](../../concepts/edge-clusters.md) explains how the central cluster drives the edge, and the [Edge management reference](../../reference/edge-management.md) lists the routes, ConfigDB applications and Kubernetes objects involved.
 
-The steps are written for ACS v7.12.0, and the edge pages of the Admin are the same on `dev`.
-
 ## Before you begin
 
 You need:

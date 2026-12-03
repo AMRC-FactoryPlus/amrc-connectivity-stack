@@ -108,18 +108,11 @@ The chart can request one certificate from Let's Encrypt with an HTTP-01 challen
      letsEncrypt:
        enabled: true
        email: acs-admin@example.com
-       additionalDnsNames:
-         - user-admin.acs.example.com
    ```
 
    While you test DNS, you can add `staging: true` to use the Let's Encrypt staging service.
 
-The certificate lists `acs.example.com` and the `visualiser`, `auth`, `admin`, `clusters`, `cmdesc`, `configdb`, `data`, `directory`, `git`, `grafana` and `mqtt` host names, plus `files`, `gateway-depot`, `influxdb`, `openid`, `i3x`, `data-access` and `openmetadata` while each of those services is enabled. These names need attention:
-
-- `user-admin.acs.example.com` is not on the list, although the Admin's **Create User** dialog calls it from the browser. The example above adds it with `acs.letsEncrypt.additionalDnsNames`.
-- `data.acs.example.com` is on the list although no service uses it, so it needs a public DNS record too. A wildcard record covers it.
-
-Releases after 7.12.0 put `user-admin` on the list while User Admin is enabled, and `metadb` while the MetaDB is enabled, and leave `data` off. On those releases, leave `user-admin.acs.example.com` out of `additionalDnsNames`.
+The certificate lists `acs.example.com` and the `visualiser`, `auth`, `admin`, `clusters`, `cmdesc`, `configdb`, `directory`, `git`, `grafana` and `mqtt` host names. It adds `files`, `gateway-depot`, `influxdb`, `openid`, `i3x`, `data-access`, `openmetadata`, `user-admin` and `metadb` while each of those services is enabled. Every name on the list needs a public DNS record, which a wildcard record covers. That includes `user-admin.acs.example.com`, which only the browser calls, from the Admin's **Create User** dialog. To add other names to the certificate, list them in `acs.letsEncrypt.additionalDnsNames`.
 
 The chart installs cert-manager into the ACS namespace under the name `cert-manager`. If your cluster already runs cert-manager, use Option 1 instead.
 
@@ -142,8 +135,8 @@ Edge clusters need 443, 8883, 88 and 749. If the load balancer faces a network y
 Some services are on by default and each adds a host name:
 
 - The Gateway Depot (`gatewayDepot.enabled`) provisions cell gateways and adds `gateway-depot.acs.example.com`, a 10Gi volume, and a Job that downloads Ubuntu Server on every install and upgrade. On a cluster with no internet access, set `gatewayDepot.stick.ubuntuIsoUrl` to a mirror or set `gatewayDepot.stick.enabled: false`. If you will not provision gateways, set `gatewayDepot.enabled: false`.
-- i3X (`i3x.enabled`) serves the Unified Namespace over the i3X API at `i3x.acs.example.com`, and the Admin's Explorer and Live Activity pages read from it.
-- Data Access (`dataAccess.enabled`) serves datasets at `data-access.acs.example.com`, and the Admin's Datasets pages use it.
+- i3X (`i3x.enabled`) serves the Unified Namespace over the i3X API at `i3x.acs.example.com`, and the Admin's Data Explorer and Live Activity pages read from it.
+- Data Access (`dataAccess.enabled`) serves datasets at `data-access.acs.example.com`, and the Admin's Data Explorer and dataset pages use it.
 - InfluxDB has its own web interface at `influxdb.acs.example.com`.
 
 ## Plan storage
@@ -229,7 +222,7 @@ The [Helm values reference](../../reference/helm-values.md) describes the values
 Check: the values render without errors. The command needs the Helm repository from the next section.
 
 ```sh
-helm template acs acs/amrc-connectivity-stack --version 7.12.0 \
+helm template acs acs/amrc-connectivity-stack \
   --namespace factory-plus -f values.yaml > /dev/null
 ```
 
@@ -242,10 +235,10 @@ helm template acs acs/amrc-connectivity-stack --version 7.12.0 \
    helm repo update
    ```
 
-2. Install ACS, pinned to the release you have chosen:
+2. Install ACS. Helm installs the newest full release. To install a particular release, add `--version` with its chart version, for example `--version 7.13.0`.
 
    ```sh
-   helm install acs acs/amrc-connectivity-stack --version 7.12.0 \
+   helm install acs acs/amrc-connectivity-stack \
      --namespace factory-plus --create-namespace \
      -f values.yaml --wait --timeout 30m
    ```

@@ -31,7 +31,7 @@ A maintainer makes a release by publishing a GitHub release. Publishing creates 
 
 | Tag | Example | What is published |
 |---|---|---|
-| `vX.Y.Z`, with an optional pre-release part | `v7.12.0`, `v7.12.0-rc.1`, `v7.12.1-dev.1` | ACS itself (see [What a release publishes](#what-a-release-publishes)) |
+| `vX.Y.Z`, with an optional pre-release part | `v7.13.0`, `v7.13.0-rc.1`, `v7.13.1-dev.1` | ACS itself (see [What a release publishes](#what-a-release-publishes)) |
 | `js/<library>/vX.Y.Z` | `js/service-client/v2.0.0` | The JavaScript library in `lib/js-<library>`, to npm |
 | `rs/<library>/vX.Y.Z` | `rs/edge-driver/v0.1.0` | Nothing. The tag exists so that Rust drivers outside this repository can pin the library with a Git dependency. |
 
@@ -68,11 +68,10 @@ The push to `main` is always a fast-forward, because every release candidate is 
 
 Then update the documentation on `dev` for the new release, in one pull request:
 
-1. In [`docs/reference/release-notes.md`](../reference/release-notes.md), rename the `## Unreleased` heading to the version, such as `## v7.13.0`, and delete the line under it that says the changes are not in a release yet.
-2. Add a row for the version at the top of the table under `## Versions on this page`, with a link to its heading (`[v7.13.0](#v7130)`) and the date you published it.
+1. In [`docs/reference/release-notes.md`](../reference/release-notes.md), rename the `## Unreleased` heading to the version, such as `## v7.14.0`, and delete the line under it that says the changes are not in a release yet.
+2. Add a row for the version at the top of the table under `## Versions on this page`, with a link to its heading (`[v7.14.0](#v7140)`) and the date you published it.
 3. Above the new version heading, start a fresh `## Unreleased` section that holds only the line "These changes are on the `dev` branch and are not in a release yet."
-4. Change the chart version in the install and upgrade commands to the new version. The commands are in the top-level [`README.md`](../../README.md), [`docs/getting-started/install-acs.md`](../getting-started/install-acs.md), [`docs/guides/operate/install-for-production.md`](../guides/operate/install-for-production.md) and [`docs/guides/operate/upgrade.md`](../guides/operate/upgrade.md). To find every place, search for the previous version, for example `git grep -n "7\.12\.0"` when the previous release is v7.12.0. Leave the version where a page records a past release, such as an entry in the release notes.
-5. Follow the [Getting started](../getting-started/README.md) pages against the new release, and correct any step whose Admin page, button or field name no longer matches what the release shows.
+4. Follow the [Getting started](../getting-started/README.md) pages against the new release, and correct any step whose Admin page, button or field name no longer matches what the release shows.
 
 The documentation pull request does not change the release, because the release is the release candidate's commit. Readers get the updated pages from `dev`, which is the repository's default branch.
 
@@ -96,7 +95,7 @@ To get images from a branch without making a release candidate, publish a pre-re
 
 An ACS release tag runs `.github/workflows/publish.yml`, which publishes:
 
-- Images: CI pushes every component image it builds to `ghcr.io/amrc-factoryplus/<component>`, tags the image with the release tag (for example `ghcr.io/amrc-factoryplus/acs-configdb:v7.12.0`), and signs it with cosign. The Edge Agent, the drivers, `acs-edge-sync`, `acs-krb-keys-operator` and `acs-monitor` are built for `linux/amd64` and `linux/arm64`. The other central service images are built for `linux/amd64` only.
+- Images: CI pushes every component image it builds to `ghcr.io/amrc-factoryplus/<component>`, tags the image with the release tag (for example `ghcr.io/amrc-factoryplus/acs-configdb:v7.13.0`), and signs it with cosign. The Edge Agent, the drivers, `acs-edge-sync`, `acs-krb-keys-operator` and `acs-monitor` are built for `linux/amd64` and `linux/arm64`. The other central service images are built for `linux/amd64` only.
 - Java libraries: `lib/java-base-pom` and `lib/java-service-client` go to GitHub Packages with the release version.
 - The Helm chart: the chart in `deploy/` is packaged with the release version, without its leading `v`, as both its chart version and app version. The packaged chart goes on the `release` branch, and the Helm repository at `https://amrc-factoryplus.github.io/amrc-connectivity-stack/build` serves it.
 

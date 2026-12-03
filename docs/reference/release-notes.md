@@ -10,6 +10,7 @@ Some entries for v6.12.0 to v6.18.0 were updated after their release, to use lat
 
 | Version | Released |
 |---|---|
+| [v7.13.0](#v7130) | 3 December 2026 |
 | [v7.12.0](#v7120) | 2 December 2026 |
 | [v7.7.0](#v770) | 25 November 2026 |
 | [v7.6.0](#v760) | 25 November 2026 |
@@ -52,6 +53,8 @@ Some entries for v6.12.0 to v6.18.0 were updated after their release, to use lat
 
 These changes are on the `dev` branch and are not in a release yet.
 
+## v7.13.0
+
 ### i3X history reads are bounded
 
 An i3X history request no longer makes InfluxDB hold the whole range in memory. Each `POST /v1/objects/history` request returns at most 10,000 values per element, the earliest in its range, in time order across all of a metric's series. A request that a limit cuts short gets HTTP 206 and a `responseDetail` that says how to read the rest. `i3x.history.maxValues` changes the limit, and `i3x.history.maxRangeMs` caps the time range one request reads, which is off by default.
@@ -76,6 +79,20 @@ Kiosk mode is removed, with its page, the **Kiosk** button on the Datasets page,
 ### Live Activity reads from i3X, as cards or a table
 
 **Live Activity** now reads devices and their values from i3X, so it shows each person only the devices they may read. The page appears for anyone who may read a device in i3X. Before, it showed one tile per Sparkplug topic and needed permission to read the whole Sparkplug namespace. A toggle at the top switches between two views. **Cards** gives each device a card with its status, its rate and a ten-minute sparkline, and **Table** gives each device a row, with a live stream of updates beside the table. i3X holds only devices that have an ISA-95 placement, and only their device data, so node data and BIRTH, DEATH and CMD messages no longer appear on the page.
+
+### Live Activity graphs the message rate, and the Admin has a dark mode
+
+In the **Table** view of **Live Activity**, a **Message rate by site** card above the live stream graphs the updates a minute over the last ten minutes, with one band for each site. Under the graph, a row for each site gives its rate and its share, and selecting a row picks that site as its chip does.
+
+The **Dark mode** button at the foot of the menu rail switches the Admin to dark colours, and the browser remembers the choice. The menu, the header and Live Activity are fully dark, and other pages are only partly dark so far.
+
+The address can set the Admin up for a wall display. `fullscreen=true` and `theme=dark` work on every page. On Live Activity, `view` (`cards` or `table`), `stream` (`shown` or `hidden`), `site` and `flash=off` set the page up, and `controls=hidden` hides the bar of site chips and buttons, for example `#/activity?view=table&controls=hidden&fullscreen=true&theme=dark`.
+
+### InfluxDB refuses a query that would use too much memory
+
+The chart now sets InfluxDB's own query limits in the `influxdb2.env` value, so one heavy query fails with an error instead of running its node out of memory. Each Flux query may use 512 MiB and all Flux queries together 1.5 GiB, with ten Flux queries running at once and up to 100 waiting. An InfluxQL `SELECT`, which Data Access and Grafana use, may read 100 million points.
+
+**Check before the upgrade.** If your values set `influxdb2.env`, copy the new entries from the chart's `values.yaml` into your list, because your list replaces the chart's list instead of adding to it.
 
 ### Data Access can return the value before a series window
 
@@ -111,7 +128,7 @@ The Admin's new-connection dialog now starts **Payload Format** on **JSON**, whi
 
 ### The Admin addresses devices by the ID the Edge Agent publishes
 
-The Edge Agent publishes each device under the device's name, unchanged. The **Sparkplug Device ID** on the device page, the rebirth button in a node's device list, the cassette deck addresses and the device list in **Datasets** now use that name too. Before, they used a copy of the name made when the device was created, title-cased and with spaces changed to underscores. For a device named `press 1` they used `Press_1`, which the Edge Agent never published, so the rebirth button did not reach the device.
+The Edge Agent publishes each device under the device's name, unchanged. The **Sparkplug Device ID** on the device page, the rebirth button in a node's device list, the cassette deck addresses and the device list in the Data Explorer's **Datasets** view now use that name too. Before, they used a copy of the name made when the device was created, title-cased and with spaces changed to underscores. For a device named `press 1` they used `Press_1`, which the Edge Agent never published, so the rebirth button did not reach the device.
 
 ### Correct form hints for the BACnet and RTDE drivers
 

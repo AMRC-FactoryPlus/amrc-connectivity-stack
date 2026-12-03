@@ -46,7 +46,7 @@ Fix: check the KDC with `kubectl -n factory-plus get pods | grep kdc` and `kubec
 
 Cause: the chart was installed from a Git checkout. The `version` in `deploy/Chart.yaml` is a placeholder (`3.1.0`), and image tags default to the chart version.
 
-Fix: install from the Helm repository, or set `acs.defaultTag` to a release tag, for example `v7.12.0`.
+Fix: install from the Helm repository, or set `acs.defaultTag` to a release tag, for example `v7.13.0`.
 
 ### Pods fail with `exec format error`
 
@@ -134,7 +134,7 @@ kubectl -n factory-plus get challenges
 
 Cause: one of the names on the certificate cannot be reached from the internet on port 80, often because the name has no public DNS record. Let's Encrypt checks every name, and one failure stops the whole certificate. If `kubectl` reports `no matches for kind "Certificate"`, the cert-manager CRDs are not installed.
 
-Fix: add the missing DNS record, or turn off the service whose name is failing. A wildcard record covers all names, including `data.<baseUrl>`, which 7.12.0 puts on the certificate although nothing is served there (releases after 7.12.0 leave `data` off). For the CRDs, apply `https://github.com/cert-manager/cert-manager/releases/download/v1.14.4/cert-manager.crds.yaml`.
+Fix: add the missing DNS record, or turn off the service whose name is failing. A wildcard record covers all names. For the CRDs, apply `https://github.com/cert-manager/cert-manager/releases/download/v1.14.4/cert-manager.crds.yaml`.
 
 ### Sign-in fails, and services log `Auth unavailable: OIDC discovery failed`
 
@@ -204,7 +204,7 @@ Check: read the Edge Agent's log on the edge cluster, where `<node>` is the node
 kubectl -n fplus-edge logs deployment/edge-agent-<node> -c edge-agent
 ```
 
-Cause: the connection's or device's **Payload Format** is "Defined by Protocol", which is the default in the connection form (releases after 7.12.0 default to JSON). A driver sends a payload for the Edge Agent to decode, and with that format the Edge Agent has no decoder, so the agent drops every value. The log has a line saying the device "will produce no data".
+Cause: the connection's or device's **Payload Format** is "Defined by Protocol". A new connection starts on JSON, but the connection form opens an existing connection with no stored format on "Defined by Protocol". A driver sends a payload for the Edge Agent to decode, and with that format the Edge Agent has no decoder, so the agent drops every value. The log has a line saying the device "will produce no data".
 
 Fix: set the payload format to the format the driver sends. For the Test driver the format is **Buffer**, and for most other drivers **JSON**.
 
@@ -232,11 +232,11 @@ Cause: the edge cluster runs an older release's edge charts, so the cluster asks
 
 Fix: merge the `acs` branch into `main`, as described in [Edge charts](upgrade-to-v7.md#edge-charts).
 
-### A device is missing from Live Activity, Explorer or its dataset
+### A device is missing from Live Activity, the Data Explorer or its dataset
 
-Cause: Live Activity and Explorer read from i3X, which only lists devices that have an ISA-95 placement. Data Access makes a default dataset only for placed devices. Live Activity also lists a device only once the device sends an update after the page opens.
+Cause: Live Activity and the Data Explorer read from i3X, which only lists devices that have an ISA-95 placement. Data Access makes a default dataset only for placed devices. Live Activity also lists a device only once the device sends an update after the page opens.
 
-Fix: give the device a placement on its page in the Admin, or on **Data > ISA-95** (**Configuration > ISA-95** after v7.12.0).
+Fix: give the device a placement on its page in the Admin, or on **Configuration > ISA-95**.
 
 ### Data appears in Live Activity but not in Grafana
 

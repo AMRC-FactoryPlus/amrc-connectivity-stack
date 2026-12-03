@@ -1,6 +1,6 @@
 # Helm values
 
-An operator usually sets or tunes the ACS Helm chart values below for an install or an upgrade. These keys and defaults follow ACS v7.12.0.
+An operator usually sets or tunes the ACS Helm chart values below for an install or an upgrade.
 
 [`deploy/values.yaml`](../../deploy/values.yaml) has the full list, with a comment on most keys, and is the source of truth. Where `values.yaml` and the tables below disagree, `values.yaml` is right. Values for the upstream charts that ACS installs (Traefik, Grafana, InfluxDB 2, cert-manager and OpenMetadata) sit under their own top-level keys, and those projects document them.
 
@@ -291,6 +291,7 @@ To use the backups, follow [Back up and restore](../guides/operate/back-up-and-r
 | `grafana.image.tag` | `12.4.5` | The Grafana version. The comment in `values.yaml` explains why it is not 13. |
 | `grafana.grafana.ini.auth.disable_login_form` | `true` | Hides Grafana's own login form, so the only way in is through Keycloak. To get in when Keycloak is down, set it to `false` and restart the Grafana pod. |
 | `influxdb2.resources` | requests 250m CPU, 1Gi memory | Requests only, so InfluxDB is not the first pod evicted under memory pressure. |
+| `influxdb2.env` | InfluxDB's query limits | Makes InfluxDB refuse a query that grows too big: 512 MiB for each Flux query and 1.5 GiB for all of them, 10 running and 100 waiting, and 100 million points for one InfluxQL `SELECT`. The value is a list, so a list of your own replaces these entries. Copy them from `values.yaml` into your list. |
 
 ## Logging and watchdogs
 

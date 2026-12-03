@@ -1,6 +1,6 @@
 # Authentication reference
 
-ACS signs people and programs in with Kerberos and Keycloak, and the Auth service decides what each caller may do. The parts, credentials, Keycloak clients, token claims, Helm values and network ports below are those of ACS v7.12.0.
+ACS signs people and programs in with Kerberos and Keycloak, and the Auth service decides what each caller may do.
 
 [Access control](../concepts/access-control.md) explains how the parts fit together. The guides under [Access](../guides/access/) give the steps for each task.
 

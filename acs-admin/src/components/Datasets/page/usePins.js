@@ -58,12 +58,20 @@ export function usePins (uuid) {
       set(keys.value.includes(k) ? keys.value.filter(x => x !== k) : [...keys.value, k])
     },
     unpin (key) { set(keys.value.filter(x => x !== key)) },
+    /** Pin all of these keys, keeping the order they come in. */
+    add (list) {
+      const have = new Set(keys.value)
+      const more = list.filter(k => !have.has(k))
+      if (more.length) set([...keys.value, ...more])
+    },
     /** Drop these keys without a word: used for pins that went stale. */
     forget (list) {
       const drop = new Set(list)
       if (keys.value.some(k => drop.has(k))) set(keys.value.filter(k => !drop.has(k)))
     },
     clear () { set([]) },
+    /** Make these keys the whole set. */
+    replace (list) { set([...new Set(list)]) },
   }
 }
 
@@ -73,15 +81,18 @@ export function usePins (uuid) {
  * cannot make the whole request fail. Once the dataset's devices are
  * fully known, those pins are forgotten.
  *
- * @param record   ref or getter: the dataset record
+ * @param record   ref or getter: the dataset record. One with `pins`
+ *                 set uses that pins key instead of its UUID (the Tree
+ *                 view's pins).
  * @param resolved ref or getter: ds.devicesOf() for it
  */
 export function useDatasetPins (record, resolved, byUuid = null) {
   const ds = useDatasetsStore()
-  const pins = usePins(() => toValue(record)?.uuid)
+  const pins = usePins(() => toValue(record)?.pins ?? toValue(record)?.uuid)
   // The dataset's devices, or null when the structure is hidden.
   const devices = computed(() => toValue(record)?.structure ? (toValue(resolved)?.devices ?? []) : null)
-  const entries = computed(() => pinned_entries(pins.keys.value, toValue(byUuid) ?? ds.deviceByUuid, devices.value))
+  // The Tree view's pins keep text metrics, which draw as states.
+  const entries = computed(() => pinned_entries(pins.keys.value, toValue(byUuid) ?? ds.deviceByUuid, devices.value, { text: !!toValue(record)?.pins }))
 
   watch(() => [pins.keys.value, devices.value, ds.ready, toValue(resolved)?.unknown?.length ?? 0], () => {
     // Forget only when every part of the dataset is known.

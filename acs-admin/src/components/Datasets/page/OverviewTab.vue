@@ -41,7 +41,7 @@
           <div class="flex flex-wrap items-center justify-between gap-2">
             <span class="font-semibold">Runs <span class="font-normal text-slate-500">{{ items.length }}</span></span>
             <Button v-if="items.length > 1" size="sm" as-child>
-              <RouterLink :to="`/datasets/compare?ids=${items.join(',')}`">
+              <RouterLink :to="`/data-explorer/datasets/compare?ids=${items.join(',')}`">
                 <i class="fa-solid fa-code-compare mr-2"></i>Compare these runs
               </RouterLink>
             </Button>
@@ -57,9 +57,9 @@
                 <tr><th class="px-4 py-2 font-medium">Run</th><th class="px-4 py-2 font-medium">Window</th><th class="px-4 py-2 font-medium">Duration</th></tr>
               </thead>
               <tbody>
-                <tr v-for="id in items" :key="id" class="cursor-pointer border-t border-slate-100 hover:bg-slate-50" @click="router.push(`/datasets/${id}`)">
+                <tr v-for="id in items" :key="id" class="cursor-pointer border-t border-slate-100 hover:bg-slate-50" @click="router.push(`/data-explorer/datasets/${id}`)">
                   <td class="px-4 py-2 font-medium">
-                    <RouterLink :to="`/datasets/${id}`" class="hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950" @click.stop>
+                    <RouterLink :to="`/data-explorer/datasets/${id}`" class="hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950" @click.stop>
                       {{ ds.byUuid[id] ? ds.name(id) : 'A dataset you cannot see' }}
                     </RouterLink>
                     <StatusPill v-if="ds.byUuid[id]" :record="ds.byUuid[id]" class="ml-2"/>

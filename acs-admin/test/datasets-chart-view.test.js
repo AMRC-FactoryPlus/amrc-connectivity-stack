@@ -13,7 +13,7 @@ import {
     spark_range, default_spark_range, MIN_SPAN, SPARK_RANGES,
 } from '../src/lib/datasets/chart-view.js'
 import { ZOOMS } from '../src/lib/datasets/model.js'
-import { dataset_window, chart_pairs, sparkline_path, y_range, gap_joins, live_mode, display_rows, SeriesCache, every_for_width, series_key } from '../src/lib/datasets/series.js'
+import { dataset_window, chart_pairs, sparkline_path, y_range, gap_joins, live_mode, display_rows, SeriesCache, every_for_width, series_key, view_stats } from '../src/lib/datasets/series.js'
 
 const SEC = 1000
 const MIN = 60 * SEC
@@ -184,13 +184,14 @@ describe('sparkline spans', () => {
 })
 
 describe('live at each zoom', () => {
-    it('streams only at 30 s buckets or finer, while the view includes now', () => {
-        expect(live_mode({ from: T0 - HOUR, to: T0 }, '10s', T0)).toEqual({ live: true, stream: true, hint: null })
-        expect(live_mode({ from: T0 - HOUR, to: T0 }, '30s', T0).stream).toBe(true)
+    it('streams at every bucket size while the view includes now', () => {
+        expect(live_mode({ from: T0 - HOUR, to: T0 }, '10s', T0)).toMatchObject({ live: true, stream: true })
+        expect(live_mode({ from: T0 - DAY, to: T0 }, '1m', T0)).toMatchObject({ live: true, stream: true })
+        expect(live_mode({ from: T0 - 30 * DAY, to: T0 }, '1h', T0).stream).toBe(true)
     })
 
-    it('stays live at coarse buckets, updating as each closes', () => {
-        expect(live_mode({ from: T0 - DAY, to: T0 }, '1m', T0)).toEqual({ live: true, stream: false, hint: 'Updates every 1 min' })
+    it('says how often the line moves when it falls back to Data Access', () => {
+        expect(live_mode({ from: T0 - DAY, to: T0 }, '1m', T0).hint).toBe('Updates every 1 min')
         expect(live_mode({ from: T0 - 30 * DAY, to: T0 }, '1h', T0).hint).toBe('Updates every 5 min')
     })
 
@@ -220,6 +221,26 @@ describe('values sent on change', () => {
         const { rows } = display_rows(m, every, { active: busy, until: T0 + 10 * MIN })
         expect(rows).toContainEqual([T0 + 3 * MIN, null])
         expect(rows).toContainEqual([T0 + 6 * MIN, 5])
+    })
+
+    it('starts at the left edge with the value from before the window', () => {
+        const m = { points: [[T0 + 4 * MIN, 6000, 1]] }
+        const { rows } = display_rows(m, every, { active, until: T0 + 10 * MIN, prior: [T0 - 3 * 60 * MIN, 8000], from: T0 })
+        expect(rows[0]).toEqual([T0, 8000])
+        expect(rows[3]).toEqual([T0 + 3 * MIN, 8000])
+        expect(rows[4]).toEqual([T0 + 4 * MIN, 6000])
+    })
+
+    it('draws the value from before the window when nothing changed inside it', () => {
+        const { rows } = display_rows({ points: [] }, every, { active, until: T0 + 10 * MIN, prior: [T0 - MIN, 3], from: T0 })
+        expect(rows[0]).toEqual([T0, 3])
+        expect(rows.every(r => r[1] === 3)).toBe(true)
+    })
+
+    it('ignores the value from before the window once a point starts it', () => {
+        const m = { points: [[T0, 1, 1]] }
+        const { rows } = display_rows(m, every, { active, until: T0 + 2 * MIN, prior: [T0 - MIN, 9], from: T0 })
+        expect(rows[0]).toEqual([T0, 1])
     })
 
     it('ends the newest raw value at its own time, not at now', () => {
@@ -252,13 +273,27 @@ describe('the chart cache', () => {
         const c = new SeriesCache('10s')
         const chunk = 250 * 10 * SEC
         const now = T0 + 10 * chunk
-        const need = c.missing(T0, T0 + chunk, now)
-        expect(need).toEqual({ devices: ['*'], from: T0 - (T0 % chunk), to: T0 - (T0 % chunk) + 2 * chunk })
+        const need = c.missing(T0, T0 + chunk, now, [key])
+        expect(need).toEqual({ devices: [key], from: T0 - (T0 % chunk), to: T0 - (T0 % chunk) + 2 * chunk })
         c.put(need.from, need.to, answer(need.from, need.to, now), { keys: [key], counted: true })
-        expect(c.missing(T0, T0 + chunk, now)).toBe(null)
+        expect(c.missing(T0, T0 + chunk, now, [key])).toBe(null)
         expect(c.view(need.from, need.to, [key]).metrics[key].points).toEqual([[need.from, 1, 5]])
         expect(c.active(D1, need.from)).toBe(true)
         expect(c.has_counts(need.from, need.to)).toBe(true)
+    })
+
+    it('fetches a key added later without fetching the others again', () => {
+        const c = new SeriesCache('10s')
+        const chunk = 250 * 10 * SEC
+        const now = T0 + 10 * chunk
+        const need = c.missing(T0, T0 + chunk, now, [key])
+        c.put(need.from, need.to, answer(need.from, need.to, now), { keys: [key], counted: true })
+        const other = series_key(D1, 'B')
+        expect(c.missing(T0, T0 + chunk, now, [key, other])).toEqual({ devices: [other], from: need.from, to: need.to })
+        // What the first key had stays, so its line draws at once.
+        expect(c.view(need.from, need.to, [key, other]).metrics[key].points).toEqual([[need.from, 1, 5]])
+        expect(c.newest_before(key, need.from + SEC)).toEqual([need.from, 1])
+        expect(c.newest_before(key, need.from)).toBe(null)
     })
 
     it('refreshes the newest buckets without marking them loaded', () => {
@@ -385,4 +420,29 @@ describe('fine sparkline spans', () => {
         const d = sparkline_path(rows, { from: now - MIN, to: now, w: 600, h: 20, step: true })
         expect(d.match(/V/g).length).toBeGreaterThan(10)
     })
+
+    it('holds a coarse bucket mean until the raw values start', () => {
+        const start = Math.floor(now / HOUR) * HOUR - HOUR
+        const buckets = [[start, 5, 10], [start + HOUR, 7, 4]]
+        const raw = [[start + HOUR + 20 * MIN, 8], [start + HOUR + 21 * MIN, 9]]
+        const { rows } = display_rows({ points: buckets, tail: raw }, '1h', { until: start + HOUR + 22 * MIN })
+        expect(rows).toEqual([[start, 5], [start + HOUR, 7], ...raw])
+    })
+})
+
+describe('view_stats', () => {
+  it('weights each bucket mean by its samples and keeps only buckets in view', () => {
+    const pts = [[0, 100, 1], [10, 1, 1], [20, 4, 3], [30, null, 0], [40, 9, 2]]
+    const s = view_stats(pts, 10, 40)
+    expect(s).toEqual({ mean: (1 + 12) / 4, lo: 1, hi: 4, n: 4, buckets: 2 })
+  })
+
+  it('is null when nothing in view has a value', () => {
+    expect(view_stats([[0, null, 0]], 0, 10)).toBeNull()
+    expect(view_stats(undefined, 0, 10)).toBeNull()
+  })
+
+  it('counts a bucket with no sample count once', () => {
+    expect(view_stats([[0, 2], [1, 4]], 0, 10).mean).toBe(3)
+  })
 })

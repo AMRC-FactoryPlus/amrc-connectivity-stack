@@ -43,6 +43,7 @@ import type { RequestDescriptor } from './requestShape'
 
 import type { Credentials } from '../stores/connection'
 import { traceSpan } from '../diagnostics/perfTrace'
+import { readHistoryPages } from '../acs/historyPages' // ACS
 
 export type ClientCredentials = Credentials
 
@@ -778,13 +779,23 @@ export class I3XClient {
     }
     // Bulk results; history in result.values (not data).
     // isComposition was removed from history responses (spec commit 32be7d7).
-    const raw = await this.request<unknown>(
-      'POST', '/objects/history', { elementIds: [elementId], startTime, endTime, maxDepth }
-    )
-    const result = singleBulkResult<{ values: Record<string, unknown>[] }>(raw, elementId)
+    // ACS: a 206 sends only the earliest values in the range, so read
+    // on from the last one until the range is whole.
+    const { values, partialDetail } = await readHistoryPages(async from => {
+      const { data: raw, status } = await this.requestRaw<unknown>(
+        'POST', '/objects/history', { elementIds: [elementId], startTime: from, endTime, maxDepth }
+      )
+      const result = singleBulkResult<{ values: Record<string, unknown>[] }>(raw, elementId)
+      return {
+        values: result?.values ?? [],
+        partial: status === 206,
+        detail: status === 206 ? this.extractPartialDetail(raw) : undefined,
+      }
+    }, startTime, endTime)
     return {
       ...defaultValue,
-      value: result?.values ?? []
+      value: values,
+      ...(partialDetail ? { partialDetail } : {})
     }
   }
 

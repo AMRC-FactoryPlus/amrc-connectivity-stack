@@ -50,6 +50,7 @@ export const LIMITS = {
     coverage_span: 3653 * DAY,
     mean_span: 400 * DAY,
     last_lookback: 90 * DAY,
+    prior_lookback: 30 * DAY,
     default_lookback: "30d",
     metric_length: 1024,
 };
@@ -335,6 +336,12 @@ export function parse_request(body, now = Date.now(), opts = {}) {
         last = { lookback: parse_lookback(body.last) };
     }
 
+    if (body.prior != null && typeof body.prior != "boolean")
+        throw invalid(`"prior" must be true or false.`);
+    const prior = body.prior === true;
+    if (prior && dataset)
+        throw invalid(`"prior" works only with "devices".`);
+
     if (count && to - from > LIMITS.count_span) {
         if (!COVERAGE_STEPS.has(every))
             throw invalid(
@@ -355,7 +362,7 @@ export function parse_request(body, now = Date.now(), opts = {}) {
             throw invalid(`"mean" device ${stray.device} is not in "devices".`);
     }
 
-    return { devices, dataset, store, from, to, every, count, mean, last };
+    return { devices, dataset, store, from, to, every, count, mean, last, prior };
 }
 
 const no_coverage = () => invalid(
@@ -637,6 +644,25 @@ export function mean_query({ bucket, metrics, windows, every, store = null }) {
     return script;
 }
 
+/** The newest raw point of each metric before the window, within the
+ * prior lookback, so a chart can start at the window's left edge with
+ * the value that held there. last() runs in storage, so this reads one
+ * point per raw series however busy the metric is. Untyped metrics
+ * read their numeric types, as in mean_query; strings and booleans
+ * need their type.
+ * @returns The Flux script, or null if nothing needs querying. */
+export function prior_query({ bucket, metrics, start, stop, store = null }) {
+    if (!metrics.length) return null;
+    const clauses = paren(join(metrics.map(m =>
+        metric_clause(m, m.type ? [m.type] : NUMERIC_TYPES, store)), "or"));
+    return String(flux`from(bucket: ${bucket})
+  |> range(start: ${new Date(start)}, stop: ${new Date(stop)})
+  |> filter(fn: (r) => r._field == "value")
+  |> filter(fn: (r) => ${clauses})
+  |> last()
+  |> keep(columns: ${fluxExpression(KEEP)})`);
+}
+
 /** The newest data time per device within the lookback. _value is
  * dropped before the merge so mixed types do not collide.
  * @param windows Optional [[a, b]]: only data inside them counts (a
@@ -774,6 +800,10 @@ export function merge_runs(results) {
     const merge_series = list => {
         const first = list[0];
         const out = { ...first, points: [] };
+        /* The newer prior of the stores. */
+        if ("prior" in first)
+            out.prior = list.map(s => s.prior).filter(Boolean)
+                .reduce((a, b) => !a || b[0] > a[0] ? b : a, null);
         const by_t = new Map();
         for (const s of list) {
             out.unit ??= s.unit;
@@ -814,6 +844,31 @@ export function merge_runs(results) {
             merge_series(results.map(r => r.metrics[i]))),
         last,
     };
+}
+
+/** Turns prior rows into one `[ms, value]` per requested metric, in
+ * request order, or null where the metric has no point in the
+ * lookback. The newest of a metric's raw series wins. Booleans read as
+ * 0 and 1, as in the means.
+ * @param metrics The parsed `mean` entries, in request order. */
+export function shape_prior(rows, metrics, store = null) {
+    const folder = store == UNS ? uns_folder : p => p ?? "";
+    const key = (device, path, name) => JSON.stringify([device, path ?? "", name]);
+    const newest = new Map();
+    for (const r of rows) {
+        const k = key(r.topLevelInstance, folder(r.path), base_of(r._measurement));
+        const t = Date.parse(r._time);
+        if (t <= (newest.get(k)?.t ?? -Infinity)) continue;
+        newest.set(k, { t, type: suffix_of(r._measurement), value: r._value });
+    }
+    return metrics.map(m => {
+        const n = newest.get(key(m.device, m.path, m.name));
+        if (!n) return null;
+        const value = n.type == "b" ? (n.value === true || n.value === "true" ? 1 : 0)
+            : n.type == "s" ? String(n.value)
+            : Number(n.value);
+        return [n.t, value];
+    });
 }
 
 /** Turns last rows into a map of device UUID to ISO time. A device

@@ -9,8 +9,8 @@
 import pLimit from "p-limit";
 
 import {
-    count_query, mean_query, last_query,
-    shape_counts, shape_means, shape_last, merge_runs,
+    count_query, mean_query, last_query, prior_query,
+    shape_counts, shape_means, shape_last, shape_prior, merge_runs,
     group_by_windows, split_windows, COVERAGE_STEPS, LIMITS,
 } from "./series.js";
 import {
@@ -347,12 +347,27 @@ export class SeriesReader {
         const last = req.last
             ? this.last(req, last_windows, as_of, signal, store, ranges) : null;
 
-        const [c, m, l] = await Promise.all([counts, mean_rows, last]);
+        /* The value before the window, for the metrics this store's
+         * devices hold. Device requests only, so the windows are the
+         * request's. */
+        const prior_query_text = req.prior ? prior_query({
+            bucket, store, start: req.from - LIMITS.prior_lookback, stop: req.from,
+            metrics: req.mean.filter(m => windows.has(m.device)),
+        }) : null;
+        const prior_rows = prior_query_text
+            ? this.query_rows(prior_query_text, signal, store) : [];
+
+        const [c, m, l, p] = await Promise.all([counts, mean_rows, last, prior_rows]);
+        const metrics = shape_means(m.flat(), req.mean, every, store);
+        if (req.prior) {
+            const priors = shape_prior(p, req.mean, store);
+            metrics.forEach((s, i) => { s.prior = priors[i]; });
+        }
         return {
             counts: c?.counts ?? null,
             source: c?.source ?? "raw",
             pending: c?.pending ?? [],
-            metrics: shape_means(m.flat(), req.mean, every, store),
+            metrics,
             last: l ?? (req.last ? new Map() : null),
         };
     }

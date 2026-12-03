@@ -7,7 +7,7 @@
 
 import { describe, expect, it } from 'vitest'
 
-import { REL, children_of, objects_of, register_outcome } from '../src/composables/useI3xClient.js'
+import { REL, children_of, limits_of, objects_of, register_outcome } from '../src/composables/useI3xClient.js'
 
 const edge = (sourceRelationship, elementId) =>
   ({ sourceRelationship, object: { elementId, displayName: elementId.toUpperCase() } })
@@ -43,5 +43,17 @@ describe('register_outcome', () => {
       { success: false, elementId: 'b', responseDetail: { title: 'Not Found', status: 404, detail: 'Element not found: b' } },
       { success: false, elementId: 'c', responseDetail: { title: 'Internal Server Error', status: 500, detail: 'boom' } },
     ], ['a', 'b', 'c', 'd'])).toEqual({ ok: ['a'], missing: ['b'], failed: ['c', 'd'] })
+  })
+})
+
+describe('limits_of', () => {
+  it('reads the history limits from /info', () => {
+    expect(limits_of({ capabilities: { query: { historyMaxValues: 10000, historyMaxRangeMs: 86400000 } } }))
+      .toEqual({ maxValues: 10000, maxRangeMs: 86400000 })
+  })
+
+  it('has no limits for an older i3X that says nothing', () => {
+    expect(limits_of({ capabilities: { query: {} } })).toEqual({ maxValues: null, maxRangeMs: null })
+    expect(limits_of(null)).toEqual({ maxValues: null, maxRangeMs: null })
   })
 })

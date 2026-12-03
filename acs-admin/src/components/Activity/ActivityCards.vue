@@ -18,7 +18,7 @@
       </div>
       <div class="min-w-0">
         <h3 class="text-base font-semibold leading-tight line-clamp-2 break-words dark:text-graphite-100" :title="row.name">
-          <RouterLink :to="row.explorer" class="hover:underline">{{ row.name }}</RouterLink>
+          <RouterLink :to="row.view" class="hover:underline">{{ row.name }}</RouterLink>
         </h3>
         <p class="mt-1 text-xs text-slate-500 line-clamp-1 dark:text-graphite-400" :title="row.location">{{ row.location }}</p>
       </div>

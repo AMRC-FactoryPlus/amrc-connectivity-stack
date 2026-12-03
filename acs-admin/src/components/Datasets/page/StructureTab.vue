@@ -23,7 +23,7 @@
              :style="{ paddingLeft: `${8 + 24 * row.depth + 8}px` }">
           <i :class="['fa-solid fa-fw text-xs', icon(row)]"></i>
           <div class="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
-            <RouterLink v-if="row.name && row.depth > 0" :to="`/datasets/${row.uuid}`" class="truncate font-medium hover:underline">{{ row.name }}</RouterLink>
+            <RouterLink v-if="row.name && row.depth > 0" :to="`/data-explorer/datasets/${row.uuid}`" class="truncate font-medium hover:underline">{{ row.name }}</RouterLink>
             <span v-else class="truncate font-medium">{{ row.name ?? (row.unknown ? 'Unknown' : 'Unnamed') }}</span>
             <span :class="row.cycle || row.invalid ? 'text-red-600' : row.unknown ? 'text-amber-700' : 'text-slate-500'">{{ row.wording }}</span>
             <span v-if="row.label" class="rounded border border-slate-200 px-1.5 text-xs font-medium">labelled {{ row.label }}</span>

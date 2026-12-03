@@ -57,7 +57,6 @@ const NAMES = read(App.Info, App.Registration)
 
 /* The smallest ACL for each section. */
 const MINIMAL = {
-  explorer:      any(READ_OBJECT),
   activity:      any(READ_OBJECT),
   visualiser:    any(MQTT.ReadWholeNamespace),
   alerts:        any(Directory.ReadDeviceAlerts),
@@ -83,7 +82,7 @@ MINIMAL.edge_node = [
 const keys = c => nav_sections(c).map(s => s.key)
 
 /* Sections with the same rule, which always show together. */
-const SAME_RULE = { activity: 'explorer', explorer: 'activity' }
+const SAME_RULE = { activity: 'datasets', datasets: 'activity' }
 const NAV = Sections.filter(s => s.nav !== false).map(s => s.key)
 
 describe('navigation sections', () => {
@@ -120,12 +119,12 @@ describe('navigation sections', () => {
     expect(keys(ready(EVERYONE))).toEqual(['home', 'units'])
   })
 
-  it('shows the Explorer, Datasets and Live Activity for Device data on one device', () => {
-    expect(keys(ready(DEVICE_DATA))).toEqual(['home', 'explorer', 'datasets', 'activity', 'units'])
+  it('shows the Data Explorer and Live Activity for Device data on one device', () => {
+    expect(keys(ready(DEVICE_DATA))).toEqual(['home', 'datasets', 'activity', 'units'])
   })
 
-  it('shows the Explorer and Live Activity for Browse in i3X alone, and Datasets for Build datasets alone', () => {
-    expect(keys(ready([{ permission: READ_OBJECT, target: DEVICE }]))).toEqual(['home', 'explorer', 'activity'])
+  it('shows the Data Explorer and Live Activity for Browse in i3X alone, and the Data Explorer for Build datasets alone', () => {
+    expect(keys(ready([{ permission: READ_OBJECT, target: DEVICE }]))).toEqual(['home', 'datasets', 'activity'])
     expect(keys(ready([{ permission: BUILD_DATASETS, target: DEVICE }]))).toEqual(['home', 'datasets'])
   })
 
@@ -177,7 +176,7 @@ describe('menu groups and the rail', () => {
 
   it('leaves out a group the user can open nothing in', () => {
     expect(nav_groups(ready(DEVICE_DATA)).map(g => [g.key, g.items.map(i => i.key)])).toEqual([
-      ['data', ['explorer', 'datasets', 'activity']],
+      ['data', ['datasets', 'activity']],
       ['config', ['units']],
     ])
   })
@@ -203,18 +202,18 @@ describe('menu groups and the rail', () => {
   })
 
   it('counts the menu pages the user can open', () => {
-    expect(nav_reach(ready(DEVICE_DATA))).toEqual({ can: 4, of: NAV.length - 1 })
+    expect(nav_reach(ready(DEVICE_DATA))).toEqual({ can: 3, of: NAV.length - 1 })
     expect(nav_reach(make_checker({ status: Status.Loading })).can).toBe(null)
   })
 
   it('places each page in its area', () => {
     expect(area_of({ path: '/' })).toBe('home')
     expect(area_of({ path: '/visualiser', meta: { section: 'visualiser' } })).toBe('data')
-    expect(area_of({ path: '/datasets/123', meta: { section: 'datasets' } })).toBe('data')
-    expect(area_of({ path: '/datasets', meta: {} })).toBe('data')
+    expect(area_of({ path: '/data-explorer/datasets/123', meta: { section: 'datasets' } })).toBe('data')
+    expect(area_of({ path: '/data-explorer/hierarchy', meta: {} })).toBe('data')
     expect(area_of({ path: '/edge-clusters/a/nodes/b/devices/c', meta: {} })).toBe('edge')
     expect(area_of({ path: '/access-control/principals', meta: { section: 'access' } })).toBe('platform')
-    expect(area_of({ path: '/kiosk', meta: {} })).toBe(null)
+    expect(area_of({ path: '/login', meta: {} })).toBe(null)
   })
 })
 
@@ -229,13 +228,12 @@ describe('page state', () => {
   })
 
   it('is open for a page the user can read', () => {
-    expect(page_state(ready(DEVICE_DATA), 'explorer')).toBe('open')
     expect(page_state(ready(DEVICE_DATA), 'datasets')).toBe('open')
   })
 
   it('is open for a page with no section, even while loading', () => {
     expect(page_state(make_checker({ status: Status.Loading }), undefined)).toBe('open')
-    expect(page_state(ready([]), 'kiosk')).toBe('open')
+    expect(page_state(ready([]), 'no-such-section')).toBe('open')
   })
 })
 

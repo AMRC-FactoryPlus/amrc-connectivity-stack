@@ -119,7 +119,7 @@ export function is_other_kind (id) {
     return !KIND_BY_ID[id]
 }
 
-// Reference windows recorded from the kiosk.
+// Reference windows: idle, warm-up and calibration runs.
 export const REFERENCE_TYPES = [
     { id: 'idle',        label: 'Idle' },
     { id: 'warm-up',     label: 'Warm-up' },
@@ -145,6 +145,3 @@ export const CARBON = {
     // Extrapolate a register to a window edge at most this far.
     MAX_EDGE_MS: 30 * 60 * 1000,
 }
-
-// Resume is offered for this long after a kiosk Stop.
-export const RESUME_WINDOW_MS = 5 * 60 * 1000

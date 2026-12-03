@@ -32,7 +32,7 @@
           {{ record ? shape.reason : 'It may have been deleted, or you may not have access to it.' }}
         </AlertDescription>
         <div class="mt-3 flex gap-2">
-          <Button v-if="record" size="sm" @click="router.push(`/datasets/new?duplicate=${record.uuid}`)">
+          <Button v-if="record" size="sm" @click="router.push(`/data-explorer/datasets/new?duplicate=${record.uuid}`)">
             <i class="fa-solid fa-copy mr-2"></i>Duplicate
           </Button>
           <Button size="sm" variant="outline" @click="cancel">Back</Button>
@@ -66,7 +66,7 @@
               <p>Saved before the failure:</p>
               <ul class="mt-1 list-disc pl-5">
                 <li v-for="s in saveError.saved" :key="s">
-                  <RouterLink v-if="isUuid(s)" :to="`/datasets/${s}`" class="underline">{{ ds.byUuid[s] ? ds.name(s) : s }}</RouterLink>
+                  <RouterLink v-if="isUuid(s)" :to="`/data-explorer/datasets/${s}`" class="underline">{{ ds.byUuid[s] ? ds.name(s) : s }}</RouterLink>
                   <span v-else>{{ s }}</span>
                 </li>
               </ul>
@@ -518,12 +518,12 @@ async function save () {
     if (mode.value === 'edit') {
       await update_from_spec(client, record.value, spec, ds.byUuid)
       toast.success('Changes saved')
-      router.push(`/datasets/${record.value.uuid}`)
+      router.push(`/data-explorer/datasets/${record.value.uuid}`)
     }
     else {
       const uuid = await create_from_spec(client, spec, createProgress)
       toast.success('Dataset created')
-      router.push(`/datasets/${uuid}`)
+      router.push(`/data-explorer/datasets/${uuid}`)
     }
   }
   catch (err) {
@@ -550,6 +550,6 @@ function removeRefused () {
 
 function cancel () {
   if (window.history.state?.back) router.back()
-  else router.push(record.value ? `/datasets/${record.value.uuid}` : '/datasets')
+  else router.push(record.value ? `/data-explorer/datasets/${record.value.uuid}` : '/data-explorer/datasets')
 }
 </script>

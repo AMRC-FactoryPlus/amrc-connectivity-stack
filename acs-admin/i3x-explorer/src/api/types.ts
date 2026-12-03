@@ -105,6 +105,7 @@ export interface HistoricalValue {
   isComposition?: boolean
   namespaceUri: string
   dataType?: string
+  partialDetail?: string // ACS: the server cut the values short
 }
 
 // Subscription types

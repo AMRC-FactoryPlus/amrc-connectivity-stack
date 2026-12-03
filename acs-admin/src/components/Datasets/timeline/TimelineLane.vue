@@ -21,7 +21,7 @@
         <i class="fa-solid text-[10px]" :class="row.open ? 'fa-chevron-down' : 'fa-chevron-right'"></i>
       </button>
       <i class="fa-solid fa-fw shrink-0 text-[11px] text-slate-500" :class="`fa-${icon}`"></i>
-      <RouterLink v-if="row.uuid" :to="`/datasets/${row.uuid}`" :title="row.name"
+      <RouterLink v-if="row.uuid" :to="`/data-explorer/datasets/${row.uuid}`" :title="row.name"
                   class="min-w-0 flex-1 truncate hover:underline">{{ row.name }}</RouterLink>
       <span v-else class="min-w-0 flex-1 truncate" :title="row.name">{{ row.name }}</span>
       <span v-if="row.tag" class="shrink-0 whitespace-nowrap text-[11px] font-normal text-gray-500">{{ row.tag }}</span>
@@ -29,7 +29,7 @@
 
     <!-- Track -->
     <div class="relative shrink-0" :class="trackClass" :style="{ width: `${trackWidth}px` }">
-      <RouterLink v-if="row.kind === 'band'" :to="`/datasets/${row.uuid}`" :title="row.name"
+      <RouterLink v-if="row.kind === 'band'" :to="`/data-explorer/datasets/${row.uuid}`" :title="row.name"
                   class="absolute inset-x-0 top-[5px] z-[3] flex h-[26px] items-center rounded border border-slate-200 text-xs text-slate-600 hover:border-slate-400"
                   :style="{ background: HATCH }">
         <span class="sticky truncate px-2" :style="{ left: `${labelWidth + 8}px` }">{{ row.label }}</span>
@@ -37,7 +37,7 @@
 
       <template v-if="row.kind === 'equipment'">
         <component :is="b.uuid ? RouterLink : 'div'" v-for="b in blocks" :key="b.key"
-                   :to="b.uuid ? `/datasets/${b.uuid}` : undefined"
+                   :to="b.uuid ? `/data-explorer/datasets/${b.uuid}` : undefined"
                    :title="`${b.name} · ${fmt_window(b.from, b.style === 'recording' ? null : b.to)}${b.sub ? ` · ${b.sub}` : ''}`"
                    class="absolute top-[5px] z-[3] flex h-[26px] flex-col justify-center overflow-hidden rounded text-[11px] leading-3 transition-colors"
                    :class="BLOCK_CLASS[b.style]"

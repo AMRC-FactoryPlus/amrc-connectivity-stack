@@ -4,7 +4,7 @@
  * Gaps, coverage and data rate, worked out from the arrival counts
  * that POST v1/series returns (sparse [bucket start, n] rows per
  * device). Used by the timeline selection card, the dataset page, the
- * builder preview, the device picker and the kiosk.
+ * builder preview and the device picker.
  *
  * Nothing here talks to a service. Tested in test/datasets-gaps.test.js.
  */
@@ -255,21 +255,6 @@ export function coverage_sub (result, nameOf = d => d) {
         text = `${plural(result.total, 'gap')} across ${plural(n, 'device')}`
     }
     return { text, cls: 'text-amber-700' }
-}
-
-/**
- * Kiosk summary of a saved recording's gaps: "No gaps",
- * "1 gap, 4 min at 10:21 on Spindle" or "3 gaps, longest ...".
- */
-export function recording_gap_note (result, nameOf = d => d) {
-    if (!result || result.coverage == null) return null
-    if (!result.total) return { text: 'No gaps', gap: false }
-    const all = [
-        ...result.shared.map(g => ({ ...g, who: 'most devices' })),
-        ...Object.entries(result.own).flatMap(([id, gs]) => gs.map(g => ({ ...g, who: nameOf(id) }))),
-    ]
-    if (all.length === 1) return { text: `${gap_note(all)} on ${all[0].who}`, gap: true }
-    return { text: gap_note(all), gap: true }
 }
 
 /* ------------------------------------------------------------------

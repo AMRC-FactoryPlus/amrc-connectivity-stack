@@ -389,6 +389,16 @@ upstream, so they are not tied to the Manager UI.
     client, so the subscriptions panel still needs no query provider.
     Tests in `src/acs/engUnit.test.ts` and
     `src/acs/engUnitDisplay.test.tsx`.
+23. **History cut short by the server** (`src/acs/historyPages.ts`,
+    `src/api/client.ts` `getHistory`, `src/api/types.ts`,
+    `src/components/main/tabs/HistoryTab.tsx`): i3X may send each
+    element only its earliest values in a range and answer 206 (i3X 1.0
+    section 5.4). Upstream took a 206 as the whole range, so a long
+    range of a fast metric stopped part way with no sign. `getHistory`
+    now reads on from just after the last value until a read is not
+    cut, up to 200,000 values, and the History tab says "Partial
+    result" when the values still stop short. Tests in
+    `src/acs/historyPages.test.ts`.
 
 The first commit on the branch that brought this in has the upstream
 files unchanged, so `git diff <that commit> -- i3x-explorer/src` shows

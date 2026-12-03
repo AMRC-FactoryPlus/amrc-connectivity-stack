@@ -152,12 +152,12 @@ describe('NavPanel', () => {
 
   it('lists only the pages in its area the user can open', async () => {
     const { el } = await panel(make_checker({ status: Status.Ready, acl: DEVICE_DATA }), 'data')
-    expect(links(el)).toEqual(['Explorer', 'Datasets', 'Live Activity'])
+    expect(links(el)).toEqual(['Data Explorer', 'Live Activity'])
   })
 
   it('lists every page in its area to root', async () => {
     const { el } = await panel(make_checker({ status: Status.Ready, root: true }), 'data')
-    expect(links(el)).toEqual(['Explorer', 'Datasets', 'Visualiser', 'Live Activity', 'Alerts'])
+    expect(links(el)).toEqual(['Data Explorer', 'Visualiser', 'Live Activity', 'Alerts'])
   })
 
   it('holds the cluster tree in Edge', async () => {
@@ -209,7 +209,7 @@ describe('PageGate', () => {
   })
 
   it('shows the page when the user can read it', async () => {
-    const { el } = await mount(page('explorer'), make_checker({ status: Status.Ready, acl: DEVICE_DATA }))
+    const { el } = await mount(page('datasets'), make_checker({ status: Status.Ready, acl: DEVICE_DATA }))
     expect(el.textContent).toContain('page content')
   })
 

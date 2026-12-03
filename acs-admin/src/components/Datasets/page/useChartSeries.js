@@ -7,10 +7,12 @@ import { useDocumentVisibility, useNow } from '@vueuse/core'
 import { useServiceClientStore } from '@store/serviceClientStore.js'
 import { fetch_series } from '@/lib/datasets/api.js'
 import { useI3xLive } from '@composables/useI3xLive.js'
+import { raw_store, splice_raw, thin_rows } from '@/lib/datasets/raw-history.js'
 import {
   LIMITS, STEP_MS, SeriesCache, series_request, mean_entry, count_too_long,
   dataset_window, window_is_live, bucket_start, bucket_end, every_for_width,
   append_live_items, display_rows, live_mode, stray_mean_device, TAIL_REFRESH_MS, bucket_total, serial,
+  DEVICE_STORE,
 } from '@/lib/datasets/series.js'
 
 // Buckets fetched before the view, so a value that holds from earlier
@@ -19,32 +21,37 @@ const LEAD_BUCKETS = 60
 // Wait this long after a bucket closes, so late points have landed.
 const SETTLE_MS = 3 * 1000
 const MIN_TAIL_MS = 10 * 1000
-const LOAD_DEBOUNCE_MS = 300
+const LOAD_DEBOUNCE_MS = 150
 
 /**
- * Pinned metrics over a range, for the Data tab charts and the Overview
- * sparklines. The one place the chart and live rules live:
+ * Pinned metrics over a range, for the Data tab charts, the Overview
+ * sparklines and the Tree view's metric lanes. The one place the chart
+ * and live rules live:
  *
  * 1. Bucket means for the range in view, about one bucket per pixel of
  *    chart width, from POST v1/series. Finished chunks are cached per
  *    bucket size, so panning back costs nothing.
- * 2. While the view includes now, the newest buckets are refetched as
- *    each closes (at least every 5 minutes): the line keeps moving at
- *    any zoom.
- * 3. Only when buckets are 30 s or less, i3X values are drawn as they
- *    arrive (a raw tail per metric, the last 10 minutes), over the
- *    buckets they fall in. Otherwise nothing is subscribed. A raw value
- *    is kept once: the newest kept time is the floor for the next.
+ * 2. While the view includes now, i3X values are drawn as they arrive,
+ *    at every zoom: a raw tail per metric (LIVE_TAIL) after the bucket
+ *    the first one falls in. A raw value is kept once: the newest kept
+ *    time is the floor for the next.
+ * 3. Data Access is asked again only to fill a gap: when the raw tail
+ *    outgrows LIVE_TAIL and drops values newer than the buckets, or,
+ *    while any charted metric is not streaming, as each newest bucket
+ *    closes (at least every 5 minutes).
  * 4. Metrics sent on change hold their value between changes while the
  *    device is sending (display_rows).
  *
- * @param record   ref or getter: the dataset record
+ * @param record   ref or getter: the dataset record. A record with no
+ *                 `uuid` reads the entries' devices directly, from the
+ *                 store device datasets read (the Tree view's pins).
  * @param entries  ref or getter: pinned_entries() to chart
- * @param opts     { view, width }: `view` is a ref or getter for the
- *                 range in view ({ from, to }), or null for the
- *                 dataset's window; `width` for the chart's px width
+ * @param opts     { view, width, stream }: `view` is a ref or getter for
+ *                 the range in view ({ from, to }), or null for the
+ *                 dataset's window; `width` for the chart's px width;
+ *                 `stream` false never subscribes to i3X
  */
-export function useChartSeries (record, entries, { view = null, width = 600 } = {}) {
+export function useChartSeries (record, entries, { view = null, width = 600, stream = true } = {}) {
   const sc = useServiceClientStore()
   const nowDate = useNow({ interval: 1000 })
   const now = computed(() => nowDate.value.getTime())
@@ -68,35 +75,50 @@ export function useChartSeries (record, entries, { view = null, width = 600 } = 
   const mode = computed(() => live_mode(range.value, every.value, now.value, windowLive.value))
 
   const stray = ref(new Set())
-  const charted = computed(() => (toValue(entries) ?? []).filter(e => !stray.value.has(e.device)).slice(0, LIMITS.mean))
-  const capped = computed(() => Math.max(0, (toValue(entries) ?? []).length - LIMITS.mean))
+  // Text metrics draw as states elsewhere (useTextStates): Data Access averages numbers only.
+  const numeric = computed(() => (toValue(entries) ?? []).filter(e => !e.text))
+  const charted = computed(() => numeric.value.filter(e => !stray.value.has(e.device)).slice(0, LIMITS.mean))
+  const capped = computed(() => Math.max(0, numeric.value.length - LIMITS.mean))
   const means = computed(() => charted.value.map(e => mean_entry(e.device, { path: e.path, type: e.type })))
   const meansKey = computed(() => JSON.stringify(means.value))
   const keys = computed(() => charted.value.map(e => e.key))
+  // What the cache is for: the dataset, or (without one) the devices.
+  const source = computed(() => toValue(record)?.uuid ?? 'devices')
   const byElement = computed(() => new Map(charted.value.filter(e => e.elementId).map(e => [e.elementId, e])))
 
-  /* The cache: one per bucket size, all cleared when the pins change. */
+  /* The cache: one per bucket size, kept per metric, so a metric that
+   * scrolls away and back, or is unpinned and pinned again, draws at
+   * once from what was fetched before. Cleared only when the source
+   * (dataset or devices) changes. */
   let caches = new Map()
   let cachedFor = null
   const tick = ref(0)
   function cacheFor (e) {
-    if (cachedFor !== `${toValue(record)?.uuid}|${meansKey.value}`) {
+    if (cachedFor !== source.value) {
       caches = new Map()
-      cachedFor = `${toValue(record)?.uuid}|${meansKey.value}`
+      cachedFor = source.value
+      priors.value = new Map()
       tails.value = { asOf: -Infinity, every: e, devices: {}, metrics: {} }
     }
     if (!caches.has(e)) caches.set(e, new SeriesCache(e))
     return caches.get(e)
   }
 
+  // Each metric's newest point before the chunk the loaded range
+  // starts in, by key, as { at: `${every}|${chunk}`, value }, so a line
+  // starts at its left edge with the value that held there.
+  const priors = shallowRef(new Map())
+
   // Raw live values, per metric, in the shape append_live_items takes.
   const tails = shallowRef({ asOf: -Infinity, every: '10s', devices: {}, metrics: {} })
 
-  function request (from, to, e, extra = {}) {
+  // `list`: the entries to ask for, all of them by default.
+  function request (from, to, e, extra = {}, list = charted.value) {
+    const uuid = toValue(record)?.uuid
     return series_request({
-      dataset: toValue(record).uuid,
+      ...(uuid ? { dataset: uuid } : { devices: [...new Set(list.map(x => x.device))], store: DEVICE_STORE }),
       from, to, every: e,
-      mean: means.value,
+      mean: list.map(x => mean_entry(x.device, { path: x.path, type: x.type })),
       // Counts tell when a device sent anything, for values sent on change.
       count: !count_too_long(from, to),
       ...extra,
@@ -111,30 +133,53 @@ export function useChartSeries (record, entries, { view = null, width = 600 } = 
   async function loadNow () {
     const rec = toValue(record)
     const my = ++gen
-    if (!rec?.uuid || !means.value.length) { error.value = null; return }
+    if (!rec || !means.value.length) { error.value = null; loadingNow.value = false; return }
     const e = every.value
     const cache = cacheFor(e)
     const s = STEP_MS[e]
     const from = range.value.from - LEAD_BUCKETS * s
     const n = Date.now()
-    const need = cache.missing(from, Math.min(range.value.to, n + s), n)
+    // Only the metrics this cache has not got for the range.
+    const need = cache.missing(from, Math.min(range.value.to, n + s), n, keys.value)
+    const fetch = need ? charted.value.filter(x => need.devices.includes(x.key)) : []
     // The newest edge, if it went stale while another bucket size was in view.
     const gap = cache.stale(range.value.to, n)
-    if (!need && !gap) { plan(); return }
+    // Device requests only: a dataset's windows decide what it may read.
+    const chunk = cache.chunk_start(from)
+    const at = `${e}|${chunk}`
+    const noPrior = rec.uuid ? [] : charted.value.filter(x => priors.value.get(x.key)?.at !== at)
+    if (!fetch.length && !gap && !noPrior.length) { loadingNow.value = false; plan(); return }
     loading.value = true
     try {
+      /* Answers are kept even when the view has moved on meanwhile:
+       * they are right for their metrics and range, and the cache is
+       * per metric. A newer load only stops this one going further. */
+      // The values before the window go at the same time as the means.
+      const leads = noPrior.length
+        ? fetch_series(sc.client, request(chunk, chunk + s, e, { prior: true, count: false }, noPrior)).then(ans => {
+            if (cachedFor !== source.value) return
+            const next = new Map(priors.value)
+            noPrior.forEach((x, i) => next.set(x.key, { at, value: ans?.metrics?.[i]?.prior ?? null }))
+            priors.value = next
+          }, err => err)
+        : null
       for (const p of need ? cache.pieces(need.from, need.to) : []) {
-        const ans = await fetch_series(sc.client, request(p.from, p.to, e))
-        if (my !== gen) return
-        cache.put(p.from, p.to, ans, { keys: keys.value, counted: !count_too_long(p.from, p.to) })
+        const ans = await fetch_series(sc.client, request(p.from, p.to, e, {}, fetch))
+        if (cache !== caches.get(e)) return
+        cache.put(p.from, p.to, ans, { keys: fetch.map(x => x.key), counted: !count_too_long(p.from, p.to) })
         tick.value++
+        if (my !== gen) return
       }
+      const failed = await leads
+      if (failed instanceof Error) throw failed
+      if (my !== gen) return
       const edge = cache.stale(range.value.to, Date.now())
       for (const p of edge ? cache.pieces(edge.from, edge.to) : []) {
         const ans = await fetch_series(sc.client, request(p.from, p.to, e))
-        if (my !== gen) return
+        if (cache !== caches.get(e)) return
         cache.put(p.from, p.to, ans, { keys: keys.value, final: false, counted: !count_too_long(p.from, p.to) })
         tick.value++
+        if (my !== gen) return
       }
       error.value = null
     }
@@ -150,7 +195,7 @@ export function useChartSeries (record, entries, { view = null, width = 600 } = 
       error.value = err?.message ?? 'The data did not load.'
     }
     finally {
-      if (my === gen) loading.value = false
+      if (my === gen) { loading.value = false; loadingNow.value = false }
     }
     if (my === gen) plan()
   }
@@ -159,7 +204,7 @@ export function useChartSeries (record, entries, { view = null, width = 600 } = 
   let timer = null
   function plan () {
     clearTimeout(timer)
-    if (!mode.value.live || !means.value.length) return
+    if (!mode.value.live || !means.value.length || allStreaming.value) return
     const n = Date.now()
     const close = bucket_end(bucket_start(n, every.value), every.value) + SETTLE_MS
     const wait = Math.max(MIN_TAIL_MS, Math.min(TAIL_REFRESH_MS, close - n))
@@ -201,34 +246,57 @@ export function useChartSeries (record, entries, { view = null, width = 600 } = 
   const i3x = useI3xLive(items => {
     if (!mode.value.stream) return
     const next = append_live_items({ ...tails.value, every: every.value }, items, id => byElement.value.get(id))
-    if (next.metrics !== tails.value.metrics) tails.value = { ...tails.value, metrics: next.metrics }
+    if (next.metrics === tails.value.metrics) return
+    const before = tails.value.metrics
+    tails.value = { ...tails.value, metrics: next.metrics }
+    // A tail that dropped values newer than the buckets leaves a gap.
+    const through = caches.get(every.value)?.through ?? -Infinity
+    const gap = Object.entries(next.metrics).some(([k, m]) => {
+      const was = before[k]?.tail?.[0]?.[0]
+      const first = m.tail?.[0]?.[0]
+      return Number.isFinite(was) && first > was && first > through + step.value
+    })
+    if (gap && !loads.busy()) refreshTail()
   })
   // The pinned metrics i3X is streaming, by key.
   const liveKeys = computed(() => [...byElement.value]
     .filter(([id]) => i3x.subscribed.value.has(id))
     .map(([, e]) => e.key))
+  // Every charted metric streams: no need to ask Data Access again.
+  const allStreaming = computed(() => stream && i3x.status.value === 'live'
+    && charted.value.length > 0 && liveKeys.value.length === charted.value.length)
   let watching = false
   function ensureLive () {
-    const ids = mode.value.stream ? [...byElement.value.keys()] : []
+    const ids = stream && mode.value.stream ? [...byElement.value.keys()] : []
     if (!ids.length && !watching) return
     watching = ids.length > 0
     i3x.watch(ids)
     if (!ids.length) tails.value = { ...tails.value, metrics: {} }
   }
 
+  // A load is waiting or running, for the loading placeholders.
+  const loadingNow = ref(false)
   let debounce = null
   function schedule () {
+    loadingNow.value = true
     clearTimeout(debounce)
     debounce = setTimeout(load, LOAD_DEBOUNCE_MS)
   }
+  /** Where a key's line is still loading: [from, to] spans never fetched. */
+  function loadingSpans (key) {
+    void tick.value
+    if (!loadingNow.value || !keys.value.includes(key)) return []
+    return cacheFor(every.value).unloaded(key, range.value.from, range.value.to)
+  }
   // Moves within one bucket do not load again.
   watch(
-    [() => toValue(record)?.uuid, meansKey, every,
+    [source, meansKey, every,
       () => Math.floor(range.value.from / step.value), () => Math.floor(range.value.to / step.value)],
     schedule,
     { immediate: true },
   )
   watch(() => mode.value.live, live => { if (live) refreshTail(); else clearTimeout(timer) })
+  watch(allStreaming, plan)
   watch([() => mode.value.stream, () => [...byElement.value.keys()].sort().join(',')], ensureLive, { immediate: true })
   watch(visibility, v => { if (v === 'visible' && mode.value.live) refreshTail() })
 
@@ -244,7 +312,7 @@ export function useChartSeries (record, entries, { view = null, width = 600 } = 
     void tick.value
     const e = every.value
     const cache = caches.get(e)
-    if (!cache || cachedFor !== `${toValue(record)?.uuid}|${meansKey.value}`) return null
+    if (!cache || cachedFor !== source.value) return null
     const s = cache.view(range.value.from - LEAD_BUCKETS * step.value, range.value.to, keys.value)
     for (const [k, m] of Object.entries(s.metrics)) {
       const t = tails.value.metrics[k]?.tail
@@ -252,6 +320,16 @@ export function useChartSeries (record, entries, { view = null, width = 600 } = 
     }
     return s
   })
+
+  /* The value that held at `from`: the newest cached mean before it,
+   * else the prior fetched for the chunk `from` is in (the cache holds
+   * that chunk from its start, so nothing is missed between them). */
+  function leadOf (cache, key, from) {
+    const cached = cache?.newest_before(key, from)
+    if (cached) return cached
+    const p = priors.value.get(key)
+    return cache && p?.at === `${cache.every}|${cache.chunk_start(from)}` ? p.value : null
+  }
 
   /** { rows, step } for one pinned metric. */
   function display (key) {
@@ -274,7 +352,23 @@ export function useChartSeries (record, entries, { view = null, width = 600 } = 
     const active = counted
       ? t => cache.active(m.device, t)
       : t => newest != null && t < newest
-    return display_rows(m, s.every, { active, until })
+    const from = range.value.from - LEAD_BUCKETS * step.value
+    const out = display_rows(m, s.every, { active, until, prior: leadOf(cache, key, from), from })
+    return with_raw(key, out)
+  }
+
+  /* Raw values from i3X history, wherever the page has read them,
+   * in place of the bucket means: full resolution is always preferred. */
+  const elementOf = computed(() => new Map(charted.value.map(e => [e.key, e.elementId])))
+  function with_raw (key, out) {
+    void raw_store.version.value
+    const id = elementOf.value.get(key)
+    if (!id) return out
+    const { from, to } = range.value
+    const spans = raw_store.covered(id, from, to)
+    if (!spans.length) return out
+    const rows = splice_raw(out.rows, raw_store.points(id), spans)
+    return { rows: thin_rows(rows, from, to, toValue(width)), step: true, raw: spans }
   }
 
   return {
@@ -287,13 +381,14 @@ export function useChartSeries (record, entries, { view = null, width = 600 } = 
     window: win,
     now,
     live: computed(() => mode.value.live),
-    stream: computed(() => mode.value.stream),
+    stream: computed(() => stream && mode.value.stream),
     // i3X: 'off', 'live', 'denied' or 'unavailable' (useI3xLive).
     liveStatus: i3x.status,
     liveKeys,
-    hint: computed(() => mode.value.hint),
+    hint: computed(() => allStreaming.value || !charted.value.length ? null : mode.value.hint),
     capped,
     meanNote: computed(() => range.value.clamped ? 'Charts show at most 400 days at once.' : null),
     reload: load,
+    loadingSpans,
   }
 }

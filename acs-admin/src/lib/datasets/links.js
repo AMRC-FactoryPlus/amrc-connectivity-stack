@@ -33,10 +33,3 @@ export async function data_api_url (client, uuid) {
     const base = await client.service_url(UUIDs.Service.DataAccess)
     return new URL(`v1/data/${uuid}`, base.endsWith('/') ? base : `${base}/`).toString()
 }
-
-/** The kiosk URL for a piece of equipment, for the QR code. */
-export function kiosk_url (equipment_uuid) {
-    const loc = globalThis.location
-    if (!loc) return `#/kiosk/${equipment_uuid}`
-    return `${loc.origin}${loc.pathname}#/kiosk/${equipment_uuid}`
-}

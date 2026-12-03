@@ -42,7 +42,6 @@ flowchart LR
         UI["Admin, Grafana and Visualiser"]
     end
 
-    PEOPLE["People and applications"]
 
     DEV -->|"device protocol"| EAP
     EAP -->|"Sparkplug B"| MQTT
@@ -55,8 +54,6 @@ flowchart LR
     UI --> CORE
     UI --> DATA
     IDN -.->|"sign-in"| UI
-    PEOPLE --> UI
-    PEOPLE --> DATA
 ```
 
 The sections below describe each group. [Components](../reference/components.md) lists every component with its directory in this repository, including the optional ones that the chart leaves off by default.

@@ -10,6 +10,8 @@
           class="editor h-full"
           :language="format"
           :value="v$.code.$model"
+          :theme="monaco_theme_for(theme.resolvedTheme.value)"
+          @editorWillMount="define_acs_dark_theme"
           @change="editorChange"
           :options="{
             lineNumbers: true,
@@ -110,6 +112,8 @@ import {required} from "@vuelidate/validators";
 import {toast} from "vue-sonner";
 import {useDialog} from '@/composables/useDialog';
 import {useUserSettingsStore} from "@store/useUserSettingsStore.js";
+import { useTheme } from '@/composables/useTheme.js'
+import { define_acs_dark_theme, monaco_theme_for } from '@/lib/monaco-theme.js'
 import ConfigDBContainer from '@components/Containers/ConfigDBContainer.vue'
 import SidebarDetail from '@components/SidebarDetail.vue'
 import {useAccessStore} from "@store/useAccessStore.js";
@@ -130,6 +134,9 @@ export default {
       router: useRouter(),
       route: useRoute(),
       access: useAccessStore(),
+      theme: useTheme(),
+      define_acs_dark_theme,
+      monaco_theme_for,
     }
   },
 

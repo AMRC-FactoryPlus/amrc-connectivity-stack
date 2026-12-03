@@ -66,9 +66,11 @@
             </Button>
           </div>
           <MonacoEditor
-              class="editor min-h-60 w-full border b-slate-300"
+              class="editor min-h-60 w-full border border-input"
               :language="format"
               :value="editorValue"
+              :theme="monaco_theme_for(theme.resolvedTheme.value)"
+              @editorWillMount="define_acs_dark_theme"
               @change="editorChange"
               :options="{
               lineNumbers: true,
@@ -114,6 +116,8 @@ import MonacoEditor from 'vue-monaco'
 import { h } from 'vue'
 import yaml from 'yaml'
 import { useUserSettingsStore } from '@store/useUserSettingsStore.js'
+import { useTheme } from '@/composables/useTheme.js'
+import { define_acs_dark_theme, monaco_theme_for } from '@/lib/monaco-theme.js'
 
 MonacoEditor.render = () => h('div')
 
@@ -125,6 +129,9 @@ export default {
       s: useServiceClientStore(),
       h: useHelmChartStore(),
       settings: useUserSettingsStore(),
+      theme: useTheme(),
+      define_acs_dark_theme,
+      monaco_theme_for,
     }
   },
 

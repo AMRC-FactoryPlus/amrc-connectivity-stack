@@ -99,6 +99,8 @@
             class="editor min-h-60 w-full border border-input"
             :language="format"
             :value="v$.config.$model"
+            :theme="monaco_theme_for(theme.resolvedTheme.value)"
+            @editorWillMount="define_acs_dark_theme"
             @change="editorChange"
             :options="{
               lineNumbers: true,
@@ -146,6 +148,8 @@ import { Switch } from '@/components/ui/switch'
 import MonacoEditor from 'vue-monaco'
 import yaml from 'yaml'
 import { useUserSettingsStore } from '@store/useUserSettingsStore.js'
+import { useTheme } from '@/composables/useTheme.js'
+import { define_acs_dark_theme, monaco_theme_for } from '@/lib/monaco-theme.js'
 import {Skeleton} from "@components/ui/skeleton/index.js";
 
 MonacoEditor.render = () => h('div')
@@ -158,6 +162,9 @@ export default {
       s: useServiceClientStore(),
       router: useRouter(),
       settings: useUserSettingsStore(),
+      theme: useTheme(),
+      define_acs_dark_theme,
+      monaco_theme_for,
     }
   },
 

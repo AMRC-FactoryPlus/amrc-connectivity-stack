@@ -41,6 +41,10 @@ const VIEWS = [
 const VIEW_KEY = 'acs-admin.activity.view'
 const STREAM_KEY = 'acs-admin.activity.stream'
 const GRAPH_KEY = 'acs-admin.activity.graph'
+const GRAPH_HEIGHT_KEY = 'acs-admin.activity.graph-height'
+/* The graph along the bottom: its height in pixels, as dragged, and
+ * how far it can go. The arrow keys move it a step at a time. */
+const GRAPH_HEIGHT = { initial: 200, min: 180, max: 800, step: 20 }
 
 /* i3X takes this many ids in one bulk call. */
 const PER_CALL = 500
@@ -97,6 +101,19 @@ const show_stream = ref((STREAMS.includes(route.query.stream) ? route.query.stre
 const GRAPHS = ['side', 'bottom']
 const graph = ref(GRAPHS.includes(route.query.graph) ? route.query.graph
   : localStorage.getItem(GRAPH_KEY) === 'bottom' ? 'bottom' : 'side')
+/* The bottom graph's height, kept in the address as graph_height, in
+ * pixels, and in this browser. Null is the usual height. */
+const clamp_height = n => Math.round(Math.min(GRAPH_HEIGHT.max, Math.max(GRAPH_HEIGHT.min, n)))
+const height_param = v => {
+  const n = Number.parseInt(v, 10)
+  return Number.isFinite(n) ? clamp_height(n) : null
+}
+const graph_height = ref(height_param(route.query.graph_height)
+  ?? height_param(localStorage.getItem(GRAPH_HEIGHT_KEY)))
+/* The height while it is being dragged. It goes into graph_height, and
+ * so into the address, when the drag ends. */
+const dragged_height = ref(null)
+const band_height = computed(() => dragged_height.value ?? graph_height.value ?? GRAPH_HEIGHT.initial)
 const place = ref(text_param(route.query.site) ?? 'all')
 /* Whether the stream's rows light up green as updates come in. On
  * unless the address says flash=off. The table's edge flash and the
@@ -295,12 +312,13 @@ function set_view (v) {
 const here = route.path
 
 /* A change in the page goes into the address. */
-watch([view, show_stream, graph, place, flashes], () => {
+watch([view, show_stream, graph, graph_height, place, flashes], () => {
   if (route.path !== here) return
   const next = query_with(route.query, {
     view: view.value,
     stream: show_stream.value ? 'shown' : 'hidden',
     graph: graph.value,
+    graph_height: graph.value === 'bottom' && graph_height.value ? String(graph_height.value) : null,
     site: place.value === 'all' ? null : place.value,
     flash: flashes.value ? null : 'off',
   })
@@ -313,6 +331,7 @@ watch(() => route.query, q => {
   if (VIEWS.some(v => v.key === q.view)) view.value = q.view
   if (STREAMS.includes(q.stream)) show_stream.value = q.stream !== 'hidden'
   if (GRAPHS.includes(q.graph)) graph.value = q.graph
+  if (q.graph_height != null) graph_height.value = height_param(q.graph_height)
   place.value = text_param(q.site) ?? 'all'
   flashes.value = q.flash !== 'off'
   controls.value = q.controls !== 'hidden'
@@ -328,6 +347,41 @@ function toggle_graph () {
   localStorage.setItem(GRAPH_KEY, graph.value)
 }
 
+function set_graph_height (h) {
+  graph_height.value = clamp_height(h)
+  localStorage.setItem(GRAPH_HEIGHT_KEY, String(graph_height.value))
+}
+
+/* Dragging the handle above the bottom graph: up makes it taller. It
+ * stops short of the top of the window, so the table always shows. */
+function start_resize (e) {
+  if (e.button !== 0) return
+  e.preventDefault()
+  const handle = e.currentTarget
+  handle.setPointerCapture(e.pointerId)
+  const y0 = e.clientY
+  const h0 = band_height.value
+  const top = Math.max(GRAPH_HEIGHT.min, window.innerHeight - 240)
+  const move = ev => { dragged_height.value = Math.min(top, clamp_height(h0 + y0 - ev.clientY)) }
+  const end = () => {
+    handle.removeEventListener('pointermove', move)
+    handle.removeEventListener('pointerup', end)
+    handle.removeEventListener('pointercancel', end)
+    if (dragged_height.value != null) set_graph_height(dragged_height.value)
+    dragged_height.value = null
+  }
+  handle.addEventListener('pointermove', move)
+  handle.addEventListener('pointerup', end)
+  handle.addEventListener('pointercancel', end)
+}
+
+function resize_key (e) {
+  const by = { ArrowUp: 1, ArrowDown: -1 }[e.key]
+  if (!by) return
+  e.preventDefault()
+  set_graph_height(band_height.value + by * GRAPH_HEIGHT.step)
+}
+
 /* The column beside the table stays on screen as the table scrolls.
  * It fits under the bar of controls, if there is one. With the graph
  * along the bottom it also fits above the graph's band (ActivityRate's
@@ -335,7 +389,7 @@ function toggle_graph () {
  * wall display that never scrolls shows all of it. */
 const column_height = computed(() => {
   if (graph.value === 'bottom')
-    return `calc(100vh - ${controls.value ? '9rem' : '5.5rem'} - 14.5rem)`
+    return `calc(100vh - ${controls.value ? '9rem' : '5.5rem'} - ${band_height.value + 32}px)`
   return `calc(100vh - ${controls.value ? '7rem' : '4rem'})`
 })
 
@@ -539,8 +593,17 @@ onBeforeUnmount(() => {
              scrolls under it. The band of page colour round it covers
              the gap above it and the page's padding below, so no rows
              show through. -->
-        <div v-if="graph === 'bottom'" class="z-10 -my-4 bg-white py-4 dark:bg-graphite-950 lg:sticky lg:bottom-0">
-          <ActivityRate wide :bands="bands" :total="total" :place="place"
+        <div v-if="graph === 'bottom'" class="relative z-10 -my-4 bg-white py-4 dark:bg-graphite-950 lg:sticky lg:bottom-0">
+          <!-- Drag the strip above the graph, or focus it and use the
+               up and down arrows, to change its height. -->
+          <div role="separator" aria-orientation="horizontal" aria-label="Graph height" tabindex="0"
+              :aria-valuenow="band_height" :aria-valuemin="GRAPH_HEIGHT.min" :aria-valuemax="GRAPH_HEIGHT.max"
+              class="group absolute inset-x-0 top-0 flex h-4 cursor-row-resize touch-none items-center justify-center outline-none"
+              @pointerdown="start_resize" @keydown="resize_key">
+            <span class="h-1 w-12 rounded-full bg-slate-200 transition-colors group-hover:bg-slate-400 group-focus-visible:bg-blue-500 dark:bg-graphite-800 dark:group-hover:bg-graphite-500"
+                :class="dragged_height != null ? '!bg-slate-400 dark:!bg-graphite-500' : ''"></span>
+          </div>
+          <ActivityRate wide :height="band_height" :bands="bands" :total="total" :place="place"
               :end="series.end" :step="SERIES_STEP_MS" @pick="pick_site"/>
         </div>
       </template>

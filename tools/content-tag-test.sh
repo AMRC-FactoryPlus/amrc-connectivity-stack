@@ -46,6 +46,14 @@ ARG not_global=nope
 FROM ${base_prefix}-js-run:${base_version}
 DOCKERFILE
 echo 'x' > acs-edge/index.js
+mkdir -p acs-ingest lib/ex-service-client lib/ex-sparkplug lib/erl-kerlberos
+cat > acs-ingest/Dockerfile <<'DOCKERFILE'
+ARG base_version
+ARG base_prefix=ghcr.io/amrc-factoryplus/acs-base
+ARG acs_build=${base_prefix}-ex-build:${base_version}
+FROM ${acs_build} AS build
+DOCKERFILE
+for d in acs-ingest lib/ex-service-client lib/ex-sparkplug lib/erl-kerlberos; do echo x > $d/x; done
 echo 'x' > lib/edge-scout-schemas/index.js
 
 cat > digests <<'DIGESTS'
@@ -57,6 +65,7 @@ ghcr.io/amrc-factoryplus/acs-base-js-build:v2 sha256:6666
 ghcr.io/amrc-factoryplus/acs-base-js-run:v2 sha256:7777
 other/acs-base-js-build:v1 sha256:4444
 other/acs-base-js-run:v1 sha256:5555
+ghcr.io/amrc-factoryplus/acs-base-ex-build:e1 sha256:8888
 DIGESTS
 cat > digest.sh <<'SCRIPT'
 #!/bin/sh
@@ -141,6 +150,17 @@ differ "a new base version changes the tag" \
     "$(CONTENT_TAG_ARGS="base_version=v2" tag acs-edge)" "$edge"
 differ "an overridden ARG default changes the tag" \
     "$(CONTENT_TAG_ARGS="base_version=v1 base_prefix=other/acs-base" tag acs-edge)" "$edge"
+same "a build arg for another image is ignored" \
+    "$(CONTENT_TAG_ARGS="base_version=v1 acs-other:base_version=v2" tag acs-edge)" "$edge"
+same "a build arg for this image wins, in either order" \
+    "$(CONTENT_TAG_ARGS="base_version=v1 acs-edge:base_version=v2" tag acs-edge)" \
+    "$(CONTENT_TAG_ARGS="acs-edge:base_version=v2 base_version=v1" tag acs-edge)"
+differ "a build arg for this image is used" \
+    "$(CONTENT_TAG_ARGS="base_version=v1 acs-edge:base_version=v2" tag acs-edge)" "$edge"
+case "$(CONTENT_TAG_ARGS="base_version=v1 acs-ingest:base_version=e1" tag acs-ingest)" in
+    src-????????????) echo "ok an ARG whose default names other ARGs resolves" ;;
+    *) echo "FAIL acs-ingest's nested ARG did not resolve"; failed=1 ;;
+esac
 same "the tags of images without FROM variables ignore CONTENT_TAG_ARGS" \
     "$(CONTENT_TAG_ARGS="base_version=v1" tag acs-mqtt)" "$mqtt"
 
@@ -185,10 +205,10 @@ case "$(echo "$release_args" | grep -c .)" in
        release_args="$(echo "$release_args" | head -1)" ;;
 esac
 # Fill in the workflow's own env, such as ${{ env.BASE_JS_VERSION }}.
-for var in $(echo "$release_args" | sed -n 's/.*\${{ *env\.\([A-Z_]*\) *}}.*/\1/p')
+for var in $(echo "$release_args" | grep -o '\${{ *env\.[A-Z_]* *}}' | sed 's/.*env\.\([A-Z_]*\).*/\1/' | sort -u)
 do
     val="$(sed -n "s/^  $var: *//p" .github/workflows/publish.yml)"
-    release_args="$(echo "$release_args" | sed "s/\${{ *env\.$var *}}/$val/")"
+    release_args="$(echo "$release_args" | sed "s/\${{ *env\.$var *}}/$val/g")"
 done
 
 # A lib/java-* project's own artifactId, outside its <parent> block.
@@ -251,6 +271,17 @@ do
     then
         echo "FAIL $service has a base image content-tag.sh cannot name with the release build args ($release_args)"; echo x > "$tmp/fail"
     fi
+
+    # In-tree Mix path dependencies, of the service and every listed
+    # directory.
+    for dir in $service $dirs
+    do
+        [ -f "$dir/mix.exs" ] || continue
+        for rel in $(sed -n 's/.*path: *"\(\.\.[^"]*\)".*/\1/p' "$dir/mix.exs")
+        do
+            need "$(cd "$dir/$rel" && pwd | sed "s|^$repo/||")" "$dir/mix.exs path dependency"
+        done
+    done
 
     # In-tree Cargo path dependencies, of the service and every listed
     # directory.

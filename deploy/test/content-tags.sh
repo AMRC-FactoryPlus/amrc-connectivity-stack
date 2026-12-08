@@ -1,6 +1,6 @@
 #!/bin/sh
 # ACS chart
-# Check that content tags keep the broker, KDC and Edge Agents running over an upgrade
+# Check that content tags keep the broker, KDC, acs-ingest and Edge Agents running over an upgrade
 # Copyright 2026 University of Sheffield
 #
 # A released chart lists content tags for the broker, the KDC and
@@ -37,6 +37,7 @@ acs-mqtt: src-aaaaaaaaaaaa
 acs-identity: src-bbbbbbbbbbbb
 acs-krb-keys-operator: src-cccccccccccc
 acs-krb-utils: src-dddddddddddd
+acs-ingest: src-111111111111
 acs-edge: src-eeeeeeeeeeee
 edge-modbus: src-ffffffffffff
 TAGS
@@ -55,6 +56,7 @@ pods () {
         --show-only templates/mqtt/mqtt.yaml \
         --show-only templates/identity/kdc.yaml \
         --show-only templates/identity/krb-keys-operator.yaml \
+        --show-only templates/ingest/acs-ingest.yaml \
         "$@" \
         | awk '/^kind: (Deployment|StatefulSet)/ { pod = 1 } /^---/ { pod = 0 } pod'
 }
@@ -91,6 +93,7 @@ expect "broker uses its content tag" "$new" 'acs-mqtt:src-aaaaaaaaaaaa"'
 expect "KDC uses its content tag" "$new" 'acs-identity:src-bbbbbbbbbbbb"'
 expect "operator uses its content tag" "$new" 'acs-krb-keys-operator:src-cccccccccccc"'
 expect "wait-for-kdc uses its content tag" "$new" 'acs-krb-utils:src-dddddddddddd"'
+expect "acs-ingest uses its content tag" "$new" 'acs-ingest:src-111111111111"'
 
 off=$(pods 7.2.0 --set acs.contentTags=false)
 expect "acs.contentTags=false uses the chart version" "$off" 'acs-mqtt:v7.2.0"'

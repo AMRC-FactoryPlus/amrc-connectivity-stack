@@ -36,8 +36,12 @@
 # `${base_prefix}-js-run:${base_version}`. The variable is an ARG
 # declared before the first FROM: its value is the one given in
 # CONTENT_TAG_ARGS ("name=value name=value"), which must match the build
-# args the release build passes, or else the ARG's default. A variable
-# with neither stops the script, because the base image is unknown.
+# args the release build passes, or else the ARG's default. An ARG's
+# default may use earlier ARGs. A variable with no value stops the
+# script, because the base image is unknown. An entry written
+# "SERVICE:name=value" applies to that image only and wins over a plain
+# one: acs-ingest builds from the Elixir base images, whose version is
+# not the JS images' version.
 
 set -e
 
@@ -53,6 +57,7 @@ acs-mqtt lib/java-base-pom lib/java-service-client
 acs-identity
 acs-krb-keys-operator lib/py-python-kadmv lib/py-service-client
 acs-krb-utils
+acs-ingest lib/ex-service-client lib/ex-sparkplug lib/erl-kerlberos
 acs-edge lib/edge-scout-schemas lib/js-service-client
 acs-edge-sync lib/js-gssapi lib/js-rx-client lib/js-rx-util lib/js-service-client
 acs-monitor lib/js-gssapi lib/js-rx-util lib/js-service-client lib/js-sparkplug-app
@@ -101,12 +106,21 @@ digest () {
 # replaced by the ARG's value, from CONTENT_TAG_ARGS or the ARG's
 # default; one with no value is left in, and the caller stops on it.
 base_images () {
-    awk -v args="${CONTENT_TAG_ARGS:-}" '
+    awk -v args="${CONTENT_TAG_ARGS:-}" -v service="$2" '
         BEGIN {
             n = split(args, arg, " ")
             for (i = 1; i <= n; i++) {
                 eq = index(arg[i], "=")
-                if (eq) given[substr(arg[i], 1, eq - 1)] = substr(arg[i], eq + 1)
+                if (!eq) continue
+                name = substr(arg[i], 1, eq - 1)
+                colon = index(name, ":")
+                if (colon) {
+                    if (substr(name, 1, colon - 1) != service) continue
+                    name = substr(name, colon + 1)
+                    scoped[name] = 1
+                }
+                else if (name in scoped) continue
+                given[name] = substr(arg[i], eq + 1)
             }
         }
         toupper($1) == "ARG" && !from {
@@ -123,7 +137,9 @@ base_images () {
                 if (image == "") image = $i
                 else if (toupper($i) == "AS" && i < NF) stage[tolower($(i + 1))] = 1
             }
-            for (name in value) gsub("\\$\\{" name "\\}", value[name], image)
+            # Repeat, so a variable whose value names another resolves.
+            for (pass = 0; pass < 5 && index(image, "${"); pass++)
+                for (name in value) gsub("\\$\\{" name "\\}", value[name], image)
             if (!(tolower(image) in stage)) print image
         }
     ' "$1" | LC_ALL=C sort -u
@@ -155,7 +171,7 @@ do
     inputs="$inputs
 tree $path $tree"
 done
-for image in $(base_images "$service/Dockerfile")
+for image in $(base_images "$service/Dockerfile" "$service")
 do
     case "$image" in
         *'$'*)

@@ -97,7 +97,8 @@ const show_stream = ref((STREAMS.includes(route.query.stream) ? route.query.stre
   : localStorage.getItem(STREAM_KEY)) !== 'hidden')
 /* Where the table view's rate graph goes: in the column beside the
  * table, or along the bottom of the page at its full width, which
- * gives the table the width the column took. */
+ * gives the table the width the column took. An icon in the graph's
+ * heading moves it. */
 const GRAPHS = ['side', 'bottom']
 const graph = ref(GRAPHS.includes(route.query.graph) ? route.query.graph
   : localStorage.getItem(GRAPH_KEY) === 'bottom' ? 'bottom' : 'side')
@@ -535,11 +536,6 @@ onBeforeUnmount(() => {
         <div class="ml-auto flex shrink-0 flex-wrap items-center gap-2">
           <!-- The stream hides from its own header, so this shows only
                to bring it back. -->
-          <Button v-if="view === 'table'" variant="outline" size="sm" class="h-9 gap-2"
-              :aria-pressed="graph === 'bottom'" @click="toggle_graph">
-            <i :class="graph === 'bottom' ? 'fa-solid fa-table-columns' : 'fa-solid fa-chart-area'" class="text-xs" aria-hidden="true"></i>
-            {{ graph === 'bottom' ? 'Graph at side' : 'Graph at bottom' }}
-          </Button>
           <Button v-if="view === 'table' && !show_stream" variant="outline" size="sm" class="h-9 gap-2"
               @click="toggle_stream">
             <i class="fa-solid fa-eye text-xs" aria-hidden="true"></i>
@@ -584,7 +580,7 @@ onBeforeUnmount(() => {
           <div v-if="graph === 'side' || show_stream" class="flex min-w-0 flex-[1_1_22rem] flex-col gap-4 lg:sticky lg:top-0 lg:max-h-[--column-height]"
               :style="{ '--column-height': column_height }">
             <ActivityRate v-if="graph === 'side'" class="shrink-0" :bands="bands" :total="total" :place="place"
-                :end="series.end" :step="SERIES_STEP_MS" @pick="pick_site"/>
+                :end="series.end" :step="SERIES_STEP_MS" @pick="pick_site" @move="toggle_graph"/>
             <ActivityStream v-if="show_stream" class="min-h-64 flex-1" :events="stream" :flashes="flashes"
                 @flashes="flashes = $event" @hide="toggle_stream"/>
           </div>
@@ -604,7 +600,7 @@ onBeforeUnmount(() => {
                 :class="dragged_height != null ? '!bg-slate-400 dark:!bg-graphite-500' : ''"></span>
           </div>
           <ActivityRate wide :height="band_height" :bands="bands" :total="total" :place="place"
-              :end="series.end" :step="SERIES_STEP_MS" @pick="pick_site"/>
+              :end="series.end" :step="SERIES_STEP_MS" @pick="pick_site" @move="toggle_graph"/>
         </div>
       </template>
     </div>

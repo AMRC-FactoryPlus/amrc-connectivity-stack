@@ -31,7 +31,9 @@ const props = defineProps({
    * heading and the axis leave. */
   height: { type: Number, default: null },
 })
-defineEmits(['pick'])
+/* move: the icon in the heading asks to move the graph, to the bottom
+ * of the page or back to the side. */
+defineEmits(['pick', 'move'])
 
 /* Colours that differ in lightness as well as hue. Sites past the
  * fifth share the last, grey, as Other sites. */
@@ -134,11 +136,20 @@ const tip = computed(() => {
 </script>
 
 <template>
-  <section aria-label="Message rate by site" class="flex rounded-lg border bg-white px-4 pb-2.5 pt-3.5 dark:border-graphite-800 dark:bg-graphite-900 dark:text-graphite-100"
+  <section aria-label="Message rate by site" class="group/rate flex rounded-lg border bg-white px-4 pb-2.5 pt-3.5 dark:border-graphite-800 dark:bg-graphite-900 dark:text-graphite-100"
       :class="wide ? 'flex-row gap-6' : 'flex-col gap-2.5'" :style="wide && height ? { height: `${height}px` } : null">
     <div class="flex min-w-0 flex-1 flex-col gap-2.5">
       <div class="flex items-baseline justify-between gap-2">
-        <h3 class="text-base font-semibold">Message rate by site</h3>
+        <!-- The icon shows while the pointer is over the graph, or it
+             has focus, so it stays out of the way on a wall display. -->
+        <div class="flex items-center gap-1.5">
+          <h3 class="text-base font-semibold">Message rate by site</h3>
+          <button type="button" class="inline-flex size-6 items-center justify-center rounded text-slate-500 opacity-0 transition-opacity hover:bg-slate-100 hover:text-slate-900 focus-visible:opacity-100 group-hover/rate:opacity-100 dark:text-graphite-400 dark:hover:bg-graphite-800 dark:hover:text-white"
+              :title="wide ? 'Move graph to the side' : 'Move graph to the bottom'"
+              :aria-label="wide ? 'Move graph to the side' : 'Move graph to the bottom'" @click="$emit('move')">
+            <i :class="wide ? 'fa-solid fa-table-columns' : 'fa-solid fa-arrows-down-to-line'" class="text-xs" aria-hidden="true"></i>
+          </button>
+        </div>
         <p class="tabular-nums" :title="`${fmt(total)} updates a minute from every device`">
           <strong class="text-xl font-bold">{{ fmt(total) }}</strong><span class="text-sm text-slate-500 dark:text-graphite-400">/min</span>
         </p>

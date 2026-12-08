@@ -11,6 +11,11 @@ defmodule FPlus.MQTT.Connection do
   # using it. When the client is refused or exits, the attempt is retried
   # with backoff. Subscriptions live in the registry, so they are read
   # back and made again on every connect.
+  #
+  # A call to the client can race with the client exiting when the broker
+  # closes the connection, and then the call exits too. That is a lost
+  # connection, handled like the client's exit, and not a crash of this
+  # process or of the process calling it.
 
   use GenServer
 
@@ -19,8 +24,11 @@ defmodule FPlus.MQTT.Connection do
   alias FPlus.Credentials
   alias FPlus.MQTT.Filter
 
+  # A broker restart, such as in an upgrade, takes from a few seconds to
+  # a couple of minutes, so the backoff stops growing at a few seconds to
+  # reconnect soon after the broker is back.
   @min_retry :timer.seconds(1)
-  @max_retry :timer.seconds(60)
+  @max_retry :timer.seconds(5)
 
   # emqtt waits this many seconds for CONNACK.
   @connect_timeout 10
@@ -89,6 +97,8 @@ defmodule FPlus.MQTT.Connection do
     if connected?(state) do
       case subscribe(state.client, filter) do
         :ok -> {:reply, :ok, %{state | refused: Map.delete(state.refused, filter)}}
+        # As when disconnected: the subscription is made on the reconnect.
+        {:lost, reason} -> {:reply, :ok, lost(state, reason)}
         {:error, _reason} = error -> {:reply, error, state}
       end
     else
@@ -98,8 +108,10 @@ defmodule FPlus.MQTT.Connection do
 
   def handle_call({:publish, topic, payload, opts}, _from, state) do
     if connected?(state) do
-      pub_opts = [qos: 0, retain: opts[:retain]]
-      {:reply, :emqtt.publish(state.client, topic, opts[:properties], payload, pub_opts), state}
+      case publish(state.client, topic, payload, opts) do
+        {:lost, reason} -> {:reply, {:error, :not_connected}, lost(state, reason)}
+        result -> {:reply, result, state}
+      end
     else
       {:reply, {:error, :not_connected}, state}
     end
@@ -145,10 +157,11 @@ defmodule FPlus.MQTT.Connection do
       do: {:noreply, state}
 
   def handle_info({:EXIT, client, reason}, %{client: client} = state) do
-    {:noreply, %{state | client: nil} |> drop() |> retry("connection lost: #{inspect(reason)}")}
+    {:noreply, lost(state, reason)}
   end
 
-  # Earlier clients, and connect tasks finishing.
+  # Earlier clients, including one already found lost by a call to it,
+  # and connect tasks finishing.
   def handle_info({:EXIT, _pid, _reason}, state), do: {:noreply, state}
 
   @impl true
@@ -259,6 +272,11 @@ defmodule FPlus.MQTT.Connection do
     %{state | retry: min(state.retry * 2, @max_retry)}
   end
 
+  # The client has exited, or is exiting.
+  defp lost(state, reason) do
+    %{state | client: nil} |> drop() |> retry("connection lost: #{inspect(reason)}")
+  end
+
   # Close the client, if there is one, and forget the connection.
   defp drop(state) do
     if is_pid(state.client) and Process.alive?(state.client) do
@@ -274,6 +292,20 @@ defmodule FPlus.MQTT.Connection do
     :exit, _reason -> :ok
   end
 
+  # Make a call to the client, returning its result, or `{:lost, reason}`
+  # if the client exits. The calls wait with no timeout, so they exit
+  # only when the client has exited or exits during the call.
+  defp client_call(call) do
+    call.()
+  catch
+    :exit, reason -> {:lost, reason}
+  end
+
+  defp publish(client, topic, payload, opts) do
+    pub_opts = [qos: 0, retain: opts[:retain]]
+    client_call(fn -> :emqtt.publish(client, topic, opts[:properties], payload, pub_opts) end)
+  end
+
   defp connected?(state), do: state.connected_at != nil
 
   # Subscriptions
@@ -287,27 +319,47 @@ defmodule FPlus.MQTT.Connection do
   defp subscribe_all(state) do
     # Pick up subscriptions made while this process was restarting.
     filters = MapSet.union(state.filters, registered_filters(state.registry))
+    state = %{state | filters: filters}
 
-    refused =
-      Enum.reduce(filters, %{}, fn filter, refused ->
+    result =
+      Enum.reduce_while(filters, {:ok, %{}}, fn filter, {:ok, refused} ->
         case subscribe(state.client, filter) do
-          :ok -> refused
-          {:error, {:refused, code}} -> Map.put(refused, filter, code)
+          :ok ->
+            {:cont, {:ok, refused}}
+
+          {:error, {:refused, code}} ->
+            {:cont, {:ok, Map.put(refused, filter, code)}}
+
+          # emqtt replies with an error when it can't send the request,
+          # and then exits, so the reconnect makes the subscription.
+          {:error, reason} ->
+            Logger.warning("Couldn't subscribe to #{filter}: #{inspect(reason)}")
+            {:cont, {:ok, refused}}
+
+          {:lost, reason} ->
+            {:halt, {:lost, reason}}
         end
       end)
 
-    for {filter, code} <- refused do
-      Logger.error("MQTT broker refused the subscription to #{filter}: reason code #{code}")
-    end
+    case result do
+      {:ok, refused} ->
+        for {filter, code} <- refused do
+          Logger.error("MQTT broker refused the subscription to #{filter}: reason code #{code}")
+        end
 
-    %{state | filters: filters, refused: refused}
+        %{state | refused: refused}
+
+      {:lost, reason} ->
+        lost(state, reason)
+    end
   end
 
   defp subscribe(client, filter) do
-    case :emqtt.subscribe(client, filter, 0) do
+    case client_call(fn -> :emqtt.subscribe(client, filter, 0) end) do
       {:ok, _properties, [code]} when code < 0x80 -> :ok
       {:ok, _properties, [code]} -> {:error, {:refused, code}}
       {:error, reason} -> {:error, reason}
+      {:lost, reason} -> {:lost, reason}
     end
   end
 

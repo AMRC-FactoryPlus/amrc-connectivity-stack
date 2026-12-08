@@ -13,10 +13,14 @@ export class Flasher {
     this.timers = new Map()
   }
 
-  /* For a :ref function: keep the element for an id, or forget it. */
+  /* For a :ref function: keep the element for an id, or forget it.
+   * A row can move to another element (the table view moves rows
+   * between its tables), and Vue may give the new element before it
+   * clears the old one, so a clear only forgets an element that has
+   * left the page. */
   set (id, el) {
     if (el) this.els.set(id, el)
-    else this.els.delete(id)
+    else if (!this.els.get(id)?.isConnected) this.els.delete(id)
   }
 
   /* Add `cls` to the element for `ms`, at once, then let it fade out
@@ -26,7 +30,7 @@ export class Flasher {
    * times a second blinks rather than staying lit. */
   flash (id, cls, ms) {
     const el = this.els.get(id)
-    if (!el || this.timers.has(id)) return
+    if (!el?.isConnected || this.timers.has(id)) return
     const classes = cls.split(' ')
     el.style.transitionDuration = '0s'
     el.classList.add(...classes)

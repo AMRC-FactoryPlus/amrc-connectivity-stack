@@ -41,7 +41,8 @@ import { Flasher } from './flasher.js'
 
 const CARD = {
   live: 'bg-white border-slate-200 dark:bg-graphite-900 dark:border-graphite-800',
-  quiet: 'bg-white border-amber-200 dark:bg-graphite-900 dark:border-amber-800',
+  /* Quiet looks like stale: the dot and the bars carry the amber. */
+  quiet: 'bg-slate-50 border-slate-200 dark:bg-graphite-900/50 dark:border-graphite-800',
   stale: 'bg-slate-50 border-slate-200 dark:bg-graphite-900/50 dark:border-graphite-800',
   offline: 'bg-red-50 border-red-300 dark:bg-red-950/40 dark:border-red-900',
   nodata: 'bg-slate-50 border-slate-200 dark:bg-graphite-900/50 dark:border-graphite-800',

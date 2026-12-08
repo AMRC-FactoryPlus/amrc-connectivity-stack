@@ -8,7 +8,8 @@ name: ACS chart values
 #
 # Also checks content tags: that tools/content-tag.sh changes an image's
 # tag exactly when its sources change, and that a chart with the same
-# content tags renders the same broker and KDC pods at any version.
+# content tags renders the same broker and KDC pods at any version, and
+# that service-setup restarts the broker only when its permissions change.
 
 on:
   pull_request:
@@ -47,3 +48,6 @@ jobs:
 
       - name: Check the content tag script
         run: tools/content-tag-test.sh
+
+      - name: Check when service-setup restarts the broker
+        run: deploy/test/restart-mqtt.sh

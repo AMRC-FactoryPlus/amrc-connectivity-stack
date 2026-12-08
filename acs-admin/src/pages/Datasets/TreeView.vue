@@ -256,6 +256,7 @@ import {
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { useDatasetsStore } from '@store/useDatasetsStore.js'
+import { needs_device_objects } from '@/lib/datasets/i3x-devices.js'
 import { useISA95Store } from '@store/useISA95Store.js'
 import { useAccessStore } from '@store/useAccessStore.js'
 import { useLayoutStore } from '@store/layoutStore.js'
@@ -527,6 +528,11 @@ const onScreen = computed(() => {
   return rows.value.slice(first, last + 1)
 })
 const held = computed(() => sticky_rows(rows.value, view.top))
+// A device on screen whose ConfigDB entry this person cannot read gets
+// its components and metrics from i3X, so it opens like any other.
+watch(onScreen, list => {
+  for (const r of list) if (r.kind === 'device' && needs_device_objects(r.node.info)) ds.loadDeviceObjects(r.node.device)
+}, { immediate: true })
 // Empty frame below the last row.
 const fillH = computed(() => Math.max(0, view.height - HEADER_H - rows.value.length * ROW_H))
 // Open devices whose rows are near the view, for the group band.

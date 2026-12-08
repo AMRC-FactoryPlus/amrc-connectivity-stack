@@ -8,6 +8,9 @@
  * in test/datasets-i3x-devices.test.js.
  */
 
+import { I3X_METADATA_KEYS } from './series.js'
+import { historised_metrics } from './model.js'
+
 // The i3X type of an ISA-95 level object.
 export const ISA95_LEVEL_TYPE = 'isa95-level'
 // The relationship from a level to what sits directly under it.
@@ -214,4 +217,93 @@ export function merge_device_index (i3x_devices, configdb, status = {}) {
         })
     }
     return sort_devices([...out.values()])
+}
+
+/** Whether an origin map has any objects or metrics in it. */
+export function has_origin_map (originMap) {
+    if (!originMap || typeof originMap !== 'object') return false
+    return Object.keys(originMap).some(k => !I3X_METADATA_KEYS.has(k))
+}
+
+/**
+ * Whether a device's components and metrics have to come from i3X: i3X
+ * shows the device, but the ConfigDB gave no origin map for it. Read
+ * access to the ConfigDB's Device Information covers every device or
+ * none, so most people who may see a device's data cannot read it.
+ */
+export function needs_device_objects (device) {
+    return !!device?.in_i3x && !has_origin_map(device.originMap)
+}
+
+/**
+ * A device's origin map rebuilt from what i3X and Data Access show the
+ * person, for a device whose ConfigDB entry they cannot read. It holds
+ * only what the Datasets pages read from an origin map. Each object and
+ * metric carries its i3X elementId as its Instance_UUID, so i3x_id
+ * gives back i3X's own ID for it.
+ *
+ * i3X gives the structure and names; Data Access gives the Sparkplug
+ * type, unit and description of each metric recorded to the historian.
+ * Data Access lists no other metrics, so those have no type and are
+ * marked as not recorded: they show in the tree, but cannot be charted.
+ *
+ * @param device   the device UUID, which is its i3X elementId
+ * @param objects  every i3X object under the device: [{ elementId,
+ *                 displayName, parentId, isComposition }]
+ * @param metrics  from Data Access get_device_metrics: [{ path, type,
+ *                 unit, documentation }]
+ */
+export function origin_map_from_i3x (device, objects, metrics) {
+    const kids = new Map()
+    for (const o of objects ?? []) {
+        if (!o?.elementId || !o.parentId || !o.displayName) continue
+        if (!kids.has(o.parentId)) kids.set(o.parentId, [])
+        kids.get(o.parentId).push(o)
+    }
+    const recorded = new Map((metrics ?? []).filter(m => m?.path).map(m => [m.path, m]))
+    const seen = new Set([device])
+
+    const build = (id, prefix) => {
+        const out = {}
+        for (const o of kids.get(id) ?? []) {
+            const name = o.displayName
+            // Instance_UUID is the one key written beside the objects.
+            if (seen.has(o.elementId) || name === 'Instance_UUID' || name in out) continue
+            seen.add(o.elementId)
+            const path = prefix ? `${prefix}/${name}` : name
+            if (o.isComposition) {
+                const inner = build(o.elementId, path)
+                if (Object.keys(inner).length) out[name] = { Instance_UUID: o.elementId, ...inner }
+                continue
+            }
+            const m = recorded.get(path)
+            out[name] = m
+                ? {
+                    Instance_UUID: o.elementId,
+                    Sparkplug_Type: m.type,
+                    Record_To_Historian: true,
+                    ...(m.unit ? { Eng_Unit: m.unit } : {}),
+                    ...(m.documentation ? { Documentation: m.documentation } : {}),
+                }
+                : { Instance_UUID: o.elementId, Sparkplug_Type: '', Record_To_Historian: false }
+        }
+        return out
+    }
+    return build(device, '')
+}
+
+/**
+ * The device index with the origin maps rebuilt from i3X filled in,
+ * for the devices whose ConfigDB entry gave none.
+ *
+ * @param devices  from merge_device_index
+ * @param maps     device uuid -> origin map from origin_map_from_i3x
+ */
+export function with_device_objects (devices, maps) {
+    if (!maps || !Object.keys(maps).length) return devices
+    return devices.map(d => {
+        const om = maps[d.uuid]
+        if (!om || has_origin_map(d.originMap)) return d
+        return { ...d, originMap: om, metrics: historised_metrics(om) }
+    })
 }

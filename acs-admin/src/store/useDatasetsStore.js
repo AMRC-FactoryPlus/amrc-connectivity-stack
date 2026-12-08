@@ -16,7 +16,9 @@ import { useISA95Store } from '@store/useISA95Store.js'
 import { placement_path } from '@/lib/isa95-placement.js'
 import { merge_datasets, listed_datasets, historised_metrics, display_name, resolve_devices } from '@/lib/datasets/model.js'
 import { DA } from '@/lib/datasets/constants.js'
-import { devices_from_tree, merge_device_index, ISA95_LEVEL_TYPE, HAS_CHILDREN } from '@/lib/datasets/i3x-devices.js'
+import {
+    devices_from_tree, merge_device_index, ISA95_LEVEL_TYPE, HAS_CHILDREN, origin_map_from_i3x, with_device_objects,
+} from '@/lib/datasets/i3x-devices.js'
 import { useI3xClient } from '@composables/useI3xClient.js'
 
 const STATUS_POLL_MS = 60 * 1000
@@ -35,6 +37,11 @@ let onVisible = null
 let i3xLoad = null
 // Levels asked about in one has-children lookup.
 const I3X_LEVELS_PER_CALL = 500
+// Device object loads in progress, by device UUID, so callers share them.
+const objectLoads = new Map()
+// How far below a device to look for objects. Origin maps are a few
+// levels deep; this only stops a loop in a broken tree.
+const MAX_OBJECT_DEPTH = 16
 
 export const useDatasetsStore = defineStore('datasets', {
     state: () => ({
@@ -63,6 +70,10 @@ export const useDatasetsStore = defineStore('datasets', {
         i3xLevels: [],
         i3xReady: false,
         i3xError: null,
+        // device uuid -> origin map rebuilt from i3X and Data Access
+        // (origin_map_from_i3x), for devices whose ConfigDB entry this
+        // person cannot read; null where the load failed.
+        deviceObjects: {},
     }),
 
     getters: {
@@ -169,9 +180,12 @@ export const useDatasetsStore = defineStore('datasets', {
          * Every device the pages know of: the ones i3X shows, with
          * their ISA-95 path, and the ConfigDB's, with their details
          * (merge_device_index). For names, the picker and the
-         * timeline's lanes.
+         * timeline's lanes. A device whose ConfigDB entry this person
+         * cannot read gets the origin map loadDeviceObjects rebuilt.
          */
-        deviceIndex () { return merge_device_index(this.i3xDevices, this.deviceInfo, this.status) },
+        deviceIndex () {
+            return with_device_objects(merge_device_index(this.i3xDevices, this.deviceInfo, this.status), this.deviceObjects)
+        },
 
         deviceIndexByUuid () { return Object.fromEntries(this.deviceIndex.map(d => [d.uuid, d])) },
     },
@@ -374,6 +388,55 @@ export const useDatasetsStore = defineStore('datasets', {
                 }
             })()
             return i3xLoad
+        },
+
+        /**
+         * Load a device's components and metrics for a person who
+         * cannot read its ConfigDB entry: the objects under it from
+         * i3X, a level at a time, and the types of its recorded
+         * metrics from Data Access. Once per device; the Tree view
+         * calls it for the devices on screen (needs_device_objects).
+         */
+        loadDeviceObjects (device) {
+            if (device in this.deviceObjects) return Promise.resolve()
+            if (objectLoads.has(device)) return objectLoads.get(device)
+            const load = (async () => {
+                try {
+                    const i3x = useI3xClient()
+                    const objects = []
+                    let frontier = [device]
+                    for (let depth = 0; frontier.length && depth < MAX_OBJECT_DEPTH; depth++) {
+                        const next = []
+                        for (let i = 0; i < frontier.length; i += I3X_LEVELS_PER_CALL) {
+                            for (const r of await i3x.getChildrenBulk(frontier.slice(i, i + I3X_LEVELS_PER_CALL))) {
+                                if (!r?.success) continue
+                                for (const o of r.result ?? []) {
+                                    objects.push(o)
+                                    if (o.isComposition) next.push(o.elementId)
+                                }
+                            }
+                        }
+                        frontier = next
+                    }
+                    // Without "Build datasets from device" there are no
+                    // types: the metrics show, but not as recorded.
+                    const metrics = await useServiceClientStore().client.DataAccess.get_device_metrics(device)
+                        .catch(err => {
+                            console.warn(`Datasets: no metric types for ${device}`, err)
+                            return []
+                        })
+                    this.deviceObjects = { ...this.deviceObjects, [device]: origin_map_from_i3x(device, objects, metrics) }
+                }
+                catch (err) {
+                    console.warn(`Datasets: the objects under ${device} did not load from i3X`, err)
+                    this.deviceObjects = { ...this.deviceObjects, [device]: null }
+                }
+                finally {
+                    objectLoads.delete(device)
+                }
+            })()
+            objectLoads.set(device, load)
+            return load
         },
 
         name (uuid) { return display_name(this.byUuid[uuid]) },

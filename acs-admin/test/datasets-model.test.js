@@ -14,7 +14,7 @@
 import { describe, it, expect } from 'vitest'
 import { DA, STRUCTURE, kind_info, is_other_kind, is_device_structure, is_metrics_structure } from '../src/lib/datasets/constants.js'
 import {
-    merge_datasets, resolve_devices, included_in, device_dataset_for,
+    merge_datasets, resolve_devices, dataset_devices, included_in, device_dataset_for,
     default_dataset_uuid, is_default_dataset, listed_datasets,
     overlapping_devices, dataset_status, structure_tree,
     to_iso, validate_window, quick_window, fmt_duration, fmt_elapsed, fmt_window,
@@ -154,6 +154,20 @@ describe('structure', () => {
         expect(by[SUB].kind).toBe('device-metrics')
         expect(by[DS1].kind).toBe('device')
         expect(device_dataset_for(D2, by)).toBe(UNS)
+    })
+
+    it('lists every device a dataset reads, metric subsets included', () => {
+        const SUB = 'aaaaaaaa-0000-4000-8000-0000000000d1'
+        const by = merge_datasets([], [
+            { uuid: RUN, structure: STRUCTURE.SESSION, config: { source: EQ, from: 'x', to: 'y' } },
+            { uuid: EQ, structure: STRUCTURE.UNION, config: [DS1, SUB] },
+            { uuid: DS1, structure: STRUCTURE.DEVICE, config: { source: D1 } },
+            { uuid: SUB, structure: STRUCTURE.UNS_METRICS, config: { source: D2, metrics: [{ instance: D2, metric: 'Load' }] } },
+        ])
+        expect([...dataset_devices(RUN, by)].sort()).toEqual([D1, D2])
+        expect([...dataset_devices(SUB, by)]).toEqual([D2])
+        expect([...dataset_devices(DS1, by)]).toEqual([D1])
+        expect(dataset_devices('missing', by).size).toBe(0)
     })
 
     it('stops on a cycle and reports unknown datasets', () => {

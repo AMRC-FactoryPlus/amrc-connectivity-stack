@@ -11,6 +11,8 @@
 import { bucket_start, bucket_end } from '../src/lib/datasets/series.js'
 import { devices_from_tree } from '../src/lib/datasets/i3x-devices.js'
 import { object_children } from '../src/lib/datasets/tree.js'
+import { default_dataset_uuid } from '../src/lib/datasets/model.js'
+import { DA, STRUCTURE } from '../src/lib/datasets/constants.js'
 
 const LEVEL = 'isa95-level'
 const lid = n => `b2b2b2b2-0000-4000-8000-${String(n).padStart(12, '0')}`
@@ -286,4 +288,38 @@ export function open_state () {
   const spindle = object_children(cnc.originMap, cnc.uuid).find(n => n.name === 'Spindle')
   const program = object_children(cnc.originMap, cnc.uuid).find(n => n.name === 'Program')
   return Object.fromEntries([lid(1), lid(2), lid(3), lid(4), cnc.uuid, spindle.id, program.id].map(id => [id, true]))
+}
+
+/* Datasets for the Datasets and Timeline views: every device's own
+ * dataset, CNC-05's spindle on its own, the Machining cell equipment
+ * (CNC-05, CNC-06 and Coolant pump 3) with a run on it, and an ongoing
+ * union of the two CNCs. In the store's metadata and structures
+ * shapes. */
+const dsid = n => `eeeeeeee-0000-4000-8000-${String(n).padStart(12, '0')}`
+const dev = name => devices.find(d => d.name === name)
+const own = name => default_dataset_uuid(dev(name).uuid)
+const CELL = dsid(1), RUN = dsid(2), SPINDLE = dsid(3), CNCS = dsid(4)
+const run_from = new Date(Date.now() - 5 * 3600e3)
+
+export const datasets = {
+  metadata: [
+    ...devices.map(d => ({ uuid: default_dataset_uuid(d.uuid), name: d.name, function: [] })),
+    { uuid: CELL, name: 'Machining cell', function: [DA.Class.Equipment],
+      metadata: { [DA.App.RunMetadata]: { createdBy: 'kim' } } },
+    { uuid: RUN, name: 'Machining cell run, batch 12', function: [DA.Class.Run],
+      from: run_from.toISOString(), to: new Date(run_from.getTime() + 2 * 3600e3).toISOString(),
+      metadata: { [DA.App.RunMetadata]: { equipment: CELL, operator: 'Sam', createdBy: 'sam' }, [DA.App.Tags]: { tags: ['batch-12'] } } },
+    { uuid: SPINDLE, name: 'CNC-05 spindle', function: [],
+      metadata: { [DA.App.RunMetadata]: { createdBy: 'kim' } } },
+    { uuid: CNCS, name: 'Both CNCs', function: [],
+      metadata: { [DA.App.RunMetadata]: { createdBy: 'sam' } } },
+  ],
+  structures: [
+    ...devices.map(d => ({ uuid: default_dataset_uuid(d.uuid), structure: STRUCTURE.UNS_DEVICE, config: { source: d.uuid } })),
+    { uuid: CELL, structure: STRUCTURE.UNION, config: [own('CNC-05'), own('CNC-06'), own('Coolant pump 3')] },
+    { uuid: RUN, structure: STRUCTURE.SESSION, config: { source: CELL, from: run_from.toISOString(), to: new Date(run_from.getTime() + 2 * 3600e3).toISOString() } },
+    { uuid: SPINDLE, structure: STRUCTURE.UNS_METRICS,
+      config: { source: dev('CNC-05').uuid, metrics: [{ instance: dev('CNC-05').uuid, metric: 'Spindle/Speed' }] } },
+    { uuid: CNCS, structure: STRUCTURE.UNION, config: [own('CNC-05'), own('CNC-06')] },
+  ],
 }

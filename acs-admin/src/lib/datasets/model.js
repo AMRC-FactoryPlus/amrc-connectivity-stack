@@ -214,6 +214,24 @@ export function resolve_devices (uuid, byUuid) {
 }
 
 /**
+ * Every device a dataset reads, at any depth: the devices of its device
+ * datasets, as resolve_devices finds them, and the devices of datasets
+ * of some of a device's metrics, whose config names the device as
+ * `source`.
+ *
+ * @returns a Set of device UUIDs
+ */
+export function dataset_devices (uuid, byUuid) {
+    const { devices, sub_devices } = resolve_devices(uuid, byUuid)
+    const out = new Set(devices)
+    for (const id of sub_devices) {
+        const source = byUuid[id]?.config?.source
+        if (source) out.add(source)
+    }
+    return out
+}
+
+/**
  * Find the device dataset (a bare device dataset) for a device.
  * `structures` limits it to some device kinds: the builder reuses only
  * a UNS device dataset, as it makes no other kind. By default either

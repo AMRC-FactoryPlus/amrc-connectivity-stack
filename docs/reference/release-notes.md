@@ -53,6 +53,17 @@ Some entries for v6.12.0 to v6.18.0 were updated after their release, to use lat
 
 These changes are on the `dev` branch and are not in a release yet.
 
+### The Data Explorer lists datasets again, and finds the datasets of a device
+
+The Data Explorer has three views. **Hierarchy** is unchanged. **Datasets** is a table of every dataset again, with its search box, kind tabs, **Me** filter, **Compare**, **Save as process**, **Save as part** and **Download**. The timeline of equipment and runs moves to a new **Timeline** view.
+
+- **Includes device** on the **Datasets** view lists every dataset that reads a device: its default dataset, datasets of some of its metrics, and every dataset, equipment, run, process and part that holds one of them.
+- In the **Hierarchy** view, hovering over a device shows a **Datasets that include** button beside **Manage access**, which opens the **Datasets** view with that device chosen.
+- The **Timeline** view no longer lists devices that are in no equipment under an **Other devices** heading. Those devices are in the **Hierarchy** view, under their ISA-95 place. Before, a device that was in some equipment showed only under that equipment, so its ISA-95 place could seem to be missing.
+- A dataset of some of a device's metrics now counts that device on the timeline's **Ongoing** band, which said **0 devices** before.
+
+Old `/datasets?view=timeline` links open the **Timeline** view, and `/datasets?view=list` links open the **Datasets** view.
+
 ## v7.13.0
 
 ### i3X history reads are bounded

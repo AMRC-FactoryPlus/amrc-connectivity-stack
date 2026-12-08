@@ -292,8 +292,8 @@ const routes = [
       schemaMode: 'schema'
     }
   },
-  /* The Data Explorer: the Hierarchy and Datasets views, and the
-   * dataset pages under Datasets. */
+  /* The Data Explorer: the Hierarchy, Datasets and Timeline views, and
+   * the dataset pages under Datasets. */
   {
     path: '/data-explorer',
     redirect: to => ({ path: '/data-explorer/hierarchy', query: to.query }),
@@ -308,6 +308,14 @@ const routes = [
   },
   {
     path: '/data-explorer/datasets',
+    component: Datasets,
+    meta: {
+      name: 'Data Explorer',
+      icon: 'compass'
+    }
+  },
+  {
+    path: '/data-explorer/timeline',
     component: Datasets,
     meta: {
       name: 'Data Explorer',
@@ -369,7 +377,8 @@ const routes = [
     path: '/datasets',
     redirect: to => {
       const { view, ...query } = to.query
-      return { path: view === 'timeline' || view === 'list' ? '/data-explorer/datasets' : '/data-explorer/hierarchy', query }
+      const path = { timeline: '/data-explorer/timeline', list: '/data-explorer/datasets' }[view] ?? '/data-explorer/hierarchy'
+      return { path, query }
     },
   },
   {

@@ -134,9 +134,9 @@
             <TreeRowLabel :row="row" :label-width="labelW" :selected="row.index === selectedIndex"
                           :active-guide="guideFor(row)"
                           :pinnable="pinnable(row)" :pinned="isPinned(row)" :part-pinned="pinState(row) === 'some'"
-                          :access="canGive && !!accessFor(row)" :copyable="copyable(row)" :viewable="pinnable(row)"
+                          :access="canGive && !!accessFor(row)" :viewable="pinnable(row)"
                           :latest="latestText(row)" :unit="row.node?.unit ?? ''"
-                          @activate="activate" @pin="togglePin" @access="openAccess" @copy="copyId" @more="showMore" @view="openSelected"/>
+                          @activate="activate" @pin="togglePin" @access="openAccess" @more="showMore" @view="openSelected"/>
             <!-- Hovering or selecting a row lights its lane too. -->
             <div class="relative shrink-0"
                  :class="row.index === selectedIndex ? 'bg-[rgba(59,130,246,0.07)]' : 'group-hover:bg-[rgba(51,51,51,0.04)]'"
@@ -204,7 +204,7 @@
 
     <I3xAccessButton v-if="accessTarget" v-model:open="accessOpen" headless v-bind="accessTarget"/>
 
-    <PinnedSheet v-model:open="sheetOpen" :view="sheetView" :selected="sheetSelected"/>
+    <PinnedSheet v-model:open="sheetOpen" :view="sheetView" :selected="sheetSelected" @access="openSheetAccess"/>
 
     <!-- On the page, not in the frame, so the frame cannot clip it. -->
     <Teleport to="body">
@@ -320,9 +320,16 @@ function fit () {
     pad += parseFloat(getComputedStyle(p).paddingBottom) || 0
     if (p === sp) break
   }
-  fitH.value = Math.max(320, Math.floor(sp.clientHeight - top - pad))
+  // The Admin's main column is as tall as its content up to a max-height,
+  // so its height now is this frame's own last height. Measure against
+  // the max-height instead, or the frame could shrink but never grow.
+  const most = parseFloat(getComputedStyle(sp).maxHeight)
+  const room = Number.isFinite(most) ? Math.max(most, sp.clientHeight) : sp.clientHeight
+  fitH.value = Math.max(320, Math.floor(room - top - pad))
 }
 useResizeObserver(() => scrollParent(rootEl.value), fit)
+// A taller window does not resize a column sized by its content.
+useEventListener(window, 'resize', fit)
 watch(() => layout.fullscreen, () => nextTick(fit))
 onMounted(fit)
 const canGive = computed(() => can_give_i3x(access.check))
@@ -941,11 +948,16 @@ function openSheet () {
 }
 /* The eye button: the Data view on a selected set, apart from the
  * pins. One metric opens in expand mode; a level, device or component
- * opens on the metrics under it. */
+ * opens on the metrics under it. The sheet offers the row's hover
+ * actions too, as ⌘K opens a row here without showing it in the tree. */
 function openSelected (row) {
   const keys = row.kind === 'metric' ? [keyOf(row)] : under(row.node).slice(0, PIN_MAX)
   if (!keys.length) return
-  sheetSelected.value = { name: row.name, keys, expand: row.kind === 'metric' ? keys[0] : null }
+  sheetSelected.value = {
+    name: row.name, keys, expand: row.kind === 'metric' ? keys[0] : null,
+    access: canGive.value ? accessFor(row) : null,
+    device: row.kind === 'device' ? row.device : null,
+  }
   showSheet()
 }
 function showSheet () {
@@ -972,18 +984,6 @@ function latestText (row) {
  * Hover actions
  * ------------------------------------------------------------------ */
 
-const copyable = row => row.kind !== 'more' && !row.node?.synthetic
-
-async function copyId (row) {
-  try {
-    await navigator.clipboard.writeText(row.id)
-    toast.success('Element ID copied', { description: row.id })
-  }
-  catch {
-    toast.error('The element ID was not copied', { description: row.id })
-  }
-}
-
 /* Manage access works on devices, and on levels whose names all match
  * the ISA-95 vocabulary (explorer_actions decides, as on the Explorer page). */
 function accessFor (row) {
@@ -1000,6 +1000,10 @@ const accessTarget = ref(null)
 const accessOpen = ref(false)
 function openAccess (row) {
   accessTarget.value = accessFor(row)
+  accessOpen.value = !!accessTarget.value
+}
+function openSheetAccess () {
+  accessTarget.value = sheetSelected.value?.access ?? null
   accessOpen.value = !!accessTarget.value
 }
 

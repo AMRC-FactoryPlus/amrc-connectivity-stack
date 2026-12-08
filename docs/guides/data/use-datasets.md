@@ -29,7 +29,7 @@ Administrators have full access to every dataset already.
 
 1. In the Admin, open **Data > Data Explorer**.
 
-   Check: the Data Explorer opens on the **Hierarchy** view, with the **Datasets** view on the next tab and **New dataset** beside the tabs. If **Data Explorer** is missing from the menu, you have no dataset or device access yet.
+   Check: the Data Explorer opens on the **Hierarchy** view, with the **Datasets** and **Timeline** views on the next tabs and **New dataset** beside the tabs. If **Data Explorer** is missing from the menu, you have no dataset or device access yet.
 
 2. Select **New dataset**.
 
@@ -58,11 +58,19 @@ Administrators have full access to every dataset already.
 
 You own every dataset you make, so you can edit, duplicate and delete it from the actions menu on its page. You cannot add a time window to a dataset, or remove one, after you create it, so select **Duplicate** to make a copy with or without a window instead.
 
+## Find datasets
+
+The **Datasets** view lists every dataset you can read in one table. Search by name, tag or equipment, pick a kind from the tabs above the table, or select **Me** to see only the datasets you made. Device datasets are hidden until you turn on **Show device datasets**.
+
+To find every dataset that reads one device, select **Includes device** and choose the device. The list then shows the device's default dataset, any dataset of some of its metrics, and every dataset, equipment, run, process and part that holds one of them. In the **Hierarchy** view, hover over a device and select its **Datasets that include** button to open the list with that device already chosen.
+
+The **Timeline** view draws datasets over time: datasets with no time window at the top, then each piece of equipment with its runs as blocks and its devices underneath. Devices that are in no equipment are not on the timeline, so find them in the **Hierarchy** view.
+
 ## Find a device's default dataset
 
 You do not need to make a dataset for a single device. Every device with an ISA-95 placement has a default dataset with the same name as the device, and anyone with **Device data** access to the device can read it and use it in their own datasets.
 
-To open a device's default dataset, open **Data > Data Explorer**, select **Datasets** and select the device's name. **Build dataset** on the device's page under **Edge** starts a new dataset with that device already added.
+To open a device's default dataset, hover over the device in the **Hierarchy** view, select its **Datasets that include** button, and select the dataset with the device's name and the **Device** kind. **Build dataset** on the device's page under **Edge** starts a new dataset with that device already added.
 
 Nobody can rename, edit or delete a default dataset, because ACS keeps it in step with its device. A default dataset stays after its device is deleted, so its history can still be read. The **Datasets** view then stops listing the dataset, and the dataset's page says **Device deleted**.
 

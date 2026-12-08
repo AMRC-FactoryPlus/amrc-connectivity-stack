@@ -40,6 +40,7 @@ const VIEWS = [
 ]
 const VIEW_KEY = 'acs-admin.activity.view'
 const STREAM_KEY = 'acs-admin.activity.stream'
+const GRAPH_KEY = 'acs-admin.activity.graph'
 
 /* i3X takes this many ids in one bulk call. */
 const PER_CALL = 500
@@ -80,15 +81,22 @@ const devices = shallowRef(null)
 const error = ref(null)
 const now = ref(Date.now())
 const paused = ref(false)
-/* The view, the stream, the site and the flashes are kept in the
- * address as view, stream (shown or hidden), site and flash (off), so
- * a link opens the page the same way, on a wall display for instance.
- * The address wins. Without it, the view and the stream are as this
- * browser last left them. */
+/* The view, the stream, the graph, the site and the flashes are kept
+ * in the address as view, stream (shown or hidden), graph (side or
+ * bottom), site and flash (off), so a link opens the page the same
+ * way, on a wall display for instance. The address wins. Without it,
+ * the view, the stream and the graph are as this browser last left
+ * them. */
 const STREAMS = ['shown', 'hidden']
 const text_param = v => typeof v === 'string' && v ? v : null
 const show_stream = ref((STREAMS.includes(route.query.stream) ? route.query.stream
   : localStorage.getItem(STREAM_KEY)) !== 'hidden')
+/* Where the table view's rate graph goes: in the column beside the
+ * table, or along the bottom of the page at its full width, which
+ * gives the table the width the column took. */
+const GRAPHS = ['side', 'bottom']
+const graph = ref(GRAPHS.includes(route.query.graph) ? route.query.graph
+  : localStorage.getItem(GRAPH_KEY) === 'bottom' ? 'bottom' : 'side')
 const place = ref(text_param(route.query.site) ?? 'all')
 /* Whether the stream's rows light up green as updates come in. On
  * unless the address says flash=off. The table's edge flash and the
@@ -287,11 +295,12 @@ function set_view (v) {
 const here = route.path
 
 /* A change in the page goes into the address. */
-watch([view, show_stream, place, flashes], () => {
+watch([view, show_stream, graph, place, flashes], () => {
   if (route.path !== here) return
   const next = query_with(route.query, {
     view: view.value,
     stream: show_stream.value ? 'shown' : 'hidden',
+    graph: graph.value,
     site: place.value === 'all' ? null : place.value,
     flash: flashes.value ? null : 'off',
   })
@@ -303,6 +312,7 @@ watch(() => route.query, q => {
   if (route.path !== here) return
   if (VIEWS.some(v => v.key === q.view)) view.value = q.view
   if (STREAMS.includes(q.stream)) show_stream.value = q.stream !== 'hidden'
+  if (GRAPHS.includes(q.graph)) graph.value = q.graph
   place.value = text_param(q.site) ?? 'all'
   flashes.value = q.flash !== 'off'
   controls.value = q.controls !== 'hidden'
@@ -312,6 +322,22 @@ function toggle_stream () {
   show_stream.value = !show_stream.value
   localStorage.setItem(STREAM_KEY, show_stream.value ? 'shown' : 'hidden')
 }
+
+function toggle_graph () {
+  graph.value = graph.value === 'bottom' ? 'side' : 'bottom'
+  localStorage.setItem(GRAPH_KEY, graph.value)
+}
+
+/* The column beside the table stays on screen as the table scrolls.
+ * It fits under the bar of controls, if there is one. With the graph
+ * along the bottom it also fits above the graph's band (ActivityRate's
+ * wide height and the space round it) before the page scrolls, so a
+ * wall display that never scrolls shows all of it. */
+const column_height = computed(() => {
+  if (graph.value === 'bottom')
+    return `calc(100vh - ${controls.value ? '9rem' : '5.5rem'} - 14.5rem)`
+  return `calc(100vh - ${controls.value ? '7rem' : '4rem'})`
+})
 
 /* Work out every rate afresh, then sort by them. */
 function rerate () {
@@ -455,6 +481,11 @@ onBeforeUnmount(() => {
         <div class="ml-auto flex shrink-0 flex-wrap items-center gap-2">
           <!-- The stream hides from its own header, so this shows only
                to bring it back. -->
+          <Button v-if="view === 'table'" variant="outline" size="sm" class="h-9 gap-2"
+              :aria-pressed="graph === 'bottom'" @click="toggle_graph">
+            <i :class="graph === 'bottom' ? 'fa-solid fa-table-columns' : 'fa-solid fa-chart-area'" class="text-xs" aria-hidden="true"></i>
+            {{ graph === 'bottom' ? 'Graph at side' : 'Graph at bottom' }}
+          </Button>
           <Button v-if="view === 'table' && !show_stream" variant="outline" size="sm" class="h-9 gap-2"
               @click="toggle_stream">
             <i class="fa-solid fa-eye text-xs" aria-hidden="true"></i>
@@ -493,15 +524,26 @@ onBeforeUnmount(() => {
         None of your {{ rows.length }} devices has sent an update since you opened this page.
       </p>
       <ActivityCards v-else-if="view === 'cards'" ref="cards" :rows="shown" :paused="paused"/>
-      <div v-else class="flex flex-wrap items-start gap-4">
-        <ActivityTable ref="table" class="flex-[999_1_36rem] min-w-0" :rows="shown" :paused="paused"/>
-        <div class="flex min-w-0 flex-[1_1_22rem] flex-col gap-4 lg:sticky lg:top-0" :class="controls ? 'lg:max-h-[calc(100vh-7rem)]' : 'lg:max-h-[calc(100vh-4rem)]'">
-          <ActivityRate class="shrink-0" :bands="bands" :total="total" :place="place"
-              :end="series.end" :step="SERIES_STEP_MS" @pick="pick_site"/>
-          <ActivityStream v-if="show_stream" class="min-h-64 flex-1" :events="stream" :flashes="flashes"
-              @flashes="flashes = $event" @hide="toggle_stream"/>
+      <template v-else>
+        <div class="flex flex-wrap items-start gap-4">
+          <ActivityTable ref="table" class="flex-[999_1_36rem] min-w-0" :rows="shown" :paused="paused"/>
+          <div v-if="graph === 'side' || show_stream" class="flex min-w-0 flex-[1_1_22rem] flex-col gap-4 lg:sticky lg:top-0 lg:max-h-[--column-height]"
+              :style="{ '--column-height': column_height }">
+            <ActivityRate v-if="graph === 'side'" class="shrink-0" :bands="bands" :total="total" :place="place"
+                :end="series.end" :step="SERIES_STEP_MS" @pick="pick_site"/>
+            <ActivityStream v-if="show_stream" class="min-h-64 flex-1" :events="stream" :flashes="flashes"
+                @flashes="flashes = $event" @hide="toggle_stream"/>
+          </div>
         </div>
-      </div>
+        <!-- Along the bottom, the graph stays on screen as the table
+             scrolls under it. The band of page colour round it covers
+             the gap above it and the page's padding below, so no rows
+             show through. -->
+        <div v-if="graph === 'bottom'" class="z-10 -my-4 bg-white py-4 dark:bg-graphite-950 lg:sticky lg:bottom-0">
+          <ActivityRate wide :bands="bands" :total="total" :place="place"
+              :end="series.end" :step="SERIES_STEP_MS" @pick="pick_site"/>
+        </div>
+      </template>
     </div>
     <div v-else role="status"
         class="flex min-h-[calc(100vh-8rem)] flex-1 flex-col items-center justify-center gap-2 animate-pulse">

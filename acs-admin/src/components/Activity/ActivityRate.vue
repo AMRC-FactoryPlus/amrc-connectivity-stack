@@ -6,7 +6,9 @@
      ten minutes, stretched over what it has until it has ten minutes, one band per site stacked into the total, with a row
      for each site under it. Choosing a site's row picks that site, as
      its chip above the table does, and the other bands fade. The page
-     works the figures out every 5 s (lib/activity.js rate_series). -->
+     works the figures out every 5 s (lib/activity.js rate_series).
+     Wide, along the bottom of the page, the rows sit beside the graph
+     rather than under it, so the band stays short. -->
 <script setup>
 import { computed, ref } from 'vue'
 import { clock, nice_max } from '@/lib/activity.js'
@@ -22,6 +24,9 @@ const props = defineProps({
   /* Updates a minute from every device, as the table adds them up. */
   total: { type: Number, required: true },
   place: { type: String, default: 'all' },
+  /* Laid out for the page's full width: the site rows to the right of
+   * a shorter graph. */
+  wide: { type: Boolean, default: false },
 })
 defineEmits(['pick'])
 
@@ -126,18 +131,20 @@ const tip = computed(() => {
 </script>
 
 <template>
-  <section aria-label="Message rate by site" class="flex flex-col gap-2.5 rounded-lg border bg-white px-4 pb-2.5 pt-3.5 dark:border-graphite-800 dark:bg-graphite-900 dark:text-graphite-100">
-    <div class="flex items-baseline justify-between gap-2">
-      <h3 class="text-base font-semibold">Message rate by site</h3>
-      <p class="tabular-nums" :title="`${fmt(total)} updates a minute from every device`">
-        <strong class="text-xl font-bold">{{ fmt(total) }}</strong><span class="text-sm text-slate-500 dark:text-graphite-400">/min</span>
-      </p>
+  <section aria-label="Message rate by site" class="flex rounded-lg border bg-white px-4 pb-2.5 pt-3.5 dark:border-graphite-800 dark:bg-graphite-900 dark:text-graphite-100"
+      :class="wide ? 'flex-row gap-6' : 'flex-col gap-2.5'">
+    <div class="flex min-w-0 flex-1 flex-col gap-2.5">
+      <div class="flex items-baseline justify-between gap-2">
+        <h3 class="text-base font-semibold">Message rate by site</h3>
+        <p class="tabular-nums" :title="`${fmt(total)} updates a minute from every device`">
+          <strong class="text-xl font-bold">{{ fmt(total) }}</strong><span class="text-sm text-slate-500 dark:text-graphite-400">/min</span>
+        </p>
     </div>
 
     <!-- The scale sits on its lines inside the graph, so the graph has
          the card's full width. The bottom line is 0. -->
     <div class="mt-3">
-      <div class="relative h-32" :class="measured ? 'cursor-crosshair' : ''" role="img"
+      <div class="relative" :class="[wide ? 'h-24' : 'h-32', measured ? 'cursor-crosshair' : '']" role="img"
           aria-label="Updates a minute for each site, stacked, over up to the last 10 minutes"
           @mousemove="move" @mouseleave="hover = -1">
         <div class="absolute inset-x-0 top-0 border-t border-slate-100 dark:border-graphite-800"></div>
@@ -173,8 +180,10 @@ const tip = computed(() => {
     <div class="flex justify-between text-[11px] text-slate-500 dark:text-graphite-400" aria-hidden="true">
       <span v-for="(t, i) in axis" :key="i">{{ t }}</span>
     </div>
+    </div>
 
-    <div role="group" aria-label="Sites" class="flex flex-col border-t border-slate-100 pt-1.5 dark:border-graphite-800">
+    <div role="group" aria-label="Sites" class="flex flex-col border-slate-100 dark:border-graphite-800"
+        :class="wide ? 'w-80 shrink-0 justify-center overflow-y-auto border-l pl-4' : 'border-t pt-1.5'">
       <component :is="r.other ? 'div' : 'button'" v-for="r in rows" :key="r.key"
           :type="r.other ? undefined : 'button'" :aria-pressed="r.other ? undefined : place === r.key"
           class="grid grid-cols-[0.75rem_minmax(0,1fr)_auto_2.75rem] items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm transition-opacity"

@@ -7,14 +7,28 @@
      pins, or on a selected set the eye button opened (the metrics under
      a row, or one metric in expand mode), which leaves the pins alone.
      It opens at the time and zoom the timeline shows. Drag the handle
-     down, press Escape or click outside to close it. -->
+     down, press Escape or click outside to close it. A row's sheet
+     offers that row's Manage access and Datasets actions. -->
 <template>
   <DrawerRoot v-model:open="open" handle-only>
     <DrawerPortal>
       <DrawerOverlay class="fixed inset-0 z-40 bg-black/40"/>
       <DrawerContent class="fixed inset-x-0 bottom-0 z-50 flex h-[88svh] flex-col rounded-t-[10px] border-t border-slate-200 bg-white shadow-lg outline-none">
         <div class="relative flex shrink-0 items-center gap-4 px-4 pb-3 pt-6">
-          <div class="min-w-0 max-w-[300px] shrink-0 truncate text-sm font-semibold text-slate-900 2xl:w-[300px]">{{ heading }}</div>
+          <div class="flex min-w-0 max-w-[300px] shrink-0 items-center gap-1 2xl:w-[300px]">
+            <div class="min-w-0 truncate text-sm font-semibold text-slate-900">{{ heading }}</div>
+            <button v-if="selected?.access" type="button"
+                    class="grid size-7 shrink-0 place-items-center rounded text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950"
+                    :title="`Manage access to ${selected.name}`" :aria-label="`Manage access to ${selected.name}`"
+                    @click="emit('access')">
+              <TreeIcon name="shield" :size="15"/>
+            </button>
+            <RouterLink v-if="selected?.device" :to="{ path: '/data-explorer/datasets', query: { device: selected.device } }"
+                        class="grid size-7 shrink-0 place-items-center rounded text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950"
+                        :title="`Datasets that include ${selected.name}`" :aria-label="`Datasets that include ${selected.name}`">
+              <TreeIcon name="database" :size="15"/>
+            </RouterLink>
+          </div>
           <!-- The Data view's time controls go here. -->
           <div id="data-sheet-tools" class="flex min-w-0 flex-1 items-center"></div>
           <DrawerHandle class="!absolute !left-1/2 !top-3 !h-1.5 !w-12 !-translate-x-1/2 !rounded-full !bg-slate-300"/>
@@ -42,6 +56,7 @@
 
 <script setup>
 import { computed, watch } from 'vue'
+import { RouterLink } from 'vue-router'
 import { DrawerClose, DrawerContent, DrawerDescription, DrawerHandle, DrawerOverlay, DrawerPortal, DrawerRoot, DrawerTitle } from 'vaul-vue'
 import { split_key } from '@/lib/datasets/series.js'
 import { toast } from 'vue-sonner'
@@ -49,15 +64,20 @@ import { PIN_MAX, TREE_PINS, TREE_SELECTED } from '@/lib/datasets/tree.js'
 import { Button } from '@/components/ui/button'
 import { usePins } from '@/components/Datasets/page/usePins.js'
 import DataTab from '@/components/Datasets/page/DataTab.vue'
+import TreeIcon from './TreeIcon.vue'
 
 const open = defineModel('open', { type: Boolean, default: false })
 const props = defineProps({
   // { zoom, centre, follow }: where the timeline was.
   view: { type: Object, default: null },
   // What the eye button opened, or null for the pins: { name, keys,
-  // expand }, where `expand` is the key to open in expand mode.
+  // expand, access, device }, where `expand` is the key to open in
+  // expand mode, `access` the row's Manage access target and `device`
+  // its device UUID, either null when the row has no such action.
   selected: { type: Object, default: null },
 })
+// Manage access on the selected row: TreeView opens the dialog.
+const emit = defineEmits(['access'])
 
 const treePins = usePins(TREE_PINS)
 const chosen = usePins(TREE_SELECTED)

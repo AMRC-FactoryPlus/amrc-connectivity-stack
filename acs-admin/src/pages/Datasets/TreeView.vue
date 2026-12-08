@@ -204,7 +204,7 @@
 
     <I3xAccessButton v-if="accessTarget" v-model:open="accessOpen" headless v-bind="accessTarget"/>
 
-    <PinnedSheet v-model:open="sheetOpen" :view="sheetView" :selected="sheetSelected"/>
+    <PinnedSheet v-model:open="sheetOpen" :view="sheetView" :selected="sheetSelected" @access="openSheetAccess"/>
 
     <!-- On the page, not in the frame, so the frame cannot clip it. -->
     <Teleport to="body">
@@ -948,11 +948,16 @@ function openSheet () {
 }
 /* The eye button: the Data view on a selected set, apart from the
  * pins. One metric opens in expand mode; a level, device or component
- * opens on the metrics under it. */
+ * opens on the metrics under it. The sheet offers the row's hover
+ * actions too, as ⌘K opens a row here without showing it in the tree. */
 function openSelected (row) {
   const keys = row.kind === 'metric' ? [keyOf(row)] : under(row.node).slice(0, PIN_MAX)
   if (!keys.length) return
-  sheetSelected.value = { name: row.name, keys, expand: row.kind === 'metric' ? keys[0] : null }
+  sheetSelected.value = {
+    name: row.name, keys, expand: row.kind === 'metric' ? keys[0] : null,
+    access: canGive.value ? accessFor(row) : null,
+    device: row.kind === 'device' ? row.device : null,
+  }
   showSheet()
 }
 function showSheet () {
@@ -995,6 +1000,10 @@ const accessTarget = ref(null)
 const accessOpen = ref(false)
 function openAccess (row) {
   accessTarget.value = accessFor(row)
+  accessOpen.value = !!accessTarget.value
+}
+function openSheetAccess () {
+  accessTarget.value = sheetSelected.value?.access ?? null
   accessOpen.value = !!accessTarget.value
 }
 

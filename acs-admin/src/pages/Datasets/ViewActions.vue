@@ -3,13 +3,14 @@
   -->
 
 <!-- The right-hand toolbar of the Data Explorer's views:
-     Hierarchy | Datasets, New dataset. -->
+     Hierarchy | Datasets | Timeline, New dataset. -->
 <template>
   <div class="flex items-center gap-2">
     <Tabs :model-value="view" @update:model-value="v => emit('update:view', v)">
       <TabsList>
         <TabsTrigger value="tree"><i class="fa-solid fa-sitemap mr-1.5"></i>Hierarchy</TabsTrigger>
-        <TabsTrigger value="timeline"><i class="fa-solid fa-bars-staggered mr-1.5"></i>Datasets</TabsTrigger>
+        <TabsTrigger value="list"><i class="fa-solid fa-table-list mr-1.5"></i>Datasets</TabsTrigger>
+        <TabsTrigger value="timeline"><i class="fa-solid fa-bars-staggered mr-1.5"></i>Timeline</TabsTrigger>
       </TabsList>
     </Tabs>
     <Button v-if="may.create" size="sm" @click="router.push('/data-explorer/datasets/new')">

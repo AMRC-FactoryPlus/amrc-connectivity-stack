@@ -23,6 +23,14 @@ on:
       - 'tools/content-tag.sh'
       - 'tools/content-tag-test.sh'
       - '.github/workflows/acs-chart-values.yaml'
+      # content-tag-test.sh checks the build args publish.yml gives and
+      # each content-tagged image's build inputs.
+      - '.github/workflows/publish.yml'
+      - '.github/actions/content-tag/**'
+      - '**/Dockerfile'
+      - '**/package.json'
+      - '**/Cargo.toml'
+      - '**/pom.xml'
 
 jobs:
   render:

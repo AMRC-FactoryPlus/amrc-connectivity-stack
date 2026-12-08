@@ -2,8 +2,8 @@ name: 'Content tag'
 description: 'Give an ACS image its content tag, if it has one and the tag does not exist yet'
 # A content tag names an image by its sources and base image digests
 # (see tools/content-tag.sh). The release chart points the broker, the
-# KDC and their helpers at these tags, so an upgrade that doesn't change
-# them doesn't restart those pods. The tag is only ever added once: if
+# KDC, their helpers and the edge images at these tags, so an upgrade
+# that doesn't change them doesn't restart those pods. The tag is only ever added once: if
 # it exists, an earlier release built the same sources and the chart
 # keeps using that image. Run this after the version tag is pushed.
 inputs:
@@ -13,6 +13,10 @@ inputs:
   version:
     description: 'The version tag that was just pushed'
     required: true
+  content-tag-args:
+    description: 'The build args that name the base images, as "name=value name=value" (see tools/content-tag.sh)'
+    required: false
+    default: ''
 runs:
   using: "composite"
   steps:
@@ -21,6 +25,7 @@ runs:
       env:
         SERVICE: ${{ inputs.service-name }}
         VERSION: ${{ inputs.version }}
+        CONTENT_TAG_ARGS: ${{ inputs.content-tag-args }}
       run: |
         tag="$(tools/content-tag.sh "$SERVICE")" || {
           echo "::warning::cannot work out the $SERVICE content tag"

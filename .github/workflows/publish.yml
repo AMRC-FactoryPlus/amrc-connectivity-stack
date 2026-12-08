@@ -399,6 +399,7 @@ jobs:
         with:
           service-name: ${{ steps.prepare.outputs.service-name }}
           version: ${{ steps.prepare.outputs.version }}
+          content-tag-args: base_version=${{ env.BASE_JS_VERSION }}
       - uses: ./.github/actions/cleanup
         id: cleanup
         with:
@@ -617,6 +618,7 @@ jobs:
         with:
           service-name: ${{ steps.prepare.outputs.service-name }}
           version: ${{ steps.prepare.outputs.version }}
+          content-tag-args: base_version=${{ env.BASE_JS_VERSION }}
       - uses: ./.github/actions/cleanup
         id: cleanup
         with:
@@ -770,6 +772,7 @@ jobs:
         with:
           service-name: ${{ steps.prepare.outputs.service-name }}
           version: ${{ steps.prepare.outputs.version }}
+          content-tag-args: base_version=${{ env.BASE_JS_VERSION }}
       - uses: ./.github/actions/cleanup
         id: cleanup
         with:
@@ -846,12 +849,15 @@ jobs:
           echo "docker login failed after 5 attempts" >&2
           exit 1
       - name: Set content tags
-        # Point the broker, the KDC and their helpers at their content
-        # tags (see tools/content-tag.sh), so an upgrade that doesn't
-        # change them doesn't restart them. The build jobs added the
-        # tags. If one is missing or can't be worked out, leave that
-        # image on the version tag: a restart is better than a chart
-        # naming an image that doesn't exist, or no chart at all.
+        # Point the broker, the KDC, their helpers and the edge images
+        # at their content tags (see tools/content-tag.sh), so an
+        # upgrade that doesn't change them doesn't restart them. The
+        # build jobs added the tags. If one is missing or can't be
+        # worked out, leave that image on the version tag: a restart is
+        # better than a chart naming an image that doesn't exist, or no
+        # chart at all.
+        env:
+          CONTENT_TAG_ARGS: base_version=${{ env.BASE_JS_VERSION }}
         run: |
           tools/content-tag.sh --images | while read -r service dirs
           do

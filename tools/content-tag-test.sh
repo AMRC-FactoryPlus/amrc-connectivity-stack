@@ -6,8 +6,8 @@
 # Runs tools/content-tag.sh in a scratch git repository laid out like
 # this one, with the registry lookup replaced by a file of digests. Then
 # checks the list of images and their directories against this
-# repository's Dockerfiles and poms, so a new build input can't ship
-# without changing the tag.
+# repository's Dockerfiles, poms, package.json files and Cargo.toml
+# files, so a new build input can't ship without changing the tag.
 
 set -eu
 
@@ -23,7 +23,7 @@ git config user.name test
 
 mkdir -p acs-mqtt lib/java-base-pom lib/java-service-client \
     acs-krb-keys-operator lib/py-service-client lib/py-python-kadmv \
-    lib/js-service-client acs-auth
+    lib/js-service-client acs-auth acs-edge lib/edge-scout-schemas
 echo 'FROM hivemq/hivemq-ce:2025.5' > acs-mqtt/Dockerfile
 echo 'class Auth {}' > acs-mqtt/Auth.java
 echo '<project/>' > lib/java-base-pom/pom.xml
@@ -38,9 +38,25 @@ echo 'x' > lib/py-python-kadmv/setup.py
 echo 'x' > lib/js-service-client/index.js
 echo 'x' > acs-auth/index.js
 
+cat > acs-edge/Dockerfile <<'DOCKERFILE'
+ARG base_version
+ARG base_prefix=ghcr.io/amrc-factoryplus/acs-base
+FROM ${base_prefix}-js-build:${base_version} AS build
+ARG not_global=nope
+FROM ${base_prefix}-js-run:${base_version}
+DOCKERFILE
+echo 'x' > acs-edge/index.js
+echo 'x' > lib/edge-scout-schemas/index.js
+
 cat > digests <<'DIGESTS'
 hivemq/hivemq-ce:2025.5 sha256:1111
 alpine sha256:2222
+ghcr.io/amrc-factoryplus/acs-base-js-build:v1 sha256:4444
+ghcr.io/amrc-factoryplus/acs-base-js-run:v1 sha256:5555
+ghcr.io/amrc-factoryplus/acs-base-js-build:v2 sha256:6666
+ghcr.io/amrc-factoryplus/acs-base-js-run:v2 sha256:7777
+other/acs-base-js-build:v1 sha256:4444
+other/acs-base-js-run:v1 sha256:5555
 DIGESTS
 cat > digest.sh <<'SCRIPT'
 #!/bin/sh
@@ -107,9 +123,73 @@ else
     echo "ok a base image with no digest fails"
 fi
 
+# Variables in FROM come from CONTENT_TAG_ARGS or the ARG defaults.
+if tag acs-edge >/dev/null 2>&1
+then
+    echo "FAIL a FROM variable with no value must fail"; failed=1
+else
+    echo "ok a FROM variable with no value fails"
+fi
+edge=$(CONTENT_TAG_ARGS="base_version=v1" tag acs-edge)
+case "$edge" in
+    src-????????????) echo "ok a FROM variable from CONTENT_TAG_ARGS resolves" ;;
+    *) echo "FAIL acs-edge has no tag with base_version=v1: $edge"; failed=1 ;;
+esac
+same "an unrelated build arg keeps the tag" \
+    "$(CONTENT_TAG_ARGS="unused=1 base_version=v1" tag acs-edge)" "$edge"
+differ "a new base version changes the tag" \
+    "$(CONTENT_TAG_ARGS="base_version=v2" tag acs-edge)" "$edge"
+differ "an overridden ARG default changes the tag" \
+    "$(CONTENT_TAG_ARGS="base_version=v1 base_prefix=other/acs-base" tag acs-edge)" "$edge"
+same "the tags of images without FROM variables ignore CONTENT_TAG_ARGS" \
+    "$(CONTENT_TAG_ARGS="base_version=v1" tag acs-mqtt)" "$mqtt"
+
 
 # The rest checks the real tree.
 cd "$repo"
+
+# The in-tree npm packages a package depends on, as directories from
+# the top of the repository, following their own dependencies too.
+# npm installs file: dependencies (and bare relative paths) from lib.
+npm_deps () {
+    node -e '
+        const fs = require("fs"), path = require("path");
+        const seen = new Set();
+        const walk = dir => {
+            const pj = JSON.parse(fs.readFileSync(path.join(dir, "package.json")));
+            for (const k of ["dependencies", "optionalDependencies", "peerDependencies"])
+                for (const v of Object.values(pj[k] ?? {})) {
+                    const p = v.startsWith("file:") ? v.slice(5)
+                        : /^\.\.?\//.test(v) ? v : null;
+                    if (!p) continue;
+                    const abs = path.resolve(dir, p);
+                    const rel = path.relative(process.cwd(), abs);
+                    if (seen.has(rel)) continue;
+                    seen.add(rel);
+                    walk(abs);
+                }
+        };
+        walk(process.argv[1]);
+        console.log([...seen].join("\n"));
+    ' "$1"
+}
+
+# The base images are looked up with the build args the release build
+# gives content-tag.sh, in publish.yml. Every step there must give the
+# same ones, or the build and the chart work out different tags.
+release_args="$(sed -nE 's/.*(content-tag-args|CONTENT_TAG_ARGS): *(.*)$/\2/p' \
+    .github/workflows/publish.yml | sort -u)"
+case "$(echo "$release_args" | grep -c .)" in
+    1) ;;
+    *) echo "FAIL publish.yml gives content-tag.sh different build args:" $release_args; failed=1
+       release_args="$(echo "$release_args" | head -1)" ;;
+esac
+# Fill in the workflow's own env, such as ${{ env.BASE_JS_VERSION }}.
+for var in $(echo "$release_args" | sed -n 's/.*\${{ *env\.\([A-Z_]*\) *}}.*/\1/p')
+do
+    val="$(sed -n "s/^  $var: *//p" .github/workflows/publish.yml)"
+    release_args="$(echo "$release_args" | sed "s/\${{ *env\.$var *}}/$val/")"
+done
 
 # A lib/java-* project's own artifactId, outside its <parent> block.
 artifact () {
@@ -120,12 +200,13 @@ artifact () {
 "$here/content-tag.sh" --images > "$tmp/images"
 while read -r service dirs
 do
-    listed=" $service $dirs "
+    # A listed directory covers everything under it.
     need () {
-        case "$listed" in
-            *" $1 "*) ;;
-            *) echo "FAIL $service reads $1 ($2), which is not in its content-tag.sh list"; echo x > "$tmp/fail" ;;
-        esac
+        for d in $service $dirs
+        do
+            case "$1" in "$d"|"$d"/*) return ;; esac
+        done
+        echo "FAIL $service reads $1 ($2), which is not in its content-tag.sh list"; echo x > "$tmp/fail"
     }
 
     # Dockerfile inputs. Copies from the lib context name a lib
@@ -133,11 +214,30 @@ do
     # an external image or context would not be hashed.
     stages=" $(awk 'toupper($1) == "FROM" { for (i = 2; i < NF; i++) if (toupper($i) == "AS") print tolower($(i + 1)) }' \
         "$service/Dockerfile" | tr '\n' ' ') "
-    awk '{ for (i = 1; i <= NF; i++) if ($i ~ /^--(from|mount)=/) print $i, $(i + 1) }' "$service/Dockerfile" \
+    # The argument printed with a flag is the first word after it that
+    # isn't another flag: the source of a COPY.
+    awk '{ for (i = 1; i <= NF; i++) if ($i ~ /^--(from|mount)=/) {
+            for (j = i + 1; j < NF && $j ~ /^--/; j++) ;
+            print $i, $j } }' "$service/Dockerfile" \
     | while read -r flag arg
     do
         case "$flag" in
-            --from=lib) need "lib/$arg" "Dockerfile COPY --from=lib" ;;
+            --from=lib)
+                case "$arg" in
+                    .|./)
+                        # All of lib is copied, and npm installs the
+                        # package.json's in-tree dependencies from it.
+                        if [ -f "$service/package.json" ]
+                        then
+                            for dep in $(npm_deps "$service")
+                            do
+                                need "$dep" "package.json dependency"
+                            done
+                        else
+                            echo "FAIL $service copies all of lib with no package.json to say what it uses"; echo x > "$tmp/fail"
+                        fi ;;
+                    *) need "lib/${arg%/}" "Dockerfile COPY --from=lib" ;;
+                esac ;;
             --from=*)
                 case "$stages" in
                     *" $(echo "${flag#--from=}" | tr 'A-Z' 'a-z') "*) ;;
@@ -146,10 +246,22 @@ do
             --mount=*from=*) echo "FAIL $service mounts from another image or context ($flag), which content tags do not hash"; echo x > "$tmp/fail" ;;
         esac
     done
-    if awk 'toupper($1) == "FROM"' "$service/Dockerfile" | grep -q '\$'
+    if ! CONTENT_TAG_ARGS="$release_args" CONTENT_TAG_DIGEST=echo \
+        "$here/content-tag.sh" "$service" >/dev/null
     then
-        echo "FAIL $service builds FROM a variable, whose digest content-tag.sh cannot look up"; failed=1
+        echo "FAIL $service has a base image content-tag.sh cannot name with the release build args ($release_args)"; echo x > "$tmp/fail"
     fi
+
+    # In-tree Cargo path dependencies, of the service and every listed
+    # directory.
+    for dir in $service $dirs
+    do
+        [ -f "$dir/Cargo.toml" ] || continue
+        for rel in $(sed -n 's/.*path *= *"\(\.\.[^"]*\)".*/\1/p' "$dir/Cargo.toml")
+        do
+            need "$(cd "$dir/$rel" && pwd | sed "s|^$repo/||")" "$dir/Cargo.toml path dependency"
+        done
+    done
 
     # In-tree Maven projects: a parent by relativePath, or a dependency
     # on one of lib/java-*. Checked for the service and every listed
@@ -172,6 +284,6 @@ do
     done
 done < "$tmp/images"
 [ -f "$tmp/fail" ] && failed=1
-[ "$failed" = 0 ] && echo "ok every listed image's lib copies and in-tree poms are in its list"
+[ "$failed" = 0 ] && echo "ok every listed image's lib copies and in-tree dependencies are in its list"
 
 exit $failed

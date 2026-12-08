@@ -16,6 +16,11 @@
 # pod running. A changed base image digest gives a new tag, so security
 # updates in the base image still reach sites.
 #
+# The edge images (the Edge Agent, its drivers, and the services every
+# edge cluster runs) have content tags too. Service setup hands them to
+# the edge Helm charts, so an upgrade that doesn't change an Edge Agent
+# or its drivers doesn't restart it, and the agent doesn't lose data.
+#
 # Usage:
 #   tools/content-tag.sh SERVICE    print SERVICE's content tag, or
 #                                   nothing if SERVICE has none
@@ -26,6 +31,13 @@
 # (HEAD), not the working tree. Base image digests are read from the
 # registry with `docker buildx imagetools`; set CONTENT_TAG_DIGEST to a
 # command to read them another way (the tests use this).
+#
+# A Dockerfile may build FROM a variable, such as
+# `${base_prefix}-js-run:${base_version}`. The variable is an ARG
+# declared before the first FROM: its value is the one given in
+# CONTENT_TAG_ARGS ("name=value name=value"), which must match the build
+# args the release build passes, or else the ARG's default. A variable
+# with neither stops the script, because the base image is unknown.
 
 set -e
 
@@ -41,6 +53,26 @@ acs-mqtt lib/java-base-pom lib/java-service-client
 acs-identity
 acs-krb-keys-operator lib/py-python-kadmv lib/py-service-client
 acs-krb-utils
+acs-edge lib/edge-scout-schemas lib/js-service-client
+acs-edge-sync lib/js-gssapi lib/js-rx-client lib/js-rx-util lib/js-service-client
+acs-monitor lib/js-gssapi lib/js-rx-util lib/js-service-client lib/js-sparkplug-app
+acs-opcua-server-edge lib/js-gssapi lib/js-service-client
+edge-ads lib/js-edge-driver
+edge-bacnet lib/js-edge-driver
+edge-ftp lib/js-edge-driver
+edge-modbus lib/js-edge-driver
+edge-openprotocol lib/js-edge-driver
+edge-pathfindr lib/js-edge-driver
+edge-rtde lib/js-edge-driver
+edge-sim lib/js-edge-driver
+edge-test lib/js-edge-driver
+edge-tplink-smartplug lib/js-edge-driver
+edge-focas lib/rs-edge-driver
+edge-mqtt lib/rs-edge-driver
+edge-opcua lib/rs-edge-driver
+edge-rest lib/rs-edge-driver
+edge-test-rs lib/rs-edge-driver
+edge-udp lib/rs-edge-driver
 IMAGES
 }
 
@@ -65,16 +97,33 @@ digest () {
 }
 
 # The external images a Dockerfile builds FROM. A FROM that names an
-# earlier stage is not external and is skipped.
+# earlier stage is not external and is skipped. ${name} in a FROM is
+# replaced by the ARG's value, from CONTENT_TAG_ARGS or the ARG's
+# default; one with no value is left in, and the caller stops on it.
 base_images () {
-    awk '
+    awk -v args="${CONTENT_TAG_ARGS:-}" '
+        BEGIN {
+            n = split(args, arg, " ")
+            for (i = 1; i <= n; i++) {
+                eq = index(arg[i], "=")
+                if (eq) given[substr(arg[i], 1, eq - 1)] = substr(arg[i], eq + 1)
+            }
+        }
+        toupper($1) == "ARG" && !from {
+            eq = index($2, "=")
+            name = eq ? substr($2, 1, eq - 1) : $2
+            if (name in given) value[name] = given[name]
+            else if (eq) value[name] = substr($2, eq + 1)
+        }
         toupper($1) == "FROM" {
+            from = 1
             image = ""
             for (i = 2; i <= NF; i++) {
                 if ($i ~ /^--/) continue
                 if (image == "") image = $i
                 else if (toupper($i) == "AS" && i < NF) stage[tolower($(i + 1))] = 1
             }
+            for (name in value) gsub("\\$\\{" name "\\}", value[name], image)
             if (!(tolower(image) in stage)) print image
         }
     ' "$1" | LC_ALL=C sort -u
@@ -108,6 +157,11 @@ tree $path $tree"
 done
 for image in $(base_images "$service/Dockerfile")
 do
+    case "$image" in
+        *'$'*)
+            echo "content-tag: $service builds FROM $image; set its variables in CONTENT_TAG_ARGS" >&2
+            exit 1 ;;
+    esac
     sum="$(digest "$image")"
     [ -n "$sum" ]
     inputs="$inputs

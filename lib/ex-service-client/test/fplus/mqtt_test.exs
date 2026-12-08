@@ -5,6 +5,8 @@
 defmodule FPlus.MQTTTest do
   use ExUnit.Case, async: true
 
+  import ExUnit.CaptureLog
+
   alias FPlus.Credentials
   alias FPlus.MQTT
 
@@ -116,6 +118,75 @@ defmodule FPlus.MQTTTest do
 
       refute_receive {:subscriber_got, _message}, 100
     end
+  end
+
+  describe "when the client exits during a call" do
+    test "publishing is an error, and the connection carries on",
+         %{name: name, connection: connection} do
+      pid = Process.whereis(connection)
+      connect_to_closing_client(connection)
+
+      assert MQTT.publish(name, "test/topic", "payload") == {:error, :not_connected}
+      assert Process.whereis(connection) == pid
+      assert %{connected: false} = MQTT.status(name)
+    end
+
+    test "a subscription is kept for the reconnect", %{name: name, connection: connection} do
+      pid = Process.whereis(connection)
+      connect_to_closing_client(connection)
+
+      assert MQTT.subscribe(name, "spBv1.0/#") == :ok
+      assert Process.whereis(connection) == pid
+      assert %{connected: false, subscriptions: ["spBv1.0/#"]} = MQTT.status(name)
+    end
+
+    test "publishing to a client that has already exited is an error",
+         %{name: name, connection: connection} do
+      :sys.replace_state(connection, fn state ->
+        %{state | client: spawn(fn -> :ok end), connected_at: DateTime.utc_now()}
+      end)
+
+      assert MQTT.publish(name, "test/topic", "payload") == {:error, :not_connected}
+      assert %{connected: false} = MQTT.status(name)
+    end
+  end
+
+  test "reconnects back off from 1 second to at most 5", %{connection: connection} do
+    {_result, log} =
+      with_log(fn ->
+        for _attempt <- 1..6 do
+          client = spawn(fn -> Process.sleep(:infinity) end)
+          :sys.replace_state(connection, &%{&1 | client: client})
+          send(connection, {:EXIT, client, {:shutdown, :tcp_closed}})
+          # A call returns once the connection has handled the exit.
+          :sys.get_state(connection)
+          Process.exit(client, :kill)
+        end
+      end)
+
+    waits =
+      ~r/retrying in (\d+) ms/
+      |> Regex.scan(log, capture: :all_but_first)
+      |> Enum.map(fn [ms] -> String.to_integer(ms) end)
+
+    assert waits == [1000, 2000, 4000, 5000, 5000, 5000]
+  end
+
+  # Make the connection look connected to a client that exits on its next
+  # message, as emqtt does when the broker closes the socket. The function
+  # runs in the connection process, so the client is linked to it, as
+  # emqtt is.
+  defp connect_to_closing_client(connection) do
+    :sys.replace_state(connection, fn state ->
+      client =
+        spawn_link(fn ->
+          receive do
+            _request -> exit({:shutdown, :tcp_closed})
+          end
+        end)
+
+      %{state | client: client, connected_at: DateTime.utc_now()}
+    end)
   end
 
   defp wait_until(fun, tries \\ 50) do

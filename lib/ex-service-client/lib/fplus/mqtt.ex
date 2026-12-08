@@ -103,9 +103,10 @@ defmodule FPlus.MQTT do
   @doc """
   Publish a message at QoS 0.
 
-  Returns `{:error, :not_connected}` if the connection is down. The
-  options are `:properties`, MQTT 5 publish properties such as
-  `%{"User-Property": [{"key", "value"}]}`, and `:retain`.
+  Returns `{:error, :not_connected}` if the connection is down, or goes
+  down during the call. The options are `:properties`, MQTT 5 publish
+  properties such as `%{"User-Property": [{"key", "value"}]}`, and
+  `:retain`.
   """
   @spec publish(atom(), String.t(), iodata(), keyword()) :: :ok | {:error, term()}
   def publish(name, topic, payload, opts \\ []) do

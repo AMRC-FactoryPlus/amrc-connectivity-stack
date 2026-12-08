@@ -2,11 +2,11 @@
   - Copyright (c) University of Sheffield AMRC 2026.
   -->
 
-<!-- The Datasets timeline, the default view. One track you scroll
-     sideways with the labels pinned on the left: ongoing datasets,
-     each piece of equipment with its runs, its devices, and every other
-     device. Drag across device lanes to select devices and a window,
-     then make a dataset from it.
+<!-- The Data Explorer's Timeline view. One track you scroll
+     sideways with the labels pinned on the left: ongoing datasets, and
+     each piece of equipment with its runs and its devices. Devices in
+     no equipment are in the Hierarchy view. Drag across device lanes
+     to select devices and a window, then make a dataset from it.
 
      Up to a few hundred device lanes can be open, so only the lanes,
      ticks and blocks near the view are rendered. Layout maths lives in
@@ -28,7 +28,7 @@
     </div>
 
     <template v-else>
-      <!-- No equipment yet. Devices are still listed below so they can be selected. -->
+      <!-- No equipment yet. -->
       <div v-if="!ds.equipment.length"
            class="flex flex-wrap items-center justify-between gap-3 rounded-md border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700">
         <span><i class="fa-solid fa-industry mr-2 text-slate-500"></i>No equipment yet. Equipment groups devices so you can record runs on it.</span>
@@ -135,7 +135,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useDatasetsStore } from '@store/useDatasetsStore.js'
 import {
   ZOOMS, track_range, ticks, centre_label, snap, fmt_clock, london_date_key,
-  default_dataset_uuid,
+  default_dataset_uuid, dataset_devices,
 } from '@/lib/datasets/model.js'
 import {
   LABEL_W, HEADER_H, label_w_limits, clamp_label_w,
@@ -347,7 +347,7 @@ watch(frame, el => {
 const ongoing = computed(() => ds.visible
   .filter(r => !r.from && !r.to && r.kind !== 'equipment' && r.kind !== 'device' && !r.invalid)
   .sort((a, b) => (a.name ?? '').localeCompare(b.name ?? ''))
-  .map(record => ({ record, devices: ds.devicesOf(record.uuid).devices.length })))
+  .map(record => ({ record, devices: dataset_devices(record.uuid, ds.byUuid).size })))
 
 const eqDevices = computed(() => equipment_devices(ds.equipment, u => ds.devicesOf(u), ds.byUuid))
 

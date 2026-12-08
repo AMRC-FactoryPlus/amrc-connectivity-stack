@@ -9,7 +9,6 @@
 
 import { REFERENCE_TYPES } from './constants.js'
 import { display_name, london_date_key, london_local_to_ms, london_start_of_day, snap } from './model.js'
-import { NO_PATH } from './i3x-devices.js'
 
 const HOUR = 3600e3
 const DAY = 24 * HOUR
@@ -30,8 +29,6 @@ export const ROW_H = {
     'band':           36,
     'equipment':      44,
     'device':         36,
-    'other-header':   36,
-    'place':          28,
 }
 
 /* ------------------------------------------------------------------
@@ -179,11 +176,11 @@ export function equipment_devices (equipment, resolve, byUuid) {
  * @param p.equipment      equipment records
  * @param p.eq_devices     equipment uuid -> [{ device, dataset, label }]
  * @param p.devices        every device the pages know of (the store's
- *                         deviceIndex), each with its ISA-95 `path`
- * @param p.expanded       { ongoing, other, [equipment uuid],
- *                         [place row key] } booleans. Places are open
- *                         unless set to false; equipment and `other`
- *                         are closed unless set to true.
+ *                         deviceIndex), for the names and status of
+ *                         equipment devices
+ * @param p.expanded       { ongoing, [equipment uuid] } booleans.
+ *                         Ongoing is open unless set to false;
+ *                         equipment is closed unless set to true.
  * @param p.query          the search box
  * @param p.dataset_of     device uuid -> the uuid of the device's own
  *                         dataset, or null when it has none the person
@@ -266,52 +263,12 @@ export function build_rows ({ ongoing = [], equipment = [], eq_devices = {}, dev
         }
     }
 
-    // Devices in no equipment, under their ISA-95 path. Devices with
-    // no path come last.
-    const others = devices
-        .filter(d => !in_equipment.has(d.uuid) && text_match(q, device_text(d)))
-        .sort((a, b) => (a.path?.length ? 0 : 1) - (b.path?.length ? 0 : 1)
-            || place_label(a).localeCompare(place_label(b))
-            || (a.name ?? '').localeCompare(b.name ?? ''))
-    matched += q ? others.length : 0
-    if (others.length) {
-        const open = q ? true : !!expanded.other
-        push({ kind: 'other-header', key: 'other', name: 'Other devices', tag: `${others.length} not in any equipment`, open })
-        if (open) {
-            // `others` is sorted by place, so each place is one run.
-            const places = []
-            for (const d of others) {
-                const p = place_label(d)
-                if (places.at(-1)?.name !== p) places.push({ name: p, devices: [] })
-                places.at(-1).devices.push(d)
-            }
-            for (const p of places) {
-                const key = place_key(p.name)
-                const n = p.devices.length
-                const place_open = q ? true : expanded[key] !== false
-                push({ kind: 'place', key, name: p.name, tag: `${n} ${n === 1 ? 'device' : 'devices'}`, open: place_open })
-                if (!place_open) continue
-                for (const d of p.devices) push(device_row(`other:${d.uuid}`, d.uuid, null, 1))
-            }
-        }
-    }
-
     return { rows, height: top, matched }
 }
 
 /** "1 metric", "12 metrics". */
 export function metric_count (n) {
     return `${n} ${n === 1 ? 'metric' : 'metrics'}`
-}
-
-/** The device's ISA-95 path, "Enterprise / Site / Area". */
-export function place_label (d) {
-    return d?.path?.length ? d.path.join(' / ') : NO_PATH
-}
-
-/** The row key of a place heading, which is also its key in `expanded`. */
-export function place_key (label) {
-    return `place:${label}`
 }
 
 /** The index of the row at y (px from the top of the lanes), or -1. */

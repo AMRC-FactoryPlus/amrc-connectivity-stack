@@ -133,6 +133,7 @@ const seed = () => {
     Object.assign(ds, {
       metadataReady: true, structureReady: true, statusReady: true,
       i3xLevels: dsfx.levels, i3xDevices: dsfx.i3xDevices, i3xReady: true, status: dsfx.status,
+      metadata: dsfx.datasets.metadata, structures: dsfx.datasets.structures,
     })
     stub(useDeviceStore(), dsfx.configdb)
     stub(useNodeStore(), [])

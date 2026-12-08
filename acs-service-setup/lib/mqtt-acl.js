@@ -64,6 +64,20 @@ export function acl_fingerprint (templates, acls) {
         .digest("hex");
 }
 
+/* A principal's ACL from Auth. Auth answers 404 for a principal it
+ * lists but holds no ACL for. The broker can give such a principal no
+ * topics, so that is an empty ACL, not a reason to give up on the
+ * fingerprint and restart the broker. */
+async function fetch_acl (fplus, principal) {
+    try {
+        return await fplus.Auth.fetch_auth_acl("uuid", principal);
+    }
+    catch (e) {
+        if (e?.status == 404) return [];
+        throw e;
+    }
+}
+
 /** Read what the broker reads and fingerprint it.
  * @returns A hex SHA-256 fingerprint.
  */
@@ -80,7 +94,7 @@ export async function mqtt_acl_fingerprint (ss) {
     for (let i = 0; i < principals.length; i += ACL_BATCH) {
         const batch = principals.slice(i, i + ACL_BATCH);
         const got = await Promise.all(batch.map(p =>
-            fplus.Auth.fetch_auth_acl("uuid", p)));
+            fetch_acl(fplus, p)));
         batch.forEach((p, j) => acls.set(p, got[j]));
     }
     log("Fingerprinting %d MQTT templates and %d principals' ACLs",

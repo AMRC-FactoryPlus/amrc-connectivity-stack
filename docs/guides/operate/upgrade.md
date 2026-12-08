@@ -56,9 +56,15 @@ Pass your full values file with `-f values.yaml` instead, and the new chart's de
 ## What happens during an upgrade
 
 1. A `pre-upgrade` hook Job, `configdb-pre-upgrade-backup`, backs up ConfigDB. The Job waits for the KDC, then dumps the ConfigDB database to the `configdb-backups` volume and deletes the oldest dumps beyond 5 (`configdb.backup.retention`). If the Job fails, Helm stops the upgrade before it changes anything. The hook only runs when that volume already exists, so Helm skips it on the first upgrade after you turn `configdb.backup.enabled` on.
-2. Helm updates the Deployments and other Kubernetes objects, and each pod restarts on the new image.
-3. A new `service-setup` Job, called `service-setup-<random>`, loads this release's configuration and runs any migrations. The Job also sets up Keycloak, publishes this release's edge Helm charts to the central Git server, and (since version 7) moves Edge Agent connections to split drivers. Last, the Job restarts the MQTT broker and Keycloak.
+2. Helm updates the Deployments and other Kubernetes objects, and each pod whose image changed restarts on the new image. The MQTT broker, the KDC and the KerberosKey operator use content tags, which change only when their sources change, so most upgrades leave them running (see [Content tags](#content-tags)). When the broker does change, Kubernetes starts the new broker and stops the old one only once the new one is listening, so clients reconnect straight away.
+3. A new `service-setup` Job, called `service-setup-<random>`, loads this release's configuration and runs any migrations. The Job also sets up Keycloak, publishes this release's edge Helm charts to the central Git server, and (since version 7) moves Edge Agent connections to split drivers. Last, the Job restarts Keycloak, and restarts the MQTT broker if the permissions it gives clients have changed, so connected clients reconnect with the new permissions.
 4. The edge charts go to the `acs` branch of the `shared/helm` repository on the central Git server. Edge clusters deploy from the `main` branch and check it for new commits every 3 minutes. If nobody has committed to `main`, the Job moves `main` to the new charts too, and the edge clusters pick them up from there. If your site has committed its own changes to `main`, the Job leaves `main` alone, and your edge clusters keep the old release until you merge `acs` into `main`. [Upgrade to ACS 7](upgrade-to-v7.md#edge-charts) explains how.
+
+### Content tags
+
+A released chart points the MQTT broker (`acs-mqtt`), the KDC (`acs-identity`), the KerberosKey operator (`acs-krb-keys-operator`) and `acs-krb-utils` at content tags such as `src-7a979a5a3178` instead of the release tag. A content tag names an image by its sources, so a release that doesn't change those images gives the same tag and Kubernetes leaves their pods running. Setting `acs.defaultTag`, or an image's own `tag`, overrides the content tag.
+
+If your site copies images into its own registry (`acs.defaultRegistry`) by release tag, either copy the `src-*` tags of those four images too, or set `acs.contentTags: false` in your values. Without one of these, the new KDC can't pull its image, and Kerberos authentication stops until it can.
 
 ## Wait for setup to finish
 
@@ -74,7 +80,7 @@ Check: the wait command prints `condition met`.
 
 The Job retries until it succeeds, and each retry restarts the failed container in the same pod. A pod that shows `Init:Error` or `Init:CrashLoopBackOff` and some restarts while services restart is therefore normal.
 
-Each step runs in its own init container, in this order: `service-setup`, `edge-helm-charts`, `split-drivers`, `load-schemas`, then the `restart-mqtt` container. To read the log of one container:
+Each step runs in its own init container, in this order: `service-setup`, `edge-helm-charts`, `split-drivers`, `load-schemas`, `mqtt-acl`, then the `restart-mqtt` container. The `restart-mqtt` log says whether it restarted the broker. To read the log of one container:
 
 ```sh
 kubectl -n factory-plus logs "$JOB" -c service-setup

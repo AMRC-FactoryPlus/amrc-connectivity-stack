@@ -10,6 +10,7 @@ import { Chevron } from '../common/Chevron'
 import { ContextMenu, type MenuEntry } from '../common/ContextMenu'
 import { SearchIcon } from '../common/icons'
 import { useSearchDialog } from '../../acs/searchDialog' // ACS
+import { shortcut } from '../../acs/platform' // ACS
 import { useSubscribeAction, useSubscribeStatus } from '../../acs/useSubscribe' // ACS
 import { ROW_ERROR_MS } from '../../acs/RowSubscribeButton' // ACS
 import { NumberPromptDialog } from '../common/NumberPromptDialog'
@@ -677,7 +678,7 @@ export function TreeView() {
           <button
             type="button"
             onClick={() => openSearch(searchQuery)}
-            title="Search all objects (Enter in the filter box, or ⌘K)"
+            title={`Search all objects (Enter in the filter box, or ${shortcut('K')})`}
             aria-label="Search objects"
             className="self-stretch px-2 py-1 text-xs bg-i3x-bg rounded border border-i3x-border hover:border-i3x-primary transition-colors motion-reduce:transition-none flex items-center gap-1.5 flex-shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-i3x-primary"
           >

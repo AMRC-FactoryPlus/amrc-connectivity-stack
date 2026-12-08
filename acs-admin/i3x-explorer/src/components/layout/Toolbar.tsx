@@ -15,6 +15,7 @@ import { Spinner } from '../common/Spinner'
 import iconPng from '/icon.png'
 import { acsHost } from '../../acs/host' // ACS
 import { useSearchDialog } from '../../acs/searchDialog' // ACS
+import { shortcut } from '../../acs/platform' // ACS
 
 type Theme = 'light' | 'dark'
 
@@ -295,7 +296,7 @@ export function Toolbar() {
             else if (acsHost) acsHost.openNewWindow() // ACS
             else window.open(window.location.href, '_blank')
           }}
-          title="Open a new window (Ctrl+N / ⌘N)"
+          title={`Open a new window (${shortcut('N')})`}
           aria-label="New window"
           className="w-7 h-7 flex items-center justify-center rounded text-i3x-text-muted hover:text-i3x-text hover:bg-i3x-bg transition-colors motion-reduce:transition-none"
         >

@@ -78,6 +78,7 @@ import { useEventListener } from '@vueuse/core'
 import { useRoute, useRouter } from 'vue-router'
 import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import { is_search_shortcut } from '@/lib/explorer-search.js'
+import { shortcut_label } from '@/lib/platform.js'
 import { hierarchy_search, open_hierarchy_search } from '@/lib/hierarchy-search.js'
 import { display_from_query, display_query, query_with } from '@/lib/display-query.js'
 import { Toaster } from '@/components/ui/sonner'
@@ -145,7 +146,7 @@ export default {
       event.preventDefault()
       open_search()
     })
-    const search_keys = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K'
+    const search_keys = shortcut_label('K')
 
     /* The rail highlights, and the panel lists, the area of the page
      * the user is on. */

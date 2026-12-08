@@ -28,7 +28,7 @@
                   @click="open_hierarchy_search('')">
             <i class="fa-solid fa-magnifying-glass text-xs"></i>
             <span>Search</span>
-            <kbd class="ml-auto rounded border bg-slate-50 px-1.5 font-sans text-[11px] text-slate-500 dark:border-graphite-700 dark:bg-graphite-800 dark:text-graphite-400">⌘K</kbd>
+            <kbd class="ml-auto rounded border bg-slate-50 px-1.5 font-sans text-[11px] text-slate-500 dark:border-graphite-700 dark:bg-graphite-800 dark:text-graphite-400">{{ search_keys }}</kbd>
           </button>
           <Button title="Toggle fullscreen" variant="ghost" size="icon"><i class="fa-solid fa-expand"></i></Button>
           <Badge variant="outline" class="ml-2 gap-1 font-mono font-medium text-slate-700 dark:border-graphite-700 dark:text-graphite-300" title="ACS version">
@@ -55,6 +55,7 @@
 
 <script>
 import NavRail from '@components/Nav/NavRail.vue'
+import { shortcut_label } from '@/lib/platform.js'
 import NavPanel from '@components/Nav/NavPanel.vue'
 import PageGate from '@components/PageGate.vue'
 import Device from '@pages/EdgeManager/Devices/Device.vue'
@@ -88,7 +89,7 @@ export default {
       event.preventDefault()
       open_hierarchy_search('')
     })
-    return { l: useLayoutStore(), search: hierarchy_search, open_hierarchy_search }
+    return { l: useLayoutStore(), search: hierarchy_search, open_hierarchy_search, search_keys: shortcut_label('K') }
   },
 
   /* &theme=dark starts the preview dark, as the Admin's own address

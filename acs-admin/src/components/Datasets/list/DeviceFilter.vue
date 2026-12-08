@@ -9,17 +9,17 @@
 <template>
   <Popover v-model:open="open">
     <div class="inline-flex h-9 items-center rounded-md border text-sm"
-         :class="device ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white text-slate-700'">
+         :class="device ? 'border-slate-300 bg-slate-100 text-slate-900' : 'border-slate-200 bg-white text-slate-700'">
       <PopoverTrigger as-child>
         <button type="button" class="flex h-full min-w-0 items-center gap-2 rounded-md px-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950"
                 :title="device ? deviceLabel : undefined">
-          <i class="fa-solid fa-microchip text-xs" :class="device ? 'text-slate-300' : 'text-slate-400'"></i>
+          <i class="fa-solid fa-microchip text-xs" :class="device ? 'text-slate-500' : 'text-slate-400'"></i>
           <span class="max-w-[16rem] truncate">{{ device ? `Includes ${deviceName}` : 'Includes device' }}</span>
           <i v-if="!device" class="fa-solid fa-chevron-down text-[10px] text-slate-400"></i>
         </button>
       </PopoverTrigger>
       <button v-if="device" type="button" aria-label="Clear the device filter"
-              class="flex h-full items-center rounded-r-md pl-1 pr-3 text-slate-300 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950"
+              class="flex h-full items-center rounded-r-md pl-1 pr-3 text-slate-400 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950"
               @click="choose(null)">
         <i class="fa-solid fa-xmark text-xs"></i>
       </button>

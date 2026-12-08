@@ -11,7 +11,9 @@ import http     from "isomorphic-git/http/node";
 
 import { ServiceClient } from "@amrc-factoryplus/service-client";
 
-import { GIT_VERSION } from "../lib/git-version.js";
+import { write_content_tags }  from "../lib/content-tags.js";
+import { GIT_VERSION }         from "../lib/git-version.js";
+import { REGISTRY, TAG }       from "../lib/release.js";
 
 const path = process.env.GIT_REPO_PATH;
 
@@ -56,6 +58,16 @@ const mirror = await git.fetch(opts);
 const main = await get_ref("origin/main");
 const acs = (await get_ref("origin/acs")) ?? main;
 const update = (!main || main == acs);
+
+/* Point the charts at the edge images' content tags, so an upgrade
+ * that doesn't change an Edge Agent's images leaves it running. */
+write_content_tags({
+    dir:        opts.dir,
+    registry:   REGISTRY,
+    tag:        TAG,
+    json:       process.env.CONTENT_TAGS,
+    log,
+});
 
 await git.add({...opts, filepath:"."});
 const sha1 = await git.commit({

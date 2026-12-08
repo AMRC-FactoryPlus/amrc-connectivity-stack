@@ -30,13 +30,15 @@ The Job runs these containers in order, each only after the one before has succe
 2. `edge-helm-charts` publishes this release's edge Helm charts to the Git server. The container runs the [`edge-helm-charts`](../edge-helm-charts/README.md) image (`edgeHelm` in the values), not the service setup image.
 3. `split-drivers` runs the service setup image with `SS_STEP=split-drivers` (`ServiceSetup.run_split_drivers()`). The step moves Edge Agent connections from built-in drivers to their split driver images, and warns about connections on drivers this release has removed. The step runs after `edge-helm-charts` so the new driver charts exist first. The [upgrade to v7](../docs/guides/operate/upgrade-to-v7.md) guide explains the settings that hold a protocol back.
 4. `load-schemas` loads the schema library from the `acs.schemas` image, when `acs.schemas.load` is on.
-5. `restart-mqtt` runs `kubectl rollout restart` on the MQTT broker, and on the OpenID service if OpenID is on, so both pick up the new configuration.
+5. `mqtt-acl` runs the service setup image with `SS_STEP=mqtt-acl` (`ServiceSetup.run_mqtt_acl()` in `lib/mqtt-acl.js`). It hashes what the MQTT broker reads to work out a client's topic permissions: every principal's ACL entries that have an MQTT permission template, and those templates. It writes the fingerprint to a volume it shares with `restart-mqtt`. If it can't read them it writes nothing.
+6. `restart-mqtt` runs `kubectl rollout restart` on the MQTT broker when the fingerprint differs from the one stored in the broker Deployment's `factoryplus.app.amrc.co.uk/mqtt-acl` annotation, or when there is no fingerprint, and then stores the new one. The broker sets a client's permissions when the client connects, so connected clients get changed permissions only by reconnecting. A restart makes every client reconnect at once, which costs each of them a minute or more of data, so an upgrade that changes no permissions leaves the broker running. It always restarts the OpenID service if OpenID is on, so Keycloak picks up a new keytab.
 
 The code is split by job:
 
 | File | Does |
 |---|---|
 | `bin/service-setup.js` | Entry point. Runs the main setup, or the step `SS_STEP` names |
+| `lib/mqtt-acl.js` | The MQTT broker permission fingerprint |
 | `bin/check-yaml.js` | Lints the dump files |
 | `lib/service-setup.js` | The order of the steps |
 | `lib/dumps.js` | Loads the dump files and resolves their YAML tags |

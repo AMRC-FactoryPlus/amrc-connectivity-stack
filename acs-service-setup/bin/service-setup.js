@@ -21,6 +21,9 @@ switch (process.env.SS_STEP) {
     case "split-drivers":
         await app.run_split_drivers();
         break;
+    case "mqtt-acl":
+        await app.run_mqtt_acl(process.env.MQTT_ACL_FILE);
+        break;
     default:
         throw new Error(`Unknown SS_STEP ${process.env.SS_STEP}`);
 }

@@ -16,6 +16,8 @@ spec:
       volumes:
         - name: git-checkouts
           emptyDir: { }
+        - name: mqtt-acl
+          emptyDir: { }
         - name: krb5-conf
           configMap:
             name: krb5-conf
@@ -121,6 +123,15 @@ spec:
               value: ALL,!token,!service
             - name: GIT_REPO_PATH
               value: {{ .Values.edgeHelm.repoPath }}
+{{- /* The edge images' content tags (see tools/content-tag.sh), for
+     the edge charts this image publishes, so an upgrade that doesn't
+     change an Edge Agent's images doesn't restart it. Only when this
+     image comes from the same release as the chart: acs.defaultTag or
+     edgeHelm.image.tag runs the edge charts of another build. */}}
+{{- if and .Values.acs.contentTags (not .Values.acs.defaultTag) (not .Values.edgeHelm.image.tag) }}
+            - name: CONTENT_TAGS
+              value: {{ .Files.Get "content-tags.yaml" | fromYaml | toRawJson | quote }}
+{{- end }}
         # The split-driver move, after edge-helm-charts: it moves Edge
         # Agent connections to this release's split driver images, so it
         # must only run once this release's edge charts are published.
@@ -161,16 +172,57 @@ spec:
             - name: VERBOSE
               value: ALL,!token,!service
 {{ end }}
+        # Fingerprints the permissions the MQTT broker gives its
+        # clients, after every step that can change them. restart-mqtt
+        # compares it with the last one to decide whether the broker
+        # needs a restart.
+        - name: mqtt-acl
+{{ include "amrc-connectivity-stack.image" (list . .Values.serviceSetup) | indent 10 }}
+          env:
+            - name: SS_STEP
+              value: mqtt-acl
+            - name: MQTT_ACL_FILE
+              value: /mqtt-acl/fingerprint
+            - name: DIRECTORY_URL
+              value: http://directory.{{ .Release.Namespace }}.svc.cluster.local
+            - name: SERVICE_USERNAME
+              value: admin
+            - name: SERVICE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: admin-password
+                  key: password
+            - name: VERBOSE
+              value: ALL,!token,!service
+            - name: SS_CONFIG
+              value: {{ .Values.serviceSetup.config | toRawJson | quote }}
+            - name: ACS_CONFIG
+              value: {{ dict "namespace" .Release.Namespace | toRawJson | quote }}
+          volumeMounts:
+            - mountPath: /mqtt-acl
+              name: mqtt-acl
       containers:
         - name: restart-mqtt
 {{ include "amrc-connectivity-stack.image" (list . .Values.kubectl) | indent 10 }}
+          volumeMounts:
+            - mountPath: /mqtt-acl
+              name: mqtt-acl
           command:
             - /bin/sh
             - -c
             - |
               # Restart deployments whose state may go stale relative
               # to F+ after service-setup runs.
-              #   mqtt   - permission template / ACL config rebuild
+              #   mqtt   - the broker works out a client's topic
+              #            permissions when the client connects, so a
+              #            change to them reaches connected clients only
+              #            when they reconnect. A broker restart makes
+              #            every client reconnect, which costs each of
+              #            them a minute or more of data while they all
+              #            authenticate at once. So the broker restarts
+              #            only when the mqtt-acl fingerprint differs
+              #            from the one stored on its Deployment, or
+              #            when there is no fingerprint.
               #   openid - service-setup may regenerate sv1openid's
               #            keytab, leaving a stale TGT in the Keycloak
               #            SPI's cached JAAS Subject. Without a restart
@@ -181,25 +233,45 @@ spec:
               # exit 1 on every run. The Job is restartPolicy OnFailure
               # with backoffLimit 9999, so each retry would bounce mqtt
               # again - restarting the broker every few minutes for
-              # weeks while helm upgrade reports success.
+              # weeks while helm upgrade reports success. For the same
+              # reason a failure to store the fingerprint only warns.
               #
-              # For the same reason, a slow rollout must not fail the
-              # Job. Once the restart is requested the Deployment
-              # controller finishes it whether or not we wait. Keycloak
-              # can take more than two minutes to start on a busy node,
-              # so a short wait that exits 1 sent the Job round again,
-              # restarting mqtt and openid every few minutes. Wait a
-              # while for the logs, then carry on.
+              # A slow rollout must not fail the Job either. Once the
+              # restart is requested the Deployment controller finishes
+              # it whether or not we wait. Keycloak can take more than
+              # two minutes to start on a busy node, so a short wait
+              # that exits 1 sent the Job round again, restarting mqtt
+              # and openid every few minutes. Wait a while for the
+              # logs, then carry on.
               NAMESPACE={{.Release.Namespace}}
-              for D in mqtt{{ if .Values.openid.enabled }} openid{{ end }}; do
-                echo "Restarting deployment: $D"
-                kubectl rollout restart "deployment/$D" -n "$NAMESPACE" || exit 1
-                if kubectl rollout status "deployment/$D" -n "$NAMESPACE" --timeout=600s; then
-                  echo "$D restarted."
+              ANNOTATION=factoryplus.app.amrc.co.uk/mqtt-acl
+
+              restart () {
+                echo "Restarting deployment: $1"
+                kubectl rollout restart "deployment/$1" -n "$NAMESPACE" || exit 1
+                if kubectl rollout status "deployment/$1" -n "$NAMESPACE" --timeout=600s; then
+                  echo "$1 restarted."
                 else
-                  echo "$D has not finished restarting; leaving it to the Deployment controller."
+                  echo "$1 has not finished restarting; leaving it to the Deployment controller."
                 fi
-              done
+              }
+
+              NEW="$(cat /mqtt-acl/fingerprint 2>/dev/null)"
+              OLD="$(kubectl get deployment/mqtt -n "$NAMESPACE" \
+                -o jsonpath='{.metadata.annotations.factoryplus\.app\.amrc\.co\.uk/mqtt-acl}')" \
+                || exit 1
+              if [ -n "$NEW" ] && [ "$NEW" = "$OLD" ]; then
+                echo "MQTT permissions unchanged; leaving the broker running."
+              else
+                restart mqtt
+                if [ -n "$NEW" ]; then
+                  kubectl annotate --overwrite deployment/mqtt -n "$NAMESPACE" "$ANNOTATION=$NEW" \
+                    || echo "Could not store the MQTT permission fingerprint; the next run restarts the broker again."
+                fi
+              fi
+{{- if .Values.openid.enabled }}
+              restart openid
+{{- end }}
 ---
 
 apiVersion: v1

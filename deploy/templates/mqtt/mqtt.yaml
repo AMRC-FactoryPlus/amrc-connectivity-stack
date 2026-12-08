@@ -9,6 +9,20 @@ metadata:
 spec:
   # We can only run one replica with Community Edition as we have no clustering and no (native) bridging.
   replicas: 1
+  # Start the new broker before stopping the old one, and stop the old
+  # one only once the new one is listening (the readiness probe below).
+  # Clients then see one disconnect and can reconnect straight away,
+  # instead of finding nothing listening while HiveMQ starts. The two
+  # brokers are not bridged, but a client is only ever connected to one
+  # of them, and the old one goes as soon as the new one is ready.
+  # HiveMQ loads the auth extension before it opens the listener, so an
+  # open port means the extension is running, though its first ACL
+  # lookups still take a few seconds.
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
   selector:
     matchLabels:
       component: mqtt
@@ -61,6 +75,7 @@ spec:
               value: {{ . | quote }}
             {{- end }}
 {{ include "amrc-connectivity-stack.oidc-env" . | indent 12 }}
+{{ include "amrc-connectivity-stack.service-probes" (list . 1883) | indent 10 }}
           volumeMounts:
             - mountPath: /etc/krb5.conf
               name: krb5-conf

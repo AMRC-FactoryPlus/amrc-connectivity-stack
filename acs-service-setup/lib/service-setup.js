@@ -14,6 +14,7 @@ import { migrate_eng_units }    from "./eng-units.js";
 import { setup_git_repos }      from "./git-repos.js";
 import { setup_local_uuids }    from "./local-uuids.js";
 import {migrate_edge_agent_config} from "./manager-devices.js";
+import { write_mqtt_acl_fingerprint } from "./mqtt-acl.js";
 import {migrate_deployment_charts} from "./deployment-charts.js";
 import { setup_openid }         from "./openid.js";
 import { migrate_split_drivers } from "./split-drivers.js";
@@ -122,5 +123,17 @@ export class ServiceSetup {
         await check_retired_drivers(this);
 
         this.log("Finished the split-driver move");
+    }
+
+    /* The broker permission fingerprint, run as its own step
+     * (SS_STEP=mqtt-acl) in the Job's last init container, after every
+     * step that can change permissions. The restart-mqtt container
+     * reads the file to decide whether the broker needs a restart. */
+    async run_mqtt_acl (file) {
+        const { fplus } = this;
+        await this.wait_for(fplus.Auth, "2.0.0");
+        await this.wait_for(fplus.ConfigDB, "2.0.0");
+
+        await write_mqtt_acl_fingerprint(this, file);
     }
 }

@@ -1,6 +1,6 @@
 #!/bin/sh
 # ACS chart
-# Check that content tags keep the broker and KDC running over an upgrade
+# Check that content tags keep the broker, KDC and Edge Agents running over an upgrade
 # Copyright 2026 University of Sheffield
 #
 # A released chart lists content tags for the broker, the KDC and
@@ -9,7 +9,8 @@
 # render the same pod specs
 # for the broker and the KDC, or Kubernetes restarts them and clients
 # lose their connections. This also checks the tag precedence, and that
-# the broker rolls with a surge behind a readiness probe.
+# the broker rolls with a surge behind a readiness probe, and that
+# service setup hands the edge images' content tags to the edge charts.
 #
 # The chart is rendered without its subcharts, which these templates
 # don't use, so no chart repository is needed.
@@ -36,6 +37,8 @@ acs-mqtt: src-aaaaaaaaaaaa
 acs-identity: src-bbbbbbbbbbbb
 acs-krb-keys-operator: src-cccccccccccc
 acs-krb-utils: src-dddddddddddd
+acs-edge: src-eeeeeeeeeeee
+edge-modbus: src-ffffffffffff
 TAGS
 stamped () { cp "$tmp/stamped.yaml" "$tmp/chart/content-tags.yaml"; }
 unstamped () { cp "$tmp/unstamped.yaml" "$tmp/chart/content-tags.yaml"; }
@@ -107,6 +110,28 @@ unstamped
 plain=$(pods 7.2.0)
 expect "an unstamped chart uses the chart version" "$plain" 'acs-mqtt:v7.2.0"'
 reject "an unstamped chart has no content tag" "$plain" 'src-'
+
+# Service setup hands the edge images' content tags to the edge Helm
+# charts it publishes, so upgrades leave Edge Agents running too.
+stamped
+edge_tags () {
+    helm template acs "$tmp/chart" -n factory-plus \
+        --set acs.baseUrl=example.com \
+        --show-only templates/service-setup.yaml "$@" \
+        | awk '/- name: edge-helm-charts/ { p = 1 } p && /- name: split-drivers/ { p = 0 } p' \
+        | grep -A1 'name: CONTENT_TAGS' || true
+}
+edge=$(edge_tags)
+expect "service setup passes the edge content tags" "$edge" '\"acs-edge\":\"src-eeeeeeeeeeee\"'
+expect "service setup passes the driver content tags" "$edge" '\"edge-modbus\":\"src-ffffffffffff\"'
+reject "acs.contentTags=false passes no edge content tags" \
+    "$(edge_tags --set acs.contentTags=false)" 'CONTENT_TAGS'
+reject "acs.defaultTag passes no edge content tags" \
+    "$(edge_tags --set acs.defaultTag=v9.9.9)" 'CONTENT_TAGS'
+reject "an edge-helm-charts tag of its own passes no edge content tags" \
+    "$(edge_tags --set edgeHelm.image.tag=v9.9.9)" 'CONTENT_TAGS'
+unstamped
+expect "an unstamped chart passes no edge content tags" "$(edge_tags)" 'value: "{}"'
 
 broker=$(helm template acs "$tmp/chart" -n factory-plus \
     --set acs.baseUrl=example.com --show-only templates/mqtt/mqtt.yaml)

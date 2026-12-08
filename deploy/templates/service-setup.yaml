@@ -123,6 +123,15 @@ spec:
               value: ALL,!token,!service
             - name: GIT_REPO_PATH
               value: {{ .Values.edgeHelm.repoPath }}
+{{- /* The edge images' content tags (see tools/content-tag.sh), for
+     the edge charts this image publishes, so an upgrade that doesn't
+     change an Edge Agent's images doesn't restart it. Only when this
+     image comes from the same release as the chart: acs.defaultTag or
+     edgeHelm.image.tag runs the edge charts of another build. */}}
+{{- if and .Values.acs.contentTags (not .Values.acs.defaultTag) (not .Values.edgeHelm.image.tag) }}
+            - name: CONTENT_TAGS
+              value: {{ .Files.Get "content-tags.yaml" | fromYaml | toRawJson | quote }}
+{{- end }}
         # The split-driver move, after edge-helm-charts: it moves Edge
         # Agent connections to this release's split driver images, so it
         # must only run once this release's edge charts are published.

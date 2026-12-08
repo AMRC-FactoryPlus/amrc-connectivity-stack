@@ -10,7 +10,7 @@
   <div class="absolute left-0 flex border-b border-slate-200"
        :style="{ top: `${row.top}px`, height: `${row.h}px`, width: `${labelWidth + trackWidth}px` }">
     <!-- Label -->
-    <div class="sticky left-0 z-10 flex shrink-0 items-center gap-1.5 border-r border-slate-200 pr-3"
+    <div class="sticky left-0 z-10 flex shrink-0 cursor-default items-center gap-1.5 border-r border-slate-200 pr-3"
          :class="labelClass" :style="{ width: `${labelWidth}px` }">
       <button v-if="toggles" type="button"
               class="flex size-5 shrink-0 items-center justify-center rounded text-slate-500 hover:bg-slate-200"

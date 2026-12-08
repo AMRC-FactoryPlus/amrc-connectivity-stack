@@ -5,8 +5,9 @@
 <!-- The Data Explorer's Timeline view. One track you scroll
      sideways with the labels pinned on the left: ongoing datasets, and
      each piece of equipment with its runs and its devices. Devices in
-     no equipment are in the Hierarchy view. Drag across device lanes
-     to select devices and a window, then make a dataset from it.
+     no equipment are in the Hierarchy view. Drag to move through time
+     and down the lanes. ⌘-drag (Ctrl-drag off a Mac) across device
+     lanes selects devices and a window to make a dataset from.
 
      Up to a few hundred device lanes can be open, so only the lanes,
      ticks and blocks near the view are rendered. Layout maths lives in
@@ -73,7 +74,8 @@
         </div>
 
         <!-- Lanes -->
-        <div ref="lanes" class="relative" :style="{ height: `${layout.height}px`, width: `${fullWidth}px` }"
+        <div ref="lanes" class="relative" :class="pan.cursor.value"
+             :style="{ height: `${layout.height}px`, width: `${fullWidth}px` }"
              @pointerdown="onPointerDown">
           <!-- Gridlines, future, now and selection sit over the track. -->
           <div class="pointer-events-none absolute inset-y-0" :style="{ left: `${labelW}px`, width: `${range.width}px` }">
@@ -120,7 +122,7 @@
         <i class="fa-solid fa-triangle-exclamation mr-1"></i>Data strips did not load. {{ data.error.value }}
       </div>
 
-      <TimelineLegend/>
+      <TimelineLegend :mod-key="modKey"/>
     </template>
   </div>
 </template>
@@ -151,6 +153,8 @@ import { window_gaps } from '@/lib/datasets/gaps.js'
 import TimelineLegend from '@/components/Datasets/timeline/TimelineLegend.vue'
 import { useTimelineData } from '@/components/Datasets/timeline/useTimelineData.js'
 import { useAccessStore } from '@store/useAccessStore.js'
+import { useDragPan } from '@/composables/useDragPan.js'
+import { mod_key } from '@/lib/platform.js'
 import { dataset_access } from '@/lib/datasets/access.js'
 
 const ds = useDatasetsStore()
@@ -394,7 +398,16 @@ function placed (uuid) {
 const data = useTimelineData({ zoom, range, xWindow, rows: shownRows, eqDevices })
 
 /* ------------------------------------------------------------------
- * Selection: press on a device lane and drag across lanes and time.
+ * Dragging the lanes moves the view. A press that does not move clears
+ * the selection, as a click always has.
+ * ------------------------------------------------------------------ */
+
+const pan = useDragPan(frame, { onClick: () => { sel.value = null } })
+const modKey = mod_key()
+
+/* ------------------------------------------------------------------
+ * Selection: hold ⌘ (Ctrl off a Mac), press on a device lane and drag
+ * across lanes and time.
  * ------------------------------------------------------------------ */
 
 // { k0, k1 } row keys, { t0, t1 } times as dragged, `dragging`.
@@ -493,6 +506,11 @@ function onPointerDown (e) {
   if (e.target.closest?.('a, button, [data-no-drag]')) return
   const p = pointer(e)
   if (p.vx < labelW.value) return
+  if (!pan.wants_select(e)) {
+    // Touch scrolls the frame itself.
+    if (e.pointerType !== 'touch') pan.start(e)
+    return
+  }
   const i = row_at(layout.value.rows, p.y)
   const row = layout.value.rows[i]
   if (!row || row.kind !== 'device') { sel.value = null; return }

@@ -12,7 +12,7 @@
      is last on every row, so they line up in one column. A metric row also shows its
      latest value. -->
 <template>
-  <div class="sticky left-0 z-10 flex shrink-0 items-center border-r border-[#dcdcdc] bg-white px-1"
+  <div class="sticky left-0 z-10 flex shrink-0 cursor-default items-center border-r border-[#dcdcdc] bg-white px-1"
        :style="{ width: `${labelWidth}px`, height: `${ROW_H}px` }">
     <span v-for="i in row.depth" :key="i" aria-hidden="true"
           class="pointer-events-none absolute inset-y-0 z-[1] w-px"

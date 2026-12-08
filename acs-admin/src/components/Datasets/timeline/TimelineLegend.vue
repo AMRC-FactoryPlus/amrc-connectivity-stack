@@ -34,7 +34,14 @@
       <span class="size-2 rounded-full bg-slate-400"></span>Offline
     </span>
     <span>
-      <i class="fa-solid fa-hand-pointer mr-1"></i>Drag across device lanes to select devices and a window. Click a block to open it. Scroll sideways (or hold Shift and scroll) to move through time.
+      <i class="fa-solid fa-hand-pointer mr-1"></i>Drag to move through time. {{ modKey }}-drag across device lanes to select devices and a window. Click a block to open it.
     </span>
   </div>
 </template>
+
+<script setup>
+defineProps({
+  // The selection key's name: ⌘ on a Mac, Ctrl elsewhere.
+  modKey: { type: String, required: true },
+})
+</script>

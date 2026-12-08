@@ -3,7 +3,9 @@ name: Edge Agent chart
 # Renders the edge-agent chart for each case in
 # edge-helm-charts/test/edge-agent/cases and compares it with the
 # expected output, so a change that alters the pod spec of an Edge
-# Agent shows up as a diff.
+# Agent shows up as a diff. Also checks that the edge charts use the
+# content tags service setup writes into them, so an upgrade that
+# doesn't change an Edge Agent's images leaves it running.
 
 on:
   pull_request:
@@ -13,7 +15,11 @@ on:
       - 'feature/**'
     paths:
       - 'edge-helm-charts/charts/edge-agent/**'
-      - 'edge-helm-charts/test/edge-agent/**'
+      - 'edge-helm-charts/charts/edge-cluster/**'
+      - 'edge-helm-charts/charts/opcua-server/**'
+      - 'edge-helm-charts/lib/**'
+      - 'edge-helm-charts/bin/**'
+      - 'edge-helm-charts/test/**'
       - '.github/workflows/edge-agent-chart.yaml'
 
 jobs:
@@ -29,5 +35,17 @@ jobs:
         with:
           version: 'v3.17.3'
 
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
       - name: Render the chart
         run: edge-helm-charts/test/edge-agent/run.sh
+
+      - name: Check the content tag code
+        working-directory: edge-helm-charts
+        run: node --test
+
+      - name: Check content tags in the edge charts
+        run: edge-helm-charts/test/content-tags.sh

@@ -10,3 +10,5 @@ package-lock.json
 /.idea/vcs.xml
 /.idea/git_toolbox_prj.xml
 /.idea/git_toolbox_blame.xml
+/lib/git-version.js
+/lib/release.js

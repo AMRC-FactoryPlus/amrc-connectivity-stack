@@ -20,6 +20,8 @@ Edge clusters often cannot reach the internet, so Flux on each edge cluster depl
 
 The image build writes the ACS image registry, tag and pull policy into the `values.yaml` of the `edge-agent`, `edge-cluster` and `opcua-server` charts, so an edge cluster runs the images of the release whose charts are on `main`.
 
+The publish script also writes the content tags of the edge images (see `tools/content-tag.sh`) into those three charts as `content-tags.json`, which the service-setup Job passes in `CONTENT_TAGS`. A content tag names an image by its sources, so a release that doesn't change an Edge Agent or its drivers gives the same tags, Flux's upgrade renders the same pod, and the Edge Agent keeps running instead of losing data while it restarts. An image uses its content tag only if the Edge deployment's values set neither its own `tag` or `registry` nor a different `image.default` tag or registry, so a deployment pinned to another release keeps its pin. With no content tags the charts use the release tag, as before.
+
 [Edge clusters](../docs/concepts/edge-clusters.md) explains how the central cluster drives the edge, [Manage edge deployments](../docs/guides/edge/manage-edge-deployments.md) shows how to add a deployment or your own chart, and the [Edge management reference](../docs/reference/edge-management.md#helm-chart-template) lists the fields of the ConfigDB entries.
 
 ### The charts
@@ -97,13 +99,13 @@ The image build needs the `lib` directory as a named build context, so build the
 
 ## Test
 
-Only the `edge-agent` chart has tests:
-
 ```sh
 edge-helm-charts/test/edge-agent/run.sh
+edge-helm-charts/test/content-tags.sh
+(cd edge-helm-charts && npm test)
 ```
 
-The script renders the chart for each values file in `test/edge-agent/cases/` and compares the output with the matching `.out.yaml` file. For a case with an `.error` file, the script checks that rendering fails with that message. `.github/workflows/edge-agent-chart.yaml` runs the script on pull requests that change the chart. `npm test` in this directory is a placeholder that fails.
+`test/edge-agent/run.sh` renders the `edge-agent` chart for each values file in `test/edge-agent/cases/` and compares the output with the matching `.out.yaml` file. For a case with an `.error` file, the script checks that rendering fails with that message. `test/content-tags.sh` stamps the charts as the image build does, writes content tags with `lib/content-tags.js`, and checks that two releases with the same content tags render the same Edge Agent, edge cluster and OPC UA server pods. `npm test` runs the unit tests of `lib/content-tags.js`. `.github/workflows/edge-agent-chart.yaml` runs all three on pull requests that change the charts or the publish code.
 
 ## Related
 

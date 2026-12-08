@@ -28,6 +28,8 @@ ARG revision=unknown
 ARG tag=latest
 RUN sh -ex <<'SHELL'
     echo "export const GIT_VERSION=\"$revision\";" > ./lib/git-version.js
+    printf 'export const REGISTRY = "%s";\nexport const TAG = "%s";\n' \
+        "$registry" "$tag" > ./lib/release.js
 
     sed -i -e"s!%%TAG%%!${tag}!g" \
         -e"s!%%REGISTRY%%!${registry}!g" \

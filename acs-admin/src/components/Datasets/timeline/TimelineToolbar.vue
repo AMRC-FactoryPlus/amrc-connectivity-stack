@@ -50,7 +50,7 @@
         </TabsList>
       </Tabs>
     </div>
-    <div v-if="$slots.actions" class="flex flex-wrap items-center gap-2">
+    <div v-if="$slots.actions" class="ml-auto flex flex-wrap items-center gap-2">
       <slot name="actions"/>
     </div>
   </div>

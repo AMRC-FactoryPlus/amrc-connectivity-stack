@@ -107,10 +107,12 @@
 
         <!-- Rows. The frame's empty space below them keeps the names
              column's rule, the ticks and now. -->
-        <div ref="rowsEl" class="relative" :style="{ height: `${rows.length * ROW_H}px`, width: `${fullWidth}px` }"
+        <div ref="rowsEl" class="relative" :class="pan.cursor.value"
+             :style="{ height: `${rows.length * ROW_H}px`, width: `${fullWidth}px` }"
              @pointerdown="onSelectDown">
-          <!-- A drag across the lanes: the rows' devices over that time,
-               to make a dataset of. -->
+          <!-- A drag across the lanes moves the view. A ⌘-drag (Ctrl-drag
+               off a Mac) selects the rows' devices over that time, to
+               make a dataset of. -->
           <div v-if="selection" class="pointer-events-none absolute z-[7] rounded border-2 border-dashed border-slate-900 bg-slate-900/[.06]"
                :style="{ top: `${selection.first * ROW_H}px`, height: `${(selection.last - selection.first + 1) * ROW_H}px`, left: `${labelW + selX.left}px`, width: `${Math.max(2, selX.right - selX.left)}px` }"></div>
           <div v-if="selection && sel.dragging && selX.right > selX.left" class="pointer-events-none absolute z-[8] whitespace-nowrap rounded bg-slate-900 px-2 py-1 text-xs text-white shadow"
@@ -291,6 +293,7 @@ import TreeIcon from '@/components/Datasets/tree/TreeIcon.vue'
 import PinnedSheet from '@/components/Datasets/tree/PinnedSheet.vue'
 import { useTreeLatest } from '@/components/Datasets/tree/useTreeLatest.js'
 import I3xAccessButton from '@/components/Access/I3xAccessButton.vue'
+import { useDragPan } from '@/composables/useDragPan.js'
 
 const ds = useDatasetsStore()
 const isa95 = useISA95Store()
@@ -1073,8 +1076,16 @@ function onKey (e) {
 }
 
 /* ------------------------------------------------------------------
- * Selection: press on a lane and drag across rows and time, as on the
- * Datasets view, to make a dataset of the rows' devices.
+ * Dragging a lane moves the view. A press that does not move clears the
+ * selection, as a click always has.
+ * ------------------------------------------------------------------ */
+
+const pan = useDragPan(frame, { onClick: () => { sel.value = null } })
+
+/* ------------------------------------------------------------------
+ * Selection: hold ⌘ (Ctrl off a Mac), press on a lane and drag across
+ * rows and time, as on the Timeline view, to make a dataset of the
+ * rows' devices.
  * ------------------------------------------------------------------ */
 
 // { i0, i1 } row indexes, { t0, t1 } times as dragged, `dragging`.
@@ -1119,6 +1130,11 @@ function onSelectDown (e) {
   const p = selPoint(e)
   // The names column is sticky over the lanes.
   if (p.vx < labelW.value || p.x < 0) return
+  if (!pan.wants_select(e)) {
+    // Touch scrolls the frame itself.
+    if (e.pointerType !== 'touch') pan.start(e)
+    return
+  }
   e.preventDefault()
   const i = rowAt(p.y)
   const t = t_of(p.x, range.value)

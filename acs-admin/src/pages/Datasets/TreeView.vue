@@ -320,9 +320,16 @@ function fit () {
     pad += parseFloat(getComputedStyle(p).paddingBottom) || 0
     if (p === sp) break
   }
-  fitH.value = Math.max(320, Math.floor(sp.clientHeight - top - pad))
+  // The Admin's main column is as tall as its content up to a max-height,
+  // so its height now is this frame's own last height. Measure against
+  // the max-height instead, or the frame could shrink but never grow.
+  const most = parseFloat(getComputedStyle(sp).maxHeight)
+  const room = Number.isFinite(most) ? Math.max(most, sp.clientHeight) : sp.clientHeight
+  fitH.value = Math.max(320, Math.floor(room - top - pad))
 }
 useResizeObserver(() => scrollParent(rootEl.value), fit)
+// A taller window does not resize a column sized by its content.
+useEventListener(window, 'resize', fit)
 watch(() => layout.fullscreen, () => nextTick(fit))
 onMounted(fit)
 const canGive = computed(() => can_give_i3x(access.check))

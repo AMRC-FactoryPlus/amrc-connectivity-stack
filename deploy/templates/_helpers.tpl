@@ -37,13 +37,26 @@ Create chart name and version as used by the chart label.
 
 {{/*
 Define the image for a container.
+
+The tag is the first of: the image's own tag, acs.defaultTag, the
+image's content tag, and the chart version. A released chart lists
+content tags by repository in content-tags.yaml (see
+tools/content-tag.sh), so an upgrade that doesn't change such an image
+doesn't restart its pods. They are kept out of the values so that
+`--reuse-values` or a copy of the chart's values can't carry an old
+one forward. acs.contentTags=false turns them off.
 */}}
 {{- define "amrc-connectivity-stack.image-name" -}}
 {{- $top := index . 0 }}
 {{- $context := index . 1 }}
+{{- $contentTag := "" }}
+{{- if $top.Values.acs.contentTags }}
+{{- $contentTag = get ($top.Files.Get "content-tags.yaml" | fromYaml) $context.image.repository }}
+{{- end }}
 {{- $tag := coalesce 
         $context.image.tag 
         $top.Values.acs.defaultTag 
+        $contentTag
         (printf "v%s" $top.Chart.Version) }}
 {{- $registry := coalesce $context.image.registry $top.Values.acs.defaultRegistry }}
 {{- $registry }}/{{ $context.image.repository }}:{{ $tag }}

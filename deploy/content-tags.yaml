@@ -1,0 +1,4 @@
+# Content tags, by image repository, such as `acs-mqtt: src-7a979a5a3178`.
+# The release build fills this in from tools/content-tag.sh, and the
+# chart uses a tag from here for an image that has no `tag` of its own
+# when acs.defaultTag is unset. Keep it empty in the source tree.

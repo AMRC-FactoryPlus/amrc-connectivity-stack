@@ -5,6 +5,10 @@ name: ACS chart values
 # a protocol on the built-in drivers with `<PROTO>: hold`, which only
 # works if Helm passes it through; a null does not survive Helm 4.0.
 # Run on Helm 3 and 4, because they merge values differently.
+#
+# Also checks content tags: that tools/content-tag.sh changes an image's
+# tag exactly when its sources change, and that a chart with the same
+# content tags renders the same broker and KDC pods at any version.
 
 on:
   pull_request:
@@ -15,6 +19,8 @@ on:
     paths:
       - 'deploy/**'
       - 'acs-service-setup/lib/split-drivers.js'
+      - 'tools/content-tag.sh'
+      - 'tools/content-tag-test.sh'
       - '.github/workflows/acs-chart-values.yaml'
 
 jobs:
@@ -35,3 +41,9 @@ jobs:
 
       - name: Check what service-setup receives
         run: deploy/test/split-drivers-values.sh
+
+      - name: Check content tags in the chart
+        run: deploy/test/content-tags.sh
+
+      - name: Check the content tag script
+        run: tools/content-tag-test.sh

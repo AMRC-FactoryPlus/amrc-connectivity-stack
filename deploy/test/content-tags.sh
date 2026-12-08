@@ -1,0 +1,118 @@
+#!/bin/sh
+# ACS chart
+# Check that content tags keep the broker and KDC running over an upgrade
+# Copyright 2026 University of Sheffield
+#
+# A released chart lists content tags for the broker, the KDC and
+# their helpers in content-tags.yaml (see tools/content-tag.sh). An
+# upgrade to a chart with a new version but the same content tags must
+# render the same pod specs
+# for the broker and the KDC, or Kubernetes restarts them and clients
+# lose their connections. This also checks the tag precedence, and that
+# the broker rolls with a surge behind a readiness probe.
+#
+# The chart is rendered without its subcharts, which these templates
+# don't use, so no chart repository is needed.
+
+set -eu
+
+here=$(cd "$(dirname "$0")" && pwd)
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+cp -R "$here/.." "$tmp/chart"
+rm -rf "$tmp/chart/charts" "$tmp/chart/Chart.lock" "$tmp/chart/test"
+# Drop the dependencies block, which runs from its key to the next
+# top-level key or the end of the file.
+awk '/^dependencies:/ { skip = 1; next } skip && /^[^ #-]/ { skip = 0 } !skip' \
+    "$tmp/chart/Chart.yaml" > "$tmp/Chart.yaml"
+mv "$tmp/Chart.yaml" "$tmp/chart/Chart.yaml"
+
+# The chart as the release build stamps it, and as it is in git.
+cp "$tmp/chart/content-tags.yaml" "$tmp/unstamped.yaml"
+cp "$tmp/unstamped.yaml" "$tmp/stamped.yaml"
+cat >> "$tmp/stamped.yaml" <<'TAGS'
+acs-mqtt: src-aaaaaaaaaaaa
+acs-identity: src-bbbbbbbbbbbb
+acs-krb-keys-operator: src-cccccccccccc
+acs-krb-utils: src-dddddddddddd
+TAGS
+stamped () { cp "$tmp/stamped.yaml" "$tmp/chart/content-tags.yaml"; }
+unstamped () { cp "$tmp/unstamped.yaml" "$tmp/chart/content-tags.yaml"; }
+
+# The pod templates of the broker, the KDC and the KerberosKey
+# operator, from a chart packaged at the given version. helm package
+# sets the app version to the release version too.
+pods () {
+    version="$1"; shift
+    sed -i.bak -e "s/^version: .*/version: $version/" \
+        -e "s/^appVersion: .*/appVersion: \"$version\"/" "$tmp/chart/Chart.yaml"
+    helm template acs "$tmp/chart" -n factory-plus \
+        --set acs.baseUrl=example.com \
+        --show-only templates/mqtt/mqtt.yaml \
+        --show-only templates/identity/kdc.yaml \
+        --show-only templates/identity/krb-keys-operator.yaml \
+        "$@" \
+        | awk '/^kind: (Deployment|StatefulSet)/ { pod = 1 } /^---/ { pod = 0 } pod'
+}
+
+failed=0
+ok () { echo "ok $1"; }
+fail () { echo "FAIL $1"; failed=1; }
+expect () {
+    case "$2" in
+        *"$3"*) ok "$1" ;;
+        *) fail "$1: no $3"; echo "$2" | sed 's/^/  /' | head -40 ;;
+    esac
+}
+reject () {
+    case "$2" in
+        *"$3"*) fail "$1: found $3" ;;
+        *) ok "$1" ;;
+    esac
+}
+
+stamped
+old=$(pods 7.1.0)
+new=$(pods 7.2.0)
+if [ "$old" = "$new" ]
+then
+    ok "same content tags render the same pods across chart versions"
+else
+    fail "pods differ across chart versions with the same content tags"
+    echo "$old" > "$tmp/old"; echo "$new" > "$tmp/new"
+    diff -u "$tmp/old" "$tmp/new" | sed 's/^/  /'
+fi
+
+expect "broker uses its content tag" "$new" 'acs-mqtt:src-aaaaaaaaaaaa"'
+expect "KDC uses its content tag" "$new" 'acs-identity:src-bbbbbbbbbbbb"'
+expect "operator uses its content tag" "$new" 'acs-krb-keys-operator:src-cccccccccccc"'
+expect "wait-for-kdc uses its content tag" "$new" 'acs-krb-utils:src-dddddddddddd"'
+
+off=$(pods 7.2.0 --set acs.contentTags=false)
+expect "acs.contentTags=false uses the chart version" "$off" 'acs-mqtt:v7.2.0"'
+reject "acs.contentTags=false leaves no content tag" "$off" 'src-'
+
+reused=$(pods 7.2.0 --set mqtt.image.contentTag=src-000000000000)
+reject "a contentTag in the values is ignored" "$reused" 'src-000000000000'
+
+site=$(pods 7.2.0 --set acs.defaultTag=v9.9.9)
+expect "acs.defaultTag beats the content tag" "$site" 'acs-mqtt:v9.9.9"'
+reject "acs.defaultTag leaves no content tag" "$site" 'src-'
+
+own=$(pods 7.2.0 --set mqtt.image.tag=v1.2.3)
+expect "the image's own tag beats everything" "$own" 'acs-mqtt:v1.2.3"'
+
+unstamped
+plain=$(pods 7.2.0)
+expect "an unstamped chart uses the chart version" "$plain" 'acs-mqtt:v7.2.0"'
+reject "an unstamped chart has no content tag" "$plain" 'src-'
+
+broker=$(helm template acs "$tmp/chart" -n factory-plus \
+    --set acs.baseUrl=example.com --show-only templates/mqtt/mqtt.yaml)
+expect "broker surges a new pod" "$broker" 'maxSurge: 1'
+expect "broker keeps the old pod until the new one is ready" "$broker" 'maxUnavailable: 0'
+expect "broker has a readiness probe on 1883" \
+    "$(echo "$broker" | sed -n '/readinessProbe:/,/periodSeconds/p')" 'port: 1883'
+
+exit $failed

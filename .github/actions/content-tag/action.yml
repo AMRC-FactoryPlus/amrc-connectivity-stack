@@ -1,0 +1,51 @@
+name: 'Content tag'
+description: 'Give an ACS image its content tag, if it has one and the tag does not exist yet'
+# A content tag names an image by its sources and base image digests
+# (see tools/content-tag.sh). The release chart points the broker, the
+# KDC and their helpers at these tags, so an upgrade that doesn't change
+# them doesn't restart those pods. The tag is only ever added once: if
+# it exists, an earlier release built the same sources and the chart
+# keeps using that image. Run this after the version tag is pushed.
+inputs:
+  service-name:
+    description: 'The name of the service (e.g. acs-mqtt)'
+    required: true
+  version:
+    description: 'The version tag that was just pushed'
+    required: true
+runs:
+  using: "composite"
+  steps:
+    - name: Add content tag
+      shell: bash
+      env:
+        SERVICE: ${{ inputs.service-name }}
+        VERSION: ${{ inputs.version }}
+      run: |
+        tag="$(tools/content-tag.sh "$SERVICE")" || {
+          echo "::warning::cannot work out the $SERVICE content tag"
+          exit 0
+        }
+        if [ -z "$tag" ]
+        then
+          echo "$SERVICE has no content tag"
+          exit 0
+        fi
+        image="ghcr.io/amrc-factoryplus/$SERVICE"
+        # Add the tag only when the registry says it doesn't exist. Any
+        # other error might hide an existing tag, and moving one breaks
+        # the rule that a content tag always names the same image.
+        if err="$(docker buildx imagetools inspect "$image:$tag" 2>&1 >/dev/null)"
+        then
+          echo "$image:$tag exists already; keeping it"
+          exit 0
+        fi
+        case "$err" in
+          *"not found"*|*"NOT_FOUND"*|*"MANIFEST_UNKNOWN"*) ;;
+          *)
+            echo "::warning::cannot check $image:$tag, so not adding it: $err"
+            exit 0 ;;
+        esac
+        echo "Tagging $image:$VERSION as $tag"
+        docker buildx imagetools create -t "$image:$tag" "$image:$VERSION" \
+          || echo "::warning::cannot add $image:$tag; $SERVICE stays on the version tag"

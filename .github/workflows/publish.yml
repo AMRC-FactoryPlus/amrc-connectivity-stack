@@ -393,6 +393,12 @@ jobs:
             base_version=${{ env.BASE_JS_VERSION }}
           build-contexts: |
             lib=./lib
+      - uses: ./.github/actions/content-tag
+        # A content tag only saves a restart; never fail a build for it.
+        continue-on-error: true
+        with:
+          service-name: ${{ steps.prepare.outputs.service-name }}
+          version: ${{ steps.prepare.outputs.version }}
       - uses: ./.github/actions/cleanup
         id: cleanup
         with:
@@ -605,6 +611,12 @@ jobs:
             ghcr.io/amrc-factoryplus/${{ steps.prepare.outputs.service-name }}:${{ steps.prepare.outputs.version }}-arm64
           digest=$(docker buildx imagetools inspect ghcr.io/amrc-factoryplus/${{ steps.prepare.outputs.service-name }}:${{ steps.prepare.outputs.version }} --format '{{json .Manifest.Digest}}' | tr -d '"')
           echo "digest=${digest}" >> $GITHUB_OUTPUT
+      - uses: ./.github/actions/content-tag
+        # A content tag only saves a restart; never fail a build for it.
+        continue-on-error: true
+        with:
+          service-name: ${{ steps.prepare.outputs.service-name }}
+          version: ${{ steps.prepare.outputs.version }}
       - uses: ./.github/actions/cleanup
         id: cleanup
         with:
@@ -752,6 +764,12 @@ jobs:
             mvn_output=${{ env.mvn_output }}
           cache-from: type=registry,ref=ghcr.io/amrc-factoryplus/${{ steps.prepare.outputs.service-name }}:buildcache
           cache-to: type=registry,ref=ghcr.io/amrc-factoryplus/${{ steps.prepare.outputs.service-name }}:buildcache,mode=max,ignore-error=true
+      - uses: ./.github/actions/content-tag
+        # A content tag only saves a restart; never fail a build for it.
+        continue-on-error: true
+        with:
+          service-name: ${{ steps.prepare.outputs.service-name }}
+          version: ${{ steps.prepare.outputs.version }}
       - uses: ./.github/actions/cleanup
         id: cleanup
         with:
@@ -827,6 +845,29 @@ jobs:
           done
           echo "docker login failed after 5 attempts" >&2
           exit 1
+      - name: Set content tags
+        # Point the broker, the KDC and their helpers at their content
+        # tags (see tools/content-tag.sh), so an upgrade that doesn't
+        # change them doesn't restart them. The build jobs added the
+        # tags. If one is missing or can't be worked out, leave that
+        # image on the version tag: a restart is better than a chart
+        # naming an image that doesn't exist, or no chart at all.
+        run: |
+          tools/content-tag.sh --images | while read -r service dirs
+          do
+            if ! tag="$(tools/content-tag.sh "$service")" || [ -z "$tag" ]
+            then
+              echo "::warning::cannot work out the $service content tag; it stays on the version tag"
+              continue
+            fi
+            image="ghcr.io/amrc-factoryplus/$service:$tag"
+            if docker buildx imagetools inspect "$image" >/dev/null 2>&1
+            then
+              echo "$service: $tag" | tee -a deploy/content-tags.yaml
+            else
+              echo "::warning::$image does not exist; $service stays on the version tag"
+            fi
+          done
       - name: Package Helm chart
         run: |
           TAG="${{ github.event.release.tag_name }}"

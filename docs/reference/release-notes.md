@@ -53,6 +53,10 @@ Some entries for v6.12.0 to v6.18.0 were updated after their release, to use lat
 
 These changes are on the `dev` branch and are not in a release yet.
 
+### The MQTT broker stays up on upgrades where Auth lists a principal with no ACL
+
+Since v7.18.0 an upgrade restarts the MQTT broker only when the permissions it gives its clients have changed. Service setup checks this by reading every principal's ACL from Auth. On an install where Auth lists a principal it holds no ACL for, that read failed, so service setup restarted the broker on every upgrade, and every MQTT client lost about a minute of data while they all reconnected. Service setup now counts such a principal as having an empty ACL, because the broker can give it no topics. The first upgrade to this release still restarts the broker once, to store the fingerprint.
+
 ### The Data Explorer lists datasets again, and finds the datasets of a device
 
 The Data Explorer has three views. **Hierarchy** is unchanged. **Datasets** is a table of every dataset again, with its search box, kind tabs, **Me** filter, **Compare**, **Save as process**, **Save as part** and **Download**. The timeline of equipment and runs moves to a new **Timeline** view.

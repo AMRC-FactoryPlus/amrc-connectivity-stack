@@ -104,6 +104,10 @@ function fake_ss (opts = {}) {
                 fetch_auth_acl: async (type, p) => {
                     calls.push(["acl", type, p]);
                     if (opts.fail) throw new Error("Auth down");
+                    if (opts.missing == p)
+                        throw Object.assign(
+                            new Error(`Failed to read ACL for ${p}`),
+                            { status: 404 });
                     return acls().get(p);
                 },
             },
@@ -144,4 +148,20 @@ test("a failure writes no file, so the broker is restarted", async () => {
         await write_mqtt_acl_fingerprint(ss, file);
         await assert.rejects(fs.access(file));
     }
+});
+
+test("a principal Auth holds no ACL for counts as an empty ACL", async () => {
+    /* Node2's ACL is already empty, so a 404 for it changes nothing. */
+    const { ss } = fake_ss({ missing: Node2 });
+    assert.equal(await mqtt_acl_fingerprint(ss),
+        acl_fingerprint(templates(), acls()));
+});
+
+test("any other Auth error still writes no file", async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "mqtt-acl-"));
+    const file = path.join(dir, "fp");
+    const { ss } = fake_ss({ fail: true, missing: Node2 });
+
+    await write_mqtt_acl_fingerprint(ss, file);
+    await assert.rejects(fs.access(file));
 });

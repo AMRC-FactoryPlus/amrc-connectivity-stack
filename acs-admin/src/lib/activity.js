@@ -211,3 +211,17 @@ export function ago (ms) {
 export function clock (t) {
   return new Date(t).toLocaleTimeString('en-GB', { hour12: false })
 }
+
+/* The table view's tables side by side. A table narrower than
+ * TABLE_MIN_WIDTH has no room to be one of several, and one narrower
+ * than SPARK_WIDTH drops its sparkline. In pixels. */
+export const TABLE_MIN_WIDTH = 600
+export const SPARK_WIDTH = 820
+export const TABLE_GAP = 16
+const TABLE_MAX = 3
+
+/** How many tables fit side by side in a box this wide, from 1 to 3. */
+export function table_columns (width) {
+  const n = Math.floor((width + TABLE_GAP) / (TABLE_MIN_WIDTH + TABLE_GAP))
+  return Math.max(1, Math.min(TABLE_MAX, n))
+}

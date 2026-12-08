@@ -11,6 +11,7 @@ import { describe, it, expect } from 'vitest'
 import {
   KEEP_MS, MAX_TIMES, RATE_WINDOW_MS, SERIES_STEPS, STALE_MS, Status,
   ago, buckets, compact, new_stats, nice_max, prune, rate, rate_series, record, seen_at, status_of,
+  table_columns,
 } from '../src/lib/activity.js'
 
 const T = 1_800_000_000_000
@@ -177,5 +178,15 @@ describe('ago', () => {
     expect(ago(12 * S)).toBe('12s ago')
     expect(ago(4 * 60 * S)).toBe('4m ago')
     expect(ago(3 * 60 * 60 * S)).toBe('3h ago')
+  })
+})
+
+describe('table_columns', () => {
+  it('keeps one table until two fit, and stops at three', () => {
+    expect(table_columns(0)).toBe(1)
+    expect(table_columns(1215)).toBe(1)
+    expect(table_columns(1216)).toBe(2)
+    expect(table_columns(1832)).toBe(3)
+    expect(table_columns(4000)).toBe(3)
   })
 })

@@ -6,8 +6,9 @@
      draws a tree row (TreeNode.tsx and index.css there): indent guides,
      chevron, an icon for the ISA-95 level, device, component or metric,
      name and count pill, 28 px high.
-     Hovering shows Manage access (levels and devices) and Copy element
-     ID left of the value or count. The pin checkbox is last on every
+     Hovering shows Manage access (levels and devices), Datasets
+     (devices: the Datasets view filtered to the datasets that include
+     the device), View and Copy element ID left of the value or count. The pin checkbox is last on every
      row, so they line up in one column. A metric row also shows its
      latest value. -->
 <template>
@@ -50,6 +51,13 @@
                 @click.stop="emit('access', row)">
           <TreeIcon name="shield" :size="13"/>
         </button>
+        <RouterLink v-if="row.kind === 'device'" data-no-drag
+                    :to="{ path: '/data-explorer/datasets', query: { device: row.device } }"
+                    class="hidden size-5 shrink-0 place-items-center rounded text-[#6b7280] hover:bg-[rgba(51,51,51,0.08)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3b82f6] group-hover:grid"
+                    :title="`Datasets that include ${row.name}`" :aria-label="`Datasets that include ${row.name}`"
+                    @click.stop>
+          <TreeIcon name="database" :size="13"/>
+        </RouterLink>
         <button v-if="viewable" type="button" data-no-drag
                 class="hidden size-5 shrink-0 place-items-center rounded text-[#6b7280] hover:bg-[rgba(51,51,51,0.08)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3b82f6] group-hover:grid"
                 :title="viewTitle" :aria-label="viewLabel"
@@ -88,6 +96,7 @@
 
 <script setup>
 import { computed } from 'vue'
+import { RouterLink } from 'vue-router'
 import { ROW_H, INDENT, GUIDE_X, row_icon, level_name } from '@/lib/datasets/tree.js'
 import TreeIcon from './TreeIcon.vue'
 

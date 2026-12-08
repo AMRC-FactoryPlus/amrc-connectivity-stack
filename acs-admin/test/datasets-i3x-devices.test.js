@@ -12,7 +12,10 @@ import { describe, it, expect } from 'vitest'
 
 import {
   devices_from_tree, device_tree, tree_rows, nest_rows, merge_device_index, path_label, NO_PATH,
+  has_origin_map, needs_device_objects, origin_map_from_i3x, with_device_objects,
 } from '../src/lib/datasets/i3x-devices.js'
+import { object_children } from '../src/lib/datasets/tree.js'
+import { i3x_id, i3x_leaf_id } from '../src/lib/datasets/series.js'
 
 const DEV1 = 'aaaaaaaa-0000-4000-8000-000000000001'
 const DEV2 = 'aaaaaaaa-0000-4000-8000-000000000002'
@@ -207,5 +210,115 @@ describe('merge_device_index', () => {
   it('leaves the metric list unknown for a device only i3X shows', () => {
     const out = merge_device_index([{ uuid: DEV3, name: 'Chiller', path: ['Works'] }], [], {})
     expect(out[0].metrics).toBeNull()
+  })
+})
+
+/* A device the person may see in i3X but whose ConfigDB entry they
+ * cannot read: its origin map comes back from i3X and Data Access. */
+describe('origin maps rebuilt from i3X', () => {
+  const INST = 'bbbbbbbb-0000-4000-8000-000000000001'
+  // One component with its own Instance_UUID, one plain folder, and a
+  // metric that is not recorded.
+  const ORIGIN = {
+    Schema_UUID: 'cccccccc-0000-4000-8000-000000000001',
+    Instance_UUID: DEV1,
+    Spindle: {
+      Schema_UUID: 'cccccccc-0000-4000-8000-000000000002',
+      Instance_UUID: INST,
+      Speed: { Sparkplug_Type: 'Double', Eng_Unit: 'rpm', Record_To_Historian: true, Address: 'ns=2;s=Speed' },
+      Running: { Sparkplug_Type: 'Boolean', Record_To_Historian: true },
+    },
+    Status: {
+      Mode: { Sparkplug_Type: 'String', Record_To_Historian: true, Documentation: 'Machine mode' },
+      Debug: { Sparkplug_Type: 'UInt32', Record_To_Historian: false },
+    },
+  }
+
+  /* What i3X lists under the device: each object and metric, with the
+   * IDs i3X gives them from the origin map. */
+  function i3x_objects (node, parent) {
+    const out = []
+    for (const [key, value] of Object.entries(node)) {
+      if (value == null || typeof value !== 'object') continue
+      const id = i3x_id(value, parent, key)
+      const typed = typeof value.Sparkplug_Type === 'string'
+      out.push({ elementId: id, displayName: key, parentId: parent, isComposition: !typed })
+      if (!typed) out.push(...i3x_objects(value, id))
+    }
+    return out
+  }
+  const OBJECTS = i3x_objects(ORIGIN, DEV1)
+  // What Data Access lists: the recorded metrics only.
+  const METRICS = [
+    { instance: INST, metric: 'Speed', path: 'Spindle/Speed', type: 'Double', unit: 'rpm' },
+    { instance: INST, metric: 'Running', path: 'Spindle/Running', type: 'Boolean' },
+    { instance: DEV1, metric: 'Status/Mode', path: 'Status/Mode', type: 'String', documentation: 'Machine mode' },
+  ]
+  const shape = kids => kids.map(k => ({
+    id: k.id, kind: k.kind, name: k.name, path: k.path,
+    ...(k.kind === 'metric' ? { type: k.type, unit: k.unit, recorded: k.recorded } : { children: shape(k.children) }),
+  }))
+
+  it('gives the tree the same objects, IDs and types as the ConfigDB origin map', () => {
+    const rebuilt = origin_map_from_i3x(DEV1, OBJECTS, METRICS)
+    const want = shape(object_children(ORIGIN, DEV1))
+    // Data Access does not list the unrecorded metric, so its type is unknown.
+    want[1].children[1].type = ''
+    expect(shape(object_children(rebuilt, DEV1))).toEqual(want)
+    expect(i3x_leaf_id(rebuilt, DEV1, 'Spindle/Speed')).toBe(i3x_leaf_id(ORIGIN, DEV1, 'Spindle/Speed'))
+    expect(i3x_leaf_id(rebuilt, DEV1, 'Status/Mode')).toBe(i3x_leaf_id(ORIGIN, DEV1, 'Status/Mode'))
+  })
+
+  it('keeps no connection details', () => {
+    const rebuilt = origin_map_from_i3x(DEV1, OBJECTS, METRICS)
+    expect(rebuilt.Spindle.Speed).toEqual({
+      Instance_UUID: i3x_leaf_id(ORIGIN, DEV1, 'Spindle/Speed'), Sparkplug_Type: 'Double', Record_To_Historian: true, Eng_Unit: 'rpm',
+    })
+  })
+
+  it('lists every metric as not recorded when Data Access gives no types', () => {
+    const kids = object_children(origin_map_from_i3x(DEV1, OBJECTS, []), DEV1)
+    expect(kids.flatMap(k => k.children).every(m => m.recorded === false)).toBe(true)
+  })
+
+  it('drops components with nothing under them, and objects that loop', () => {
+    const objects = [
+      { elementId: 'empty', displayName: 'Empty', parentId: DEV1, isComposition: true },
+      { elementId: 'loop', displayName: 'Loop', parentId: DEV1, isComposition: true },
+      { elementId: DEV1, displayName: 'Back', parentId: 'loop', isComposition: true },
+    ]
+    expect(origin_map_from_i3x(DEV1, objects, [])).toEqual({})
+  })
+
+  it('keeps a metric named like a metadata key, as i3X lists it', () => {
+    const objects = [
+      { elementId: 'sensor', displayName: 'Sensor', parentId: DEV1, isComposition: true },
+      { elementId: 'value', displayName: 'Value', parentId: 'sensor', isComposition: false },
+    ]
+    const rebuilt = origin_map_from_i3x(DEV1, objects, [{ path: 'Sensor/Value', type: 'FloatLE', unit: 'mm' }])
+    expect(with_device_objects([{ uuid: DEV1, in_i3x: true, originMap: null }], { [DEV1]: rebuilt })[0].metrics)
+      .toEqual([{ path: 'Sensor/Value', name: 'Value', type: 'FloatLE', unit: 'mm' }])
+  })
+
+  it('needs objects only for an i3X device with no readable origin map', () => {
+    expect(needs_device_objects({ in_i3x: true, originMap: null })).toBe(true)
+    expect(needs_device_objects({ in_i3x: true, originMap: {} })).toBe(true)
+    expect(needs_device_objects({ in_i3x: true, originMap: { Instance_UUID: DEV1 } })).toBe(true)
+    expect(needs_device_objects({ in_i3x: true, originMap: ORIGIN })).toBe(false)
+    expect(needs_device_objects({ in_i3x: false, originMap: null })).toBe(false)
+    expect(has_origin_map(ORIGIN)).toBe(true)
+  })
+
+  it('fills in the device index without replacing a ConfigDB origin map', () => {
+    const rebuilt = origin_map_from_i3x(DEV1, OBJECTS, METRICS)
+    const devices = merge_device_index(
+      [{ uuid: DEV1, name: 'Lathe', path: ['Works'] }, { uuid: DEV2, name: 'Meter', path: ['Works'] }],
+      [{ uuid: DEV2, name: 'Meter', originMap: ORIGIN }], {})
+    const out = with_device_objects(devices, { [DEV1]: rebuilt, [DEV2]: {} })
+    const by = Object.fromEntries(out.map(d => [d.uuid, d]))
+    expect(by[DEV1].originMap).toBe(rebuilt)
+    expect(by[DEV1].metrics.map(m => m.path)).toEqual(['Spindle/Speed', 'Spindle/Running', 'Status/Mode'])
+    expect(by[DEV2].originMap).toBe(ORIGIN)
+    expect(with_device_objects(devices, {})).toBe(devices)
   })
 })

@@ -8,8 +8,8 @@
      name and count pill, 28 px high.
      Hovering shows Manage access (levels and devices), Datasets
      (devices: the Datasets view filtered to the datasets that include
-     the device), View and Copy element ID left of the value or count. The pin checkbox is last on every
-     row, so they line up in one column. A metric row also shows its
+     the device) and View left of the value or count. The pin checkbox
+     is last on every row, so they line up in one column. A metric row also shows its
      latest value. -->
 <template>
   <div class="sticky left-0 z-10 flex shrink-0 items-center border-r border-[#dcdcdc] bg-white px-1"
@@ -64,12 +64,6 @@
                 @click.stop="emit('view', row)">
           <TreeIcon name="eye" :size="13"/>
         </button>
-        <button v-if="copyable" type="button" data-no-drag
-                class="hidden size-5 shrink-0 place-items-center rounded text-[#6b7280] hover:bg-[rgba(51,51,51,0.08)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3b82f6] group-hover:grid"
-                title="Copy element ID" :aria-label="`Copy the element ID of ${row.name}`"
-                @click.stop="emit('copy', row)">
-          <TreeIcon name="copy" :size="13"/>
-        </button>
       </template>
       <span v-if="row.kind === 'metric'" class="min-w-[92px] max-w-[60%] shrink-0 truncate text-right text-[13px] tabular-nums"
             :class="selected ? 'text-[#3b82f6]' : 'text-[#333]'" :title="latest ? `Latest: ${latest}${unit ? ` ${unit}` : ''}` : undefined">
@@ -116,14 +110,12 @@ const props = defineProps({
   access: { type: Boolean, default: false },
   // Offer View on hover: open the Data view on this row's metrics.
   viewable: { type: Boolean, default: false },
-  // Offer Copy element ID on hover (rows with a real i3X elementId).
-  copyable: { type: Boolean, default: true },
   latest: { type: String, default: '' },
   unit: { type: String, default: '' },
   // Held in the sticky header: no hover actions.
   held: { type: Boolean, default: false },
 })
-const emit = defineEmits(['activate', 'pin', 'access', 'copy', 'more', 'view'])
+const emit = defineEmits(['activate', 'pin', 'access', 'more', 'view'])
 
 const component = computed(() => props.row.kind === 'component')
 const iconColour = computed(() => component.value ? '#6d28d9' : props.row.kind === 'metric' ? '#8b5cf6' : '#64748b')

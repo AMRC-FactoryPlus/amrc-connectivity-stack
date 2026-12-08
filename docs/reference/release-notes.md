@@ -10,6 +10,7 @@ Some entries for v6.12.0 to v6.18.0 were updated after their release, to use lat
 
 | Version | Released |
 |---|---|
+| [v7.16.0](#v7160) | 8 December 2026 |
 | [v7.13.0](#v7130) | 3 December 2026 |
 | [v7.12.0](#v7120) | 2 December 2026 |
 | [v7.7.0](#v770) | 25 November 2026 |
@@ -53,6 +54,8 @@ Some entries for v6.12.0 to v6.18.0 were updated after their release, to use lat
 
 These changes are on the `dev` branch and are not in a release yet.
 
+## v7.16.0
+
 ### The Data Explorer lists datasets again, and finds the datasets of a device
 
 The Data Explorer has three views. **Hierarchy** is unchanged. **Datasets** is a table of every dataset again, with its search box, kind tabs, **Me** filter, **Compare**, **Save as process**, **Save as part** and **Download**. The timeline of equipment and runs moves to a new **Timeline** view.
@@ -61,6 +64,9 @@ The Data Explorer has three views. **Hierarchy** is unchanged. **Datasets** is a
 - In the **Hierarchy** view, hovering over a device shows a **Datasets that include** button beside **Manage access**, which opens the **Datasets** view with that device chosen.
 - The **Timeline** view no longer lists devices that are in no equipment under an **Other devices** heading. Those devices are in the **Hierarchy** view, under their ISA-95 place. Before, a device that was in some equipment showed only under that equipment, so its ISA-95 place could seem to be missing.
 - A dataset of some of a device's metrics now counts that device on the timeline's **Ongoing** band, which said **0 devices** before.
+- The Data view sheet that a row's eye button or ⌘K opens has the row's **Manage access** and **Datasets that include** buttons beside its name, because ⌘K opens a device without showing its row in the tree.
+- Rows in the **Hierarchy** view no longer have a **Copy element ID** button. A metric's page still has one.
+- The **Hierarchy** view now grows to fill the window when the window gets taller. Before, it kept the height of the window it first opened in.
 
 Old `/datasets?view=timeline` links open the **Timeline** view, and `/datasets?view=list` links open the **Datasets** view.
 

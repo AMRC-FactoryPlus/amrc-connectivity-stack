@@ -38,6 +38,7 @@ import mitt from 'mitt'
 import { close_dialogs } from '@composables/useDialog.js'
 
 import App from './App.vue'
+import { load_release } from '@/lib/release.js'
 
 import Home from '@pages/Home.vue'
 import Activity from '@pages/Activity.vue'
@@ -511,6 +512,7 @@ const pinia = createPinia()
 pinia.use(piniaPersist)
 
 createApp(App).use(router).use(pinia).mount('#app')
+load_release()
 
 // Follow the logged-in user's own permissions, to hide what they can't use.
 useAccessStore(pinia).start()

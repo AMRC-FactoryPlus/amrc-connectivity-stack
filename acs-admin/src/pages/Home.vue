@@ -22,7 +22,7 @@ import { useAlertStore } from '@/store/useAlertStore.js'
 import { useEdgeClusterStore } from '@/store/useEdgeClusterStore.js'
 import { useClusterOnlineStore } from '@/store/useClusterOnlineStore.js'
 import { home_blocks, home_connections } from '@/lib/access/home-cards.js'
-import { ACS_VERSION } from '@/lib/version.js'
+import { acs_version } from '@/lib/release.js'
 
 dayjs.extend(relativeTime)
 
@@ -89,7 +89,7 @@ onBeforeUnmount(() => {
     <section class="flex flex-col gap-1">
       <h1 class="text-3xl font-semibold tracking-tight break-all">{{ s.baseUrl || 'Factory+' }}</h1>
       <p class="text-sm text-slate-500">
-        Signed in as <span class="font-medium text-slate-700">{{ s.username }}</span>, ACS {{ ACS_VERSION }}
+        Signed in as <span class="font-medium text-slate-700">{{ s.username }}</span>, ACS {{ acs_version }}
       </p>
     </section>
 

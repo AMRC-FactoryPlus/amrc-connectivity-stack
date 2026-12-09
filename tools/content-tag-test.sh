@@ -23,7 +23,7 @@ git config user.name test
 
 mkdir -p acs-mqtt lib/java-base-pom lib/java-service-client \
     acs-krb-keys-operator lib/py-service-client lib/py-python-kadmv \
-    lib/js-service-client acs-auth acs-edge lib/edge-scout-schemas
+    lib/js-service-client acs-service-setup acs-edge lib/edge-scout-schemas
 echo 'FROM hivemq/hivemq-ce:2025.5' > acs-mqtt/Dockerfile
 echo 'class Auth {}' > acs-mqtt/Auth.java
 echo '<project/>' > lib/java-base-pom/pom.xml
@@ -36,7 +36,7 @@ DOCKERFILE
 echo 'x' > lib/py-service-client/setup.py
 echo 'x' > lib/py-python-kadmv/setup.py
 echo 'x' > lib/js-service-client/index.js
-echo 'x' > acs-auth/index.js
+echo 'x' > acs-service-setup/index.js
 
 cat > acs-edge/Dockerfile <<'DOCKERFILE'
 ARG base_version
@@ -89,9 +89,9 @@ case "$mqtt" in
     src-????????????) echo "ok tag looks like src-<12 hex>" ;;
     *) echo "FAIL tag looks wrong: $mqtt"; failed=1 ;;
 esac
-same "an image without a content tag prints nothing" "$(tag acs-auth)" ""
+same "an image without a content tag prints nothing" "$(tag acs-service-setup)" ""
 
-echo 'y' > acs-auth/index.js
+echo 'y' > acs-service-setup/index.js
 echo 'y' > lib/js-service-client/index.js
 commit "unrelated change"
 same "an unrelated change keeps the tag" "$(tag acs-mqtt)" "$mqtt"
@@ -230,8 +230,10 @@ do
     }
 
     # Dockerfile inputs. Copies from the lib context name a lib
-    # directory. Any other --from must be a stage of the same file:
-    # an external image or context would not be hashed.
+    # directory, and a bind mount of lib reads the package.json's
+    # in-tree dependencies from it. The spi context is the Keycloak
+    # SPI's directory. Any other --from must be a stage of the same
+    # file: an external image or context would not be hashed.
     stages=" $(awk 'toupper($1) == "FROM" { for (i = 2; i < NF; i++) if (toupper($i) == "AS") print tolower($(i + 1)) }' \
         "$service/Dockerfile" | tr '\n' ' ') "
     # The argument printed with a flag is the first word after it that
@@ -258,6 +260,17 @@ do
                         fi ;;
                     *) need "lib/${arg%/}" "Dockerfile COPY --from=lib" ;;
                 esac ;;
+            --from=spi) need acs-keycloak-spi "Dockerfile COPY --from=spi" ;;
+            --mount=*from=lib,*|--mount=*from=lib)
+                if [ -f "$service/package.json" ]
+                then
+                    for dep in $(npm_deps "$service")
+                    do
+                        need "$dep" "package.json dependency"
+                    done
+                else
+                    echo "FAIL $service mounts lib with no package.json to say what it uses"; echo x > "$tmp/fail"
+                fi ;;
             --from=*)
                 case "$stages" in
                     *" $(echo "${flag#--from=}" | tr 'A-Z' 'a-z') "*) ;;

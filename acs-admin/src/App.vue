@@ -93,7 +93,7 @@ import NewISA95NodeDialog from '@components/ISA95/NewISA95NodeDialog.vue'
 import BulkPlacementImportDialog from '@components/ISA95/BulkPlacementImportDialog.vue'
 import MergeISA95NodeDialog from '@components/ISA95/MergeISA95NodeDialog.vue'
 import MoveISA95NodeDialog from '@components/ISA95/MoveISA95NodeDialog.vue'
-import { ACS_VERSION } from '@/lib/version.js'
+import { acs_version } from '@/lib/release.js'
 import { raw_store } from '@/lib/datasets/raw-history.js'
 
 export default {
@@ -161,7 +161,7 @@ export default {
     const can_search = computed(() => can_see(access.check, 'datasets'))
 
     return {
-      acs_version: ACS_VERSION,
+      acs_version,
       can_search,
       search: hierarchy_search,
       open_search,

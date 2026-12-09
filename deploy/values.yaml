@@ -31,12 +31,11 @@ acs:
   # own section. Deployments from a Git checkout must set this value.
   #defaultTag: ''
   # -- Whether to use the content tags in the chart's content-tags.yaml
-  # for the images that have one: the MQTT broker, the KDC, the
-  # KerberosKey operator, acs-krb-utils, acs-ingest, the monitor, and the edge
+  # for the images that have one: every ACS service image, and the edge
   # images (the Edge Agent, its drivers, Edge Sync and the edge OPC UA
   # server), which service setup hands to the edge Helm charts. A
   # content tag names an image by its sources, so an upgrade that
-  # doesn't change them doesn't restart those pods. A site that copies
+  # doesn't change an image doesn't restart its pods. A site that copies
   # images to its own registry by version tag sets this to false, unless
   # it copies the content tags (`src-*`) too.
   contentTags: true

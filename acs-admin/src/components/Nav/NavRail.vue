@@ -20,7 +20,7 @@ import { useAccessStore } from '@/store/useAccessStore.js'
 import { useLayoutStore } from '@/store/layoutStore.js'
 import { Status } from '@/lib/access/acl.js'
 import { rail_areas } from '@/lib/access/sections.js'
-import { ACS_VERSION } from '@/lib/version.js'
+import { acs_version } from '@/lib/release.js'
 
 const s = useServiceClientStore()
 const access = useAccessStore()
@@ -47,7 +47,7 @@ function choose (area) {
 
 <template>
   <nav aria-label="Main" class="flex w-14 shrink-0 flex-col items-center gap-1 border-r bg-white py-3 dark:border-graphite-800 dark:bg-graphite-950">
-    <RouterLink to="/" class="mb-3 flex size-8 items-center justify-center" :title="`ACS ${ACS_VERSION}`">
+    <RouterLink to="/" class="mb-3 flex size-8 items-center justify-center" :title="`ACS ${acs_version}`">
       <img src="/favicon.svg" alt="ACS home" class="size-6">
     </RouterLink>
 

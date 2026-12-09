@@ -1,14 +1,14 @@
 #!/bin/sh
 # ACS chart
-# Check that content tags keep the broker, KDC, acs-ingest and Edge Agents running over an upgrade
+# Check that content tags keep every service and the Edge Agents running over an upgrade
 # Copyright 2026 University of Sheffield
 #
-# A released chart lists content tags for the broker, the KDC and
-# their helpers in content-tags.yaml (see tools/content-tag.sh). An
-# upgrade to a chart with a new version but the same content tags must
-# render the same pod specs
-# for the broker and the KDC, or Kubernetes restarts them and clients
-# lose their connections. This also checks the tag precedence, and that
+# A released chart lists a content tag for every service image in
+# content-tags.yaml (see tools/content-tag.sh). An upgrade to a chart
+# with a new version but the same content tags must render the same pod
+# specs for every Deployment, StatefulSet and DaemonSet, or Kubernetes
+# restarts them: the broker's clients lose their connections, and the
+# Directory asks every Sparkplug node to rebirth. This also checks the tag precedence, and that
 # the broker rolls with a surge behind a readiness probe, and that
 # service setup hands the edge images' content tags to the edge charts.
 #
@@ -41,24 +41,31 @@ acs-ingest: src-111111111111
 acs-edge: src-eeeeeeeeeeee
 edge-modbus: src-ffffffffffff
 TAGS
+# Every other image in the list gets a tag of its own too, as the
+# release build gives them.
+"$here/../../tools/content-tag.sh" --images | awk '{ print $1 }' \
+    | while read -r image
+    do
+        grep -q "^$image:" "$tmp/stamped.yaml" \
+            || echo "$image: src-$(printf '%s' "$image" | cksum | cut -c1-12 | awk '{ printf "%012d", $1 }')"
+    done >> "$tmp/stamped.yaml"
 stamped () { cp "$tmp/stamped.yaml" "$tmp/chart/content-tags.yaml"; }
 unstamped () { cp "$tmp/unstamped.yaml" "$tmp/chart/content-tags.yaml"; }
 
-# The pod templates of the broker, the KDC and the KerberosKey
-# operator, from a chart packaged at the given version. helm package
-# sets the app version to the release version too.
+# The long-running workloads, from a chart packaged at the given
+# version. helm package sets the app version to the release version
+# too. Every optional component is turned on, so its pods are checked.
+# Jobs are left out: service setup runs on every upgrade anyway.
 pods () {
     version="$1"; shift
     sed -i.bak -e "s/^version: .*/version: $version/" \
         -e "s/^appVersion: .*/appVersion: \"$version\"/" "$tmp/chart/Chart.yaml"
     helm template acs "$tmp/chart" -n factory-plus \
         --set acs.baseUrl=example.com \
-        --show-only templates/mqtt/mqtt.yaml \
-        --show-only templates/identity/kdc.yaml \
-        --show-only templates/identity/krb-keys-operator.yaml \
-        --show-only templates/ingest/acs-ingest.yaml \
+        --set briefcase.enabled=true \
+        --set metadb.enabled=true \
         "$@" \
-        | awk '/^kind: (Deployment|StatefulSet)/ { pod = 1 } /^---/ { pod = 0 } pod'
+        | awk '/^---/ { pod = 0 } /^kind: (Deployment|StatefulSet|DaemonSet)[[:space:]]*$/ { pod = 1 } pod'
 }
 
 failed=0
@@ -94,6 +101,20 @@ expect "KDC uses its content tag" "$new" 'acs-identity:src-bbbbbbbbbbbb"'
 expect "operator uses its content tag" "$new" 'acs-krb-keys-operator:src-cccccccccccc"'
 expect "wait-for-kdc uses its content tag" "$new" 'acs-krb-utils:src-dddddddddddd"'
 expect "acs-ingest uses its content tag" "$new" 'acs-ingest:src-111111111111"'
+for image in $(grep -v '^#' "$tmp/stamped.yaml" | awk -F: '{ print $1 }')
+do
+    case "$image" in acs-edge|acs-edge-sync|acs-opcua-server-edge|edge-*) continue ;; esac
+    expect "$image uses its content tag" "$new" "$image:$(awk -v i="$image" -F': ' '$1 == i { print $2 }' "$tmp/stamped.yaml")\""
+done
+reject "no service pod uses the chart version" "$new" ':v7.2.0"'
+
+# The console shows the installed release from a ConfigMap mounted as a
+# directory, which Kubernetes updates without restarting the pod.
+admin=$(helm template acs "$tmp/chart" -n factory-plus \
+    --set acs.baseUrl=example.com --show-only templates/admin/admin.yaml)
+expect "the console's release file names the chart version" "$admin" 'version.json: "{\"version\":\"v7.2.0\"}"'
+expect "the console mounts its release file" \
+    "$(echo "$admin" | grep -A2 'name: release$' | head -3)" 'mountPath: /usr/share/nginx/html/release'
 
 off=$(pods 7.2.0 --set acs.contentTags=false)
 expect "acs.contentTags=false uses the chart version" "$off" 'acs-mqtt:v7.2.0"'

@@ -843,6 +843,39 @@ describe("ObjectTree", () => {
             expect(suffix("m-text")).toBe("s");
         });
 
+        it("treats a metric named Value as a metric", async () => {
+            const tree = await emptyTree();
+            tree.addDevice("dev-V", mkDevInfo("dev-V", "Device V", {
+                Double: {
+                    Schema_UUID: "schema-double",
+                    Sin: {
+                        Schema_UUID: "schema-sin",
+                        Instance_UUID: "c-sin",
+                        Value: { Schema_UUID: "schema-leaf", Sparkplug_Type: "DoubleBE", Record_To_Historian: true },
+                    },
+                },
+                Value: { Schema_UUID: "schema-leaf", Instance_UUID: "m-top", Sparkplug_Type: "Boolean" },
+            }), { name: "Device V" });
+
+            const sin = tree.getObject("c-sin");
+            expect(sin?.isComposition).toBe(true);
+            const [leafId, ...rest] = tree.getChildElementIds("c-sin");
+            expect(rest).toEqual([]);
+            expect(tree.getObject(leafId)?.displayName).toBe("Value");
+            expect(tree.getMetricMeta(leafId)).toMatchObject({
+                metricPath: "Double/Sin", metricName: "Value", typeSuffix: "d",
+            });
+
+            expect(tree.getMetricMeta("m-top")).toMatchObject({
+                metricPath: "", metricName: "Value", typeSuffix: "b",
+            });
+
+            // A plain string Value, as in the ISA-95 hierarchy, is still not an object.
+            const names = (id: string): string[] => tree.getChildElementIds(id)
+                .flatMap(c => [tree.getObject(c)?.displayName ?? "", ...names(c)]);
+            expect(names("dev-V").filter(n => n === "Value")).toHaveLength(2);
+        });
+
         it("addDevice places the device under its ISA-95 hierarchy", async () => {
             const tree = await emptyTree();
             tree.addDevice("dev-A", mkDevInfo("dev-A", "Device A"), { name: "Device A" });

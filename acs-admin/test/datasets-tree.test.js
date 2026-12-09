@@ -107,6 +107,19 @@ describe("a device's components and metrics", () => {
   it('is empty without an origin map', () => {
     expect(object_children(null, DEV2)).toEqual([])
   })
+
+  it('lists a metric named Value, which can be pinned', () => {
+    const om = {
+      Double: { Schema_UUID: 's1', Sin: { Schema_UUID: 's2', Instance_UUID: 'sin', Value: { Sparkplug_Type: 'DoubleBE', Record_To_Historian: true } } },
+      Device_Information: { ISA95_Hierarchy: { Enterprise: { Value: 'AMRC' } } },
+    }
+    const [double] = object_children(om, 'dev-sin')
+    const [sin] = double.children
+    expect(sin).toMatchObject({ kind: 'component', name: 'Sin' })
+    expect(sin.children.map(k => [k.kind, k.path])).toEqual([['metric', 'Double/Sin/Value']])
+    expect(metric_pinnable(sin.children[0])).toBe(true)
+    expect(metrics_under(double).map(m => m.path)).toEqual(['Double/Sin/Value'])
+  })
 })
 
 describe('rows', () => {

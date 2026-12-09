@@ -10,6 +10,8 @@ Some entries for v6.12.0 to v6.18.0 were updated after their release, to use lat
 
 | Version | Released |
 |---|---|
+| [v7.19.1](#v7191) | 9 December 2026 |
+| [v7.16.0](#v7160) | 8 December 2026 |
 | [v7.13.0](#v7130) | 3 December 2026 |
 | [v7.12.0](#v7120) | 2 December 2026 |
 | [v7.7.0](#v770) | 25 November 2026 |
@@ -53,9 +55,13 @@ Some entries for v6.12.0 to v6.18.0 were updated after their release, to use lat
 
 These changes are on the `dev` branch and are not in a release yet.
 
+## v7.19.1
+
 ### The MQTT broker stays up on upgrades where Auth lists a principal with no ACL
 
 Since v7.18.0 an upgrade restarts the MQTT broker only when the permissions it gives its clients have changed. Service setup checks this by reading every principal's ACL from Auth. On an install where Auth lists a principal it holds no ACL for, that read failed, so service setup restarted the broker on every upgrade, and every MQTT client lost about a minute of data while they all reconnected. Service setup now counts such a principal as having an empty ACL, because the broker can give it no topics. The first upgrade to this release still restarts the broker once, to store the fingerprint.
+
+## v7.16.0
 
 ### The Data Explorer lists datasets again, and finds the datasets of a device
 

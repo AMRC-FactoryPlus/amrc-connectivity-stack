@@ -430,6 +430,13 @@ describe('i3X leaf IDs', () => {
         expect(i3x_leaf_id(null, DEV, 'Status')).toBe(null)
     })
 
+    it('has a leaf for a metric named Value', () => {
+        const sin = { Double: { Sin: { Instance_UUID: 'sin', Value: { Sparkplug_Type: 'DoubleBE' } } } }
+        const id = uuidv5('sin:Value', I3X_UUID_NAMESPACE)
+        expect([...i3x_leaf_ids(sin, DEV)]).toEqual([['Double/Sin/Value', id]])
+        expect(i3x_leaf_id(sin, DEV, 'Double/Sin/Value')).toBe(id)
+    })
+
     it('uses the namespace from acs-i3x', () => {
         expect(I3X_UUID_NAMESPACE).toBe('11ad7b32-1d32-4c4a-b0c9-fa049208939a')
     })

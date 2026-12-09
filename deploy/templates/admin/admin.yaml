@@ -19,6 +19,19 @@ data:
     OPENID_CLIENT=admin
     {{- end }}
 ---
+# The installed release, which the console shows. The console's image
+# has a content tag, so an upgrade that doesn't change it keeps the old
+# pod, whose built-in version names an older release. This ConfigMap is
+# mounted as a directory, not with subPath, so Kubernetes updates the
+# file in place within a minute or so of an upgrade, without a restart.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: admin-release
+  namespace: {{ .Release.Namespace }}
+data:
+  version.json: {{ dict "version" (printf "v%s" .Chart.Version) | toJson | quote }}
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -53,10 +66,16 @@ spec:
             - name: env-file
               subPath: .env
               mountPath: /.env
+            - name: release
+              mountPath: /usr/share/nginx/html/release
+              readOnly: true
       volumes:
         - name: env-file
           configMap:
             name: admin-env-config
+        - name: release
+          configMap:
+            name: admin-release
 
 ---
 apiVersion: v1

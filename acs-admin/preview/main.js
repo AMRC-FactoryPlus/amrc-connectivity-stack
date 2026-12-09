@@ -9,6 +9,7 @@
 import '../src/assets/main.css'
 // First: the preview keeps its own browser storage, apart from the real Admin's.
 import './storage.js'
+import { load_release } from '@/lib/release.js'
 // Then, so the pins store reads the seeded pins when it loads.
 import './datasets-seed.js'
 
@@ -266,6 +267,7 @@ const seed = () => {
 router.isReady().then(() => {
   seed()
   app.mount('#app')
+  load_release()
   if (query.get('sheet') === '1') open_sheet()
 })
 

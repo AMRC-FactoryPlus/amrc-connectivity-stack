@@ -72,7 +72,7 @@ import { Button } from '@components/ui/button'
 import { SidebarInset, SidebarProvider } from '@components/ui/sidebar'
 import { area_of, section } from '@/lib/access/sections.js'
 import { useLayoutStore } from '@/store/layoutStore.js'
-import { ACS_VERSION } from '@/lib/version.js'
+import { acs_version } from '@/lib/release.js'
 
 export default {
   name: 'NavPreview',
@@ -100,7 +100,7 @@ export default {
   },
 
   computed: {
-    version: () => ACS_VERSION.replace(/^\((.*)\)$/, '$1'),
+    version: () => acs_version.value.replace(/^\((.*)\)$/, '$1'),
 
     page () {
       // Search goes to the Data Explorer by path.

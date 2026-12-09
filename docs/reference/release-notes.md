@@ -55,6 +55,15 @@ Some entries for v6.12.0 to v6.18.0 were updated after their release, to use lat
 
 These changes are on the `dev` branch and are not in a release yet.
 
+### An upgrade restarts only the services it changes
+
+Since v7.18.0 the MQTT broker, the KDC, acs-ingest, the monitor and the Edge Agents have used content tags, so an upgrade that didn't change them left them running. Every other ACS service still restarted on every upgrade. Those restarts cost more than a few seconds of each service: the Directory, for one, forgets which Sparkplug nodes it has seen, so after each restart it asks every node to rebirth, and nodes resend their full metric lists for about 15 minutes. Now every ACS service image has a content tag, including Auth, ConfigDB, the Directory, Command Escalation, Files, Git, Data Access, i3X, the Admin and Keycloak.
+
+- **If you copy ACS images into your own registry by release tag**, copy the `src-*` tags of every ACS image, or set `acs.contentTags: false`. Before, only some images had them.
+- The first upgrade to this release restarts these services once more, as their images move to content tags.
+- The Admin now reads the installed release number from a ConfigMap, because its own image can be older than the release. Kubernetes updates the number within a minute or so of an upgrade.
+- Service setup still restarts Keycloak on every upgrade.
+
 ## v7.19.1
 
 ### The MQTT broker stays up on upgrades where Auth lists a principal with no ACL

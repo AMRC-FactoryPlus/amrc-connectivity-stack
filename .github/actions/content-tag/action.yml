@@ -1,11 +1,11 @@
 name: 'Content tag'
 description: 'Give an ACS image its content tag, if it has one and the tag does not exist yet'
 # A content tag names an image by its sources and base image digests
-# (see tools/content-tag.sh). The release chart points the broker, the
-# KDC, their helpers and the edge images at these tags, so an upgrade
-# that doesn't change them doesn't restart those pods. The tag is only ever added once: if
-# it exists, an earlier release built the same sources and the chart
-# keeps using that image. Run this after the version tag is pushed.
+# (see tools/content-tag.sh). The release chart points every service
+# image at these tags, so an upgrade that doesn't change an image
+# doesn't restart its pods. The tag is only ever added once: if it
+# exists, an earlier release built the same sources and the chart keeps
+# using that image. Run this after the version tag is pushed.
 inputs:
   service-name:
     description: 'The name of the service (e.g. acs-mqtt)'

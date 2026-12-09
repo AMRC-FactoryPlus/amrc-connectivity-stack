@@ -7,7 +7,9 @@
 # and the chart points every pod at that tag. So every upgrade restarts
 # every pod, even one whose image has not changed. For the MQTT broker
 # and the KDC a restart costs data: clients disconnect, and the broker
-# cannot authenticate anyone while the KDC is down.
+# cannot authenticate anyone while the KDC is down. A restart of any
+# other service has a cost too: the Directory, for one, forgets which
+# Sparkplug nodes it has seen and asks every node to rebirth.
 #
 # A content tag names an image by what it was built from instead: the
 # git trees of its source directories and the digests of its base
@@ -51,8 +53,30 @@ set -e
 # it ship without a new tag, so list everything the Dockerfile or the
 # build reads. tools/content-tag-test.sh checks the Dockerfiles' lib
 # copies and the poms' in-tree dependencies against this list.
+#
+# Every image the chart runs as a long-lived service is here. The two
+# that only run in service setup's Job, acs-service-setup and
+# edge-helm-charts, are not, because the Job runs on every upgrade
+# anyway.
 images () {
     cat <<IMAGES
+acs-admin lib/js-json-schema-ref-parser lib/js-rx-client lib/js-rx-util lib/js-service-client lib/js-sparkplug-app
+acs-auth lib/js-gssapi lib/js-pg-client lib/js-rx-client lib/js-rx-util lib/js-service-api lib/js-service-client
+acs-briefcase lib/js-gssapi lib/js-rx-client lib/js-rx-util lib/js-service-client
+acs-cluster-manager lib/js-gssapi lib/js-rx-client lib/js-rx-util lib/js-service-api lib/js-service-client
+acs-cmdesc lib/js-gssapi lib/js-rx-client lib/js-rx-util lib/js-service-api lib/js-service-client
+acs-configdb lib/js-gssapi lib/js-pg-client lib/js-rx-client lib/js-rx-util lib/js-service-api lib/js-service-client
+acs-data-access lib/js-gssapi lib/js-rx-client lib/js-rx-util lib/js-service-api lib/js-service-client
+acs-directory lib/js-gssapi lib/js-pg-client lib/js-rx-client lib/js-rx-util lib/js-service-api lib/js-service-client
+acs-files lib/js-gssapi lib/js-rx-client lib/js-rx-util lib/js-service-api lib/js-service-client
+acs-gateway-depot lib/js-gssapi lib/js-rx-client lib/js-rx-util lib/js-service-api lib/js-service-client
+acs-git lib/js-gssapi lib/js-rx-client lib/js-rx-util lib/js-service-api lib/js-service-client
+acs-i3x lib/js-gssapi lib/js-rx-client lib/js-rx-util lib/js-service-api lib/js-service-client
+acs-keycloak acs-keycloak-spi lib/java-base-pom lib/java-service-client
+acs-metadb lib/java-base-pom lib/java-service-client
+acs-placement-watcher lib/js-gssapi lib/js-rx-client lib/js-rx-util lib/js-service-client
+acs-user-admin lib/py-python-kadmv lib/py-service-client
+acs-visualiser lib/js-service-client
 acs-mqtt lib/java-base-pom lib/java-service-client
 acs-identity
 acs-krb-keys-operator lib/py-python-kadmv lib/py-service-client

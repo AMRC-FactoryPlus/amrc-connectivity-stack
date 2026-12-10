@@ -41,6 +41,7 @@ Some packages need more than `npm test`:
 
 - `acs-admin`: CI installs the linked libraries' dependencies (`lib/js-service-client`, `lib/js-rx-client`, `lib/js-rx-util` and `lib/js-sparkplug-app`, each with `--omit=optional`), then runs `npm ci` and `npm test` in `acs-admin`.
 - `acs-edge`: CI runs `npx jest --ci`, then type-checks the cluster test rig with `npx tsc -p tests/rig --noEmit`. The golden-output tests run the reference driver on `lib/js-edge-driver`, so run `npm ci` in `lib/js-edge-driver` as well.
+  `acs-edge/tests/support/fakes.ts` has the fakes the Edge Agent tests share: `FakeBroker` for the driver broker, and `FakeSparkplugClient` with `fake_fplus` for the Sparkplug client a node connects through. Use these in a new test rather than writing another fake.
 - `acs-configdb`: three suites need a migrated PostgreSQL database and are skipped without one, with the message "set PGHOST etc. to a migrated ConfigDB database". The [contributor tutorial](README.md#run-the-database-tests) shows how to run them against PostgreSQL 16 in Docker.
 - `lib/js-pg-client`: the tests need a PostgreSQL server and `libpq-dev`. Install with `npm install --no-package-lock`, because the lock file pins a libpq binding that is too old to build on current Node.js. Then run `npm test` with `PGHOST`, `PGUSER`, `PGPASSWORD` and `PGDATABASE` set.
 - `lib/js-edge-driver`: one test runs a mosquitto broker in Docker and is skipped when Docker is not available. Set `SCOUT_MOSQUITTO=1`, as CI does, to make it fail instead of skip.

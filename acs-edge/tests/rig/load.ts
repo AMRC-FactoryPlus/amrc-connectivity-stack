@@ -5,7 +5,15 @@
  * Copyright 2026 University of Sheffield
  *
  *   load --rig <rig.json> [--cluster <uuid>] [--hostname <host>]
- *       [--yes]
+ *       [--derived] [--yes]
+ *
+ * --derived gives two rig devices derived metrics, for the
+ * `derived-metrics` scenario: the device on a pushed connection and
+ * the device on a polled connection with the most numeric metrics.
+ * Each gets a `Derived` rule on new metrics in its origin map, and the
+ * same rules on its tags in its Edge Agent's config (derived.ts says
+ * which rules). It can be run again on a loaded rig, before or after
+ * the upgrade, and replaces the rules it added before.
  *
  * Without --yes it prints every write and makes none. Credentials come
  * from the environment as for any service client: DIRECTORY_URL,
@@ -49,6 +57,7 @@ function parse_args (argv: string[]) {
     for (let i = 0; i < argv.length; i++) {
         const a = argv[i];
         if (a == "--yes") opts.yes = true;
+        else if (a == "--derived") opts.derived = true;
         else if (a.startsWith("--")) opts[a.slice(2)] = argv[++i];
         else throw new Error(`Unexpected argument ${a}`);
     }
@@ -58,13 +67,14 @@ function parse_args (argv: string[]) {
 async function main () {
     const args = parse_args(process.argv.slice(2));
     if (typeof args.rig != "string") {
-        console.error("Usage: load --rig <rig.json> [--cluster uuid] [--hostname host] [--yes]");
+        console.error("Usage: load --rig <rig.json> [--cluster uuid] [--hostname host] [--derived] [--yes]");
         process.exit(2);
     }
     await load(read_rig(args.rig), {
         cluster:    args.cluster as string | undefined,
         hostname:   args.hostname as string | undefined,
         dry:        !args.yes,
+        derived:    !!args.derived,
     });
     process.exit(0);
 }

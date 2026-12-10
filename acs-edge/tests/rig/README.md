@@ -104,3 +104,48 @@ checks each outage:
 It leaves every mock running at the end, even when a check fails. A
 `--known` line for this scenario names the outage, such as
 `Rig_A/Dev (opcua-1 stopped) recovers`.
+
+`derived-metrics` checks the devices that have derived metrics. The rig
+has none until you add them, which is a ConfigDB change: run the loader
+again with `--derived`. It gives rules to two devices, the one on a
+pushed connection (OPC UA, MQTT or UDP) and the one on a polled
+connection (REST) with the most numeric metrics. Each rule goes into
+the device's origin map as a `Derived` rule on a new metric, and onto
+the device's tags in its Edge Agent's config, as the Admin UI saves
+it. Run it before or after the upgrade, and as often as you like,
+because it replaces the rules it added before.
+
+```sh
+rig load --rig /rig/rig.json --derived          # prints the writes
+rig load --rig /rig/rig.json --derived --yes    # makes them
+rig scenario run derived-metrics --rig /rig/rig.json --out /rig/derived-metrics.json
+```
+
+Each of the two devices gets `Derived_Scaled`, twice its first numeric
+metric, and `Derived_Direct_Scaled`, the same reading taken by a direct
+read of that metric's address and path. A device with two numeric
+metrics also gets `Derived_State`, true when both are above zero. A
+device with six gets `Derived_Joint_1` to `Derived_Joint_6`, six of its
+metrics turned from radians to degrees as the joint angles of a
+six-axis robot, in one group. `derived.ts` holds the rules.
+
+The scenario finds the rule devices in the Edge Agent configs, asks
+the rig to rebirth, and records until each device is born with a value
+for every derived metric. Then it checks each device:
+
+| Check | Passes when |
+|---|---|
+| `born` | The device sent a DBIRTH. |
+| `birth properties` | Every derived metric is in the birth with `derived` true and a 12-digit `derivedRev`. |
+| `values` | Every derived metric got a value. |
+| `scale` | Each scaled result is its input times the scale, at the input's timestamp. |
+| `direct read` | The direct read gives the same result as the metric input, at the same timestamp. |
+| `group` | Every set of joint angles was published whole, with one timestamp. |
+| `state` | The state rule gave Boolean values. |
+| `directory` | The Directory has the device online. |
+| `uns` | A UNS message carried each derived metric. |
+| `i3x` | i3X reads a Good value from the scenario for each derived metric. |
+| `historian` | The historian, read through i3X, holds values from the scenario for each. |
+
+To take the rules away, load the rig again without `--derived` before
+the upgrade, or delete the `Derived_` metrics in the Admin after it.

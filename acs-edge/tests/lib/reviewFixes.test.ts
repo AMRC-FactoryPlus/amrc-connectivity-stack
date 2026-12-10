@@ -16,27 +16,13 @@ import {
     Metrics, sparkplugDataType as T, sparkplugMetric,
     writeValToBuffer, writeValToJSON,
 } from "../../lib/helpers/typeHandler";
+import { FakeBroker } from "../support/fakes";
 
 const ID = "drv";
 
 /* Records what a DriverConnection publishes and delivers driver
  * messages to it. confirms_writes is left out, so writes go to the
  * driver as they do to one that only reads cmd/. */
-class FakeBroker {
-    sent: any[] = [];
-    listeners: ((m: any) => void)[] = [];
-    on (_ev: string, l: (m: any) => void) { this.listeners.push(l); }
-    off (_ev: string, l: (m: any) => void) {
-        this.listeners = this.listeners.filter(x => x !== l);
-    }
-    publish (p: any) { this.sent.push(p); }
-    deliver (id: string, msg: string, data: string | undefined, payload: string) {
-        for (const l of [...this.listeners])
-            l({ id, msg, data, payload: Buffer.from(payload) });
-    }
-    of (msg: string) { return this.sent.filter(p => p.msg == msg); }
-}
-
 function metric (type: T, value: any, address = "a"): sparkplugMetric {
     return { name: `m-${type}`, type, value, properties: {
         method:  { type: T.string, value: "GET/SET" },
@@ -55,15 +41,15 @@ async function open_driver (broker: FakeBroker, addresses: string[], id = ID) {
     conn.open();
     await conn.startSubscription({ addresses } as any, "JSON" as any, "",
         3_600_000, "dev", () => {});
-    broker.deliver(id, "status", undefined, "READY");
-    broker.deliver(id, "status", undefined, "UP");
+    broker.send("status", undefined, "READY", id);
+    broker.send("status", undefined, "UP", id);
     return conn;
 }
 
 /* Finding 2 */
 describe("a write a cmd-only driver can't read", () => {
     it("is an error, and nothing is sent", async () => {
-        const broker = new FakeBroker();
+        const broker = new FakeBroker({ id: ID });
         const conn = await open_driver(broker, ["a"]);
         let err: Error | undefined;
         conn.writeMetrics(new Metrics([metric(T.dateTime, 1763380800123)]),
@@ -76,7 +62,7 @@ describe("a write a cmd-only driver can't read", () => {
     });
 
     it("does not stop the other metrics in the same write", async () => {
-        const broker = new FakeBroker();
+        const broker = new FakeBroker({ id: ID });
         const conn = await open_driver(broker, ["a", "b"]);
         let err: Error | undefined;
         conn.writeMetrics(new Metrics([
@@ -104,7 +90,7 @@ describe("a null command value", () => {
     });
 
     it("reaches the device as an error, and nothing is sent to the driver", async () => {
-        const broker = new FakeBroker();
+        const broker = new FakeBroker({ id: ID });
         const conn = await open_driver(broker, ["a"]);
         let err: Error | undefined;
         conn.writeMetrics(new Metrics([metric(T.int32, null)]),
@@ -147,9 +133,9 @@ describe("several split-driver connections on one agent", () => {
 
     it("closes every one on stop, so each driver is told OFFLINE", async () => {
         jest.spyOn(console, "log").mockImplementation(() => {});
-        const broker = new FakeBroker();
+        const broker = new FakeBroker({ id: ID });
         const tr = await start(broker, ["one", "two", "three"]);
-        expect(broker.listeners).toHaveLength(3);
+        expect(broker.listenerCount("message")).toBe(3);
 
         await tr.stop();
 
@@ -157,20 +143,20 @@ describe("several split-driver connections on one agent", () => {
             .filter(p => p.payload.toString() == "OFFLINE")
             .map(p => p.id).sort();
         expect(offline).toEqual(["one", "three", "two"]);
-        expect(broker.listeners).toHaveLength(0);
+        expect(broker.listenerCount("message")).toBe(0);
     });
 
     it("leaves no connection of the old config behind after a reload", async () => {
         jest.spyOn(console, "log").mockImplementation(() => {});
-        const broker = new FakeBroker();
+        const broker = new FakeBroker({ id: ID });
         const first = await start(broker, ["one", "two"]);
         await first.stop();
         const second = await start(broker, ["one", "two"]);
 
         /* Only the new config's two connections hear the driver. */
-        expect(broker.listeners).toHaveLength(2);
+        expect(broker.listenerCount("message")).toBe(2);
         await second.stop();
-        expect(broker.listeners).toHaveLength(0);
+        expect(broker.listenerCount("message")).toBe(0);
     });
 });
 

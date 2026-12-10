@@ -10,6 +10,7 @@ import * as jsonpointer from 'jsonpointer';
 import * as Long from "long";
 import { Address } from "@amrc-factoryplus/utilities";
 import { log } from "./log.js";
+import { Clock, system_clock } from "../clock.js";
 
 export enum serialisationType {
     ignored = "Defined by Protocol",
@@ -228,14 +229,10 @@ export interface nestedMetricIndex {
     [index: string]: metricIndex
 }
 
-/* Captured once at startup to align hrtime with wall clock.
- * Date.now() is millisecond-precision so absolute accuracy is ±1ms,
- * but relative precision between events is genuinely nanosecond.
- * process.hrtime.bigint() is monotonic so timestamps never go backwards. */
-const HRTIME_OFFSET = BigInt(Date.now()) * 1_000_000n - process.hrtime.bigint();
-
+/* The system clock's time in nanoseconds. Code that has a Clock given
+ * to it reads that instead. */
 export function now_ns(): bigint {
-    return process.hrtime.bigint() + HRTIME_OFFSET;
+    return system_clock.now_ns();
 }
 
 export class Metrics {
@@ -244,9 +241,12 @@ export class Metrics {
     #addrPathIndex: metricAddrPathGroup
     #nameIndex: metricIndex
     #aliasIndex: metricIndex
+    /* The clock a value set with no timestamp is stamped from. */
+    #clock: Clock
 
-    constructor(metricArr: sparkplugMetric[]) {
+    constructor(metricArr: sparkplugMetric[], clock: Clock = system_clock) {
         this.#array = metricArr;
+        this.#clock = clock;
         /* Null-prototype objects, because a name, address or path can
          * be any string, "__proto__" and "constructor" included. */
         this.#nameIndex = Object.create(null);
@@ -315,16 +315,16 @@ export class Metrics {
 
     setValueByName(name: string, value: sparkplugValue, timestamp?: number, timestampNs?: bigint) {
         this.#array[this.#nameIndex[name]].value = value;
-        this.#array[this.#nameIndex[name]].timestamp = timestamp || Date.now();
-        this.#array[this.#nameIndex[name]].timestampNs = timestampNs ?? (timestamp ? undefined : now_ns());
+        this.#array[this.#nameIndex[name]].timestamp = timestamp || this.#clock.now();
+        this.#array[this.#nameIndex[name]].timestampNs = timestampNs ?? (timestamp ? undefined : this.#clock.now_ns());
         this.#array[this.#nameIndex[name]].isNull = (value === null);
         return this.#array[this.#nameIndex[name]]
     }
 
     setValueByIndex(index: number, value: sparkplugValue, timestamp?: number, timestampNs?: bigint) {
         this.#array[index].value = value;
-        this.#array[index].timestamp = timestamp || Date.now();
-        this.#array[index].timestampNs = timestampNs ?? (timestamp ? undefined : now_ns());
+        this.#array[index].timestamp = timestamp || this.#clock.now();
+        this.#array[index].timestampNs = timestampNs ?? (timestamp ? undefined : this.#clock.now_ns());
         this.#array[index].isNull = (value === null);
         return this.#array[index];
     }
@@ -341,8 +341,8 @@ export class Metrics {
 
     setValueByAlias(alias: number, value: sparkplugValue, timestamp?: number, timestampNs?: bigint) {
         this.#array[this.#aliasIndex[alias]].value = value;
-        this.#array[this.#aliasIndex[alias]].timestamp = timestamp || Date.now();
-        this.#array[this.#aliasIndex[alias]].timestampNs = timestampNs ?? (timestamp ? undefined : now_ns());
+        this.#array[this.#aliasIndex[alias]].timestamp = timestamp || this.#clock.now();
+        this.#array[this.#aliasIndex[alias]].timestampNs = timestampNs ?? (timestamp ? undefined : this.#clock.now_ns());
         this.#array[this.#aliasIndex[alias]].isNull = (value === null)
         return this.#array[this.#aliasIndex[alias]];
     }
@@ -985,7 +985,8 @@ function stringToBoolean(string: string) {
  * @param payloadFormat
  * @param delimiter
  */
-export function writeValuesToPayload(metrics: sparkplugMetric[], payloadFormat: serialisationType | string, delimiter?: string): string | Buffer {
+export function writeValuesToPayload(metrics: sparkplugMetric[], payloadFormat: serialisationType | string, delimiter?: string,
+    clock: Clock = system_clock): string | Buffer {
     let payload: any;
     switch (payloadFormat) {
         case serialisationType.JSON:
@@ -1003,7 +1004,7 @@ export function writeValuesToPayload(metrics: sparkplugMetric[], payloadFormat: 
             // JSON (Batched) format creates an array of objects with value and timestamp
             payload = metrics.map((metric) => ({
                 value: metric.value,
-                timestamp: metric.timestamp || Date.now()
+                timestamp: metric.timestamp || clock.now()
             }));
             return JSON.stringify(payload);
         case serialisationType.fixedBuffer:

@@ -73,6 +73,34 @@ rig scenario run baseline --rig /rig/rig.json --known /rig/known.txt --out /rig/
 
 The command connects as a service client, so set `DIRECTORY_URL`,
 `SERVICE_USERNAME` and `SERVICE_PASSWORD`. It prints a count per check
-and each failure, and exits 1 if any check failed. `baseline`, the
-rig as it is loaded, is the only scenario so far. Later scenarios
-change something on the rig and check what follows.
+and each failure, and exits 1 if any check failed. `baseline` checks the rig as it is
+loaded.
+
+`two-connections` checks one device that reads through two rig OPC UA
+connections on the same Edge Agent. Before you run the scenario, give
+the device its second connection in the Admin and map at least one
+metric through that connection. Port-forward the mocks' control API
+from the rig's namespace, then name the device:
+
+```sh
+rig scenario run two-connections --rig /rig/rig.json --device <node>/<device> \
+    --control http://localhost:9000 --out /rig/two-connections.json
+```
+
+The scenario stops each connection's mock in turn, waits until the
+device shows the outage or `--outage` seconds (60 by default) pass,
+then starts the mock again and waits for the device to recover. It
+checks each outage:
+
+| Check | Passes when |
+|---|---|
+| `stays alive` | The device sent no DDEATH and no DBIRTH. |
+| `nulls` | Every metric that reads through the stopped connection was published as null. |
+| `alert raised` | The connection's `Alerts/Connection/<driver>/Active` metric went true. |
+| `others deliver` | The other connection's metrics kept getting values. |
+| `recovers` | The stopped connection's metrics got values after its mock started again. |
+| `alert cleared` | The alert went false again. |
+
+It leaves every mock running at the end, even when a check fails. A
+`--known` line for this scenario names the outage, such as
+`Rig_A/Dev (opcua-1 stopped) recovers`.

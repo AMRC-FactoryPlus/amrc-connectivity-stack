@@ -10,8 +10,9 @@ import * as sparkplug from "sparkplug-payload";
 import type { Captured } from "../golden/capture";
 import type { DeviceSummary } from "./summary";
 import {
-    judge, judge_device, judge_outage, judge_outages, Observation, observe_outage,
-    OutageObservation, report,
+    DERIVED_CHECKS, DerivedObservation, derived_ready, judge, judge_derived,
+    judge_derived_devices, judge_device, judge_outage, judge_outages, Observation,
+    observe_derived, observe_outage, OutageObservation, report, rule_device,
 } from "./scenario-checks";
 
 const SpB = sparkplug.get("spBv1.0")!;
@@ -214,5 +215,116 @@ describe("two connections", () => {
         expect(outage(o)).toMatchObject({
             "stays alive": "fail", "nulls": "fail", "alert raised": "fail",
         });
+    });
+});
+
+describe("the derived-metrics scenario", () => {
+    const J = (i: number) => `Derived_Joint_${i}`;
+    const dev = rule_device("Rig_A/Dev", [
+        { name: "Derived_Scaled", rule: { Kind: "Scale", Inputs: { x: { Metric: "Speed" } }, Scale: 2 } },
+        { name: "Derived_Direct_Scaled", rule: { Kind: "Scale", Scale: 2,
+            Inputs: { x: { Address: "s", Type: "Double" } } } },
+        { name: "Derived_State", rule: { Kind: "Formula", Formula: "a > 0 and b > 0",
+            Inputs: { a: { Metric: "Speed" }, b: { Metric: "Load" } } } },
+        ...[1, 2].map(i => ({ name: J(i), rule: { Kind: "Scale", Group: "Joints",
+            Inputs: { r: { Metric: `Rad_${i}` } }, Scale: 10, Trigger: { On: "Change", Wait: 200 } } })),
+    ]);
+
+    test("reads each rule's kind, input, scale and group from the config", () => {
+        expect(dev.metrics).toEqual([
+            { name: "Derived_Scaled", kind: "Scale", input: "Speed", scale: 2 },
+            { name: "Derived_Direct_Scaled", kind: "Scale", direct: true, scale: 2 },
+            { name: "Derived_State", kind: "Formula" },
+            { name: J(1), kind: "Scale", group: "Joints", input: "Rad_1", scale: 10 },
+            { name: J(2), kind: "Scale", group: "Joints", input: "Rad_2", scale: 10 },
+        ]);
+    });
+
+    const msg = (kind: string, at: number, metrics: any[]): Captured => ({
+        kind: kind as any, device: kind == "NBIRTH" ? undefined : "Dev", at,
+        bytes: SpB.encodePayload({ timestamp: at, metrics }),
+    });
+    const marked = { derived: { type: "Boolean", value: true },
+        derivedRev: { type: "String", value: "0123456789ab" } };
+    const NAMES = ["Speed", "Load", "Rad_1", "Rad_2",
+        "Derived_Scaled", "Derived_Direct_Scaled", "Derived_State", J(1), J(2)];
+    const alias = (n: string) => NAMES.indexOf(n) + 1;
+    const birth = (props = marked) => msg("DBIRTH", 0, NAMES.map(n => ({
+        name: n, alias: alias(n), value: null, isNull: true,
+        type: n == "Derived_State" ? "Boolean" : "Double",
+        ...(n.startsWith("Derived_") ? { properties: props } : {}),
+    })));
+    const data = (at: number, values: [string, any][]) => msg("DDATA", at, values.map(([n, v]) => ({
+        alias: alias(n), value: v, timestamp: at,
+        type: n == "Derived_State" ? "Boolean" : "Double",
+    })));
+    /* A device whose rules all did what they should. */
+    const fine = () => [
+        msg("NBIRTH", 0, []), birth(),
+        data(1_000, [["Speed", 3], ["Load", 1], ["Derived_Scaled", 6],
+            ["Derived_Direct_Scaled", 6], ["Derived_State", true]]),
+        data(2_000, [["Rad_1", 1], ["Rad_2", 2]]),
+        data(2_200, [[J(1), 10], [J(2), 20]]),
+    ];
+    const consumers = (o: DerivedObservation): DerivedObservation => ({
+        ...o, directory: { online: true },
+        uns: Object.fromEntries(dev.metrics.map(m => [m.name, 1])),
+        i3x: Object.fromEntries(dev.metrics.map(m => [m.name, STARTED + 1])),
+        history: Object.fromEntries(dev.metrics.map(m => [m.name, 3])),
+    });
+    const outcomes = (o: DerivedObservation) => Object.fromEntries(
+        judge_derived(o, dev, STARTED).checks.map(c => [c.check, c.outcome]));
+
+    test("a device whose rules worked passes every check", () => {
+        const o = observe_derived(fine(), dev);
+        expect(derived_ready(o, dev)).toBe(true);
+        expect(o).toMatchObject({
+            births: 1, scaled: { agree: 1, differ: 0 }, direct: { agree: 1, differ: 0 },
+            group: { members: 2, stamps: 1, whole: 1 }, states: 1,
+        });
+        expect(outcomes(consumers(o))).toEqual(Object.fromEntries(
+            DERIVED_CHECKS.map(c => [c, "pass"])));
+    });
+
+    test.each<[string, () => Captured[], (o: DerivedObservation) => DerivedObservation,
+        { [c: string]: string }]>([
+        ["never born", () => fine().filter(m => m.kind != "DBIRTH"), o => o,
+            { born: "fail", "birth properties": "skip" }],
+        ["born without the properties", () => [msg("NBIRTH", 0, []), birth({} as any), ...fine().slice(2)],
+            o => o, { "birth properties": "fail" }],
+        ["a rule with no value", () => fine().filter(m => m.at != 2_200), o => o,
+            { values: "fail", group: "fail" }],
+        ["a wrong scaled value", () => [...fine(), data(3_000, [["Speed", 4], ["Derived_Scaled", 9]])],
+            o => o, { scale: "fail", "direct read": "pass" }],
+        ["a direct read that disagrees", () => [...fine(),
+            data(3_000, [["Speed", 4], ["Derived_Scaled", 8], ["Derived_Direct_Scaled", 7]])],
+            o => o, { scale: "pass", "direct read": "fail" }],
+        ["a group published in two parts", () => [...fine(), data(4_000, [[J(1), 11]]),
+            data(4_100, [[J(2), 21]])], o => o, { group: "fail" }],
+        ["offline in the Directory", fine, o => ({ ...o, directory: { online: false } }),
+            { directory: "fail" }],
+        ["no UNS message for one", fine, o => ({ ...o, uns: { ...o.uns, Derived_State: 0 } }),
+            { uns: "fail" }],
+        ["no i3X object", fine, o => ({ ...o, i3x: null }), { i3x: "skip", historian: "skip" }],
+        ["an i3X value from before the scenario", fine,
+            o => ({ ...o, i3x: { ...o.i3x, Derived_Scaled: STARTED - 1 } }),
+            { i3x: "fail", historian: "skip" }],
+        ["no history for one", fine, o => ({ ...o, history: { ...o.history, [J(2)]: 0 } }),
+            { historian: "fail" }],
+    ])("%s fails that check", (_, messages, change, want) => {
+        const o = change(consumers(observe_derived(messages(), dev)));
+        expect(outcomes(o)).toMatchObject(want);
+    });
+
+    test("the scenario passes only with rule devices and no failure", () => {
+        const o = consumers(observe_derived(fine(), dev));
+        expect(judge_derived_devices("derived-metrics", [o], [dev], STARTED, 30).passed).toBe(true);
+        expect(judge_derived_devices("derived-metrics", [], [dev], STARTED, 30).passed).toBe(false);
+        const bad = { ...o, directory: null };
+        expect(judge_derived_devices("derived-metrics", [bad], [dev], STARTED, 30).passed).toBe(false);
+        expect(judge_derived_devices("derived-metrics", [bad], [dev], STARTED, 30,
+            new Set(["Rig_A/Dev directory"])).passed).toBe(true);
+        expect(report(judge_derived_devices("derived-metrics", [o], [dev], STARTED, 30)))
+            .toContain("direct read");
     });
 });

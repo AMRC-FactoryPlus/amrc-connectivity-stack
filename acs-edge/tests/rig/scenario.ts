@@ -9,6 +9,8 @@
  *   scenario run two-connections --rig <rig.json> --device <node>/<device>
  *       [--control <url>] [--outage <s>] [--timeout <s>] [--out <file.json>]
  *       [--known <file>]
+ *   scenario run derived-metrics --rig <rig.json> [--timeout <s>]
+ *       [--out <file.json>] [--known <file>]
  *
  * A scenario asks the rig to rebirth and records its Sparkplug output,
  * as `check record --rebirth` does, and listens to the UNS at the same
@@ -47,6 +49,23 @@
  * that after the restart the metrics got values and the alert went
  * false. This scenario stops and starts mocks, so it changes the rig
  * while it runs, and leaves every mock running at the end.
+ *
+ * `derived-metrics` checks the devices that have derived metrics
+ * (docs/design/2026-12-01-derived-metrics-design.md). Give the rig its
+ * rules first with `load --rig <rig.json> --derived --yes`, which adds
+ * them to a pushed device and a polled device (derived.ts). The
+ * scenario finds the rule devices in each rig node's Edge Agent
+ * config, asks the rig to rebirth, and records until each is born with
+ * a value for every derived metric and a whole set of each group. It
+ * checks that each derived metric is in the birth with the derived
+ * and derivedRev properties and gets values, that a scaled result is
+ * its input times the scale at the input's timestamp, that a direct
+ * read of a metric's address gives the same result as the metric, that
+ * a group is always published whole with one timestamp, and that a
+ * state rule gives Booleans. Then it checks the Directory has the
+ * device online, and that the UNS, i3X and the historian (through i3X)
+ * carry each derived metric, looking again until they do or the time
+ * is up. It only reads, except for the rebirth request.
  */
 
 import fs from "fs";
@@ -54,12 +73,14 @@ import fs from "fs";
 import { ServiceClient, UUIDs } from "@amrc-factoryplus/service-client";
 
 import type { Captured } from "../golden/capture.js";
-import { conn_uuid, node_uuid } from "./acs.js";
+import { conn_uuid, node_uuid, uuid_v5 } from "./acs.js";
+import { rule_devices } from "./derived.js";
 import { parse_topic, rebirth, record } from "./check.js";
 import { CONTROL_PORT, read_rig, Rig, RigConnection } from "./rig.js";
 import {
-    judge, judge_outages, observe_outage, Observation, OutageObservation,
-    OutageStage, report, ScenarioResult,
+    derived_ready, judge, judge_derived_devices, judge_outages, observe_derived,
+    observe_outage, Observation, OutageObservation, OutageStage, report,
+    rule_device, RuleDevice, ScenarioResult,
 } from "./scenario-checks.js";
 
 /* What the rig does while a scenario records. Each scenario after
@@ -71,7 +92,14 @@ const SCENARIOS: { [name: string]: { about: string } } = {
     "two-connections": {
         about: "One device on two OPC UA mocks, each stopped in turn: the device stays alive, the stopped connection's metrics go null and its alert is raised, and both clear when it returns.",
     },
+    "derived-metrics": {
+        about: "The devices `load --derived` gave rules: each derived metric is born marked as derived, gets correct values, a group arrives whole, and the Directory, the UNS, i3X and the historian carry them.",
+    },
 };
+
+/* The namespace acs-i3x makes a metric's element id in, from its
+ * parent's id and its name (acs-i3x/lib/object-tree.ts). */
+const I3X_UUID_NAMESPACE = "11ad7b32-1d32-4c4a-b0c9-fa049208939a";
 
 const I3X = (UUIDs as any).Service.i3x as string;
 
@@ -87,11 +115,13 @@ function parse_args (argv: string[]) {
     return { pos, args };
 }
 
-/* Count UNS messages by the InstanceUUID user property. */
+/* Count UNS messages by the InstanceUUID user property, and by topic. */
 async function listen_uns (fplus: any) {
     const counts = new Map<string, number>();
+    const topics = new Map<string, number>();
     const client = await fplus.MQTT.mqtt_client({});
-    client.on("message", (_t: string, _p: Buffer, packet: any) => {
+    client.on("message", (topic: string, _p: Buffer, packet: any) => {
+        topics.set(topic, (topics.get(topic) ?? 0) + 1);
         const uuid = packet?.properties?.userProperties?.InstanceUUID;
         if (typeof uuid == "string")
             counts.set(uuid, (counts.get(uuid) ?? 0) + 1);
@@ -102,7 +132,7 @@ async function listen_uns (fplus: any) {
         client.once("error", reject);
     });
     await client.subscribeAsync("UNS/v1/#");
-    return { counts, stop: () => client.endAsync() };
+    return { counts, topics, stop: () => client.endAsync() };
 }
 
 /* The Directory's record of each device it knows, by <node>/<device>.
@@ -170,6 +200,7 @@ export async function run (name: string, rig: Rig, args: Args): Promise<Scenario
     const scenario = SCENARIOS[name];
     if (!scenario) throw new Error(`No scenario called ${name}`);
     if (name == "two-connections") return run_two_connections(rig, args);
+    if (name == "derived-metrics") return run_derived(rig, args);
     const timeout = Number(args.timeout ?? 180) * 1000;
     if (!process.env.DIRECTORY_URL)
         throw new Error("Set DIRECTORY_URL, SERVICE_USERNAME and SERVICE_PASSWORD");
@@ -227,13 +258,13 @@ async function mock (control: string, id: string, action: "stop" | "start") {
     console.log("Mock %s: %s", id, action == "stop" ? "stopped" : "started");
 }
 
-/* Record every Sparkplug message of one rig node. */
-async function listen_node (fplus: any, node: string) {
+/* Record every Sparkplug message of some rig nodes. */
+async function listen_node (fplus: any, ...nodes: string[]) {
     const messages: Captured[] = [];
     const client = await fplus.MQTT.mqtt_client({});
     client.on("message", (topic: string, payload: Buffer) => {
         const t = parse_topic(topic);
-        if (!t || t.node != node) return;
+        if (!t || !nodes.includes(t.node)) return;
         messages.push({ kind: t.type, device: t.device, at: Date.now(), bytes: payload });
     });
     await new Promise<void>((resolve, reject) => {
@@ -241,7 +272,8 @@ async function listen_node (fplus: any, node: string) {
         client.once("connect", () => resolve());
         client.once("error", reject);
     });
-    await client.subscribeAsync([`spBv1.0/+/+/${node}`, `spBv1.0/+/+/${node}/+`]);
+    await client.subscribeAsync(nodes.flatMap(node =>
+        [`spBv1.0/+/+/${node}`, `spBv1.0/+/+/${node}/+`]));
     return { messages, stop: () => client.endAsync() };
 }
 
@@ -322,6 +354,90 @@ async function run_two_connections (rig: Rig, args: Args): Promise<ScenarioResul
         Math.round((Date.now() - started) / 1000), known);
 }
 
+/* The derived-metrics scenario: see the header. */
+async function run_derived (rig: Rig, args: Args): Promise<ScenarioResult> {
+    if (!process.env.DIRECTORY_URL)
+        throw new Error("Set DIRECTORY_URL, SERVICE_USERNAME and SERVICE_PASSWORD");
+    const timeout = Number(args.timeout ?? 180) * 1000;
+    const known = new Set(args.known
+        ? fs.readFileSync(args.known, "utf8").split("\n").map(l => l.trim())
+            .filter(l => l && !l.startsWith("#"))
+        : []);
+    const fplus = new ServiceClient({ env: process.env });
+    const limit = Date.now() + timeout;
+
+    /* The rule devices, from each rig node's Edge Agent config. */
+    const devices: RuleDevice[] = [];
+    for (const n of rig.nodes) {
+        const config = await fplus.ConfigDB.get_config((UUIDs as any).App.EdgeAgentConfig,
+            node_uuid(rig, n.name));
+        for (const d of rule_devices(config))
+            devices.push(rule_device(`${n.name}/${d.device}`, d.metrics));
+    }
+    if (!devices.length)
+        throw new Error("No rig device has derived metrics: run load --derived --yes first");
+    console.log("Scenario derived-metrics: %s", devices.map(d => d.key).join(" and "));
+
+    const nodes = [...new Set(devices.map(d => d.key.split("/")[0]))];
+    const uns = await listen_uns(fplus);
+    const rec = await listen_node(fplus, ...nodes);
+    const started = Date.now();
+    const observe = () => devices.map(d => observe_derived(rec.messages, d));
+    try {
+        await rebirth(fplus, rig);
+        /* Record until each device has shown every derived metric. */
+        await until(async () => observe().every((o, i) => derived_ready(o, devices[i])), limit);
+
+        const directory = await directory_devices(fplus);
+        const obs = observe();
+        const result = () => judge_derived_devices("derived-metrics", obs, devices, started,
+            Math.round((Date.now() - started) / 1000), known);
+        /* The UNS, i3X and the historian lag the Edge Agents, so look
+         * again until every device passes or the time is up. */
+        await until(async () => {
+            for (const [i, o] of obs.entries()) {
+                const [, device] = o.key.split("/");
+                const info = directory.get(o.key);
+                o.directory = info ? await fplus.Directory.get_device_info(info.uuid) ?? null : null;
+                const names = devices[i].metrics.map(m => m.name);
+                o.uns = Object.fromEntries(names.map(n => [n, [...uns.topics]
+                    .filter(([t]) => t.endsWith(`/Edge/${device}/${n}`))
+                    .reduce((a, [, c]) => a + c, 0)]));
+                if (info?.uuid) Object.assign(o, await i3x_derived(fplus, info.uuid, names,
+                    new Date(started).toISOString(), new Date().toISOString()));
+            }
+            return result().devices.every(d => d.checks.every(c => c.outcome != "fail"));
+        }, limit);
+        return result();
+    }
+    finally {
+        await rec.stop();
+        await uns.stop();
+    }
+}
+
+/* i3X's view of a device's derived metrics, which are at the top of
+ * the device: the newest Good timestamp of each, and its history over
+ * the scenario. */
+async function i3x_derived (fplus: any, device: string, names: string[], start: string, end: string) {
+    const ids = names.map(n => uuid_v5(`${device}:${n}`, I3X_UUID_NAMESPACE));
+    const v = await i3x(fplus, "objects/value", { elementIds: ids, maxDepth: 1 });
+    const results: any[] = v.results ?? [];
+    if (!results.some(r => r?.success)) return { i3x: null };
+    const newest: { [n: string]: number | undefined } = {};
+    results.forEach((r, i) => {
+        const value = r?.success ? r.result ?? r.hit : undefined;
+        newest[names[i]] = value?.quality == "Good" && value.timestamp
+            ? Date.parse(value.timestamp) : undefined;
+    });
+    const h = await i3x(fplus, "objects/history", { elementIds: ids, startTime: start, endTime: end });
+    const history: { [n: string]: number } = {};
+    (h.results ?? []).forEach((r: any, i: number) => {
+        history[names[i]] = r?.success ? r.result?.values?.length ?? 0 : 0;
+    });
+    return { i3x: newest, history };
+}
+
 async function main () {
     const { pos, args } = parse_args(process.argv.slice(2));
     const [cmd, name] = pos;
@@ -335,7 +451,8 @@ async function main () {
             + "       scenario run <name> --rig <rig.json> [--timeout s] [--out file.json]"
             + " [--known file]\n"
             + "       scenario run two-connections --rig <rig.json> --device <node>/<device>"
-            + " [--control url] [--outage s]");
+            + " [--control url] [--outage s]\n"
+            + "       scenario run derived-metrics --rig <rig.json> [--timeout s]");
         process.exit(2);
     }
     const result = await run(name, read_rig(args.rig), args);

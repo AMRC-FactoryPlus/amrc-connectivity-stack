@@ -309,3 +309,257 @@ export function judge_outages (scenario: string, outages: OutageObservation[],
             && devices.every(d => d.checks.every(c => c.outcome != "fail")),
     };
 }
+
+/* The derived-metrics scenario: devices with rules, their results on
+ * the wire and in each consumer. See derived.ts for the rules and
+ * docs/design/2026-12-01-derived-metrics-design.md for what they must
+ * do. */
+
+/* A rule device as the scenario finds it in its Edge Agent config. */
+export interface RuleDevice {
+    /* <node>/<device>. */
+    key:        string,
+    /* Each derived metric: its kind and group, the metric it scales
+     * if it scales one metric input, and whether it scales a direct
+     * read instead. */
+    metrics:    { name: string, kind: string, group?: string, input?: string,
+        scale?: number, direct?: boolean }[],
+}
+
+/* What the cluster showed for one rule device. */
+export interface DerivedObservation {
+    key:        string,
+    /* Births of the device, and for each derived metric in the latest
+     * one whether it had derived true and a derivedRev of 12 hex
+     * digits. */
+    births:     number,
+    birth:      { [name: string]: { derived: boolean, rev: boolean } },
+    /* Values that were not null, per derived metric. */
+    values:     { [name: string]: number },
+    /* Scaled results compared with their input at the same timestamp. */
+    scaled:     { agree: number, differ: number },
+    /* The direct read result compared with the metric input result at
+     * the same timestamp. */
+    direct:     { agree: number, differ: number },
+    /* Group members, the timestamps any of them was published at, and
+     * how many of those had every member. */
+    group:      { members: number, stamps: number, whole: number },
+    /* Boolean values of the state rules. */
+    states:     number,
+    /* The Directory's record, UNS messages per derived metric, i3X's
+     * newest Good timestamp (ms) per derived metric, and the
+     * historian's values per derived metric. */
+    directory?: { online: boolean } | null,
+    uns:        { [name: string]: number },
+    i3x?:       { [name: string]: number | undefined } | null,
+    history?:   { [name: string]: number },
+}
+
+export const DERIVED_CHECKS = [
+    "born", "birth properties", "values", "scale", "direct read", "group", "state",
+    "directory", "uns", "i3x", "historian",
+] as const;
+
+/* Read a rule device's derived metrics from its Sparkplug output. */
+export function observe_derived (messages: Captured[], dev: RuleDevice): DerivedObservation {
+    const [, device] = dev.key.split("/");
+    const out = decode(messages.filter(m => m.device === undefined || m.device == device));
+    const births = out.births.get(`DBIRTH ${device}`) ?? [];
+    const birth = births[births.length - 1] ?? [];
+    const props = (m: Metric) => {
+        try { return JSON.parse(m.props ?? "{}") ?? {}; }
+        catch { return {}; }
+    };
+    const series = (name: string) => out.data.get(`${device}/${name}`) ?? [];
+    const good = (name: string) => series(name).filter(m => m.value != "null");
+    const at = (name: string) => new Map(good(name).map(m => [m.ts_ns, Number(m.value)]));
+    const close = (a: number, b: number) =>
+        Math.abs(a - b) <= 1e-6 * Math.max(1, Math.abs(a), Math.abs(b));
+
+    const obs: DerivedObservation = {
+        key: dev.key, births: out.counts.get(`DBIRTH ${device}`) ?? 0,
+        birth: {}, values: {}, scaled: { agree: 0, differ: 0 },
+        direct: { agree: 0, differ: 0 }, group: { members: 0, stamps: 0, whole: 0 },
+        states: 0, uns: {},
+    };
+
+    for (const m of dev.metrics) {
+        const b = birth.find(x => x.name == m.name);
+        if (b) {
+            const p = props(b);
+            obs.birth[m.name] = {
+                derived: p.derived?.value === true,
+                rev: /^[0-9a-f]{12}$/.test(String(p.derivedRev?.value ?? "")),
+            };
+        }
+        obs.values[m.name] = good(m.name).length;
+        if (m.kind == "Formula")
+            obs.states += good(m.name).filter(x => x.value == "true" || x.value == "false").length;
+        if (m.input && m.scale !== undefined) {
+            const input = at(m.input);
+            for (const [ts, v] of at(m.name)) {
+                const x = input.get(ts);
+                if (x === undefined) continue;
+                if (close(v, x * m.scale)) obs.scaled.agree++;
+                else obs.scaled.differ++;
+            }
+        }
+    }
+
+    /* The direct read result against the metric input result with the
+     * same scale. */
+    const direct = dev.metrics.find(m => m.direct);
+    const metric = direct && dev.metrics.find(m => m.input && !m.group && m.scale == direct.scale);
+    if (metric && direct) {
+        const a = at(metric.name);
+        for (const [ts, v] of at(direct.name)) {
+            const x = a.get(ts);
+            if (x === undefined) continue;
+            if (close(v, x)) obs.direct.agree++;
+            else obs.direct.differ++;
+        }
+    }
+
+    /* A group is published whole: each timestamp of any member has a
+     * value for every member. */
+    const groups = new Map<string, string[]>();
+    for (const m of dev.metrics)
+        if (m.group) groups.set(m.group, [...groups.get(m.group) ?? [], m.name]);
+    for (const members of groups.values()) {
+        obs.group.members += members.length;
+        const stamps = new Map<bigint, number>();
+        for (const n of members)
+            for (const ts of new Set(series(n).map(x => x.ts_ns)))
+                stamps.set(ts, (stamps.get(ts) ?? 0) + 1);
+        obs.group.stamps += stamps.size;
+        obs.group.whole += [...stamps.values()].filter(c => c == members.length).length;
+    }
+    return obs;
+}
+
+/* Judge one rule device. started is when the scenario began, in ms. */
+export function judge_derived (o: DerivedObservation, dev: RuleDevice, started: number): DeviceResult {
+    const checks: CheckResult[] = [];
+    const names = dev.metrics.map(m => m.name);
+    const total = (x: { agree: number, differ: number }) => x.agree + x.differ;
+    const sum = (x: { [k: string]: number }) => Object.values(x).reduce((a, b) => a + b, 0);
+
+    checks.push(o.births > 0
+        ? pass("born", `${o.births} DBIRTH`)
+        : fail("born", "no DBIRTH in the recording"));
+
+    const missing = names.filter(n => !o.birth[n]);
+    const unmarked = names.filter(n => o.birth[n] && !(o.birth[n].derived && o.birth[n].rev));
+    if (!o.births) checks.push(skip("birth properties", "not born"));
+    else if (missing.length)
+        checks.push(fail("birth properties", `not in the birth: ${missing.join(", ")}`));
+    else checks.push(unmarked.length
+        ? fail("birth properties", `no derived and derivedRev: ${unmarked.join(", ")}`)
+        : pass("birth properties", `${names.length} metrics with derived and derivedRev`));
+
+    const valueless = names.filter(n => !o.values[n]);
+    checks.push(valueless.length
+        ? fail("values", `no value: ${valueless.join(", ")}`)
+        : pass("values", `each of ${names.length} metrics got values`));
+
+    if (!dev.metrics.some(m => m.input)) checks.push(skip("scale", "no scaled metric input"));
+    else if (!total(o.scaled)) checks.push(fail("scale", "no result at the timestamp of its input"));
+    else checks.push(o.scaled.differ
+        ? fail("scale", `${o.scaled.differ} of ${total(o.scaled)} results are not the input times the scale`)
+        : pass("scale", `${o.scaled.agree} results match their input`));
+
+    if (!dev.metrics.some(m => m.direct)) checks.push(skip("direct read", "no direct read"));
+    else if (!total(o.direct))
+        checks.push(fail("direct read", "no direct read result at the timestamp of the metric input's"));
+    else checks.push(o.direct.differ
+        ? fail("direct read", `${o.direct.differ} of ${total(o.direct)} direct read results differ`)
+        : pass("direct read", `${o.direct.agree} direct read results agree with the metric input's`));
+
+    if (!o.group.members) checks.push(skip("group", "no group"));
+    else if (!o.group.stamps) checks.push(fail("group", "no group member was published"));
+    else checks.push(o.group.whole == o.group.stamps
+        ? pass("group", `${o.group.stamps} sets, each whole with one timestamp`)
+        : fail("group", `${o.group.stamps - o.group.whole} of ${o.group.stamps} sets were not whole`));
+
+    if (!dev.metrics.some(m => m.kind == "Formula")) checks.push(skip("state", "no state rule"));
+    else checks.push(o.states > 0
+        ? pass("state", `${o.states} Boolean values`)
+        : fail("state", "no Boolean value"));
+
+    if (!o.directory) checks.push(fail("directory", "the Directory has no record of the device"));
+    else checks.push(o.directory.online ? pass("directory", "online")
+        : fail("directory", "the Directory has the device offline"));
+
+    const valued = names.filter(n => o.values[n]);
+    const quiet = valued.filter(n => !o.uns[n]);
+    if (!valued.length) checks.push(skip("uns", "no values to publish"));
+    else checks.push(quiet.length
+        ? fail("uns", `no UNS message for ${quiet.join(", ")}`)
+        : pass("uns", `${sum(o.uns)} messages`));
+
+    if (!valued.length) checks.push(skip("i3x", "no values to read"));
+    else if (!o.i3x)
+        checks.push(skip("i3x", "i3X has no object (no schema or no ISA-95 placement)"));
+    else {
+        const stale = valued.filter(n => !((o.i3x![n] ?? 0) >= started));
+        checks.push(stale.length
+            ? fail("i3x", `no Good value from the scenario for ${stale.join(", ")}`)
+            : pass("i3x", "a Good value from the scenario for each"));
+    }
+
+    if (checks.find(c => c.check == "i3x")?.outcome != "pass")
+        checks.push(skip("historian", "i3X has no value for the metrics"));
+    else {
+        const none = valued.filter(n => !(o.history?.[n] ?? 0));
+        checks.push(none.length
+            ? fail("historian", `no values from the scenario for ${none.join(", ")}`)
+            : pass("historian", `${sum(o.history ?? {})} values`));
+    }
+    return { key: o.key, checks };
+}
+
+/* Judge every rule device of the scenario. */
+export function judge_derived_devices (scenario: string, obs: DerivedObservation[],
+    devices: RuleDevice[], started: number, seconds: number,
+    known: Set<string> = new Set()): ScenarioResult
+{
+    const results = obs.map(o => judge_derived(o, devices.find(d => d.key == o.key)!, started))
+        .map(d => ({ ...d, checks: d.checks.map(c =>
+            c.outcome == "fail" && known.has(`${d.key} ${c.check}`)
+                ? { ...c, outcome: "known" as Outcome } : c) }))
+        .sort((a, b) => a.key.localeCompare(b.key));
+    return {
+        scenario, seconds,
+        started: new Date(started).toISOString(),
+        devices: results,
+        passed: results.length > 0
+            && results.every(d => d.checks.every(c => c.outcome != "fail")),
+    };
+}
+
+/* Whether a rule device has shown enough on the wire to judge: born,
+ * a value for each derived metric, and a whole set of each group. */
+export function derived_ready (o: DerivedObservation, dev: RuleDevice): boolean {
+    return o.births > 0 && dev.metrics.every(m => (o.values[m.name] ?? 0) > 0)
+        && (o.group.members == 0 || o.group.whole > 0);
+}
+
+/* The scenario's view of each rule in a device's config. */
+export function rule_device (key: string, metrics: { name: string, rule: any }[]): RuleDevice {
+    return {
+        key,
+        metrics: metrics.map(({ name, rule }) => {
+            const inputs = Object.values(rule?.Inputs ?? {}) as any[];
+            const one = inputs.length == 1 ? inputs[0] : undefined;
+            const scale = typeof rule?.Scale == "number" ? rule.Scale : 1;
+            return {
+                name, kind: String(rule?.Kind),
+                ...(typeof rule?.Group == "string" ? { group: rule.Group } : {}),
+                ...(rule?.Kind == "Scale" && typeof one?.Metric == "string"
+                    ? { input: one.Metric, scale } : {}),
+                ...(rule?.Kind == "Scale" && typeof one?.Address == "string"
+                    ? { direct: true, scale } : {}),
+            };
+        }),
+    };
+}

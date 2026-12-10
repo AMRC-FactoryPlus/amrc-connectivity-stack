@@ -103,8 +103,8 @@
           </Select>
         </div>
 
-        <!-- Poll Interval (in milliseconds) - only for polled drivers -->
-        <div v-if="selectedDriver?.definition?.polled === true" class="flex flex-col gap-1">
+        <!-- Poll Interval (in milliseconds) - only for drivers that use one -->
+        <div v-if="usesPollInterval" class="flex flex-col gap-1">
           <label class="text-sm font-medium" for="pollInt">Poll Interval (ms) <span class="text-red-500">*</span></label>
           <Input
             type="number"
@@ -225,7 +225,7 @@ import { connectionUsers, connectionUsersText } from '@/lib/device-connections.j
 import { hostPortClash } from '@utils/hostPorts.js'
 import { useAccessStore } from '@store/useAccessStore.js'
 import { can_delete_connection, can_edit_connection, can_new_connection } from '@/lib/access/perms-edge.js'
-import { driverByUuid, driverChoices, driverLabel } from '@utils/driverChoices.js'
+import { driverByUuid, driverChoices, driverLabel, takesPollInterval } from '@utils/driverChoices.js'
 import { connection_name_hint, connection_name_problem } from '@/lib/edge-names.js'
 
 /* The format a new connection starts with. Most drivers send JSON, and
@@ -324,6 +324,10 @@ export default {
   },
 
   computed: {
+    usesPollInterval () {
+      return takesPollInterval(this.selectedDriver?.definition)
+    },
+
     /* An existing connection opens for viewing even without the
      * permissions to save or delete it. */
     can () {
@@ -407,7 +411,7 @@ export default {
       pollInt: {
         requiredWhenPolled: helpers.withMessage(
           'Poll interval is required for polled drivers',
-          (value) => !this.selectedDriver?.definition?.polled || value !== null
+          (value) => !this.usesPollInterval || value !== null
         ),
         numeric: helpers.withMessage(
           'Must be a number',
@@ -693,7 +697,7 @@ export default {
               deployment: {
                 hostPaths: this.cleanHostPaths.length ? this.cleanHostPaths : null,
               },
-              ...(this.selectedDriver?.definition?.polled === true ? { pollInt: parseInt(this.pollInt) } : {}), // Add poll interval only for polled drivers
+              ...(this.usesPollInterval ? { pollInt: parseInt(this.pollInt) } : {}), // Add poll interval only for drivers that use one
               source: {
                 payloadFormat: payloadFormat,
               },
@@ -735,7 +739,7 @@ export default {
             deployment: this.cleanHostPaths.length ? { hostPaths: this.cleanHostPaths } : {},
             driver: this.selectedDriver.uuid,
             edgeAgent: this.node.uuid,
-            ...(this.selectedDriver?.definition?.polled === true ? { pollInt: parseInt(this.pollInt) } : {}), // Add poll interval only for polled drivers
+            ...(this.usesPollInterval ? { pollInt: parseInt(this.pollInt) } : {}), // Add poll interval only for drivers that use one
             source: {
               payloadFormat: payloadFormat,
             },

@@ -7,3 +7,24 @@
 /* The version of the rule engine. The Edge Agent publishes it as its
  * Derived_Metrics node metric. */
 export const ENGINE_VERSION = 1;
+
+export {
+    CONNECTION_DOWN, ms_to_ns, ns_to_ms,
+} from "./types.js";
+export type {
+    Clock, DeviceIssue, Flags, Issue, Result, ResultValue, Source, Timers, Value,
+} from "./types.js";
+
+export {
+    compile_rule, input_id, is_metric_input, parse_rule, rule_revision,
+    KINDS, Limits, STATELESS_KINDS, WINDOW_FUNCTIONS,
+} from "./rule.js";
+export type {
+    CompiledRule, CompileResult, DirectInput, InputContext, InputDef, Kind,
+    MetricInput, RuleContext, RuleInput, Trigger,
+} from "./rule.js";
+
+export { compile_formula, FUNCTIONS, WORDS } from "./formula.js";
+export type { CompiledFormula, FormulaResult } from "./formula.js";
+
+export { base_type, fit_result, Refusal } from "./sparkplug.js";

@@ -1,0 +1,37 @@
+{
+    "description": "An entry with no uuid: the stored config is left in form 1 and reported. The Edge Agent still runs it, keyed by its place in the list",
+    "old": {
+        "sparkplug": {},
+        "deviceConnections": [
+            {
+                "name": "Hand made",
+                "connType": "Driver",
+                "DriverDetails": { "marker": "v1" },
+                "pollInt": 1000,
+                "payloadFormat": "JSON",
+                "devices": [
+                    { "deviceId": "Dev", "templates": [], "pubInterval": 0,
+                      "payloadFormat": "JSON",
+                      "tags": [ { "Name": "A", "type": "Int32", "method": "GET",
+                                  "address": "a", "recordToDB": true } ] }
+                ]
+            }
+        ]
+    },
+    "form2": null,
+    "problems": ["no-uuid"],
+    "edge": {
+        "version": 2,
+        "sparkplug": {},
+        "connections": [
+            { "name": "Hand made", "connType": "Driver", "DriverDetails": { "marker": "v1" },
+              "pollInt": 1000, "payloadFormat": "JSON" }
+        ],
+        "devices": [
+            { "deviceId": "Dev", "templates": [], "pubInterval": 0,
+              "tags": [ { "Name": "A", "type": "Int32", "method": "GET",
+                          "address": "a", "recordToDB": true } ],
+              "connection": "#0" }
+        ]
+    }
+}

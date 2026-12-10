@@ -1,0 +1,103 @@
+{
+    "description": "One connection with two devices, and keys this release does not know on the config, the connection, a device and a tag",
+    "old": {
+        "$schema": "https://raw.githubusercontent.com/AMRC-FactoryPlus/schemas/main/Edge_Agent_Config.json",
+        "sparkplug": { "asyncPubMode": true },
+        "futureConfigKey": { "kept": true },
+        "deviceConnections": [
+            {
+                "uuid": "c0000000-0000-4000-8000-000000000001",
+                "name": "Controller",
+                "connType": "Driver",
+                "DriverDetails": { "endpoint": "opc.tcp://controller:4840" },
+                "pollInt": 1000,
+                "payloadFormat": "JSON",
+                "delimiter": ",",
+                "futureConnectionKey": 7,
+                "devices": [
+                    {
+                        "deviceId": "Robot_1",
+                        "deviceType": "50000000-0000-4000-8000-000000000001",
+                        "templates": [],
+                        "pubInterval": 0,
+                        "payloadFormat": "JSON",
+                        "recordToHistorian": true,
+                        "futureDeviceKey": "x",
+                        "tags": [
+                            { "Name": "Instance_UUID", "type": "UUID", "method": "GET",
+                              "value": "d0000000-0000-4000-8000-000000000001", "recordToDB": true },
+                            { "Name": "Axes/1/Angle", "type": "Double", "method": "GET",
+                              "address": "ns=2;s=J1", "path": "$.value", "recordToDB": true,
+                              "futureTagKey": [1, 2] },
+                            { "Name": "Serial_Number", "type": "String", "method": "GET",
+                              "value": "SN-1", "recordToDB": false }
+                        ]
+                    },
+                    {
+                        "deviceId": "Robot_2",
+                        "deviceType": "50000000-0000-4000-8000-000000000001",
+                        "templates": [],
+                        "pubInterval": 250,
+                        "payloadFormat": "Defined by Protocol",
+                        "recordToHistorian": false,
+                        "tags": [
+                            { "Name": "Axes/1/Angle", "type": "Double", "method": "GET",
+                              "address": "ns=2;s=J1", "recordToDB": true }
+                        ]
+                    }
+                ]
+            }
+        ]
+    },
+    "form2": {
+        "version": 2,
+        "$schema": "https://raw.githubusercontent.com/AMRC-FactoryPlus/schemas/main/Edge_Agent_Config.json",
+        "sparkplug": { "asyncPubMode": true },
+        "futureConfigKey": { "kept": true },
+        "connections": [
+            {
+                "uuid": "c0000000-0000-4000-8000-000000000001",
+                "name": "Controller",
+                "connType": "Driver",
+                "DriverDetails": { "endpoint": "opc.tcp://controller:4840" },
+                "pollInt": 1000,
+                "payloadFormat": "JSON",
+                "delimiter": ",",
+                "futureConnectionKey": 7
+            }
+        ],
+        "devices": [
+            {
+                "deviceId": "Robot_1",
+                "deviceType": "50000000-0000-4000-8000-000000000001",
+                "templates": [],
+                "pubInterval": 0,
+                "recordToHistorian": true,
+                "futureDeviceKey": "x",
+                "tags": [
+                    { "Name": "Instance_UUID", "type": "UUID", "method": "GET",
+                      "value": "d0000000-0000-4000-8000-000000000001", "recordToDB": true },
+                    { "Name": "Axes/1/Angle", "type": "Double", "method": "GET",
+                      "address": "ns=2;s=J1", "path": "$.value", "recordToDB": true,
+                      "futureTagKey": [1, 2] },
+                    { "Name": "Serial_Number", "type": "String", "method": "GET",
+                      "value": "SN-1", "recordToDB": false }
+                ],
+                "connection": "c0000000-0000-4000-8000-000000000001"
+            },
+            {
+                "deviceId": "Robot_2",
+                "deviceType": "50000000-0000-4000-8000-000000000001",
+                "templates": [],
+                "pubInterval": 250,
+                "recordToHistorian": false,
+                "tags": [
+                    { "Name": "Axes/1/Angle", "type": "Double", "method": "GET",
+                      "address": "ns=2;s=J1", "recordToDB": true }
+                ],
+                "connection": "c0000000-0000-4000-8000-000000000001"
+            }
+        ]
+    },
+    "problems": []
+}

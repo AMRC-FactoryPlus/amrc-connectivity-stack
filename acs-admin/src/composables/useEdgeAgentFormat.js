@@ -22,6 +22,7 @@ import { Address, UUIDs } from '@amrc-factoryplus/service-client'
 
 import { useServiceClientStore } from '@store/serviceClientStore.js'
 import { agentFormatState } from '@/lib/device-connections.js'
+import { agentRulesState } from '@/lib/derived-rules.js'
 
 /* How long a save waits for a birth after asking for one. */
 const REBIRTH_WAIT_MS = 10000
@@ -74,6 +75,14 @@ export function create_agent_format (deps) {
     return computed(() => agentFormatState(s))
   }
 
+  /** Whether a node's Edge Agent runs derived metrics, as a computed
+   * ref: `yes`, `no` or `unknown` (agentRulesState). */
+  function rules (node) {
+    if (!node) return computed(() => 'unknown')
+    const s = follow(node)
+    return computed(() => agentRulesState(s))
+  }
+
   /** The state of a node's Edge Agent, for a save. Asks for a rebirth
    * if no birth has been seen yet. */
   async function status (node) {
@@ -89,7 +98,7 @@ export function create_agent_format (deps) {
     return agentFormatState(s)
   }
 
-  return { state, status }
+  return { state, rules, status }
 }
 
 let shared = null

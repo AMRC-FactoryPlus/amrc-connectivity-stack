@@ -44,6 +44,32 @@ describe("validateConfig", () => {
             expect(validateConfig(config({ name: "old", connType }))).toBe(false);
         });
 
+    test("accepts a form 2 config with a device on two connections", () => {
+        const c1 = "c0000000-0000-4000-8000-000000000001";
+        const c2 = "c0000000-0000-4000-8000-000000000002";
+        expect(validateConfig({
+            version: 2, sparkplug,
+            connections: [
+                { uuid: c1, name: "ctl", connType: "Driver", DriverDetails: {},
+                    payloadFormat: "JSON", polled: true },
+                { uuid: c2, name: "plc", connType: "Driver", DriverDetails: {},
+                    payloadFormat: "JSON" },
+            ],
+            devices: [{
+                deviceId: "Robot", connection: c1, connections: [c2],
+                requiredConnections: [c2],
+                tags: [{ Name: "A", address: "a", connection: c2 }],
+            }],
+        })).toBe(true);
+    });
+
+    test("rejects a form 2 device with no connection", () => {
+        expect(validateConfig({
+            version: 2, sparkplug, connections: [],
+            devices: [{ deviceId: "Robot" }],
+        })).toBe(false);
+    });
+
     test("rejects a Sparkplug group ID containing a /", () => {
         expect(validateConfig({
             sparkplug: { ...sparkplug, groupId: "a/b" },

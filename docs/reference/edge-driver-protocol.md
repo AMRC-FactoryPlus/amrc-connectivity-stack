@@ -83,8 +83,11 @@ configuration is a JSON object with these properties:
   [Scouting](#scouting). An Edge Agent from before ACS 7.6.0 sends no
   `features` key.
 
-**Implementation.** The Edge Agent makes one group per device, named
-after the device, with the device's polling interval. The Edge Agent
+**Implementation.** The Edge Agent makes one group per device on each
+driver the device reads through, named after the device, with the
+addresses the device reads through that driver and that connection's
+polling interval. A device that reads through several connections so
+has a group on each of their drivers. The Edge Agent
 sends `groups`, but no driver library reads it, and a driver MAY ignore
 `groups` entirely. The Edge Agent owns the poll timer: it sends a
 `poll` message for each device on that device's interval, whether or
@@ -279,12 +282,23 @@ Status|Meaning
 `ERR`|Some other error has occurred
 
 **Implementation.** On `READY` the Edge Agent publishes `conf` and then
-`addr` straight after it. On the first `UP` the Edge Agent publishes
-DBIRTH for the connection's devices. A move from `UP` to `DOWN`,
-`CONF`, `CONN`, `AUTH` or `ERR` makes the Edge Agent publish DDEATH.
-The JS library also publishes `ADDR` when it rejects an address
-configuration. `ADDR` is not in the table above, and the Edge Agent
-treats it as "not `UP`" without a DDEATH.
+`addr` straight after it. The Edge Agent holds each connection in one of
+three states. A connection is starting from the moment the Edge Agent
+starts until the driver first reports a status other than `READY`, or
+for 30 seconds (`CONNECTION_START_TIMEOUT_MS`) with no such report. It
+is up while the driver's last status is `UP`, and down while it is
+anything else, `READY` and the JS library's `ADDR` included. A device
+is alive while every connection marked required is up and at least one
+connection it reads through is up. It publishes DBIRTH when it becomes
+alive and DDEATH when it stops being alive. A device with one
+connection is so born on that connection's `UP` and dies when the
+driver leaves `UP` for any other status.
+
+While a device with several connections stays alive, a connection that
+goes down has its metrics published once as null, and the device's
+`Alerts/Connection/<driver id>/Active` metric is set true. When the
+connection is up again the Edge Agent sends its driver one `poll` for
+those addresses and clears the alert. It sends no new DBIRTH.
 
 `CONN` should be used for situations such as a hostname that won't
 resolve or a southbound device not accepting incoming connections.
@@ -576,7 +590,15 @@ that address.
 
 **Implementation.** The Edge Agent sends a pending address
 configuration before any `poll` or `cmd` that depends on it, and never
-sends an empty `poll`.
+sends an empty `poll`. Besides the poll timer, it sends one `poll` when
+a connection of a device that is alive comes up, for the addresses the
+device reads through it. A push-only driver ignores this poll, so its
+metrics stay null until the data source next sends a value. Of the
+drivers in this repository the polled ones (`edge-modbus`,
+`edge-bacnet`, `edge-rest`, `edge-focas`, `edge-ftp`, `edge-pathfindr`,
+`edge-tplink-smartplug` and the test drivers) answer it with a fresh
+read, and the push-only ones (`edge-opcua`, `edge-mqtt`, `edge-udp`,
+`edge-ads`, `edge-openprotocol`, `edge-rtde` and `edge-sim`) ignore it.
 
     fpEdge1/Conn/req/Kind
     fpEdge1/Conn/rsp/Kind
@@ -599,8 +621,11 @@ Agent refuses a file over its `DRIVER_FILE_LIMIT`.
 
 ## Data packet formats
 
-The Edge Agent decodes a data packet using the device's payload format
-(`payloadFormat` in the device configuration) and each metric's path.
+The Edge Agent decodes a data packet using the payload format of the
+connection it arrived through (`payloadFormat` on the connection in the
+Edge Agent config) and each metric's path. A device that reads through
+two connections decodes each connection's packets with that
+connection's format.
 The payload format "Defined by Protocol" gives nothing for a driver, so
 every device must name a real format. There are two kinds of driver.
 

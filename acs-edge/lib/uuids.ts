@@ -40,4 +40,8 @@ export const Alert = {
     ConfigFetchFailed:  "c414c68b-5014-4e46-a0b4-d5f7f8df1d9f",
     ConfigInvalid:      "99c54cb2-2bb9-45c8-88f9-c1a0f792cfd6",
     Connection:         "633a7da3-ea2a-4e3f-8e84-35691a07465f",
+    /* One connection of a device with several is down while the
+     * device stays alive; acs-service-setup
+     * Edge.Alert.Agent.DeviceConnection */
+    DeviceConnection:   "5cdbe46b-b955-425c-89aa-d557003c5978",
 };

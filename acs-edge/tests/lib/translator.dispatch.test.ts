@@ -221,8 +221,10 @@ describe("translator data dispatch", () => {
         conn.emit("data", { a: "1" }, true);
         expect(calls.length).toBe(1);
 
-        /* Same ID, new address (a second connection reusing the ID). */
-        tr.runDevices({ name: "u", devices: [mk("d0", "b")] }, new FakeConn() as any);
+        /* Same ID, new address, on the same connection. A device now
+         * reads only through its own connections, so the replacement
+         * is run on the same connection name. */
+        tr.runDevices({ name: "t", devices: [mk("d0", "b")] }, new FakeConn() as any);
         const calls2: any[] = [];
         spyOn(tr.devices, calls2);
         conn.emit("data", { a: "1" }, true);

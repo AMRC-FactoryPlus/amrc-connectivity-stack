@@ -12,6 +12,7 @@ import {log, logf} from "./helpers/log.js";
 import {metricIndex, Metrics, sparkplugConfig, sparkplugDataType, sparkplugMetric, sparkplugPayload,} from "./helpers/typeHandler.js";
 import * as UUIDs from "./uuids.js";
 import { Clock, system_clock } from "./clock.js";
+import { CONFIG_FORM } from "./edge-config.js";
 
 /* Timestamps below this value are treated as milliseconds and converted
  * to nanoseconds. Mirrors the same threshold in js-service-client. */
@@ -162,6 +163,14 @@ export class SparkplugNode extends (
                 name: "Config_Revision",
                 type: sparkplugDataType.uuid,
                 value: this.#conf.configRevision ?? UUIDs.Special.Null,
+            },
+            {
+                /* The newest Edge Agent config form this agent reads.
+                 * The Admin UI refuses to write form 2 for an agent
+                 * that does not publish this. */
+                name: "Config_Format",
+                type: sparkplugDataType.uInt16,
+                value: CONFIG_FORM,
             },
             {
                 name: "Node Properties/Type",

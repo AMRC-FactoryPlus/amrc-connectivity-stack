@@ -11,6 +11,7 @@
     "test": "vitest run ./test && vitest run --config i3x-explorer/vitest.config.js"
   },
   "dependencies": {
+    "@amrc-factoryplus/derived-metrics": "file:../lib/js-derived-metrics",
     "@amrc-factoryplus/rx-client": "file:../lib/js-rx-client",
     "@amrc-factoryplus/rx-util": "file:../lib/js-rx-util",
     "@amrc-factoryplus/service-client": "file:../lib/js-service-client",

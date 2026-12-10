@@ -74,15 +74,17 @@ A schema lists the metrics a device has and the type of each one. ACS loads a li
 2. Select **Choose Schema**.
 3. Search for a schema that matches your device, select it, then select **Set schema**.
 
-Check: the button now reads **Schema Configured**.
-
-## Step 5: Choose the connection
-
-1. Select **Choose Connection**.
-2. Choose the connection from Step 2. Only connections on the same node are listed.
-3. Select **Save**.
-
 Check: the page shows the origin map editor, with the schema's metrics in a tree on the left and **No Metric Selected** on the right.
+
+## Step 5: Add the connection to the device
+
+1. In the **Connections** section of the device page's sidebar, select the **+** button. On a narrow window, where the sidebar is hidden, select a metric in the tree and choose **Add connection** in its **Connection** field.
+2. Choose the connection from Step 2. Only connections on the same node are listed. If no other device on the node uses the connection, the dialog says that the Edge Agent's pod restarts, because the driver starts.
+3. Select **Add**.
+
+Check: the **Connections** section lists the connection with **0 metrics**.
+
+A device can read through more than one connection. Add each connection the same way. Each metric then has a **Connection** field above its address, which starts on the connection you last used on this device. Switch **Required** on for a connection the device cannot do without: if that connection is down, the whole device goes offline.
 
 ## Step 6: Map each metric to an address
 
@@ -98,7 +100,7 @@ The origin map says where each metric's value comes from. For each metric you gi
 
 Check: the Admin says **Origin Map updated successfully**.
 
-For many metrics, select **Download CSV**, fill in the addresses in a spreadsheet and select **Upload CSV**.
+For many metrics, select **Download CSV**, fill in the addresses in a spreadsheet and select **Upload CSV**. The file has **Address** and **Path** columns for every driver, and a **Connection** column that holds the connection's name, left empty for the device's first connection. A row whose connection name matches none of the device's connections, or more than one, is reported and not applied. A file downloaded before the **Connection** column existed still loads.
 
 ### Find addresses with Edge Scout
 

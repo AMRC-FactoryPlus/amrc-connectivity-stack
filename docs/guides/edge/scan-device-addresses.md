@@ -26,7 +26,9 @@ You need all of these:
   can still open a scan someone else ran, if they can read it.
 - A saved and deployed device. A scan belongs to a connection, and the
   Addresses panel is in a device's origin map editor. The connection
-  needs at least one device, saved and deployed to its Edge Agent.
+  needs at least one device that lists it, saved and deployed to its
+  Edge Agent. A device lists a connection as soon as you add the
+  connection to it, before any metric reads through it.
   Without one, the connection's driver never starts, because the Admin
   UI leaves a connection with no devices out of the Edge Agent's
   configuration.
@@ -54,6 +56,16 @@ You need all of these:
    driver's options, and the defaults suit most devices.
 4. Press **Scan**. The button's tooltip says what the driver does, such
    as "Scan the server's address space".
+
+On a device with more than one connection that can scan, a list at the
+top of the panel chooses which connection's scan the panel shows. While
+the panel is shut it follows the connection of the selected metric.
+Using an address, dragging it onto a metric and mapping many at once
+put the metric on the connection shown. The warnings that a metric's
+address is missing or has another type test each metric against the
+scan of its own connection, and "Mapped to" and the **Not mapped**
+filter count the metrics, on every device of the node, that read
+through the connection shown.
 
 The Addresses panel opens on the right, beside the schema tree and the
 metric pane. Until you close the panel, it takes the place of the

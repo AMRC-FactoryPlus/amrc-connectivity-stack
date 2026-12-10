@@ -19,6 +19,7 @@ import { useConnectionStore } from '@store/useConnectionStore.js'
 import { useNodeStore } from '@store/useNodeStore.js'
 import { useSchemaStore } from '@store/useSchemaStore.js'
 import { EdgeSim, PlayerMetric } from '@/lib/edge-sim-uuids.js'
+import { deviceConnections } from '@/lib/device-connections.js'
 
 const ACK_TIMEOUT = 5000
 
@@ -70,9 +71,13 @@ export function useCassetteDecks () {
         || c.configuration?.driver === EdgeSim.Driver)
       .map(c => c.uuid)))
 
+  /* The simulator connection a device lists, if any. A device may
+   * have several connections. */
+  const simOf = d => deviceConnections(d.deviceInformation)
+    .find(u => simConnections.value.has(u)) ?? null
+
   const decks = computed(() => devices.data
-    .filter(d => d.deviceInformation?.connection
-      && simConnections.value.has(d.deviceInformation.connection))
+    .filter(d => simOf(d))
     .map(d => {
       const node = nodes.data.find(n => n.uuid === d.deviceInformation?.node)
       const addr = node?.sparkplugAddress
@@ -87,7 +92,7 @@ export function useCassetteDecks () {
        * race. Surface it loudly on the deck. */
       const housemates = devices.data
         .filter(o => o.uuid !== d.uuid
-          && o.deviceInformation?.connection === d.deviceInformation.connection)
+          && deviceConnections(o.deviceInformation).includes(simOf(d)))
         .map(o => o.name ?? o.deviceInformation?.sparkplugName)
       return {
         uuid: d.uuid,

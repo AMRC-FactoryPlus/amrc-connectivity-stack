@@ -256,6 +256,7 @@ import {
   keep_items,
   panel_layout,
   mapped_but_missing,
+  metric_connection_of,
   metric_key,
   search,
   truncated_text,
@@ -299,8 +300,13 @@ export default {
     kind:           { type: String, default: null },
     /* This device's live origin map, saved or not. */
     model:          { type: Object, default: () => ({}) },
-    /* Every device on the connection, as {name, model}. */
+    /* Every device on the node, as {name, model, first}. */
     devices:        { type: Array, default: () => [] },
+    /* The connection the scan is of, and this device's first
+     * connection. "Mapped to" and the warnings count only the metrics
+     * that read through the scanned connection. */
+    connection:     { type: String, default: null },
+    first:          { type: String, default: null },
     /* The editor's selected metric, for the reverse view. */
     selectedMetric: { type: Object, default: null },
     /* The metric's name while Pick from scan is waiting. */
@@ -447,12 +453,13 @@ export default {
     },
 
     usageMap () {
-      return usage(this.devices, this.form, this.index)
+      return usage(this.devices, this.form, this.index, { connection: this.connection })
     },
 
     missing () {
       if (!this.index || !this.status?.current) return null
-      return mapped_but_missing(this.model, this.index, this.status.current, this.form)
+      return mapped_but_missing(this.model, this.index, this.status.current, this.form,
+        { connection: this.connection, first: this.first })
     },
 
     types () {
@@ -495,6 +502,8 @@ export default {
     highlight () {
       const metric = this.selectedMetric?.model
       if (!this.index || !metric) return null
+      /* A metric on another connection is not in this scan. */
+      if (this.connection && metric_connection_of(metric, this.first) !== this.connection) return null
       const key = metric_key(metric, this.form, this.index)
       return key ? (this.index.by_key.get(key)?.id ?? null) : null
     },

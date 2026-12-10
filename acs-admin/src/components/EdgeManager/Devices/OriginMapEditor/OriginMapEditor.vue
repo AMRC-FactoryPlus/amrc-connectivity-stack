@@ -310,7 +310,6 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { generateCsv, downloadCsv, parseCsv, applyCsvToModel } from '@/composables/useOriginMapCsv.js'
 import { csv_unit_problems } from '@/lib/eng-units.js'
 import { useEngUnitStore } from '@store/useEngUnitStore.js'
-import Papa from 'papaparse'
 import Ajv from 'ajv'
 import addFormats from 'ajv-formats'
 
@@ -1607,8 +1606,9 @@ export default {
       }
       reader.onload = (e) => {
         const csvString = e.target.result
-        // Parse CSV and extract schema type from header/rows
-        const parsedRows = parseCsv(csvString, this.getDriverPresentations()).rows
+        // Parse CSV. The Schema_Type column names the file's schema.
+        const { rows: parsedRows, schemaType: csvSchemaType } =
+          parseCsv(csvString, this.getDriverPresentations())
 
         /* Connection names become UUIDs. A row naming no connection of
          * the device, or more than one, is not applied. */
@@ -1619,20 +1619,6 @@ export default {
             description: `${listed}${problems.length > 5 ? '. ...' : ''}`,
             pauseOnHover: true,
           })
-        }
-
-        // Find Schema_Type column in CSV header
-        const parsed = Papa.parse(csvString, { header: true, skipEmptyLines: true })
-        const schemaTypeCol = (parsed.meta.fields || []).find(f => f === 'Schema_Type')
-        let csvSchemaType = ''
-        if (schemaTypeCol && parsed.data.length > 0) {
-          // Find the first non-empty Schema_Type value
-          for (const row of parsed.data) {
-            if (row['Schema_Type'] && row['Schema_Type'].trim() !== '') {
-              csvSchemaType = row['Schema_Type'].trim()
-              break
-            }
-          }
         }
 
         // Get current device schema type

@@ -16,6 +16,8 @@ objects:
       name: "Edge Agent: Config invalid"
     !u Edge.Alert.Agent.ConfigFetch:
       name: "Edge Agent: Config unavailable"
+    !u Edge.Alert.Agent.DeviceConnection:
+      name: "Edge Agent: Device connection down"
     !u Edge.Alert.Monitor.Offline:
       name: "Monitor: Node offline"
     !u Edge.Alert.Monitor.Reload:

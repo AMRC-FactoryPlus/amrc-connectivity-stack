@@ -4,7 +4,7 @@
 
 import util from "util";
 
-import {UUIDs} from "@amrc-factoryplus/service-client";
+import { UUIDs, config_form, connection_entries } from "@amrc-factoryplus/service-client";
 
 import { ACS, Edge } from "./uuids.js";
 
@@ -178,8 +178,11 @@ class MigrateAgents {
         this.log("Registering Connections");
 
         for (const [agent, config] of this.eaconfigs.entries()) {
+            /* A form 2 config is only written once every connection in
+             * it is registered, so it has nothing to register. */
+            if (config_form(config) >= 2) continue;
             let dirty = false;
-            for (const conn of config.deviceConnections) {
+            for (const conn of config.deviceConnections ?? []) {
                 /* Assume if a connection has a UUID in the config it
                  * has been wholly migrated. */
                 if (conn.uuid && connections.has(conn.uuid))
@@ -195,7 +198,7 @@ class MigrateAgents {
                  * are both derived. */
                 conn.uuid = await this.register_connection(agent, conn);
 
-                for (const device of conn.devices)
+                for (const device of conn.devices ?? [])
                     await this.register_device(agent, conn.uuid, device);
             }
             if (dirty)
@@ -395,7 +398,7 @@ class MigrateAgents {
          * when the user takes explicit action. */
         if (!deployment) return;
 
-        const connections = config.deviceConnections;
+        const connections = connection_entries(config);
 
         const values = deployment.values ??= {};
         delete values.image;

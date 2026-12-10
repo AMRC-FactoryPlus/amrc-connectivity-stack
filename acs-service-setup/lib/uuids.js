@@ -405,6 +405,9 @@ export const Edge = {
             Connection:      "633a7da3-ea2a-4e3f-8e84-35691a07465f",
             ConfigInvalid:   "99c54cb2-2bb9-45c8-88f9-c1a0f792cfd6",
             ConfigFetch:     "c414c68b-5014-4e46-a0b4-d5f7f8df1d9f",
+            /* One connection of a device with several is down while
+             * the device stays alive. acs-edge/lib/uuids.ts. */
+            DeviceConnection: "5cdbe46b-b955-425c-89aa-d557003c5978",
         },
         Monitor: {
             Offline:        "e6eff8b6-7b16-4827-9136-ac5202c0df59",

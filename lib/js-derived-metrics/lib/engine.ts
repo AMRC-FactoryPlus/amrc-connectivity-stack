@@ -1064,6 +1064,37 @@ export class Engine {
         return out;
     }
 
+    /* Whether an input has a good value, has had none, or is invalid.
+     * undefined for a name the engine does not use. */
+    input_status (input: string): "ok" | "missing" | "invalid" | undefined {
+        const inp = this.inputs.get(input);
+        if (!inp) return undefined;
+        if (inp.status == INVALID) return "invalid";
+        return inp.has ? "ok" : "missing";
+    }
+
+    /* The value a birth carries for a derived metric that keeps
+     * history, which the engine does not recalculate on resume: the
+     * last value published, or null when one of its inputs is missing,
+     * invalid or stale (section 8.3). Call after resume(). */
+    birth_value (metric: string): ResultValue | null {
+        const m = this.by_metric.get(metric);
+        if (!m || !m.rule || !m.unit) return null;
+        const u = m.unit;
+        for (const i of m.slots) {
+            if (i < 0) continue;
+            if (u.inputs[i].status != OK || !u.inputs[i].has || u.stale[i]) return null;
+        }
+        return m.last;
+    }
+
+    /* Whether a derived metric keeps history: Window, Count,
+     * Time_Between and Time_In_State. */
+    stateful (metric: string): boolean {
+        const m = this.by_metric.get(metric);
+        return !!m && !m.stateless;
+    }
+
     /* One sample of an input (section 7.1). A null or undefined value
      * is no reading and is ignored. timestamp and arrival are
      * nanoseconds. */

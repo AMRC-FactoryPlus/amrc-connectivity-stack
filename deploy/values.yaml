@@ -471,6 +471,19 @@ serviceSetup:
     # docs/guides/operate/upgrade-to-v7.md.
     splitDrivers: {}
 
+    # On every install or upgrade, once this release's edge charts are
+    # published, service-setup converts each Edge Agent config still in
+    # form 1 (devices nested in `deviceConnections`) to form 2, in which
+    # a device can read through several connections. An Edge Agent of
+    # an earlier release runs no devices from form 2, so each device
+    # stops publishing until its Edge Agent runs this release. There is
+    # no conversion back. `hold: true` converts nothing, for a site
+    # whose Edge Agents can't be upgraded yet, and logs an error each
+    # run counting the configs left. `dryRun: true` logs what would be
+    # converted and changes nothing. See
+    # docs/design/2026-12-01-multiple-connections-design.md.
+    configForm: {}
+
     # OIDC clients to provision in Keycloak. For each enabled entry
     # that is not builtin, Helm adds a key named after the entry to the
     # keycloak-clients Secret, holding that client's client_secret.

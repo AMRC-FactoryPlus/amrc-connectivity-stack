@@ -1,0 +1,37 @@
+{
+  "name": "@amrc-factoryplus/derived-metrics",
+  "version": "0.1.0",
+  "description": "The rule engine for derived metrics in the ACS Edge Agent",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AMRC-FactoryPlus/amrc-connectivity-stack.git",
+    "directory": "lib/js-derived-metrics"
+  },
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "lib/index.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/index.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "clean": "rm -rf dist build",
+    "test": "tsc -p tsconfig.json && node --test 'build/test/*.test.js'",
+    "bench": "tsc -p tsconfig.json && node build/bench/run.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "MIT",
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "~5.6.3"
+  }
+}

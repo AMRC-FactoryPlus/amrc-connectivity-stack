@@ -1,0 +1,31 @@
+{
+    "description": "A config already in form 2, with a device on two connections, is returned unchanged",
+    "old": {
+        "version": 2,
+        "sparkplug": {},
+        "connections": [
+            { "uuid": "c0000000-0000-4000-8000-000000000001", "name": "Controller",
+              "connType": "Driver", "DriverDetails": {}, "pollInt": 1000,
+              "polled": true, "payloadFormat": "JSON" },
+            { "uuid": "c0000000-0000-4000-8000-000000000002", "name": "PLC",
+              "connType": "Driver", "DriverDetails": {}, "pollInt": 1000,
+              "polled": false, "payloadFormat": "Delimited String", "delimiter": ";" }
+        ],
+        "devices": [
+            { "deviceId": "Robot_1", "templates": [], "pubInterval": 0,
+              "recordToHistorian": true,
+              "connection": "c0000000-0000-4000-8000-000000000001",
+              "connections": ["c0000000-0000-4000-8000-000000000002"],
+              "requiredConnections": ["c0000000-0000-4000-8000-000000000001"],
+              "tags": [
+                  { "Name": "J1", "type": "Double", "method": "GET",
+                    "address": "ns=2;s=J1", "recordToDB": true },
+                  { "Name": "Door", "type": "Boolean", "method": "GET",
+                    "address": "ns=2;s=J1", "connection": "c0000000-0000-4000-8000-000000000002",
+                    "recordToDB": true }
+              ] }
+        ]
+    },
+    "form2": "same",
+    "problems": []
+}

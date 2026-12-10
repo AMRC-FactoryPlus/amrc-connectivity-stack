@@ -474,6 +474,35 @@ describe('CSV with a Connection column', () => {
     expect(reads(into.Door)).toEqual(reads(model.Door))
   })
 
+  it('reads Schema_Type once for the file and never writes it onto a metric', () => {
+    const csv = generateCsv(model, SCHEMA, 'Test', DEVICE_CONNECTIONS)
+    const parsed = parseCsv(csv, [])
+    expect(parsed.schemaType).toBe('Test')
+    expect(parsed.rows.every(r => !('Schema_Type' in r.fields))).toBe(true)
+
+    const { rows } = resolveCsvConnections(parsed.rows, DEVICE_CONNECTIONS)
+    const into = {}
+    applyCsvToModel(rows, into, SCHEMA)
+    expect(into.Speed).not.toHaveProperty('Schema_Type')
+    expect(into.Door).not.toHaveProperty('Schema_Type')
+    /* Export, import and export again gives the same file. */
+    expect(generateCsv(into, SCHEMA, 'Test', DEVICE_CONNECTIONS)).toBe(csv)
+  })
+
+  it('removes a Schema_Type an earlier import left on a metric', () => {
+    const csv = generateCsv(model, SCHEMA, 'Test', DEVICE_CONNECTIONS)
+    const { rows } = resolveCsvConnections(parseCsv(csv, []).rows, DEVICE_CONNECTIONS)
+    const into = structuredClone(model)
+    into.Speed.Schema_Type = 'Test'
+    applyCsvToModel(rows, into, SCHEMA)
+    expect(into.Speed).not.toHaveProperty('Schema_Type')
+  })
+
+  it('has no Schema_Type for a file without the column', () => {
+    const csv = 'Tag_Path,Sparkplug_Type,Address\nSpeed,Double,40001\n'
+    expect(parseCsv(csv, []).schemaType).toBe('')
+  })
+
   it('moves a metric back to the first connection when its cell is emptied', () => {
     const csv = generateCsv(model, SCHEMA, 'Test', DEVICE_CONNECTIONS).replace(',opc,', ',plc,')
     const { rows } = resolveCsvConnections(parseCsv(csv, []).rows, DEVICE_CONNECTIONS)

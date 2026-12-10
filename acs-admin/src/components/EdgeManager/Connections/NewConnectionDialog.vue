@@ -219,6 +219,9 @@ import { useConnectionStore } from '@store/useConnectionStore.js'
 import { useNodeStore } from '@store/useNodeStore.js'
 import { useDeviceStore } from '@store/useDeviceStore.js'
 import { updateEdgeAgentConfig } from '@utils/edgeAgentConfigUpdater.js'
+import { saveErrorText } from '@/lib/edge-agent-save.js'
+import { storeReady } from '@store/useStoreReady.js'
+import { connectionUsers, connectionUsersText } from '@/lib/device-connections.js'
 import { hostPortClash } from '@utils/hostPorts.js'
 import { useAccessStore } from '@store/useAccessStore.js'
 import { can_delete_connection, can_edit_connection, can_new_connection } from '@/lib/access/perms-edge.js'
@@ -759,7 +762,9 @@ export default {
         this.handleOpen(false)
         this.resetForm()
       } catch (err) {
-        toast.error(this.existingConnection ? 'Unable to update connection' : 'Unable to create new connection')
+        toast.error(this.existingConnection ? 'Unable to update connection' : 'Unable to create new connection', {
+          description: saveErrorText(err),
+        })
         console.error(err)
       } finally {
         this.isSubmitting = false
@@ -788,6 +793,21 @@ export default {
     async deleteConnection() {
       if (this.isDeleting) return
 
+      /* A connection a device lists is not deleted: the devices would
+       * keep metrics that read through nothing (design section 9.6). */
+      if (this.d.start) {
+        this.d.start()
+        await storeReady(this.d)
+      }
+      const users = connectionUsers(this.existingConnection.uuid, this.d.data)
+      if (users.length) {
+        toast.error('This connection is in use', {
+          description: connectionUsersText(users),
+          pauseOnHover: true,
+        })
+        return
+      }
+
       toast.warning('Delete connection?', {
         description: 'Are you sure you want to delete this connection? This action cannot be undone.',
         duration: 5000,
@@ -803,21 +823,6 @@ export default {
               await this.s.client.ConfigDB.delete_object(
                 this.existingConnection.uuid
               )
-
-              // Set all devices that use this connection UUID to have a
-              // connection value of null (use the deviceStore)
-              this.d.data.forEach(device => {
-                if (device.deviceInformation.connection === this.existingConnection.uuid) {
-                  this.s.client.ConfigDB.patch_config(
-                    UUIDs.App.DeviceInformation,
-                    device.uuid,
-                    'merge',
-                    {
-                      connection: null,
-                    }
-                  )
-                }
-              })
 
 
               toast.success('Success!', {

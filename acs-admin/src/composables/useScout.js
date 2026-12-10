@@ -23,7 +23,7 @@ import { computed, reactive, ref, toValue, watch } from 'vue'
 import * as rx from 'rxjs'
 import { v4 as uuidv4 } from 'uuid'
 import { SparkplugApp } from '@amrc-factoryplus/sparkplug-app'
-import { Address, UUIDs } from '@amrc-factoryplus/service-client'
+import { Address, UUIDs, connection_entries } from '@amrc-factoryplus/service-client'
 
 import { useServiceClientStore } from '@store/serviceClientStore.js'
 import {
@@ -104,8 +104,10 @@ export function create_scout ({ deps, node, connection, address, driver, active 
     deployed.value = null
     resub('config', () => n && deps.watch_agent_config(n).subscribe({
       next: cfg => {
+        /* Either form of the config: `connections` in form 2,
+         * `deviceConnections` in form 1. */
         deployed.value = cfg && typeof cfg === 'object'
-          ? (cfg.deviceConnections ?? []).some(c => c?.uuid === conn)
+          ? connection_entries(cfg).some(c => c?.uuid === conn)
           : null
       },
       error: e => console.warn('Edge Scout: agent config watch failed', e),

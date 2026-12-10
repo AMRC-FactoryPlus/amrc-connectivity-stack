@@ -301,53 +301,51 @@ export function applyCsvToModel(rows, model, schema, setFn) {
     return { applied, skipped, ignored, placeholders };
 }
 
-/**
- * Build the CSV header array and related metadata from the driver
- * presentation config.
- *
- * @param {object|null} driverPresentation - The driver presentation object
- *   (i.e. driverInfo.presentation) or null/undefined for defaults.
- * @returns {{headers: string[], hidePathField: boolean, addressLabel: string, pathLabel: string}}
- */
-function buildHeaders(driverPresentation) {
-    const addressLabel = driverPresentation?.address?.title || 'Device Address';
-    const pathLabel = driverPresentation?.path?.title || 'Metric Path';
-    const hidePathField = driverPresentation?.path?.hidden === true;
+/* The address and path columns are headed Address and Path for every
+ * driver, since one file can hold metrics of several connections. */
+const HEADERS = [
+    'Tag_Path',
+    'Sparkplug_Type',
+    'Allowed_Sparkplug_Types',
+    'Connection',
+    'Address',
+    'Path',
+    'Value',
+    'Eng_Unit',
+    'Eng_Low',
+    'Eng_High',
+    'Deadband',
+    'Record_To_Historian',
+    'Schema_Type',
+];
 
-    const headers = [
-        'Tag_Path',
-        'Sparkplug_Type',
-        'Allowed_Sparkplug_Types',
-        addressLabel,
-    ];
-
-    if (!hidePathField) {
-        headers.push(pathLabel);
-    }
-
-    headers.push(
-        'Value',
-        'Eng_Unit',
-        'Eng_Low',
-        'Eng_High',
-        'Deadband',
-        'Record_To_Historian',
-    );
-
-    return { headers, hidePathField, addressLabel, pathLabel };
-}
+const DESCRIPTIONS = {
+    'Tag_Path': 'Hierarchical path to the metric in the schema tree, using / as separator.',
+    'Sparkplug_Type': 'The Sparkplug B data type for this metric.',
+    'Allowed_Sparkplug_Types': 'Pipe-separated list of valid Sparkplug types for this metric (informational only, not used on import).',
+    'Connection': 'The name of the connection the metric reads through. Empty for the device\'s first connection.',
+    'Address': 'The address of the metric, in the form the driver of its connection takes.',
+    'Path': 'The path to the value within what the address returns, in the form the driver of its connection takes.',
+    'Value': 'Static value for the metric (used instead of Address/Path when the metric has a fixed value).',
+    'Eng_Unit': 'Engineering unit: a symbol or alias from the Units page (e.g. kWh, °C). Leave empty for none.',
+    'Eng_Low': 'Low engineering limit.',
+    'Eng_High': 'High engineering limit.',
+    'Deadband': 'Change threshold before a new value is reported.',
+    'Record_To_Historian': 'Whether this metric should be recorded to the historian (true/false).',
+    'Schema_Type': 'The type of the schema used for this origin map.',
+};
 
 /**
- * Convert a single metric row into a CSV data array matching the
- * header order.
+ * Convert a single metric row into a CSV data array in header order.
  *
  * @param {{tagPath: string, metricSchema: object, modelValues: object}} row
- * @param {{headers: string[], hidePathField: boolean, addressLabel: string, pathLabel: string}} headerInfo
+ * @param {function} connectionName From a metric's Connection to the
+ *   text of its Connection cell.
+ * @param {string} schemaType
  * @returns {string[]}
  */
-function metricToRow(row, headerInfo) {
+function metricToRow(row, connectionName, schemaType) {
     const { tagPath, metricSchema, modelValues } = row;
-    const { hidePathField } = headerInfo;
 
     // Allowed Sparkplug types from the schema enum, pipe-separated
     const allowedTypesList = metricSchema?.Sparkplug_Type?.enum?.filter(t => t !== '') ?? [];
@@ -356,77 +354,34 @@ function metricToRow(row, headerInfo) {
     // Default Sparkplug_Type to the first allowed type if not yet set
     const sparkplugType = modelValues.Sparkplug_Type || allowedTypesList[0] || '';
 
-    const cells = [
+    return [
         tagPath,
         sparkplugType,
         allowedTypes,
+        connectionName(modelValues.Connection),
         modelValues.Address ?? '',
-    ];
-
-    if (!hidePathField) {
-        cells.push(modelValues.Path ?? '');
-    }
-
-    cells.push(
+        modelValues.Path ?? '',
         modelValues.Value ?? '',
         modelValues.Eng_Unit ?? '',
         modelValues.Eng_Low ?? '',
         modelValues.Eng_High ?? '',
         modelValues.Deadband ?? '',
         modelValues.Record_To_Historian ?? '',
-    );
-
-    return cells;
+        schemaType || '',
+    ];
 }
 
-/**
- * Build the help / description rows that appear after the --- delimiter.
- *
- * @param {{headers: string[], hidePathField: boolean, addressLabel: string, pathLabel: string}} headerInfo
- * @param {object|null} driverPresentation
- * @returns {string[][]}
- */
-function buildHelpRows(headerInfo, driverPresentation) {
-    const { headers, hidePathField } = headerInfo;
-
-    // Separator row: first cell is "---", rest are empty
-    const separatorRow = ['---', ...Array(headers.length - 1).fill('')];
-
-    // Build description map
-    const descriptions = {
-        'Tag_Path': 'Hierarchical path to the metric in the schema tree, using / as separator.',
-        'Sparkplug_Type': 'The Sparkplug B data type for this metric.',
-        'Allowed_Sparkplug_Types': 'Pipe-separated list of valid Sparkplug types for this metric (informational only, not used on import).',
-        'Value': 'Static value for the metric (used instead of Address/Path when the metric has a fixed value).',
-        'Eng_Unit': 'Engineering unit: a symbol or alias from the Units page (e.g. kWh, °C). Leave empty for none.',
-        'Eng_Low': 'Low engineering limit.',
-        'Eng_High': 'High engineering limit.',
-        'Deadband': 'Change threshold before a new value is reported.',
-        'Record_To_Historian': 'Whether this metric should be recorded to the historian (true/false).',
-    };
-
-    // Add driver-specific descriptions for Address and Path
-    const addressLabel = driverPresentation?.address?.title || 'Device Address';
-    const addressDesc = driverPresentation?.address?.description || 'The address of the metric on the device.';
-    descriptions[addressLabel] = addressDesc;
-
-    if (!hidePathField) {
-        const pathLabel = driverPresentation?.path?.title || 'Metric Path';
-        const pathDesc = driverPresentation?.path?.description || 'The path to the metric within the device protocol.';
-        descriptions[pathLabel] = pathDesc;
-    }
-
-    // Title row: "Column Descriptions"
-    const titleRow = ['Column Descriptions', ...Array(headers.length - 1).fill('')];
-
-    // One row per header with its description
-    const descriptionRows = headers.map(header => {
-        const row = Array(headers.length).fill('');
+/* The help rows that appear after the --- delimiter. */
+function buildHelpRows() {
+    const width = HEADERS.length;
+    const separatorRow = ['---', ...Array(width - 1).fill('')];
+    const titleRow = ['Column Descriptions', ...Array(width - 1).fill('')];
+    const descriptionRows = HEADERS.map(header => {
+        const row = Array(width).fill('');
         row[0] = header;
-        row[1] = descriptions[header] || '';
+        row[1] = DESCRIPTIONS[header] || '';
         return row;
     });
-
     return [separatorRow, titleRow, ...descriptionRows];
 }
 
@@ -435,39 +390,22 @@ function buildHelpRows(headerInfo, driverPresentation) {
  *
  * @param {object} model - The origin map model
  * @param {object} schema - The dereferenced schema (after updateDynamicSchemaObjects)
- * @param {object|null} driverPresentation - Driver presentation config
- *   (i.e. driverInfo.presentation), or null for defaults.
+ * @param {string} schemaType - The schema's name, for the Schema_Type column
+ * @param {{uuid: string, name: string}[]} [connections] - The device's
+ *   connections, first connection first. A metric on the first
+ *   connection has an empty Connection cell. A metric naming a
+ *   connection not in this list has its UUID.
  * @returns {string} CSV content
  */
-export function generateCsv(model, schema, driverPresentation, schemaType) {
-    const headerInfo = buildHeaders(driverPresentation);
-    // Add Schema Type as a column
-    headerInfo.headers.push('Schema_Type');
-    const metricRows = collectMetricRows(schema, model);
-
-    // Add schemaType to each data row
-    const dataRows = metricRows.map(row => {
-        const baseRow = metricToRow(row, headerInfo);
-        baseRow.push(schemaType || '');
-        return baseRow;
-    });
-    const helpRows = buildHelpRows(headerInfo, driverPresentation);
-
-    // Add Schema_Type description to helpRows if present
-    if (helpRows.length > 2 && headerInfo.headers.includes('Schema_Type')) {
-        // Insert description for Schema_Type
-        const descRow = helpRows.find(r => r[0] === 'Schema_Type');
-        if (!descRow) {
-            // Insert after last known description
-            helpRows.push(Array(headerInfo.headers.length).fill(''));
-            helpRows[helpRows.length-1][0] = 'Schema_Type';
-            helpRows[helpRows.length-1][1] = 'The type of the schema used for this origin map.';
-        }
-    }
-
-    const allRows = [headerInfo.headers, ...dataRows, ...helpRows];
-
-    return Papa.unparse(allRows);
+export function generateCsv(model, schema, schemaType, connections = []) {
+    const first = connections[0]?.uuid ?? null;
+    const connectionName = uuid => {
+        if (!uuid || uuid === first) return '';
+        return connections.find(c => c.uuid === uuid)?.name ?? uuid;
+    };
+    const dataRows = collectMetricRows(schema, model)
+        .map(row => metricToRow(row, connectionName, schemaType));
+    return Papa.unparse([HEADERS, ...dataRows, ...buildHelpRows()]);
 }
 
 /**
@@ -494,27 +432,28 @@ export function downloadCsv(csvString, filename) {
 
 /**
  * Build a reverse mapping from CSV column headers to canonical field names.
+ * Address and Path are the headers this release writes. A driver's own
+ * titles, and the old defaults, are accepted too, so a file exported
+ * before a device could have several connections still loads.
  *
  * @param {string[]} headers - The CSV column headers
- * @param {object|null} driverPresentation - Driver presentation config
+ * @param {object[]} presentations - Driver presentation configs
  * @returns {Object<string, string>} Map from CSV column name to canonical field name
  */
-function buildHeaderMap(headers, driverPresentation) {
-    const addressLabel = driverPresentation?.address?.title || 'Device Address';
-    const pathLabel = driverPresentation?.path?.title || 'Metric Path';
-
-    const map = {};
-
-    for (const header of headers) {
-        if (header === addressLabel) {
-            map[header] = 'Address';
-        } else if (header === pathLabel) {
-            map[header] = 'Path';
-        } else {
-            map[header] = header;
-        }
+function buildHeaderMap(headers, presentations) {
+    const address = new Set(['Address', 'Device Address']);
+    const path = new Set(['Path', 'Metric Path']);
+    for (const p of presentations) {
+        if (p?.address?.title) address.add(p.address.title);
+        if (p?.path?.title) path.add(p.path.title);
     }
 
+    const map = {};
+    for (const header of headers) {
+        if (address.has(header)) map[header] = 'Address';
+        else if (path.has(header)) map[header] = 'Path';
+        else map[header] = header;
+    }
     return map;
 }
 
@@ -522,13 +461,15 @@ function buildHeaderMap(headers, driverPresentation) {
  * Parse a CSV string and return structured rows with canonical field names.
  *
  * @param {string} csvString - The CSV content to parse
- * @param {object|null} driverPresentation - Driver presentation config
- *   (i.e. driverInfo.presentation), or null for defaults.
+ * @param {object|object[]|null} driverPresentations - The presentation
+ *   configs of the drivers of the device's connections, or one of them.
  * @returns {{ rows: Array<{ tagPath: string, fields: Object }> }}
  */
-export function parseCsv(csvString, driverPresentation) {
+export function parseCsv(csvString, driverPresentations) {
     const parsed = Papa.parse(csvString, { header: true, skipEmptyLines: true });
-    const headerMap = buildHeaderMap(parsed.meta.fields || [], driverPresentation);
+    const presentations = Array.isArray(driverPresentations)
+        ? driverPresentations : [driverPresentations];
+    const headerMap = buildHeaderMap(parsed.meta.fields || [], presentations);
 
     const rows = [];
 

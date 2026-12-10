@@ -92,6 +92,13 @@
           <i :class="`fa-fw fa-solid fa-cube`"></i>
           <div class="font-semibold text-xl">{{ node.name }}</div>
         </div>
+        <!-- An Edge Agent on the earlier release cannot read the config
+             a save writes, so saves on this node are refused. -->
+        <div v-if="agentState === 'old'"
+            class="mx-4 mt-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 flex items-center gap-2">
+          <i class="fa-solid fa-triangle-exclamation text-xs"></i>
+          <span>{{ AGENT_OLD_TEXT }}</span>
+        </div>
         <div class="space-y-4 p-4">
           <SidebarDetail
               icon="key"
@@ -184,6 +191,8 @@ import { useDialog } from '@/composables/useDialog'
 import { useServiceClientStore } from '@store/serviceClientStore.js'
 import { serviceClientReady } from '@store/useServiceClientReady.js'
 import { delete_message, delete_node, node_delete_plan } from '@/lib/node-delete.js'
+import { useEdgeAgentFormat } from '@/composables/useEdgeAgentFormat.js'
+import { AGENT_OLD_TEXT } from '@/lib/device-connections.js'
 
 export default {
   components: {
@@ -225,6 +234,7 @@ export default {
       deviceColumns,
       connectionColumns,
       moment,
+      AGENT_OLD_TEXT,
     }
   },
 
@@ -240,6 +250,14 @@ export default {
     deleteKey: {
       immediate: true,
       handler () { this.loadDeletePlan() },
+    },
+
+    /* Follow the node's Edge Agent, for the needs upgrading mark. */
+    'node.uuid': {
+      immediate: true,
+      handler (node) {
+        this.agentFormat = node ? useEdgeAgentFormat().state(node) : null
+      },
     },
   },
 
@@ -308,6 +326,13 @@ export default {
 
     hostWarning() {
       return staleHostWarning(this.clusterObject, this.node.deployment?.hostname)
+    },
+
+    /* Whether the node's Edge Agent can read the config a save writes.
+     * A ref kept in data is unwrapped when read. */
+    agentState () {
+      const v = this.agentFormat
+      return typeof v === 'string' ? v : (v?.value ?? 'unknown')
     },
 
     initialNameSort () {
@@ -406,6 +431,7 @@ export default {
     return {
       deletePlan: { allowed: false },
       deleting: false,
+      agentFormat: null,
     }
   },
 }

@@ -11,12 +11,10 @@
       @download-config="downloadConfig"
       @schema-changed="handleSchemaChanged"
   />
-  <ChangeConnectionDialog
+  <AddConnectionDialog
       v-if="device.deviceInformation"
       v-model:show="showConnectionDialog"
-      :device-id="device.uuid"
-      :node-uuid="device.deviceInformation.node"
-      :current-connection-uuid="device?.deviceInformation.connection"
+      :device="device"
   />
   <EdgeContainer padding="p-0">
     <EdgePageSkeleton v-if="reads.loading"/>
@@ -53,6 +51,13 @@
     <div v-else class="flex flex-1 h-full">
       <!-- Main content -->
       <div class="flex-1 flex flex-col gap-4 relative">
+        <!-- An Edge Agent on the earlier release cannot read the config
+             a save writes, so saves on this node are refused. -->
+        <div v-if="agentState === 'old'"
+            class="mx-4 mt-4 -mb-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 flex items-center gap-2">
+          <i class="fa-solid fa-triangle-exclamation text-xs"></i>
+          <span>{{ AGENT_OLD_TEXT }}</span>
+        </div>
         <!-- Speech Bubble -->
         <Transition name="speech">
           <div v-if="robotBeep"
@@ -63,32 +68,20 @@
           </div>
         </Transition>
         <EmptyState
-            v-if="!device.deviceInformation.schema || !device.deviceInformation.connection"
+            v-if="!device.deviceInformation.schema"
             icon="robot"
             :title="`Configure ${device.name}`"
-            description="Get started by assigning this device a schema and connection."
+            description="Get started by assigning this device a schema."
         >
             <template #actions>
                 <div class="flex gap-2">
                     <Button
-                        v-if="can.edit || device.deviceInformation.schema"
+                        v-if="can.edit"
                         @click="changeSchema"
-                        :disabled="device.deviceInformation.schema"
-                        :variant="device.deviceInformation.schema ? 'outline' : 'default'"
                         class="flex items-center justify-center gap-2"
                     >
-                        <i :class="`fa-solid ${device.deviceInformation.schema ? 'fa-check' : 'fa-code'} text-sm`"></i>
-                        <span>{{ device.deviceInformation.schema ? 'Schema Configured' : 'Choose Schema' }}</span>
-                    </Button>
-                    <Button
-                        v-if="can.editEa || device.deviceInformation.connection"
-                        @click="changeConnection"
-                        :disabled="device.deviceInformation.connection"
-                        :variant="device.deviceInformation.connection ? 'outline' : 'default'"
-                        class="flex items-center justify-center gap-2"
-                    >
-                        <i :class="`fa-solid ${device.deviceInformation.connection ? 'fa-check' : 'fa-plug'} text-sm`"></i>
-                        <span>{{ device.deviceInformation.connection ? 'Connection Configured' : 'Choose Connection' }}</span>
+                        <i class="fa-solid fa-code text-sm"></i>
+                        <span>Choose Schema</span>
                     </Button>
                 </div>
             </template>
@@ -103,7 +96,8 @@
           </template>
         </NoAccess>
         <OriginMapEditor :device="device" :device-schema="schema" v-else
-            @scout-open="open => scoutOpen = open">
+            @scout-open="open => scoutOpen = open"
+            @add-connection="addConnection">
           <!-- Who can read this device through i3X -->
           <template #actions>
             <!-- The labels hide on a narrow metric pane, leaving the icons
@@ -208,29 +202,57 @@
               <span>Version {{ newerSchemaVersion }} exists</span>
             </RouterLink>
           </div>
-          <!-- Connection section -->
+          <!-- Connections section. The first one listed is the device's
+               first connection, which a metric with no Connection reads
+               through. -->
           <div class="flex items-center justify-between gap-2 p-4 border-b">
-            <div class="font-semibold text-lg">Connection</div>
-            <Button title="Change connection"
-                v-if="device.deviceInformation?.connection && can.editEa"
-                @click="changeConnection"
+            <div class="font-semibold text-lg">Connections</div>
+            <Button title="Add connection" aria-label="Add connection"
+                v-if="can.editEa && reads.connections"
+                @click="addConnection"
                 size="sm"
                 variant="ghost"
                 class="flex items-center justify-center gap-2"
             >
-              <i class="fa-solid fa-sync text-sm"></i>
+              <i class="fa-solid fa-plus text-sm"></i>
             </Button>
           </div>
           <div class="space-y-4 p-4">
             <div v-if="!reads.connections" class="text-sm text-gray-500">
               You don't have access to connections.
             </div>
-            <SidebarDetail
-                v-else
-                icon="fas fa-plug"
-                label="Connection"
-                :value="connection?.name"
-            />
+            <div v-else-if="!deviceConnectionRows.length" class="text-sm text-gray-500">
+              None
+            </div>
+            <div v-else v-for="row in deviceConnectionRows" :key="row.uuid"
+                class="flex flex-col gap-2 rounded-md border px-3 py-2">
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="text-sm font-medium truncate" :class="row.missing ? 'text-red-700' : ''">
+                    {{ row.missing ? 'Missing connection' : row.name }}
+                  </div>
+                  <div class="text-xs text-gray-500 truncate">
+                    {{ row.missing ? row.uuid : row.driver }}
+                    &middot; {{ row.metrics }} metric{{ row.metrics === 1 ? '' : 's' }}
+                  </div>
+                </div>
+                <Button v-if="can.editEa && row.metrics === 0"
+                    title="Remove" aria-label="Remove connection"
+                    size="sm" variant="ghost" :disabled="connectionBusy"
+                    @click="removeConnection(row)">
+                  <i class="fa-solid fa-xmark text-sm"></i>
+                </Button>
+              </div>
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs text-gray-500">If this connection is down, the whole device goes offline.</span>
+                <div class="flex items-center gap-2 shrink-0">
+                  <span class="text-xs font-medium">Required</span>
+                  <Switch :model-value="row.required"
+                      :disabled="connectionBusy || !can.editEa"
+                      @update:model-value="v => setRequired(row, v)"/>
+                </div>
+              </div>
+            </div>
           </div>
           <!-- ISA-95 placement section -->
           <ISA95HierarchyPanel :device="device"/>
@@ -258,11 +280,14 @@ import { useSchemaStore } from '@store/useSchemaStore.js'
 import { newestVersion, versionOf } from '@/lib/schema/registry.js'
 import ChangeSchemaDialog from '@components/EdgeManager/Devices/ChangeSchemaDialog.vue'
 import { Switch } from '@components/ui/switch/index.js'
-import { updateEdgeAgentConfig } from '@/utils/edgeAgentConfigUpdater.js'
-import { UUIDs } from '@amrc-factoryplus/service-client'
-import { useServiceClientStore } from '@store/serviceClientStore.js'
+import { saveDeviceInformation, saveErrorText } from '@/utils/edgeAgentConfigUpdater.js'
 import { useConnectionStore } from '@store/useConnectionStore.js'
-import ChangeConnectionDialog from '@components/EdgeManager/Devices/ChangeConnectionDialog.vue'
+import { useDriverStore } from '@store/useDriverStore.js'
+import AddConnectionDialog from '@components/EdgeManager/Devices/AddConnectionDialog.vue'
+import { useEdgeAgentFormat } from '@/composables/useEdgeAgentFormat.js'
+import {
+  AGENT_OLD_TEXT, deviceConnections, metricCounts, removeConnectionPatch, requiredPatch,
+} from '@/lib/device-connections.js'
 import OriginMapEditor      from '@components/EdgeManager/Devices/OriginMapEditor/OriginMapEditor.vue'
 import ISA95HierarchyPanel  from '@components/EdgeManager/Devices/ISA95HierarchyPanel.vue'
 import I3xAccessButton      from '@components/Access/I3xAccessButton.vue'
@@ -297,7 +322,7 @@ export default {
     SidebarDetail,
     ChangeSchemaDialog,
     Switch,
-    ChangeConnectionDialog,
+    AddConnectionDialog,
     ISA95HierarchyPanel,
     I3xAccessButton,
   },
@@ -307,11 +332,13 @@ export default {
       d: useDeviceStore(),
       sch: useSchemaStore(),
       conn: useConnectionStore(),
+      drivers: useDriverStore(),
       isa95: useISA95Store(),
       access: useAccessStore(),
       obj: useObjectStore(),
       inop,
       moment,
+      AGENT_OLD_TEXT,
     }
   },
 
@@ -341,17 +368,28 @@ export default {
     },
     'reads.connections': {
       immediate: true,
-      handler (can) { if (can && !this.conn.rxsub) this.conn.start() },
+      handler (can) {
+        if (can && !this.conn.rxsub) this.conn.start()
+        if (can) this.drivers.start()
+      },
+    },
+
+    /* Follow the node's Edge Agent, for the needs upgrading mark. */
+    'device.deviceInformation.node': {
+      immediate: true,
+      handler (node) {
+        this.agentFormat = node ? useEdgeAgentFormat().state(node) : null
+      },
     },
     'reads.isa95': {
       immediate: true,
       handler (can) { if (can) this.isa95.start() },
     },
 
-    // Stop beeping when both schema and connection are assigned
+    // Stop beeping when a schema is assigned
     'device.deviceInformation': {
       handler(newInfo) {
-        if (newInfo?.schema && newInfo?.connection) {
+        if (newInfo?.schema) {
           this.stopRobotBeep()
         } else if (!this.beepInterval) {
           this.startRobotBeep()
@@ -446,12 +484,31 @@ export default {
       return this.isa95Via.map(n => n.name).join(' / ')
     },
 
-    connection() {
-      const connectionUuid = this.device?.deviceInformation?.connection
-      if (!connectionUuid) return null
+    /* The device's connections, first connection first, for the
+     * sidebar list. */
+    deviceConnectionRows () {
+      const info = this.device?.deviceInformation
+      const counts = metricCounts(info)
+      const required = info?.requiredConnections ?? []
+      return deviceConnections(info).map(uuid => {
+        const c = this.conn.data.find(x => x.uuid === uuid)
+        return {
+          uuid,
+          missing: !c && !!this.conn.ready,
+          name: c?.name ?? uuid,
+          driver: this.drivers.data.find(d => d.uuid === c?.configuration?.driver_uuid)?.name ?? '',
+          metrics: counts.get(uuid) ?? 0,
+          required: required.includes(uuid),
+        }
+      })
+    },
 
-      return this.conn.data.find(c => c.uuid === connectionUuid) || null
-    }
+    /* Whether the node's Edge Agent can read the config a save writes. */
+    agentState () {
+      /* A ref kept in data is unwrapped when read. */
+      const v = this.agentFormat
+      return typeof v === 'string' ? v : (v?.value ?? 'unknown')
+    },
   },
 
   methods: {
@@ -461,16 +518,13 @@ export default {
     async applyRecordToHistorian (value) {
       this.historianToggleBusy = true
       try {
-        await useServiceClientStore().client.ConfigDB.patch_config(
-          UUIDs.App.DeviceInformation, this.device.uuid, 'merge',
-          { recordToHistorian: !!value })
-        await updateEdgeAgentConfig({ deviceId: this.device.uuid })
+        await saveDeviceInformation(this.device, { recordToHistorian: !!value })
         toast.success(value
           ? 'Historian recording enabled for this device'
           : 'Historian recording suppressed for this device')
       } catch (err) {
         console.error(err)
-        toast.error('Unable to update historian recording')
+        toast.error('Unable to update historian recording', { description: saveErrorText(err), pauseOnHover: true })
       } finally {
         this.historianToggleBusy = false
       }
@@ -491,8 +545,38 @@ export default {
       this.showSchemaDialog = true
     },
 
-    changeConnection () {
+    addConnection () {
       this.showConnectionDialog = true
+    },
+
+    async removeConnection (row) {
+      const { patch, error } = removeConnectionPatch(this.device.deviceInformation, row.uuid)
+      if (error) {
+        toast.error('Unable to remove the connection', { description: error, pauseOnHover: true })
+        return
+      }
+      await this.saveConnections(patch, 'Connection removed', 'Unable to remove the connection')
+    },
+
+    async setRequired (row, value) {
+      await this.saveConnections(requiredPatch(this.device.deviceInformation, row.uuid, value),
+        value ? `${row.name} is required` : `${row.name} is optional`,
+        'Unable to change the connection')
+    },
+
+    async saveConnections (patch, done, failed) {
+      this.connectionBusy = true
+      try {
+        await saveDeviceInformation(this.device, patch)
+        toast.success(done)
+      }
+      catch (err) {
+        console.error(err)
+        toast.error(failed, { description: saveErrorText(err), pauseOnHover: true })
+      }
+      finally {
+        this.connectionBusy = false
+      }
     },
 
     async getDeviceDetails (uuid) {
@@ -507,7 +591,7 @@ export default {
     },
 
     startRobotBeep() {
-      if (this.device?.deviceInformation?.schema && this.device?.deviceInformation?.connection) return
+      if (this.device?.deviceInformation?.schema) return
 
       this.beepInterval = setInterval(() => {
         this.robotBeep = this.robotMessages[this.currentMessageIndex]
@@ -543,6 +627,8 @@ export default {
       /* The origin map editor's Addresses panel is open. */
       scoutOpen: false,
       historianToggleBusy: false,
+      connectionBusy: false,
+      agentFormat: null,
       showSchemaDialog: false,
       showConnectionDialog: false,
       loadingDetails: true,

@@ -152,6 +152,9 @@ export interface Output {
     data:       Map<string, Metric[]>,
     /* Messages of each kind per device: `DDATA device` and so on. */
     counts:     Map<string, number>,
+    /* Set on a run loaded from a recording (snapshot.ts), whose births
+     * lack the metrics in SINCE_RECORDING. */
+    recorded?:  boolean,
 }
 
 /* Decode captured messages. DDATA metrics carry only an alias, so each

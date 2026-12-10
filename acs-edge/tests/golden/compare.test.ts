@@ -6,7 +6,7 @@
 
 import { CaptureClient, decode } from "./capture.js";
 import type { Metric, Output } from "./capture.js";
-import { compare, Run } from "./compare.js";
+import { compare, Run, SINCE_RECORDING } from "./compare.js";
 
 const T0 = 1_000_000;
 
@@ -61,6 +61,36 @@ describe("compare", () => {
         expect(c.diffs).toEqual([
             `DBIRTH Dev metric "M": type Float in a, Double in b`,
         ]);
+    });
+});
+
+describe("metrics added since the recordings", () => {
+    const nbirth = (names: string[], recorded?: boolean): Run => ({
+        label: recorded ? "recorded" : "live",
+        output: {
+            births: new Map([["NBIRTH", [names.map(n => metric(n, "1", 0))]]]),
+            data: new Map(), counts: new Map(), recorded,
+        },
+        t0: T0,
+    });
+
+    it("are exactly Config_Format", () => {
+        expect([...SINCE_RECORDING]).toEqual(["Config_Format"]);
+    });
+
+    it("are not a difference when only a recording lacks them", () => {
+        const c = compare(nbirth(["A"], true), nbirth(["A", "Config_Format"]));
+        expect(c.diffs).toEqual([]);
+    });
+
+    it("are a difference between two live runs", () => {
+        const c = compare(nbirth(["A"]), nbirth(["A", "Config_Format"]));
+        expect(c.diffs).toEqual([`NBIRTH metric "Config_Format": only in live`]);
+    });
+
+    it("do not hide any other metric missing from a recording", () => {
+        const c = compare(nbirth(["A"], true), nbirth(["A", "Other"]));
+        expect(c.diffs).toEqual([`NBIRTH metric "Other": only in live`]);
     });
 });
 

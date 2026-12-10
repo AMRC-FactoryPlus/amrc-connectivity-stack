@@ -90,3 +90,54 @@ export function to_split (entry: any, protocol: string): any {
             encoding: "utf8" });
     return JSON.parse(out);
 }
+
+/* The shared conversion service-setup runs to move an Edge Agent
+ * config to form 2. */
+export const EDGE_CONFIG = path.resolve(__dirname,
+    "../../../lib/js-service-client/lib/edge-config.js");
+
+/* The config as service-setup's conversion step leaves it: `to_form_2()`
+ * from the shared library. A connection with no UUID is given one
+ * first, because the conversion leaves a config holding one alone and
+ * every connection the Admin UI makes has one. */
+export function to_form_2 (config: any): any {
+    const script = `
+        import { to_form_2 } from ${JSON.stringify(pathToFileURL(EDGE_CONFIG).href)};
+        let input = "";
+        for await (const chunk of process.stdin) input += chunk;
+        const out = to_form_2(JSON.parse(input));
+        if (!out.converted)
+            throw new Error("Not converted: " + JSON.stringify(out.problems));
+        process.stdout.write(JSON.stringify(out.config));
+    `;
+    const given = {
+        ...config,
+        deviceConnections: config.deviceConnections.map((c: any, i: number) =>
+            ({ uuid: `00000000-0000-4000-8000-${String(i + 1).padStart(12, "f")}`, ...c })),
+    };
+    const out = execFileSync(process.execPath,
+        ["--input-type=module", "-e", script],
+        { input: JSON.stringify(given), encoding: "utf8" });
+    return JSON.parse(out);
+}
+
+/* Add keys this agent does not know at every level of a config, as a
+ * later Admin UI or Edge Agent config version may. The agent must
+ * ignore them. */
+export function with_unknown_keys (config: any): any {
+    const out = JSON.parse(JSON.stringify(config));
+    out.laterTopLevel = { anything: [1, 2] };
+    for (const c of out.connections ?? out.deviceConnections ?? []) {
+        c.laterConnectionKey = "x";
+        for (const d of c.devices ?? []) {
+            d.laterDeviceKey = true;
+            for (const t of d.tags ?? []) t.laterTagKey = 7;
+        }
+    }
+    for (const d of out.devices ?? []) {
+        d.laterDeviceKey = true;
+        d.derived = [{ name: "later", kind: "unknown" }];
+        for (const t of d.tags ?? []) t.laterTagKey = 7;
+    }
+    return out;
+}

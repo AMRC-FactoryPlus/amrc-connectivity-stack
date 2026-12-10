@@ -32,8 +32,8 @@ export function reHashConf(conf: any) {
  * returns one shared, identical properties object for each distinct set
  * of properties. Nothing mutates these objects (Device copies before it
  * changes a metric and the Sparkplug encoder only reads), so sharing is
- * safe. One interner lives for one reHashConf call. */
-class PropInterner {
+ * safe. One interner lives for one reHashConf or load_config call. */
+export class PropInterner {
     // type -> value -> {value, type}. Map keys compare by value for
     // primitives and by identity for objects.
     private props = new Map<string, Map<any, any>>();
@@ -77,7 +77,7 @@ class PropInterner {
     }
 }
 
-function buildTagObject(tag: schemaMetric|any, suppressHistorian = false, interner = new PropInterner()): sparkplugMetric {
+export function buildTagObject(tag: schemaMetric|any, suppressHistorian = false, interner = new PropInterner()): sparkplugMetric {
 
     // Store the endianness of the tag, if it has one
     const endianness = (tag.type.endsWith("BE") ? 4321 : tag.type.endsWith("LE") ? 1234 : null);

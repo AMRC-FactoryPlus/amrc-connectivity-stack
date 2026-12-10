@@ -11,5 +11,5 @@
         "outDir": "build",
         "rootDir": "."
     },
-    "include": ["lib", "test", "bench"]
+    "include": ["lib", "bin", "test", "bench"]
 }

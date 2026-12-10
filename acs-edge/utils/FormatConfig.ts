@@ -85,6 +85,34 @@ export function buildTagObject(tag: schemaMetric|any, suppressHistorian = false,
     // Remove the endianness from the tag type
     tag.type = interner.baseType(tag.type);
 
+    /* A derived metric (docs/design/2026-12-01-derived-metrics-design.md)
+     * carries its rule, and has no value until the rule gives one. Its
+     * address, path and value are ignored. */
+    if (tag.derived != null) {
+        return {
+            name: tag.Name,
+            value: null,
+            isNull: true,
+            type: tag.type,
+            isTransient: suppressHistorian || !tag.recordToDB,
+            derived: tag.derived,
+            properties: interner.set({
+                method: interner.prop(tag.method, sparkplugDataType.string),
+                address: interner.prop(undefined, sparkplugDataType.string),
+                path: interner.prop(undefined, sparkplugDataType.string),
+                engUnit: interner.prop(tag.engUnit, sparkplugDataType.string),
+                engLow: interner.prop(tag.engLow, sparkplugDataType.float),
+                engHigh: interner.prop(tag.engHigh, sparkplugDataType.float),
+                deadband: interner.prop(
+                    typeof tag.deadBand == "number" ? String(tag.deadBand) : tag.deadBand,
+                    sparkplugDataType.string),
+                tooltip: interner.prop(tag.tooltip, sparkplugDataType.string),
+                documentation: interner.prop(tag.docs, sparkplugDataType.string),
+                endianness: interner.prop(endianness, sparkplugDataType.uInt16),
+            }),
+        };
+    }
+
     return {
         name: tag.Name,
         value: tag.value,

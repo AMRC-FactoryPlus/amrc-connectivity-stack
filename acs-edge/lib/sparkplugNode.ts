@@ -13,6 +13,7 @@ import {metricIndex, Metrics, sparkplugConfig, sparkplugDataType, sparkplugMetri
 import * as UUIDs from "./uuids.js";
 import { Clock, system_clock } from "./clock.js";
 import { CONFIG_FORM } from "./edge-config.js";
+import { ENGINE_VERSION } from "@amrc-factoryplus/derived-metrics";
 
 /* Timestamps below this value are treated as milliseconds and converted
  * to nanoseconds. Mirrors the same threshold in js-service-client. */
@@ -171,6 +172,14 @@ export class SparkplugNode extends (
                 name: "Config_Format",
                 type: sparkplugDataType.uInt16,
                 value: CONFIG_FORM,
+            },
+            {
+                /* The version of the derived metrics rule engine. The
+                 * Admin UI warns when a rule is saved for a node whose
+                 * agent does not publish this. */
+                name: "Derived_Metrics",
+                type: sparkplugDataType.uInt16,
+                value: ENGINE_VERSION,
             },
             {
                 name: "Node Properties/Type",

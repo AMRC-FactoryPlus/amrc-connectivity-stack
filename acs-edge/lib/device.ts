@@ -27,6 +27,8 @@ import {
 } from "./helpers/typeHandler.js";
 import { EventEmitter } from "events";
 import { Clock, system_clock, TimerHandle } from "./clock.js";
+import { DerivedMetrics } from "./derived.js";
+import { ms_to_ns } from "@amrc-factoryplus/derived-metrics";
 import Long from "long";
 // import { UniqueDictionary } from "./helpers/uniquedictionary.js";
 
@@ -51,6 +53,9 @@ export interface deviceOptions {
     required?: string[],              // The keys of its required connections
     metricConnections?: (string | null | undefined)[], // Each metric's connection
     instance?: string,                // The device's Instance_UUID
+    /* The Edge Agent's gather time in ms, which a derived metric's
+     * Wait adds (section 7.3 of the derived metrics design). */
+    gather?: number,
 }
 
 /* One connection of a device, with the settings the device reads its
@@ -64,6 +69,9 @@ export interface DeviceSource {
     /* The connection's UUID and driver id, for its alert. */
     uuid?:          string,
     driverId?:      string,
+    /* Whether its driver is polled, and its name, for derived metrics. */
+    polled?:        boolean,
+    name?:          string,
 }
 
 /* The state of a connection. "starting" runs from a start or a reload
@@ -280,6 +288,8 @@ export class Device {
 
     /* The clock the device stamps values with and sets its timers on. */
     #clock: Clock
+    /* The device's derived metrics, if it has any. */
+    #derived?: DerivedMetrics
 
     /**
      * @param spClient The Sparkplug node
@@ -411,7 +421,31 @@ export class Device {
          * reads nothing. */
         const conns = options.metricConnections
             ?? options.metrics.map(() => this.#first);
+        const start = this._metrics.length;
         this._metrics.add(options.metrics, conns);
+
+        /* A device with rules runs an engine, which adds an unpublished
+         * metric for each distinct direct read before the connections
+         * work out what the device reads through each. */
+        try {
+            this.#derived = DerivedMetrics.make({
+                device:     options.deviceId,
+                metrics:    this._metrics,
+                start,
+                count:      options.metrics.length,
+                conns,
+                first:      this.#first,
+                sources:    sources.map(s => ({
+                    key: s.key, polled: s.polled, pollInt: s.pollInt, name: s.name,
+                })),
+                clock,
+                gather:     options.gather,
+                on_results: ms => this.#bufferOrPublish(ms),
+            });
+        }
+        catch (e) {
+            console.log(`Device ${options.deviceId}: its derived metrics can't run: ${(e as Error).message}`);
+        }
 
         const active = new Set(this._metrics.connectionKeys);
         const required = new Set(options.required ?? []);
@@ -522,12 +556,17 @@ export class Device {
         if (now && !was) {
             log(`✅ ${this._name} connected`);
             this._isConnected = true;
+            /* The states of the connections first, then the engine
+             * resumes, so the birth carries results from the inputs as
+             * they are now (section 11.1 of the derived metrics design). */
             this.#applyStates();
+            this.#derived?.resume();
             this._publishDBirth();
             return;
         }
         if (!now && was) {
             log(`❌ ${this._name} disconnected`);
+            this.#derived?.pause();
             this.#publishDDeath();
             this._isConnected = false;
             return;
@@ -538,6 +577,8 @@ export class Device {
         if (state == "down") {
             log(`${this._name}: connection ${key} is down; its metrics are null`);
             const changed = this.#nullMetrics(s);
+            /* The rules that use its inputs publish one null. */
+            if (this.#derived) changed.push(...this.#derived.connection_down(key));
             const alert = this.#setAlert(s, true);
             if (alert) changed.push(alert);
             if (changed.length) this._publishDData(changed);
@@ -557,6 +598,7 @@ export class Device {
     #applyStates() {
         for (const s of this.#sources.values()) {
             if (s.state == "down" && s.active) this.#nullMetrics(s);
+            if (s.state == "down") this.#derived?.mark_down(s.key);
             this.#setAlert(s, s.state == "down");
         }
     }
@@ -568,7 +610,7 @@ export class Device {
         const arr = this._metrics.array;
         for (let i = 0; i < arr.length; i++) {
             if (this._metrics.connectionOf(i) !== s.key) continue;
-            if (arr[i].value === null) continue;
+            if (arr[i].value === null || arr[i].unpublished) continue;
             out.push({ ...this._metrics.setValueByIndex(i, null) });
         }
         return out;
@@ -631,11 +673,15 @@ export class Device {
         // messages, so each of its addresses counts as one. Counted once
         // here, not per metric: a group can hold thousands of addresses.
         const alone = group !== undefined || Object.keys(obj).length == 1;
+        const derived = this.#derived;
         // Iterate through each key in obj
         for (let addr in obj) {
+            // Every metric read from this address, whatever its path
+            let indices: number[] = [];
+            // How many of them have been read, for a reader that throws
+            let read = 0;
             try {
-                // Every metric read from this address, whatever its path
-                const indices = this._metrics.getPathsForAddr(addr, conn)
+                indices = this._metrics.getPathsForAddr(addr, conn)
                     .flatMap(path => this._metrics.getIndicesByAddrPath(addr, path, conn));
                 // Decode the payload at most once, for every metric on it
                 const decoded = new DecodedPayload(obj[addr]);
@@ -652,9 +698,15 @@ export class Device {
                         && !Array.isArray(value))
                         format = serialisationType.JSON;
                 }
+                // When this address's message arrived, for the samples
+                // a rule takes (section 7.1 of the derived metrics design)
+                const arrival = group?.received[addr]?.ns ?? this.#clock.now_ns();
                 // Iterate through each metric
                 indices.forEach((index) => {
+                    read++;
                     const metric = this._metrics.array[index];
+                    // Whether a rule takes this metric's readings
+                    const input = derived?.is_input(index) ?? false;
                     // If the metric can be read i.e. GET method
                     if (typeof metric.properties !== "undefined" && (metric.properties.method.value as string).search(
                         /^GET/g) > -1) {
@@ -667,6 +719,7 @@ export class Device {
                                 const { value: payload, err } = decoded.json_result();
                                 if (err) {
                                     log(`Failed to parse JSON (Batched) payload: ${err}`);
+                                    if (input) derived!.invalid(index, `the payload is not JSON: ${err}`, arrival);
                                     return;
                                 }
 
@@ -676,6 +729,13 @@ export class Device {
                                 // Create a metric for each item in the batch
                                 batchResults.forEach(result => {
                                     const { value, timestamp, timestampNs } = result;
+
+                                    // Every item is a sample, changed or not
+                                    if (input)
+                                        derived!.sample(index, value,
+                                            timestampNs ?? (timestamp ? ms_to_ns(timestamp) : arrival),
+                                            arrival);
+                                    if (metric.unpublished) return;
 
                                     // Test if the value is a bigint and convert it to a Long
                                     let processedValue = value;
@@ -715,6 +775,7 @@ export class Device {
                                 catch (e) {
                                     if (!(e instanceof MetricValueError)) throw e;
                                     this.#metricFailed(addr, metric.name, e.message);
+                                    if (input) derived!.invalid(index, e.message, arrival);
                                     return;
                                 }
 
@@ -726,8 +787,26 @@ export class Device {
                                         `it is a String but the payload gives it `
                                         + `${Array.isArray(newVal) ? "an array" : "an object"}. `
                                         + `Check the payload format and the metric's path`);
+                                    if (input) derived!.invalid(index,
+                                        `the payload gives it ${Array.isArray(newVal) ? "an array" : "an object"}`,
+                                        arrival);
                                     newVal = null;
                                 }
+
+                                // A rule takes every reading, changed or not, with
+                                // its timestamp, before the change check. Only the
+                                // inputs have their timestamp read on an unchanged
+                                // value.
+                                if (input && newVal !== null && newVal !== undefined) {
+                                    const ts = parseTimeStampFromPayload(decoded, metric, format, delimiter);
+                                    const tsNs = parseNsTimestampFromPayload(decoded, metric, format);
+                                    const sim = parseSimTagsFromPayload(decoded, format);
+                                    derived!.sample(index, newVal,
+                                        tsNs ?? (ts ? ms_to_ns(ts) : arrival), arrival,
+                                        sim.simulated ? { simulated: true, run_id: sim.run_id } : undefined);
+                                }
+                                // A direct read is never stored or published.
+                                if (metric.unpublished) return;
 
                                 // Test if the value is a bigint and convert it to a Long. This is a hack to ensure that the
                                 // Tahu library works - it only accepts Longs, not bigints.
@@ -798,8 +877,20 @@ export class Device {
             }
             catch (e) {
                 this.#payloadFailed(addr, e);
+                /* The inputs of this address not yet read are invalid,
+                 * and those already read keep their samples. The one
+                 * being read when it threw is among them. */
+                if (derived) {
+                    const why = `the payload could not be read: ${e instanceof Error ? e.message : String(e)}`;
+                    const at = group?.received[addr]?.ns ?? this.#clock.now_ns();
+                    for (const i of indices.slice(Math.max(read - 1, 0)))
+                        derived.invalid(i, why, at);
+                }
             }
         }
+        /* The units that are due run once per delivery, and their
+         * results leave with the readings that caused them. */
+        if (derived) changedMetrics.push(...derived.end_batch());
         // If any metrics have changed
         if (changedMetrics.length) {
             // Publish the changes
@@ -1021,8 +1112,9 @@ export class Device {
                         metrics.array[i] = this._metrics.getByName(metric.name);
                     }
                 })
-                // Publish new metric value
-                this._publishDData(metrics.array);
+                // Publish new metric value, with the results of the
+                // rules that use them
+                this._publishDData([...metrics.array, ...this.#written(metrics.array)]);
                 log(`Metric values written to ${this._name}`);
                 // Kick watchdog
                 this._refreshDeathTimer();
@@ -1051,9 +1143,30 @@ export class Device {
             this._metrics.setValueByName(m.name!, m.value);
             return this._metrics.getByName(m.name!);
         });
-        this._publishDData(metrics);
+        this._publishDData([...metrics, ...this.#written(metrics)]);
         log(`Metric values written to ${this._name}`);
         this._refreshDeathTimer();
+    }
+
+    /* A value the write path stores is a sample of each rule that uses
+     * the metric (section 7.1 of the derived metrics design). Returns
+     * the results to publish with the written values. */
+    #written(metrics: sparkplugMetric[]): sparkplugMetric[] {
+        const derived = this.#derived;
+        if (!derived) return [];
+        for (const m of metrics) {
+            const i = m.name === undefined ? undefined : this._metrics.indexOf(m.name);
+            if (i === undefined || !derived.is_input(i)) continue;
+            const now = this.#clock.now_ns();
+            derived.sample(i, m.value, m.timestampNs ?? now, now);
+        }
+        return derived.end_batch();
+    }
+
+    /** The metrics a birth carries: all but the direct reads of rules. */
+    get publishedMetrics(): sparkplugMetric[] {
+        const arr = this._metrics.array;
+        return this.#derived ? arr.filter(m => !m.unpublished) : arr;
     }
 
     /**
@@ -1065,7 +1178,7 @@ export class Device {
                 this.#readMetricsOnce();
             }
 
-            this.#spClient.publishDBirth(this._name, this._metrics.array).then(() => {
+            this.#spClient.publishDBirth(this._name, this.publishedMetrics).then(() => {
                 this.#isAlive = true;
             });
 
@@ -1080,8 +1193,11 @@ export class Device {
      */
     _publishDData(metrics: sparkplugMetric[]) {
         if (this.#isAlive) {
-            // Publish DDATA
-            this.#spClient.publishDData(this._name, metrics);
+            // Publish DDATA. A failure to publish is logged: it must
+            // not end the process through an unhandled rejection.
+            const sent: any = this.#spClient.publishDData(this._name, metrics);
+            sent?.catch?.((e: unknown) =>
+                console.log(`${this._name}: DDATA was not published: ${(e as Error)?.message ?? e}`));
 
         } else {
             // If device is not alive, publish DBIRTH first
@@ -1105,6 +1221,9 @@ export class Device {
     stop() {
 
         this.#stopReadyTimer();
+        /* The engine's snapshot is taken and its timers stopped in one
+         * synchronous call, before the subscriptions close. */
+        this.#derived?.stop();
         this._stopMetricSubscription();
         /* A device that has stopped publishes its death once, here,
          * and takes no notice of its connections closing after it. */
@@ -1169,6 +1288,16 @@ export class Device {
 
                 default:
                     if (typeof metric.name !== "undefined") {
+                        /* A derived metric's value comes from its rule,
+                         * and a direct read is not published, so
+                         * neither can be written. */
+                        const at = this._metrics.indexOf(metric.name);
+                        if (at !== undefined && (this.#derived?.is_derived(at)
+                            || this._metrics.array[at].unpublished))
+                        {
+                            this.#derived?.refuse_write(metric.name);
+                            break;
+                        }
                         // Requests to change tag values
                         let oldMetric = this._metrics.getByName(metric.name);
 

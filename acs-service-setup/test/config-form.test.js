@@ -103,6 +103,21 @@ function convert (cdb, settings) {
 const config_of = cdb => cdb.get(App.EdgeAgentConfig, AGENT);
 const config_writes = cdb => cdb.writes.filter(w => w.app == App.EdgeAgentConfig);
 
+describe("the polled DriverDefs", () => {
+    /* `polled` must match whether the driver answers the Edge Agent's
+     * poll, because the rule engine relies on it. The dump replaces
+     * each DriverDef whole at every service-setup run, before the
+     * conversion runs, so a site picks up a change here at upgrade. */
+    test("only drivers that answer a poll are marked polled", () => {
+        assert.equal(DEFS[Driver.OPCUASplit].polled, false);
+        assert.equal(DEFS[Driver.OPCUASplit].pollInterval, true);
+        assert.equal(DEFS[Driver.MQTTSplit].polled, false);
+        assert.equal(DEFS[Driver.UDPSplit].polled, false);
+        assert.equal(DEFS[Driver.RESTSplit].polled, true);
+        assert.equal(DEFS[Driver.Modbus].polled, true);
+    });
+});
+
 describe("the conversion to form 2", () => {
     test("converts a form 1 config, with polled from each driver's DriverDef", async () => {
         const cdb = site();
@@ -113,9 +128,9 @@ describe("the conversion to form 2", () => {
         assert.equal(got.version, 2);
         assert.equal(got.deviceConnections, undefined);
         assert.deepEqual(got.laterKey, { kept: true });
+        /* edge-opcua ignores polls, so its DriverDef says not polled. */
         assert.deepEqual(got.connections.map(c => [c.uuid, c.polled]),
-            [[OPCUA, DEFS[Driver.OPCUASplit].polled === true],
-             [MODBUS, DEFS[Driver.Modbus].polled === true]]);
+            [[OPCUA, false], [MODBUS, true]]);
         assert.equal(got.connections[0].laterEntryKey, 1);
         assert.deepEqual(got.devices.map(d => [d.deviceId, d.connection]),
             [["Robot", OPCUA], ["Cell", MODBUS]]);

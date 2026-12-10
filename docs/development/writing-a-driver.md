@@ -246,7 +246,8 @@ The Admin and the Edge Agent learn about a driver from its driver definition in 
 
    | Key | Meaning |
    |---|---|
-   | `polled` | `true` for a polled driver. The Admin then asks for a poll interval when an operator creates a connection. |
+   | `polled` | `true` for a polled driver, one that reads when the Edge Agent sends `poll`. The Admin then asks for a poll interval when an operator creates a connection. |
+   | `pollInterval` | `true` for a driver that is not polled but still uses the connection's poll interval, as `edge-opcua` samples its subscriptions at it. The Admin then asks for the interval too. |
    | `presentation` | The title, help text, icon and placeholder for the address and path fields in the Admin. `path: { hidden: true }` hides the path field. |
    | `image.repository` | The image name, such as `edge-foo`. By default the edge cluster pulls it from the same registry, and at the same version tag, as the rest of ACS. |
    | `schema` | A JSON Schema for the connection configuration. The Admin builds the connection form from it, and the handler receives the result. |

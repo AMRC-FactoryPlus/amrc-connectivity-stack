@@ -73,3 +73,15 @@ export function driverByUuid (drivers, uuid) {
   if (!uuid) return
   return (drivers ?? []).find(d => d.uuid === uuid)
 }
+
+/**
+ * Whether a driver's connections take a poll interval. A polled driver
+ * reads at that interval. A driver with `pollInterval: true` is not
+ * polled but still uses the interval, as the OPC UA driver samples its
+ * subscriptions at it, so the dialog asks for the interval and keeps it.
+ * @param {Object} [definition] - A DriverDef
+ * @returns {boolean}
+ */
+export function takesPollInterval (definition) {
+  return definition?.polled === true || definition?.pollInterval === true
+}

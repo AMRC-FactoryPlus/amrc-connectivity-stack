@@ -1218,8 +1218,13 @@ configs:
     # with nothing for a metric path to select, so its metrics take no
     # path: the admin UI leaves it out and a move here clears it
     # (`metricPaths`, takes_metric_paths in lib/js-service-client).
+    # It is not polled: values come from subscriptions and it ignores
+    # the Edge Agent's polls. It samples each subscription at the
+    # connection's poll interval, so `pollInterval` keeps that field in
+    # the Admin.
     !u ACS.Driver.OPCUASplit:
-      polled: true
+      polled: false
+      pollInterval: true
       metricPaths: false
       presentation:
         address:

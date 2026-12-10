@@ -278,7 +278,12 @@ export function applyCsvToModel(rows, model, schema, setFn) {
             continue;
         }
 
+        /* Earlier imports wrote the file's Schema_Type column onto each
+         * metric. It is not a metric key, so an import removes it. */
+        delete leaf.Schema_Type;
+
         for (const [field, value] of Object.entries(fields)) {
+            if (field === 'Schema_Type') continue;
             if (value === '' || value === null || value === undefined) {
                 delete leaf[field];
             } else if (field === 'Record_To_Historian') {
@@ -463,7 +468,9 @@ function buildHeaderMap(headers, presentations) {
  * @param {string} csvString - The CSV content to parse
  * @param {object|object[]|null} driverPresentations - The presentation
  *   configs of the drivers of the device's connections, or one of them.
- * @returns {{ rows: Array<{ tagPath: string, fields: Object }> }}
+ * @returns {{ rows: Array<{ tagPath: string, fields: Object }>, schemaType: string }}
+ *   `schemaType` is the first non-empty Schema_Type cell, or ''. It
+ *   describes the whole file, so it is not one of a row's fields.
  */
 export function parseCsv(csvString, driverPresentations) {
     const parsed = Papa.parse(csvString, { header: true, skipEmptyLines: true });
@@ -472,6 +479,7 @@ export function parseCsv(csvString, driverPresentations) {
     const headerMap = buildHeaderMap(parsed.meta.fields || [], presentations);
 
     const rows = [];
+    let schemaType = '';
 
     for (const row of parsed.data) {
         // Check if the first value starts with "---" (delimiter for help section)
@@ -489,6 +497,12 @@ export function parseCsv(csvString, driverPresentations) {
         for (const [csvCol, value] of Object.entries(row)) {
             const canonicalName = headerMap[csvCol] || csvCol;
 
+            // The schema's name describes the file, not the metric.
+            if (canonicalName === 'Schema_Type') {
+                if (!schemaType && typeof value === 'string') schemaType = value.trim();
+                continue;
+            }
+
             // Skip non-writable fields
             if (canonicalName === 'Tag_Path' || canonicalName === 'Allowed_Sparkplug_Types') {
                 continue;
@@ -500,6 +514,6 @@ export function parseCsv(csvString, driverPresentations) {
         rows.push({ tagPath, fields });
     }
 
-    return { rows };
+    return { rows, schemaType };
 }
 

@@ -6,6 +6,9 @@ The records are for contributors who want to know why part of ACS was built the 
 
 | Date | Record | Status | Covered today by |
 |---|---|---|---|
+| 2026-12-10 | [Preferred source for a metric](2026-12-10-preferred-source-design.md) | Approved, not built | [Edge Agent and drivers](../concepts/edge-agent-and-drivers.md), for how a metric is read today |
+| 2026-12-01 | [Multiple connections per device](2026-12-01-multiple-connections-design.md) | Approved, not built | [Edge Agent and drivers](../concepts/edge-agent-and-drivers.md), for how a device is read today |
+| 2026-12-01 | [Derived metrics](2026-12-01-derived-metrics-design.md) | Approved, not built | [Edge Agent and drivers](../concepts/edge-agent-and-drivers.md), for how a metric is read today |
 | 2026-11-24 | [Edge Scout](edge-scout.md) | Built in PR [#968](https://github.com/AMRC-FactoryPlus/amrc-connectivity-stack/pull/968) and [#970](https://github.com/AMRC-FactoryPlus/amrc-connectivity-stack/pull/970) | [Scan a device for addresses](../guides/edge/scan-device-addresses.md), [Edge Scout reference](../reference/edge-scout.md) |
 | 2026-11-10 | [Create users directly in the KDC](2026-11-10-create-user-direct-kdc.md) | Built in PR [#898](https://github.com/AMRC-FactoryPlus/amrc-connectivity-stack/pull/898) | [Manage users and permissions](../guides/access/manage-users-and-permissions.md), [`acs-user-admin`](../../acs-user-admin/README.md) |
 | 2026-11-09 | [Create users through the Kerberos keys operator](2026-11-09-create-user-via-operator.md) | Not built, the direct-to-KDC design was built instead | [Manage users and permissions](../guides/access/manage-users-and-permissions.md) |
@@ -34,6 +37,7 @@ The statuses mean:
 - **Built** means the feature shipped largely as the record describes it, and the note at the top of the record names any difference that matters.
 - **Built differently** means the feature shipped in a different shape from the one the record describes.
 - **Replaced** means another design was built and is used in its place.
+- **Approved, not built** means the design is agreed and the build has not finished.
 - **Not built** means the design itself was never built. The status says when another design was built instead.
 
 ## Where to go next

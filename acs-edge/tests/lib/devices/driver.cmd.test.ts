@@ -17,6 +17,7 @@ import * as mqtt from "mqtt";
 import { DriverConnection, cmd_addressable } from "../../../lib/devices/driver";
 import { DriverBroker } from "../../../lib/driverBroker";
 import { Metrics, sparkplugDataType, sparkplugMetric } from "../../../lib/helpers/typeHandler";
+import { FakeBroker } from "../../support/fakes";
 
 const ID = "drv";
 
@@ -30,20 +31,6 @@ function metric (name: string, address: string, value: number, path = ""): spark
             path:       { type: sparkplugDataType.string, value: path },
         },
     } as sparkplugMetric;
-}
-
-class FakeBroker {
-    sent: any[] = [];
-    listener?: (m: any) => void;
-
-    on (ev: string, l: (m: any) => void) { this.listener = l; }
-    off () {}
-    publish (p: any) { this.sent.push(p); }
-
-    status (st: string) {
-        this.listener!({ id: ID, msg: "status", payload: Buffer.from(st) });
-    }
-    of (msg: string) { return this.sent.filter(p => p.msg == msg); }
 }
 
 async function connection (broker: any, addresses: string[]) {
@@ -64,7 +51,7 @@ describe("DriverConnection cmd", () => {
     const conns: DriverConnection[] = [];
     let broker: FakeBroker;
 
-    beforeEach(() => { broker = new FakeBroker(); });
+    beforeEach(() => { broker = new FakeBroker({ id: ID }); });
     afterEach(async () => {
         for (const c of conns.splice(0))
             await c.stopSubscription("dev", () => {});

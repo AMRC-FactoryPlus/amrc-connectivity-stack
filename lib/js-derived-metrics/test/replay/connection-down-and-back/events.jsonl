@@ -1,0 +1,16 @@
+# a is polled on plc and b is pushed on opc. plc goes down while the
+# device stays alive, and a is valid again from its first good sample.
+{"t": 0, "input": "a", "value": 1}
+{"end_batch": true}
+{"t": 0, "at": 1, "input": "b", "value": 10}
+{"end_batch": true}
+{"t": 1000, "input": "a", "value": 2}
+{"end_batch": true}
+{"at": 1500, "down": "plc"}
+{"t": 2000, "input": "b", "value": 20}
+{"end_batch": true}
+{"at": 3000, "up": "plc"}
+{"t": 3100, "input": "a", "value": 3}
+{"end_batch": true}
+{"t": 4000, "input": "a", "value": 4}
+{"end_batch": true}

@@ -32,4 +32,7 @@ export { base_type, fit_result, Refusal } from "./sparkplug.js";
 export { Engine, interval_offset } from "./engine.js";
 export type { EngineOptions, EngineRule, RuleSnapshot, SavedSample, Snapshot } from "./engine.js";
 
+export { parse_events, replay } from "./replay.js";
+export type { ReplayEvent, ReplayOptions, ReplayResult } from "./replay.js";
+
 export { SimClock } from "./sim-clock.js";

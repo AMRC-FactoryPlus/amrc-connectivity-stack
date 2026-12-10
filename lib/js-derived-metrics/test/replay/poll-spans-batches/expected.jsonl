@@ -1,0 +1,5 @@
+{"metric": "all_sum", "at": 5, "t": 0, "value": 3}
+{"metric": "change_sum", "at": 5, "t": 0, "value": 3}
+{"metric": "change_sum", "at": 1000, "t": 1000, "value": 5}
+{"metric": "all_sum", "at": 1005, "t": 1000, "value": 6}
+{"metric": "change_sum", "at": 1005, "t": 1000, "value": 6}

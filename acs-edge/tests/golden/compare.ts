@@ -27,8 +27,10 @@ export const DEFAULT_TIME_ALLOWANCE_MS = process.env.CI ? 250 : 100;
  * recorded. A recording cannot have them, so one missing from a
  * recorded run is not a difference. Config_Format says which Edge Agent
  * config form the agent reads (docs/design/2026-12-01-multiple-
- * connections-design.md, section 10). */
-export const SINCE_RECORDING = new Set(["Config_Format"]);
+ * connections-design.md, section 10), and Derived_Metrics the version
+ * of the derived metrics rule engine (docs/design/2026-12-01-derived-
+ * metrics-design.md, section 9). */
+export const SINCE_RECORDING = new Set(["Config_Format", "Derived_Metrics"]);
 
 export interface Run {
     label:  string,

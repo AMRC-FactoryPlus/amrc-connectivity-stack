@@ -1,0 +1,48 @@
+name: Derived metrics library tests
+
+# Runs the tests of the derived metrics rule library, which the Edge
+# Agent calculates rules with and the Admin UI checks them with. The
+# tests run every rule against a simulated clock and replay the
+# recorded sequences in test/replay. The ES module build the Edge Agent
+# image uses is compiled too, so a change that breaks it fails here.
+
+on:
+  pull_request:
+    branches:
+      - dev
+      - main
+      - 'feature/**'
+    paths:
+      - 'lib/js-derived-metrics/**'
+      - '.github/workflows/js-derived-metrics-tests.yaml'
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      # The same major version as the JS base image the Edge Agent runs
+      # on.
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.x'
+
+      # Pin to the same npm as the JS base image.
+      - name: Update npm
+        run: npm install -g npm@11.6.0
+
+      - name: Install dependencies
+        working-directory: lib/js-derived-metrics
+        run: npm install --no-audit --no-fund
+
+      - name: Run the tests
+        working-directory: lib/js-derived-metrics
+        run: npm test
+
+      - name: Compile the ES module build
+        working-directory: lib/js-derived-metrics
+        run: npm run build

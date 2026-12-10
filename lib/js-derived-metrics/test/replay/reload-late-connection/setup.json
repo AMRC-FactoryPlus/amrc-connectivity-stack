@@ -1,0 +1,47 @@
+{
+    "rules": {
+        "sum": {
+            "rule": {
+                "Kind": "Formula",
+                "Inputs": {
+                    "a": {
+                        "Metric": "a"
+                    },
+                    "b": {
+                        "Metric": "b"
+                    }
+                },
+                "Formula": "a + b",
+                "Trigger": {
+                    "On": "Change"
+                }
+            },
+            "type": "Double"
+        },
+        "opens": {
+            "rule": {
+                "Kind": "Count",
+                "Inputs": {
+                    "door": {
+                        "Metric": "door"
+                    }
+                }
+            },
+            "type": "UInt32"
+        }
+    },
+    "sources": {
+        "a": {
+            "connection": "c1",
+            "polled": false
+        },
+        "b": {
+            "connection": "c2",
+            "polled": false
+        },
+        "door": {
+            "connection": "c2",
+            "polled": false
+        }
+    }
+}

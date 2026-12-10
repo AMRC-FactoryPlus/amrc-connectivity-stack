@@ -1,0 +1,7 @@
+{"metric": "s", "at": 10100, "t": 6100, "value": 10}
+{"metric": "s", "at": 10600, "t": 6600, "value": 20}
+{"metric": "s", "at": 11100, "t": 7100, "value": 30}
+{"metric": "mean", "at": 12000, "t": 12000, "value": 29}
+{"metric": "samples", "at": 12000, "t": 12000, "value": 1}
+{"metric": "mean", "at": 13000, "t": 13000, "value": 30}
+{"metric": "samples", "at": 13000, "t": 13000, "value": 0}

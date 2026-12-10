@@ -1,0 +1,109 @@
+# One input polled every 100 ms on one connection, one polled every
+# 5 s on another, under each trigger.
+{"t": 0, "input": "fast", "value": 0}
+{"end_batch": true}
+{"t": 0, "at": 2, "input": "slow", "value": 1000}
+{"end_batch": true}
+{"t": 100, "input": "fast", "value": 1}
+{"end_batch": true}
+{"t": 200, "input": "fast", "value": 2}
+{"end_batch": true}
+{"t": 300, "input": "fast", "value": 3}
+{"end_batch": true}
+{"t": 400, "input": "fast", "value": 4}
+{"end_batch": true}
+{"t": 500, "input": "fast", "value": 5}
+{"end_batch": true}
+{"t": 600, "input": "fast", "value": 6}
+{"end_batch": true}
+{"t": 700, "input": "fast", "value": 7}
+{"end_batch": true}
+{"t": 800, "input": "fast", "value": 8}
+{"end_batch": true}
+{"t": 900, "input": "fast", "value": 9}
+{"end_batch": true}
+{"t": 1000, "input": "fast", "value": 10}
+{"end_batch": true}
+{"t": 1100, "input": "fast", "value": 11}
+{"end_batch": true}
+{"t": 1200, "input": "fast", "value": 12}
+{"end_batch": true}
+{"t": 1300, "input": "fast", "value": 13}
+{"end_batch": true}
+{"t": 1400, "input": "fast", "value": 14}
+{"end_batch": true}
+{"t": 1500, "input": "fast", "value": 15}
+{"end_batch": true}
+{"t": 1600, "input": "fast", "value": 16}
+{"end_batch": true}
+{"t": 1700, "input": "fast", "value": 17}
+{"end_batch": true}
+{"t": 1800, "input": "fast", "value": 18}
+{"end_batch": true}
+{"t": 1900, "input": "fast", "value": 19}
+{"end_batch": true}
+{"t": 2000, "input": "fast", "value": 20}
+{"end_batch": true}
+{"t": 2100, "input": "fast", "value": 21}
+{"end_batch": true}
+{"t": 2200, "input": "fast", "value": 22}
+{"end_batch": true}
+{"t": 2300, "input": "fast", "value": 23}
+{"end_batch": true}
+{"t": 2400, "input": "fast", "value": 24}
+{"end_batch": true}
+{"t": 2500, "input": "fast", "value": 25}
+{"end_batch": true}
+{"t": 2600, "input": "fast", "value": 26}
+{"end_batch": true}
+{"t": 2700, "input": "fast", "value": 27}
+{"end_batch": true}
+{"t": 2800, "input": "fast", "value": 28}
+{"end_batch": true}
+{"t": 2900, "input": "fast", "value": 29}
+{"end_batch": true}
+{"t": 3000, "input": "fast", "value": 30}
+{"end_batch": true}
+{"t": 3100, "input": "fast", "value": 31}
+{"end_batch": true}
+{"t": 3200, "input": "fast", "value": 32}
+{"end_batch": true}
+{"t": 3300, "input": "fast", "value": 33}
+{"end_batch": true}
+{"t": 3400, "input": "fast", "value": 34}
+{"end_batch": true}
+{"t": 3500, "input": "fast", "value": 35}
+{"end_batch": true}
+{"t": 3600, "input": "fast", "value": 36}
+{"end_batch": true}
+{"t": 3700, "input": "fast", "value": 37}
+{"end_batch": true}
+{"t": 3800, "input": "fast", "value": 38}
+{"end_batch": true}
+{"t": 3900, "input": "fast", "value": 39}
+{"end_batch": true}
+{"t": 4000, "input": "fast", "value": 40}
+{"end_batch": true}
+{"t": 4100, "input": "fast", "value": 41}
+{"end_batch": true}
+{"t": 4200, "input": "fast", "value": 42}
+{"end_batch": true}
+{"t": 4300, "input": "fast", "value": 43}
+{"end_batch": true}
+{"t": 4400, "input": "fast", "value": 44}
+{"end_batch": true}
+{"t": 4500, "input": "fast", "value": 45}
+{"end_batch": true}
+{"t": 4600, "input": "fast", "value": 46}
+{"end_batch": true}
+{"t": 4700, "input": "fast", "value": 47}
+{"end_batch": true}
+{"t": 4800, "input": "fast", "value": 48}
+{"end_batch": true}
+{"t": 4900, "input": "fast", "value": 49}
+{"end_batch": true}
+{"t": 5000, "input": "fast", "value": 50}
+{"end_batch": true}
+{"t": 5000, "at": 5002, "input": "slow", "value": 2000}
+{"end_batch": true}
+{"at": 5100}

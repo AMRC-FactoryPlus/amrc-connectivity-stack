@@ -192,6 +192,17 @@ describe("inputs on two connections and of two kinds", () => {
         assert.deepEqual(rig.results.map(r => [r.t, r.value]), [[0, 2], [1000, 4], [2500, null], [4000, 10]]);
     });
 
+    test("a stale input that returns in the same batch as the others completes the set", () => {
+        const rig = new Rig({ s: SUM({ On: "All" }, { Stale_After: 1500 }) },
+            { sources: { a: source("plc", true, 1000), b: source("plc", true, 1000) } });
+        rig.sample("a", 1, 0).sample("b", 1, 0).end();
+        rig.batch("a", 2, 1000);
+        rig.batch("a", 3, 2000);
+        rig.to(3000);
+        rig.sample("a", 4, 3000).sample("b", 4, 3000).end();
+        assert.deepEqual(tv(rig), [[0, 2], [1500, null], [3000, 8]]);
+    });
+
     test("a connection that is down makes its inputs invalid with the reason connection down", () => {
         const rig = new Rig({ s: SUM({ On: "Change", Wait: 20 }) },
             { sources: { a: { connection: "c1", name: "PLC" }, b: source("c2") } });

@@ -1,0 +1,6 @@
+{"metric": "a1", "at": 0, "t": 0, "value": 0, "group": "Joints"}
+{"metric": "a2", "at": 0, "t": 0, "value": 0, "group": "Joints"}
+{"metric": "a3", "at": 0, "t": 0, "value": 0, "group": "Joints"}
+{"metric": "a1", "at": 1020, "t": 1003, "value": 2, "group": "Joints"}
+{"metric": "a2", "at": 1020, "t": 1003, "value": 2, "group": "Joints"}
+{"metric": "a3", "at": 1020, "t": 1003, "value": 0, "group": "Joints"}

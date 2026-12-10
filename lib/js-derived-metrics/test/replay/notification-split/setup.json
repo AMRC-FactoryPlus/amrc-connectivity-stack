@@ -1,0 +1,54 @@
+{
+    "rules": {
+        "plain_sum": {
+            "rule": {
+                "Kind": "Formula",
+                "Inputs": {
+                    "x": {
+                        "Metric": "x"
+                    },
+                    "y": {
+                        "Metric": "y"
+                    }
+                },
+                "Formula": "x + y",
+                "Trigger": {
+                    "On": "Change"
+                }
+            },
+            "type": "Double"
+        },
+        "wait_sum": {
+            "rule": {
+                "Kind": "Formula",
+                "Inputs": {
+                    "x": {
+                        "Metric": "x"
+                    },
+                    "y": {
+                        "Metric": "y"
+                    }
+                },
+                "Formula": "x + y",
+                "Trigger": {
+                    "On": "Change",
+                    "Wait": 20
+                }
+            },
+            "type": "Double"
+        }
+    },
+    "sources": {
+        "x": {
+            "connection": "opc",
+            "polled": false
+        },
+        "y": {
+            "connection": "opc",
+            "polled": false
+        }
+    },
+    "options": {
+        "gather": 10
+    }
+}

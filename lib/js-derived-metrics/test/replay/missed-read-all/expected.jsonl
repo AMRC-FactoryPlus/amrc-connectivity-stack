@@ -1,0 +1,5 @@
+{"metric": "sum", "at": 0, "t": 0, "value": 2}
+{"metric": "sum", "at": 1000, "t": 1000, "value": 4}
+{"metric": "sum", "at": 3000, "t": 3000, "value": 8}
+{"metric": "sum", "at": 5500, "t": 5500, "value": null, "reason": "input b is stale: no value for more than 2500 ms"}
+{"metric": "sum", "at": 6000, "t": 6000, "value": 14}

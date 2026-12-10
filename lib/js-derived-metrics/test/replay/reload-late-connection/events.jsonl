@@ -1,0 +1,21 @@
+# The Edge Agent reloads. c1 reports at once and the device is born
+# while c2 is still starting, so b keeps its carried value until c2
+# reports. The count carries on and does not count the first sample.
+{"t": 0, "input": "a", "value": 1}
+{"end_batch": true}
+{"t": 0, "at": 1, "input": "b", "value": 10}
+{"t": 0, "at": 1, "input": "door", "value": false}
+{"end_batch": true}
+{"t": 500, "input": "door", "value": true}
+{"end_batch": true}
+{"at": 1000, "reload": true}
+{"t": 1100, "input": "a", "value": 2}
+{"end_batch": true}
+{"at": 1200, "resume": true}
+{"t": 3000, "input": "b", "value": 20}
+{"t": 3000, "input": "door", "value": true}
+{"end_batch": true}
+{"t": 3500, "input": "door", "value": false}
+{"end_batch": true}
+{"t": 4000, "input": "door", "value": true}
+{"end_batch": true}

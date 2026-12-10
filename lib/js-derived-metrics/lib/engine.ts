@@ -440,10 +440,13 @@ class Unit {
         if (at > this.cause_at) this.cause_at = at;
     }
 
-    /* Is every input fresh, or not worth waiting for. */
-    complete () {
-        for (let i = 0; i < this.inputs.length; i++)
-            if (!this.fresh[i] && !this.stale[i] && this.st[i] != INVALID) return false;
+    /* Is every input fresh, or not worth waiting for. strict asks
+     * whether every input is fresh. */
+    complete (strict = false) {
+        for (let i = 0; i < this.inputs.length; i++) {
+            if (this.fresh[i]) continue;
+            if (strict || (!this.stale[i] && this.st[i] != INVALID)) return false;
+        }
         return true;
     }
 
@@ -477,7 +480,11 @@ class Unit {
                 this.fresh_ts[i] = ev.arrival;
                 this.fresh_at[i] = ev.arrival;
             }
-            this.check_all(out);
+            /* Inside a batch the unit runs only on a full set. An input
+             * that is stale or invalid is not waited for, but that is
+             * decided at the end of the batch, which may still bring
+             * its sample. */
+            this.check_all(out, -1n, true);
             return;
         }
 
@@ -525,6 +532,10 @@ class Unit {
 
     end_batch (out: Result[]) {
         const t = this.trigger;
+        if (t.on == "All") {
+            if (this.fresh.includes(true)) this.check_all(out);
+            return;
+        }
         if (t.on != "Change") return;
         if (this.held) {
             if (this.complete()) this.flush(out);
@@ -563,8 +574,8 @@ class Unit {
 
     /* now is the time an input was found stale, when that completed
      * the set: the result then carries the time of detection. */
-    check_all (out: Result[], now = -1n) {
-        if (!this.complete()) return;
+    check_all (out: Result[], now = -1n, strict = false) {
+        if (!this.complete(strict)) return;
         const t = this.trigger;
         if (t.on == "All" && t.within != null) {
             let lo = -1n, hi = -1n;

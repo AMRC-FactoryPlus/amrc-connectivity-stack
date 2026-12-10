@@ -1,0 +1,6 @@
+{"metric": "sum", "at": 1, "t": 0, "value": 11}
+{"metric": "sum", "at": 1200, "t": 1100, "value": 12}
+{"metric": "sum", "at": 3000, "t": 3000, "value": 22}
+{"metric": "opens", "at": 1, "t": 0, "value": 0}
+{"metric": "opens", "at": 500, "t": 500, "value": 1}
+{"metric": "opens", "at": 4000, "t": 4000, "value": 2}

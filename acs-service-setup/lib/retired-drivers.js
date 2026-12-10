@@ -42,7 +42,7 @@
  * and the step goes on to the next driver.
  */
 
-import { UUIDs } from "@amrc-factoryplus/service-client";
+import { UUIDs, connection_entries } from "@amrc-factoryplus/service-client";
 
 import { ACS } from "./uuids.js";
 
@@ -94,7 +94,7 @@ export class RetiredDriverCheck {
          * written by hand, with no ConnectionConfiguration. */
         const agents = await cdb.get_all_configs(App.EdgeAgentConfig);
         for (const [agent, config] of agents) {
-            for (const entry of config?.deviceConnections ?? []) {
+            for (const entry of connection_entries(config)) {
                 if (!(entry?.connType in RetiredDrivers)) continue;
                 if (warned.has(entry.uuid)) continue;
                 warned.add(entry.uuid);

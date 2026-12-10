@@ -1397,6 +1397,20 @@ configs:
   # test/edge-scout.test.js fails when they differ, so copy each file
   # here whenever it changes.
   !u UUIDs.App.ConfigSchema:
+    # An Edge Agent config is in one form: form 2 (`version`, with
+    # `connections` and `devices`) or form 1 (`deviceConnections`).
+    # The Admin UI of the release before form 2 keeps a form 2 config's
+    # keys and adds `deviceConnections` on save, which no Edge Agent
+    # reads and which would drop every other connection's sidecar from
+    # the deployment. ConfigDB refuses a config that holds both, so
+    # that save fails and writes nothing. See section 10.3 of
+    # docs/design/2026-12-01-multiple-connections-design.md.
+    !u UUIDs.App.EdgeAgentConfig:
+      {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "title": "Edge Agent config",
+          "not": { "required": ["version", "deviceConnections"] }
+      }
     !u Edge.App.ScoutStatus:
       {
           "$schema": "https://json-schema.org/draft/2020-12/schema",

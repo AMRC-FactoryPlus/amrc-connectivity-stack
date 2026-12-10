@@ -192,7 +192,9 @@ import { useServiceClientStore } from '@store/serviceClientStore.js'
 import { serviceClientReady } from '@store/useServiceClientReady.js'
 import { delete_message, delete_node, node_delete_plan } from '@/lib/node-delete.js'
 import { useEdgeAgentFormat } from '@/composables/useEdgeAgentFormat.js'
-import { AGENT_OLD_TEXT } from '@/lib/device-connections.js'
+import { AGENT_OLD_TEXT, connectionRows, deviceConnectionNames } from '@/lib/device-connections.js'
+import { useDriverStore } from '@store/useDriverStore.js'
+import { driverByUuid, driverLabel } from '@utils/driverChoices.js'
 
 export default {
   components: {
@@ -229,6 +231,7 @@ export default {
       n: useNodeStore(),
       d,
       cn: useConnectionStore(),
+      dr: useDriverStore(),
       isa95: useISA95Store(),
       inop,
       deviceColumns,
@@ -240,6 +243,8 @@ export default {
 
   mounted () {
     this.cn.start();
+    // The connections table names each connection's driver.
+    this.dr.start();
     // The device list shows each device's placement, and its i3X access
     // column grants through these nodes.
     this.isa95.start();
@@ -294,8 +299,10 @@ export default {
       const filtered = Array.isArray(this.d.data) ? this.d.data.filter(e => e.deviceInformation?.node === this.node.uuid) : []
       // Null until the vocabulary loads, so nothing shows as broken.
       const vocab = this.isa95.ready ? this.isa95.vocabulary : null
+      const conns = this.nodeConnections
       return filtered.map(d => ({
         ...d,
+        _connections: deviceConnectionNames(d.deviceInformation, conns),
         _nodeAddress: this.node.sparkplugAddress,
         _canRebirth: can_rebirth(this.access.check, d.uuid),
         _placement: vocab ? placement_state(vocab, d.placement, d.uuid) : null,
@@ -313,11 +320,22 @@ export default {
       }]
     },
 
-    connections () {
-      return Array.isArray(this.cn.data) 
+    nodeConnections () {
+      return Array.isArray(this.cn.data)
         ? this.cn.data
             .filter(e => e.configuration?.edgeAgent === this.node.uuid)
         : []
+    },
+
+    /* Each with its driver and the number of devices that list it. */
+    connections () {
+      const drivers = this.dr.data
+      return connectionRows(this.nodeConnections, this.devices,
+        uuid => {
+          /* Blank until the driver list has loaded. */
+          const driver = driverByUuid(drivers, uuid)
+          return driver ? driverLabel(driver) : ''
+        })
     },
 
     hostname() {

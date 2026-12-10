@@ -4,16 +4,28 @@
  * Copyright 2026 University of Sheffield
  *
  *   scenario list
- *   scenario run <name> --rig <rig.json> [--seconds <n>] [--out <file.json>]
+ *   scenario run <name> --rig <rig.json> [--timeout <s>] [--out <file.json>]
+ *       [--known <file>]
  *
- * A scenario records the rig's Sparkplug output for a while, as
- * `check record --rebirth` does, and listens to the UNS at the same
- * time. Then, for each rig device, it checks that the device was born
+ * A scenario asks the rig to rebirth and records its Sparkplug output,
+ * as `check record --rebirth` does, and listens to the UNS at the same
+ * time. It stops recording as soon as every device has been born with
+ * values, and never waits on a fixed timer. Then, for each rig device, it checks that the device was born
  * and its read metrics got values, that the Directory has it online,
  * that the UNS carried its values, that i3X reads a Good value from
  * the scenario, and that the historian holds values from the scenario
  * (read through i3X). It prints a count per check and each failure,
- * and exits 1 if any check failed.
+ * and exits 1 if any check failed. i3X leaves out a device with no
+ * schema or no ISA-95 placement, so those devices skip the i3X and
+ * historian checks.
+ *
+ * --known names a file of failures to expect, one "<node>/<device>
+ * <check>" a line (for example a device the rig's mocks cannot feed).
+ * They are reported as KNOWN and do not fail the scenario.
+ *
+ * Devices are matched to the Directory by node and device id, and the
+ * Directory's UUID for a device is its ConfigDB UUID, which the UNS
+ * and i3X use too.
  *
  * It connects as a service client (DIRECTORY_URL, SERVICE_USERNAME,
  * SERVICE_PASSWORD). It only reads, except for the rebirth request.
@@ -29,10 +41,9 @@ import { judge, Observation, report } from "./scenario-checks.js";
 
 /* What the rig does while a scenario records. Each scenario after
  * `baseline` changes something on the rig and says what it expects. */
-const SCENARIOS: { [name: string]: { about: string, seconds: number } } = {
+const SCENARIOS: { [name: string]: { about: string } } = {
     baseline: {
         about: "The rig as it is: every device publishes, and the Directory, the UNS, i3X and the historian show it.",
-        seconds: 300,
     },
 };
 
@@ -68,14 +79,19 @@ async function listen_uns (fplus: any) {
     return { counts, stop: () => client.endAsync() };
 }
 
-/* The ConfigDB UUID of each device, by <node>/<device>. */
-async function device_uuids (fplus: any) {
-    const addrs: Map<string, any> = await fplus.ConfigDB.get_all_configs(
-        (UUIDs as any).App.SparkplugAddress);
-    const uuids = new Map<string, string>();
-    for (const [uuid, a] of addrs)
-        if (a?.device_id) uuids.set(`${a.node_id}/${a.device_id}`, uuid);
-    return uuids;
+/* The Directory's record of each device it knows, by <node>/<device>.
+ * The device's UUID is its ConfigDB UUID. */
+async function directory_devices (fplus: any) {
+    const [st, uuids] = await fplus.Directory.fetch("v1/device");
+    if (st != 200) throw new Error(`The Directory answered ${st} for its devices`);
+    const infos: any[] = [];
+    for (let i = 0; i < uuids.length; i += 20)
+        infos.push(...await Promise.all(uuids.slice(i, i + 20)
+            .map((u: string) => fplus.Directory.get_device_info(u))));
+    const byKey = new Map<string, any>();
+    for (const info of infos)
+        if (info?.device_id) byKey.set(`${info.node_id}/${info.device_id}`, info);
+    return byKey;
 }
 
 async function i3x (fplus: any, path: string, body: any) {
@@ -92,7 +108,8 @@ async function i3x (fplus: any, path: string, body: any) {
 /* i3X's view of one device: its newest Good component value, and its
  * components' history over the scenario. */
 async function i3x_view (fplus: any, uuid: string, start: string, end: string) {
-    const v = await i3x(fplus, "objects/value", { elementIds: [uuid], maxDepth: 1 });
+    /* maxDepth 0 has no limit, so values nested in sub-objects count. */
+    const v = await i3x(fplus, "objects/value", { elementIds: [uuid], maxDepth: 0 });
     const item = v.results?.[0];
     if (!item?.success) return { i3x: null };
     const value = item.result ?? item.hit ?? {};
@@ -111,39 +128,67 @@ async function i3x_view (fplus: any, uuid: string, start: string, end: string) {
     return { i3x: { newest_good }, history };
 }
 
+/* Poll until check says done or the time is up, and say which. */
+async function until (check: () => Promise<boolean>, limit: number) {
+    for (;;) {
+        if (await check()) return true;
+        if (Date.now() >= limit) return false;
+        await new Promise(r => setTimeout(r, 1000));
+    }
+}
+
+/* Each stage of a scenario stops as soon as every device has passed it,
+ * so a healthy rig finishes in seconds. --timeout bounds the whole run,
+ * and only a device that fails waits that long. */
 export async function run (name: string, rig: Rig, args: Args) {
     const scenario = SCENARIOS[name];
     if (!scenario) throw new Error(`No scenario called ${name}`);
-    const seconds = Number(args.seconds ?? scenario.seconds);
+    const timeout = Number(args.timeout ?? 180) * 1000;
     if (!process.env.DIRECTORY_URL)
         throw new Error("Set DIRECTORY_URL, SERVICE_USERNAME and SERVICE_PASSWORD");
     const fplus = new ServiceClient({ env: process.env });
+    const known = new Set(args.known
+        ? fs.readFileSync(args.known, "utf8").split("\n").map(l => l.trim())
+            .filter(l => l && !l.startsWith("#"))
+        : []);
+    const limit = Date.now() + timeout;
 
     console.log("Scenario %s: %s", name, scenario.about);
     const uns = await listen_uns(fplus);
-    const summary = await record(rig, { seconds: String(seconds), rebirth: true,
-        label: name });
-    await uns.stop();
+    /* Record until every device is born and, unless that is a known
+     * failure, has a value for each metric it reads. */
+    const summary = await record(rig, { seconds: String(timeout / 1000), rebirth: true,
+        label: name }, s => Object.entries(s.devices).every(([key, d]) =>
+            d.born && (known.has(`${key} values`) || d.read.length == 0
+                || d.read.some(m => (d.metrics[m]?.values ?? 0) > 0))));
     const started = Date.parse(summary.started);
-    const ended = started + summary.seconds * 1000;
-    /* The historian writes in batches, so give it a moment. */
-    await new Promise(r => setTimeout(r, 10_000));
+    console.log("Recorded in %d s", Math.round(summary.seconds));
 
-    const uuids = await device_uuids(fplus);
-    const start = new Date(started).toISOString();
-    const end = new Date(ended + 10_000).toISOString();
-    const obs: Observation[] = [];
+    const directory = await directory_devices(fplus);
+    const obs = new Map<string, Observation>();
     for (const [key, s] of Object.entries(summary.devices)) {
-        const uuid = uuids.get(key);
-        const o: Observation = { key, summary: s, uuid, uns: 0 };
-        if (uuid) {
-            o.uns = uns.counts.get(uuid) ?? 0;
-            o.directory = (await fplus.Directory.get_device_info(uuid)) ?? null;
-            Object.assign(o, await i3x_view(fplus, uuid, start, end));
-        }
-        obs.push(o);
+        const info = directory.get(key);
+        obs.set(key, { key, summary: s, uuid: info?.uuid, uns: 0, directory: info ?? null });
     }
-    return judge(name, obs, started, summary.seconds);
+
+    /* Look again at each device that still fails a check, until none
+     * does. The UNS, i3X and the historian lag the Edge Agents. */
+    const result = () => judge(name, [...obs.values()], started, summary.seconds, known);
+    const failing = () => result().devices
+        .filter(d => d.checks.some(c => c.outcome == "fail")).map(d => obs.get(d.key)!);
+    await until(async () => {
+        const todo = failing().filter(o => o.uuid);
+        const start = new Date(started).toISOString();
+        const end = new Date().toISOString();
+        for (const o of todo) {
+            o.uns = uns.counts.get(o.uuid!) ?? 0;
+            o.directory = (await fplus.Directory.get_device_info(o.uuid)) ?? null;
+            Object.assign(o, await i3x_view(fplus, o.uuid!, start, end));
+        }
+        return failing().length == 0;
+    }, limit);
+    await uns.stop();
+    return result();
 }
 
 async function main () {
@@ -156,7 +201,8 @@ async function main () {
     }
     if (cmd != "run" || !name || !args.rig) {
         console.error("Usage: scenario list\n"
-            + "       scenario run <name> --rig <rig.json> [--seconds n] [--out file.json]");
+            + "       scenario run <name> --rig <rig.json> [--timeout s] [--out file.json]"
+            + " [--known file]");
         process.exit(2);
     }
     const result = await run(name, read_rig(args.rig), args);

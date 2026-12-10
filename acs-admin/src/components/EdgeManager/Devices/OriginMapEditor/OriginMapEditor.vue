@@ -82,6 +82,10 @@
               </Select>
             </div>
           </div>
+          <div v-if="moveRuleUsers.length"
+              class="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+            Used by the rule{{ moveRuleUsers.length === 1 ? '' : 's' }} of {{ moveRuleUsers.join(', ') }}
+          </div>
           <DialogFooter>
             <Button variant="outline" @click="moveOpen = false">Cancel</Button>
             <Button :disabled="!moveFrom || !moveTo || moveFrom === moveTo" @click="applyMove">Move</Button>
@@ -215,7 +219,12 @@
               :connections="connectionChoices"
               :default-connection="lastConnection"
               :can-pick="canPick"
+              :spec="specNow"
+              :pick-connections="pickConnections"
+              :agent-rules="agentRulesNow"
+              :rule-users="selectedRuleUsers"
               @pick-from-scan="pickFromScan"
+              @pick-input="pickInputFromScan"
               @add-connection="$emit('add-connection')"
               @connection-chosen="rememberConnection"
               @input="metricDetailsEdited"
@@ -277,7 +286,7 @@
             :scout="scout" :driver="driverDef" :driver-name="driverName" :kind="scoutKind"
             :connection="scoutConnection" :first="firstConnection"
             :model="model" :devices="scoutDevices" :selected-metric="selectedMetric"
-            :pick-for="scoutPickFor ? scoutPickFor.join(' / ') : null"
+            :pick-for="scoutPickLabel"
             :popped-out="scoutExpanded"
             @use="useScoutItem" @map="openScoutMap" @close="toggleScout(false)"
             @pop-out="v => scoutExpanded = v"
@@ -305,6 +314,11 @@ import _ from 'lodash'
 import NewObjectOverlayForm from './NewObjectOverlayForm.vue'
 import { saveDeviceInformation, saveErrorText } from '@/utils/edgeAgentConfigUpdater.js'
 import { metricCounts, moveMetrics, originMapPatch, resolveCsvConnections } from '@/lib/device-connections.js'
+import { connectionRecords } from '@/lib/edge-agent-save.js'
+import {
+  deviceSpec, hasRule, isDirectRead, ruleOf, ruleText, rulesUsing, rulesUsingUnder,
+} from '@/lib/derived-rules.js'
+import { useEdgeAgentFormat } from '@/composables/useEdgeAgentFormat.js'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { generateCsv, downloadCsv, parseCsv, applyCsvToModel } from '@/composables/useOriginMapCsv.js'
@@ -566,6 +580,60 @@ export default {
       return u !== this.scoutConnection || !!this.scout.status.value?.current
     },
 
+    /* The device as the rule library describes it, with the unsaved
+     * changes, for the rule form's checks. */
+    specNow () {
+      return deviceSpec(this.connectionInfoNow, connectionRecords(this.conn.data), this.model)
+    },
+
+    /* The connections a scan can fill a rule's direct read from. */
+    pickConnections () {
+      return this.scoutable.map(c => c.uuid)
+        .filter(u => u !== this.scoutConnection || !!this.scout.status.value?.current)
+    },
+
+    /* Whether the node's Edge Agent runs rules. A ref kept in data is
+     * unwrapped when read. */
+    agentRulesNow () {
+      const v = this.agentRules
+      return typeof v === 'string' ? v : (v?.value ?? 'unknown')
+    },
+
+    /* The derived metrics whose rules take the selected metric. */
+    selectedRuleUsers () {
+      return this.selectedMetric ? rulesUsing(this.model, this.selectedMetric.path) : []
+    },
+
+    /* The derived metrics whose rules take a metric Move metrics would
+     * move. */
+    moveRuleUsers () {
+      if (!this.moveFrom) return []
+      const first = this.firstConnection
+      const moving = new Set()
+      const walk = (node, path) => {
+        if (!node || typeof node !== 'object') return
+        for (const [k, v] of Object.entries(node)) {
+          if (!v || typeof v !== 'object') continue
+          const p = [...path, k]
+          if (typeof v.Sparkplug_Type === 'string') {
+            const reads = !hasRule(v) && ((typeof v.Address === 'string' && v.Address !== '')
+              || (typeof v.Path === 'string' && v.Path !== ''))
+            if (reads && (v.Connection || first) === this.moveFrom) moving.add(p.join('/'))
+          }
+          else walk(v, p)
+        }
+      }
+      walk(this.model, [])
+      return [...new Set([...moving].flatMap(p => rulesUsing(this.model, p)))]
+    },
+
+    /* What Pick from scan is filling, for the Addresses panel. */
+    scoutPickLabel () {
+      if (this.scoutPickInput)
+        return `${this.scoutPickInput.path.join(' / ')} (${this.scoutPickInput.name})`
+      return this.scoutPickFor ? this.scoutPickFor.join(' / ') : null
+    },
+
     /* The problem a refused save found with the selected metric. */
     selectedProblem () {
       const path = this.selectedMetric?.path?.join('/')
@@ -620,6 +688,7 @@ export default {
       const index = this.scout.current_index.value
       const meta = this.scout.status.value?.current
       if (!index || !meta || !this.selectedMetric) return null
+      if (hasRule(this.selectedMetric.model)) return null
       /* A metric is tested against the scan of its own connection. */
       if (!this.scoutForSelected) return null
       return metric_status(this.selectedMetric.model, index, meta,
@@ -643,6 +712,15 @@ export default {
      * connection, so it opens on that scan. */
     selectedConnection (u) {
       if (!this.scoutOpen && u && this.scoutable.some(c => c.uuid === u)) this.scoutChoice = u
+    },
+
+    /* Follow the node's Edge Agent, for the warning on a rule it would
+     * not run. */
+    'device.deviceInformation.node': {
+      immediate: true,
+      handler (node) {
+        this.agentRules = node ? useEdgeAgentFormat().rules(node) : null
+      },
     },
 
     'device.uuid': {
@@ -1001,9 +1079,11 @@ export default {
 
     maybeDeleteObject (val) {
       const path = [...val].reverse().map(e => e.key).join('.')
+      const users = rulesUsingUnder(this.model, [...val].reverse().map(e => e.key))
 
       toast.warning('Delete object?', {
-        description: `Are you sure you want to delete ${path}? This action cannot be undone.`,
+        description: `Are you sure you want to delete ${path}? This action cannot be undone.`
+          + (users.length ? ` Used by the rule${users.length === 1 ? '' : 's'} of ${users.join(', ')}.` : ''),
         duration: 5000,
         closeButton: true,
         pauseOnHover: true,
@@ -1199,6 +1279,7 @@ export default {
       this.scoutOpen = open
       if (!open) {
         this.scoutPickFor = null
+        this.scoutPickInput = null
         this.scoutExpanded = false
       }
     },
@@ -1207,8 +1288,40 @@ export default {
     pickFromScan () {
       if (!this.selectedMetric) return
       if (this.selectedConnection) this.scoutChoice = this.selectedConnection
+      this.scoutPickInput = null
       this.scoutPickFor = [...this.selectedMetric.path]
       this.scoutOpen = true
+    },
+
+    /* Opens the scan of a direct read's connection, to fill the read. */
+    pickInputFromScan ({ name, connection }) {
+      if (!this.selectedMetric) return
+      if (connection) this.scoutChoice = connection
+      this.scoutPickFor = null
+      this.scoutPickInput = { path: [...this.selectedMetric.path], name }
+      this.scoutOpen = true
+    },
+
+    /**
+     * Fill a rule's direct read from a scanned item: its address, path
+     * and type, on the connection the scan is of. The rule is written
+     * back whole.
+     */
+    applyScoutInput (item, { path, name }) {
+      const metric = value_at(this.model, path)
+      const rule = ruleOf(metric)
+      if (!rule || !rule.Inputs || typeof rule.Inputs !== 'object') return
+      const was = rule.Inputs[name]
+      const input = { Address: item.address ?? '' }
+      if (item.path) input.Path = item.path
+      input.Type = item.type || (isDirectRead(was) ? was.Type : undefined) || 'Double'
+      if (this.scoutConnection && this.scoutConnection !== this.firstConnection)
+        input.Connection = this.scoutConnection
+      rule.Inputs[name] = input
+      metric.Derived = ruleText(rule)
+      this.markDirty('Input from scan')
+      this.rerenderTrigger = +new Date()
+      toast.success(`${path.join(' / ')} (${name}) now reads ${item.address}`, { pauseOnHover: true })
     },
 
     /* A connection as the editor's lists show it. */
@@ -1246,7 +1359,7 @@ export default {
     },
 
     applyMove () {
-      const { moved, keys } = moveMetrics(this.model, this.connectionInfoNow, this.moveFrom, this.moveTo)
+      const { moved, keys, rules } = moveMetrics(this.model, this.connectionInfoNow, this.moveFrom, this.moveTo)
       const now = this.device.deviceInformation ?? {}
       const changed = ['connection', 'connections', 'requiredConnections']
         .some(k => JSON.stringify(keys[k] ?? null) !== JSON.stringify(now[k] ?? null))
@@ -1256,13 +1369,18 @@ export default {
       this.groupRerenderTrigger = +new Date()
       this.rerenderTrigger = +new Date()
       toast.warning(`${moved} metric${moved === 1 ? '' : 's'} moved`, {
-        description: 'The addresses were written for the old connection\'s driver. Save to keep the move.',
+        description: `The addresses were written for the old connection's driver.${rules ? ` ${rules} rule${rules === 1 ? '' : 's'} rewritten.` : ''} Save to keep the move.`,
         pauseOnHover: true,
       })
     },
 
     /* Enter, Use, or a click in pick mode. */
     useScoutItem (item) {
+      if (this.scoutPickInput) {
+        this.applyScoutInput(item, this.scoutPickInput)
+        this.scoutPickInput = null
+        return
+      }
       const path = this.scoutPickFor ?? this.selectedMetric?.path
       if (!path) {
         toast.info('Select a metric first', {
@@ -1290,7 +1408,19 @@ export default {
      * no SparkplugMetric to emit input, so this marks the form dirty and
      * re-renders itself. Nothing is saved until Save.
      */
-    applyScoutItem (item, chain) {
+    applyScoutItem (item, chain, { replace = false } = {}) {
+      /* A derived metric asks before its rule is replaced. */
+      const target = value_at(this.model, [...chain].reverse().map(e => e.key))
+      if (hasRule(target) && !replace) {
+        toast.warning('Replace rule?', {
+          description: `${[...chain].reverse().map(e => e.key).join(' / ')} is derived.`,
+          duration: 8000,
+          closeButton: true,
+          pauseOnHover: true,
+          action: { label: 'Replace', onClick: () => this.applyScoutItem(item, chain, { replace: true }) },
+        })
+        return
+      }
       const resolve_unit = this.units.ready ? this.units.resolve : undefined
       const res = apply_item({
         model: this.model,
@@ -1310,8 +1440,11 @@ export default {
         return
       }
 
-      /* The metric reads through the connection the scan is of. */
-      this.stampConnection(value_at(this.model, res.path))
+      /* The metric reads through the connection the scan is of. A rule
+       * it had is gone, so the save writes Derived as null. */
+      const filled = value_at(this.model, res.path)
+      if (filled && 'Derived' in filled) delete filled.Derived
+      this.stampConnection(filled)
       this.rememberConnection(this.scoutConnection)
 
       this.markDirty('Address from scan')
@@ -1330,12 +1463,27 @@ export default {
 
     /* Bulk mapping goes through the CSV import path, which creates
      * metrics and pattern objects and stamps their markers. */
-    applyScoutMap (choices) {
+    applyScoutMap (choices, { replace = false } = {}) {
+      /* Derived metrics ask before their rules are replaced. */
+      const derived = choices.filter(c => hasRule(value_at(this.model, c.path)))
+      if (derived.length && !replace) {
+        toast.warning(`Replace ${derived.length} rule${derived.length === 1 ? '' : 's'}?`, {
+          description: derived.map(c => c.path.join(' / ')).join(', '),
+          duration: 10000,
+          closeButton: true,
+          pauseOnHover: true,
+          action: { label: 'Replace', onClick: () => this.applyScoutMap(choices, { replace: true }) },
+        })
+        return
+      }
       const rows = bulk_rows(choices.map(c => ({ ...c, metric: value_at(this.model, c.path) ?? null })), {
         resolve_unit: this.units.ready ? this.units.resolve : undefined,
         connection: this.scoutConnection,
         first: this.firstConnection,
       })
+      /* An empty cell removes a key, as in a CSV import. */
+      for (const r of rows)
+        if (derived.some(c => c.path.join('/') === r.tagPath)) r.fields.Derived = ''
       const result = this.applyRows(rows)
       this.mapOpen = false
       this.$refs.scoutPanel?.clear_checked()
@@ -1445,7 +1593,20 @@ export default {
       this.markDirty('Metric edited')
     },
 
-    removeMetric (path) {
+    removeMetric (path, { confirmed = false } = {}) {
+      /* A metric that rules take asks first. Until then it stays, with
+       * its fields empty. */
+      const users = rulesUsing(this.model, path)
+      if (users.length && !confirmed) {
+        toast.warning('Remove metric?', {
+          description: `Used by the rule${users.length === 1 ? '' : 's'} of ${users.join(', ')}.`,
+          duration: 8000,
+          closeButton: true,
+          pauseOnHover: true,
+          action: { label: 'Remove', onClick: () => this.removeMetric(path, { confirmed: true }) },
+        })
+        return
+      }
       // Remove the metric from the model
       let currentObj = this.model;
       for (let i = 0; i < path.length - 1; i++) {
@@ -1826,6 +1987,10 @@ export default {
       loadingExistingConfig: false,
       loading: false,
       selectedMetric: null,
+      /* The rule input Pick from scan is filling: `{ path, name }`. */
+      scoutPickInput: null,
+      /* Whether the node's Edge Agent runs rules, as a computed ref. */
+      agentRules: null,
       groupRerenderTrigger: +new Date(),
       rerenderTrigger: +new Date(),
       model: {},

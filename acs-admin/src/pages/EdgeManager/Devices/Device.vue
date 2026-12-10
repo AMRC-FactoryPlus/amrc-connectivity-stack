@@ -58,6 +58,14 @@
           <i class="fa-solid fa-triangle-exclamation text-xs"></i>
           <span>{{ AGENT_OLD_TEXT }}</span>
         </div>
+        <!-- A rule in the origin map that the stored Edge Agent config
+             does not hold, as a page from before derived metrics writes
+             a device. Saving the device here writes it again. -->
+        <div v-if="rulesMissing.length"
+            class="mx-4 mt-4 -mb-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 flex items-center gap-2">
+          <i class="fa-solid fa-triangle-exclamation text-xs"></i>
+          <span>Not in the Edge Agent config: {{ rulesMissing.join(', ') }}</span>
+        </div>
         <!-- Speech Bubble -->
         <Transition name="speech">
           <div v-if="robotBeep"
@@ -285,6 +293,9 @@ import { useConnectionStore } from '@store/useConnectionStore.js'
 import { useDriverStore } from '@store/useDriverStore.js'
 import AddConnectionDialog from '@components/EdgeManager/Devices/AddConnectionDialog.vue'
 import { useEdgeAgentFormat } from '@/composables/useEdgeAgentFormat.js'
+import { rulesMissingFromConfig } from '@/lib/derived-rules.js'
+import { UUIDs } from '@amrc-factoryplus/service-client'
+import { useServiceClientStore } from '@store/serviceClientStore.js'
 import {
   AGENT_OLD_TEXT, deviceConnections, metricCounts, removeConnectionPatch, requiredPatch,
 } from '@/lib/device-connections.js'
@@ -374,11 +385,13 @@ export default {
       },
     },
 
-    /* Follow the node's Edge Agent, for the needs upgrading mark. */
+    /* Follow the node's Edge Agent, for the needs upgrading mark, and
+     * read its stored config, for rules it does not hold. */
     'device.deviceInformation.node': {
       immediate: true,
       handler (node) {
         this.agentFormat = node ? useEdgeAgentFormat().state(node) : null
+        this.loadAgentConfig(node)
       },
     },
     'reads.isa95': {
@@ -389,6 +402,8 @@ export default {
     // Stop beeping when a schema is assigned
     'device.deviceInformation': {
       handler(newInfo) {
+        /* A save writes the Edge Agent config after Device Information. */
+        this.loadAgentConfig(newInfo?.node, { later: true })
         if (newInfo?.schema) {
           this.stopRobotBeep()
         } else if (!this.beepInterval) {
@@ -405,6 +420,7 @@ export default {
   },
 
   beforeUnmount() {
+    clearTimeout(this.agentConfigTimer)
     this.stopRobotBeep()
   },
 
@@ -503,6 +519,14 @@ export default {
       })
     },
 
+    /* Derived metrics whose rules the stored Edge Agent config does
+     * not hold. */
+    rulesMissing () {
+      if (!this.device?.deviceInformation) return []
+      return rulesMissingFromConfig(this.device.deviceInformation, this.agentConfig,
+        { uuid: this.device.uuid, name: this.device.name })
+    },
+
     /* Whether the node's Edge Agent can read the config a save writes. */
     agentState () {
       /* A ref kept in data is unwrapped when read. */
@@ -512,6 +536,28 @@ export default {
   },
 
   methods: {
+    /* The node's stored Edge Agent config, or null if it can't be read.
+     * `later` reads it again once the save has had time to write it. */
+    async loadAgentConfig (node, { later = false } = {}) {
+      clearTimeout(this.agentConfigTimer)
+      if (!node) {
+        this.agentConfig = null
+        return
+      }
+      const read = async () => {
+        try {
+          const cfg = await useServiceClientStore().client.ConfigDB
+            .get_config(UUIDs.App.EdgeAgentConfig, node, { cache: 'no-cache' })
+          if (this.device?.deviceInformation?.node === node) this.agentConfig = cfg ?? null
+        }
+        catch {
+          this.agentConfig = null
+        }
+      }
+      await read()
+      if (later) this.agentConfigTimer = setTimeout(read, 3000)
+    },
+
     setRecordToHistorian (value) {
       this.applyRecordToHistorian(value)
     },
@@ -629,6 +675,9 @@ export default {
       historianToggleBusy: false,
       connectionBusy: false,
       agentFormat: null,
+      /* The node's stored Edge Agent config. */
+      agentConfig: null,
+      agentConfigTimer: null,
       showSchemaDialog: false,
       showConnectionDialog: false,
       loadingDetails: true,

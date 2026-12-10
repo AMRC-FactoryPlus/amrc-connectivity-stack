@@ -14,8 +14,10 @@
  */
 
 import {
-  device_connection_list, is_read_metric, metric_connection, origin_map_metrics,
+  device_connection_list, direct_read_connection, is_read_metric, metric_connection,
+  origin_map_metrics,
 } from '@amrc-factoryplus/service-client'
+import { directReadCounts, directReads, ruleOf, ruleText } from '@/lib/derived-rules.js'
 
 /** The device's connection UUIDs, first connection first. */
 export const deviceConnections = info => device_connection_list(info ?? {})
@@ -75,11 +77,13 @@ export function requiredPatch (info, uuid, required) {
 
 /**
  * How many read metrics go through each connection. A metric naming a
- * connection the device does not list is counted under that UUID.
+ * connection the device does not list is counted under that UUID. Each
+ * direct read of a rule counts as a metric of its connection (section
+ * 13.3 of the derived metrics design).
  *
  * @param {object} info Device Information.
  * @param {object} [originMap] An origin map to count instead of the
- *   stored one, such as the editor's copy.
+ *   stored one, such as the editor's unsaved model.
  * @returns {Map<string, number>}
  */
 export function metricCounts (info, originMap = info?.originMap) {
@@ -90,6 +94,8 @@ export function metricCounts (info, originMap = info?.originMap) {
     if (!u) continue
     out.set(u, (out.get(u) ?? 0) + 1)
   }
+  for (const [u, n] of directReadCounts(info, originMap))
+    out.set(u, (out.get(u) ?? 0) + n)
   return out
 }
 
@@ -173,17 +179,22 @@ function stamp (metric, uuid, first) {
 
 /**
  * Move every read metric of one connection to another, in the origin
- * map given. The addresses are kept. If the old connection is left with
- * no metric it leaves the device, and the new one takes its place in
- * the list, so on a device with one connection this is a change of
- * connection.
+ * map given, with every direct read of a rule that goes through it.
+ * The addresses are kept. If the old connection is left with no metric
+ * it leaves the device, and the new one takes its place in the list,
+ * so on a device with one connection this is a change of connection.
+ *
+ * A rule is held as a string, so each rule whose direct reads change
+ * is written back whole, and a rule with none is left as it was.
  *
  * @param {object} originMap Changed in place.
  * @param {object} info The device's connection keys now.
  * @param {string} from The connection to move from.
  * @param {string} to The connection to move to.
- * @returns {{moved: number, keys: object}} `keys` are the device's
- *   connection keys after the move, as connectionKeys gives them.
+ * @returns {{moved: number, keys: object, rules: number}} `moved` counts
+ *   metrics and direct reads, `rules` the rules rewritten, and `keys`
+ *   are the device's connection keys after the move, as connectionKeys
+ *   gives them.
  */
 export function moveMetrics (originMap, info, from, to) {
   const before = deviceConnections(info)
@@ -197,8 +208,25 @@ export function moveMetrics (originMap, info, from, to) {
     moved++
   }
 
-  const used = new Set([...eff.entries()]
-    .filter(([m]) => is_read_metric(m)).map(([, u]) => u))
+  /* Each direct read with the connection it will use. */
+  const reads = metrics.flatMap(({ metric }) => {
+    const rule = ruleOf(metric)
+    if (!rule) return []
+    return directReads(metric).map(({ name }) => {
+      const input = rule.Inputs[name]
+      let u = direct_read_connection(info, input)
+      if (u === from) {
+        u = to
+        moved++
+      }
+      return { metric, rule, input, u }
+    })
+  })
+
+  const used = new Set([
+    ...[...eff.entries()].filter(([m]) => is_read_metric(m)).map(([, u]) => u),
+    ...reads.map(r => r.u),
+  ])
   let list = [...before]
   if (!list.includes(to)) {
     const at = list.indexOf(from)
@@ -212,11 +240,21 @@ export function moveMetrics (originMap, info, from, to) {
     .map(u => (u === from && !list.includes(from) ? to : u))
   const keys = connectionKeys(list, [...new Set(required)])
 
-  /* The first connection may have changed, so every read metric is
-   * stamped again against the new one. */
+  /* The first connection may have changed, so every read metric and
+   * every direct read is stamped again against the new one. */
   for (const { metric } of metrics)
     if (is_read_metric(metric)) stamp(metric, eff.get(metric), keys.connection)
-  return { moved, keys }
+  const changed = new Set()
+  for (const r of reads) {
+    const was = r.input.Connection
+    stamp(r.input, r.u, keys.connection)
+    if (r.input.Connection !== was) changed.add(r.metric)
+  }
+  for (const metric of changed) {
+    const rule = reads.find(r => r.metric === metric).rule
+    metric.Derived = ruleText(rule)
+  }
+  return { moved, keys, rules: changed.size }
 }
 
 /**

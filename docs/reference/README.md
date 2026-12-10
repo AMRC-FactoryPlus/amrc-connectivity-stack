@@ -27,6 +27,7 @@ For a task, start from the [guides](../guides/README.md). To learn how ACS works
 | [Edge management reference](edge-management.md) | The ConfigDB applications, Kubernetes custom resources and Cluster Manager routes that edge management uses. |
 | [Edge Agent driver protocol](edge-driver-protocol.md) | The MQTT protocol between the Edge Agent and its drivers, for anyone writing a driver. |
 | [Edge Scout reference](edge-scout.md) | The message formats, names and permissions Edge Scout uses to list a device's addresses. |
+| [Derived metrics rule reference](derived-metrics.md) | The rules that calculate a metric from other values of a device: kinds, inputs, triggers, groups, formulas, nulls and limits. |
 | [Change-notify API (notify v2)](notify-v2.md) | The WebSocket change-notification API that Factory+ services offer. |
 
 ## Terms

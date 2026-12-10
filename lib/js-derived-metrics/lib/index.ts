@@ -28,3 +28,8 @@ export { compile_formula, FUNCTIONS, WORDS } from "./formula.js";
 export type { CompiledFormula, FormulaResult } from "./formula.js";
 
 export { base_type, fit_result, Refusal } from "./sparkplug.js";
+
+export { Engine, interval_offset } from "./engine.js";
+export type { EngineOptions, EngineRule, RuleSnapshot, SavedSample, Snapshot } from "./engine.js";
+
+export { SimClock } from "./sim-clock.js";

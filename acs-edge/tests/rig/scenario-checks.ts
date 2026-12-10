@@ -392,9 +392,14 @@ export function observe_derived (messages: Captured[], dev: RuleDevice): Derived
                 rev: /^[0-9a-f]{12}$/.test(String(p.derivedRev?.value ?? "")),
             };
         }
-        obs.values[m.name] = good(m.name).length;
+        /* A result that does not change after the birth is sent only
+         * in the birth, by report by exception, so a value there
+         * counts. */
+        const born = b && b.value != "null" && b.value != null ? [b] : [];
+        obs.values[m.name] = born.length + good(m.name).length;
         if (m.kind == "Formula")
-            obs.states += good(m.name).filter(x => x.value == "true" || x.value == "false").length;
+            obs.states += [...born, ...good(m.name)]
+                .filter(x => x.value == "true" || x.value == "false").length;
         if (m.input && m.scale !== undefined) {
             const input = at(m.input);
             for (const [ts, v] of at(m.name)) {

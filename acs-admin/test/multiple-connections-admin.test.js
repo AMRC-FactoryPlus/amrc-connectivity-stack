@@ -10,6 +10,7 @@
  */
 
 import { describe, it, expect, vi } from 'vitest'
+import fs from 'node:fs'
 import * as rx from 'rxjs'
 
 /* The CSV composable imports only ISA95_HIERARCHY_KEY from the store,
@@ -21,7 +22,8 @@ vi.mock('@/store/useISA95Store.js', () => ({
 import { UUIDs } from '@amrc-factoryplus/service-client'
 import {
   AGENT_OLD_TEXT, addConnectionPatch, agentFormatState, connectionIsNewToNode,
-  connectionUsers, connectionUsersText, metricCounts, moveMetrics, originMapPatch,
+  connectionRows, connectionUsers, connectionUsersText, deviceConnectionNames,
+  metricCounts, moveMetrics, originMapPatch,
   removeConnectionPatch, requiredPatch, resolveCsvConnections,
 } from '@/lib/device-connections.js'
 import { SaveRefused, checkDeviceSave, saveConnection, saveDevice } from '@/lib/edge-agent-save.js'
@@ -564,5 +566,54 @@ describe('deleting a connection', () => {
     ])
     expect(connectionUsersText(users)).toContain('Robot_1 (2 metrics), Robot_2 (0 metrics)')
     expect(connectionUsers(C3, devices)).toEqual([])
+  })
+})
+
+describe('the node page tables', () => {
+  const conns = [
+    { uuid: C1, name: 'controller', configuration: { driver_uuid: 'drv-opcua' } },
+    { uuid: C2, name: 'plc', configuration: { driver_uuid: 'drv-modbus' } },
+    { uuid: C3, name: 'spare', configuration: {} },
+  ]
+  const devices = [
+    { uuid: D1, deviceInformation: { connection: C1, connections: [C2] } },
+    { uuid: D2, deviceInformation: { connection: C2 } },
+    { uuid: 'd3', deviceInformation: {} },
+  ]
+  const names = { 'drv-opcua': 'OPC UA', 'drv-modbus': 'Modbus' }
+
+  it('gives each connection its driver and the number of devices that list it', () => {
+    const rows = connectionRows(conns, devices, u => names[u] ?? '')
+    expect(rows.map(r => [r.name, r._driver, r._devices])).toEqual([
+      ['controller', 'OPC UA', 1],
+      ['plc', 'Modbus', 2],
+      ['spare', '', 0],
+    ])
+    /* The row keeps the connection, so a click still opens it. */
+    expect(rows[0].configuration).toBe(conns[0].configuration)
+  })
+
+  it('lists each device\'s connections by name, first connection first', () => {
+    expect(deviceConnectionNames(devices[0].deviceInformation, conns))
+      .toEqual(['controller', 'plc'])
+    expect(deviceConnectionNames(devices[2].deviceInformation, conns)).toEqual([])
+  })
+
+  it('shows a connection the node does not have by its UUID', () => {
+    expect(deviceConnectionNames({ connection: C1, connections: ['gone'] }, conns))
+      .toEqual(['controller', 'gone'])
+  })
+
+  it('has a Driver and a Devices column on connections and a Connections column on devices', async () => {
+    const { connectionColumns } = await import('@/pages/EdgeManager/Nodes/connectionColumns.ts')
+    expect(connectionColumns.map(c => c.id ?? c.accessorKey)).toEqual(['name', 'driver', 'devices'])
+    const row = { _driver: 'Modbus', _devices: 2 }
+    expect(connectionColumns[1].accessorFn(row)).toBe('Modbus')
+    expect(connectionColumns[2].accessorFn(row)).toBe(2)
+
+    const source = fs.readFileSync(new URL(
+      '../src/pages/EdgeManager/Nodes/deviceColumns.ts', import.meta.url), 'utf8')
+    expect(source).toMatch(/id: 'connections'/)
+    expect(source).toMatch(/row\._connections \?\? \[\]\)\.join\(', '\)/)
   })
 })

@@ -130,6 +130,40 @@ export function connectionUsersText (users) {
   return `This connection is used by ${list}. Move or remove ${users.length === 1 ? 'that device\'s' : 'those devices\''} use of it first.`
 }
 
+/* -------------------------------------------------------------------
+ * The node page's tables (design section 9.8)
+ * ------------------------------------------------------------------- */
+
+/**
+ * The node's connections table rows: each connection with its driver's
+ * name and how many devices list it.
+ *
+ * @param {object[]} connections Connection store entries of the node.
+ * @param {object[]} devices Device store entries of the node.
+ * @param {(uuid: string) => string} driverName The name of a driver by
+ *   its UUID.
+ */
+export function connectionRows (connections, devices, driverName) {
+  return (connections ?? []).map(c => ({
+    ...c,
+    _driver: driverName(c.configuration?.driver_uuid),
+    _devices: (devices ?? [])
+      .filter(d => deviceConnections(d.deviceInformation).includes(c.uuid)).length,
+  }))
+}
+
+/**
+ * The names of a device's connections, first connection first. A
+ * connection the node does not have shows as its UUID.
+ *
+ * @param {object} info The device's Device Information.
+ * @param {object[]} connections Connection store entries.
+ */
+export function deviceConnectionNames (info, connections) {
+  const byUuid = new Map((connections ?? []).map(c => [c.uuid, c.name ?? c.uuid]))
+  return deviceConnections(info).map(u => byUuid.get(u) ?? u)
+}
+
 /* Set or clear a metric's Connection so a metric on the first
  * connection carries no key. */
 function stamp (metric, uuid, first) {

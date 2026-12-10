@@ -58,6 +58,20 @@ export const deviceColumns: ColumnDef<Device>[] = [
         },
     },
     {
+        // The device's connections, first connection first. The Node
+        // page works the names out once per row as `_connections`.
+        id: 'connections',
+        accessorFn: (row: any) => (row._connections ?? []).join(', '),
+        header: ({column}) => h(DataTableColumnHeader, {
+            column,
+            title: 'Connections'
+        }),
+        cell: ({row}) => {
+            const text = row.getValue('connections') as string
+            return h('div', {class: 'max-w-[300px] truncate text-gray-500', title: text}, text)
+        },
+    },
+    {
         // The device's ISA-95 placement, or a warning pill when the
         // device is not on the UNS. Unplaced devices sort first.
         id: 'uns',

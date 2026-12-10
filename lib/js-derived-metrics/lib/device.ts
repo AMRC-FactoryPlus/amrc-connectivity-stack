@@ -167,7 +167,7 @@ export function validate_device (spec: DeviceSpec): DeviceCheck {
         /* A problem already reported for an input is not reported
          * again. */
         const known = new Set(problems.filter(x => x.metric == name).map(x => x.field.split(".").slice(0, 2).join(".")));
-        if (!res.ok)
+        if (res.ok === false)
             for (const i of res.problems)
                 if (!known.has(i.field.split(".").slice(0, 2).join(".")))
                     problems.push({ metric: name, ...i });

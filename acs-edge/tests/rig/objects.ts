@@ -16,6 +16,7 @@ import {
     Rig, RigConnection, device_ids, details_key, manager_config,
     mock_service, node_connections, origin_map, rig_entry,
 } from "./rig.js";
+import { add_derived_tags, derived_plan, origin_map_entries } from "./derived.js";
 
 /* The connection entry as the loader writes it into the cluster. */
 export function cluster_entry (rig: Rig, c: RigConnection) {
@@ -33,6 +34,8 @@ export interface LoadOpts {
     cluster?:   string,
     hostname?:  string,
     dry:        boolean,
+    /* Give two rig devices derived metrics (derived.ts). */
+    derived?:   boolean,
 }
 
 export async function load (rig: Rig, opts: LoadOpts, client?: any) {
@@ -48,6 +51,12 @@ export async function load (rig: Rig, opts: LoadOpts, client?: any) {
     if (!chart) throw new Error("The Manager's service config has no helm.agent chart");
     console.log("Edge cluster %s (namespace %s), Edge Agent chart %s",
         cluster.uuid, namespace, chart);
+
+    /* The devices that get rules, by <connection id>/<device>. */
+    const plan = new Map((opts.derived ? derived_plan(rig) : [])
+        .map(d => [`${d.connection.id}/${d.device}`, d]));
+    if (opts.derived)
+        console.log("Derived metrics for %s", [...plan.keys()].join(" and ") || "no device");
 
     let skipped = 0;
     for (const node of rig.nodes) {
@@ -71,6 +80,20 @@ export async function load (rig: Rig, opts: LoadOpts, client?: any) {
                 console.log("Connection %s has moved to driver %s; leaving it alone",
                     c.name, cconf.driver);
                 skipped++;
+                /* Its devices still get their rules, added to the origin
+                 * map they have now, so the editor shows them. */
+                for (const dev of device_ids(c)) {
+                    const rules = plan.get(`${c.id}/${dev}`);
+                    if (!rules) continue;
+                    const duuid = device_uuid(rig, c, dev);
+                    const info = await cdb.get_config(App.DeviceInformation, duuid);
+                    if (!info) continue;
+                    await w.do(`add ${rules.metrics.length} derived metrics to the origin map of ${dev}`,
+                        () => cdb.put_config(App.DeviceInformation, duuid, {
+                            ...info,
+                            originMap: { ...info.originMap, ...origin_map_entries(rules.metrics) },
+                        }));
+                }
                 continue;
             }
 
@@ -111,6 +134,8 @@ export async function load (rig: Rig, opts: LoadOpts, client?: any) {
                 const info = await cdb.get_config(App.DeviceInformation, duuid);
                 const tags = entry.devices?.find((d: any) => d.deviceId == dev)?.tags ?? [];
                 const map = origin_map(tags);
+                const rules = plan.get(`${c.id}/${dev}`);
+                if (rules) Object.assign(map, origin_map_entries(rules.metrics));
                 await w.do(`create device ${duuid} ${dev}`, async () => {
                     await cdb.create_object(Class.Device, duuid);
                     await cdb.put_config(App.Info, duuid, { name: `${rig.prefix}-${dev}` });
@@ -126,8 +151,15 @@ export async function load (rig: Rig, opts: LoadOpts, client?: any) {
             }
         }
 
+        /* A config in form 2, or with split driver connections, has
+         * been upgraded, and writing the rig's built-in form over it
+         * would undo the upgrade. */
         const current = await cdb.get_config(App.EdgeAgentConfig, nuuid);
-        if (current?.deviceConnections?.some((e: any) => e.connType == "Driver")) {
+        if (current?.version >= 2) {
+            console.log("%s has a form %d config; leaving its config alone", node.name, current.version);
+            skipped++;
+        }
+        else if (current?.deviceConnections?.some((e: any) => e.connType == "Driver")) {
             console.log("%s already has split driver connections; leaving its config alone", node.name);
             skipped++;
         }
@@ -137,6 +169,19 @@ export async function load (rig: Rig, opts: LoadOpts, client?: any) {
                     sparkplug:          node.sparkplug ?? {},
                     deviceConnections:  entries,
                 }));
+
+        /* The rules go into the config as it now is, in either form, so
+         * a rig that has been upgraded gets them too. */
+        const ruled = [...plan.values()].filter(d => d.connection.node == node.name);
+        if (ruled.length) {
+            const now = await cdb.get_config(App.EdgeAgentConfig, nuuid)
+                ?? { sparkplug: node.sparkplug ?? {}, deviceConnections: entries };
+            const config = JSON.parse(JSON.stringify(now));
+            for (const d of ruled) add_derived_tags(config, d.device, d.metrics);
+            await w.do(`add ${ruled.map(d => `${d.metrics.length} derived metrics to ${d.device}`).join(" and ")}`
+                + ` in the Edge Agent config of ${node.name}`, () =>
+                cdb.put_config(App.EdgeAgentConfig, nuuid, config));
+        }
 
         const deployment = await cdb.get_config(App.EdgeAgentDeployment, nuuid);
         if (deployment)

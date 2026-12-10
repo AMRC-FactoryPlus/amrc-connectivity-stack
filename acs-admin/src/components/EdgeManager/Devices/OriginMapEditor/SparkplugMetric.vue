@@ -33,6 +33,15 @@
      - replaces this region only; the rest of the origin map editor is
      - untouched. We fall back to the standard fields whenever the driver
      - ships no UI, the operator asks for them, or the document misbehaves. -->
+  <div v-if="showCustomUI" class="flex justify-end mb-2">
+    <div class="flex items-center rounded-md border border-input overflow-hidden" role="group" aria-label="Value from">
+      <button v-for="m in MODES" :key="m.id" type="button"
+          class="px-2 h-6 text-sm border-l first:border-l-0 border-input"
+          :class="mode === m.id ? 'bg-gray-900 text-white' : 'text-gray-500 hover:bg-gray-100'"
+          :aria-pressed="mode === m.id"
+          @click="setMode(m.id)">{{ m.label }}</button>
+    </div>
+  </div>
   <DriverCustomUI
       v-if="showCustomUI"
       :key="customUIKey"
@@ -55,7 +64,7 @@
     <div class="flex items-end justify-between gap-2 w-full mb-2 h-6">
       <div class="flex items-center gap-2 text-gray-500">
         <i class="fa-solid fa-timeline text-xs"></i>
-        <div class="text-xs font-bold uppercase tracking-wide">{{isStatic ? 'Value' : 'Origin Map'}}</div>
+        <div class="text-xs font-bold uppercase tracking-wide">{{isDerived ? 'Derived' : isStatic ? 'Value' : 'Origin Map'}}</div>
       </div>
       <div class="flex items-center gap-2">
         <!-- Only offered when the driver has an interface we are not
@@ -66,14 +75,45 @@
         >
           Use the driver's interface
         </Button>
-        <Button variant="outline" size="plain" class="px-2 text-gray-500 text-sm"
-            @click="toggleMode"
-        >
-          {{isStatic ? 'Use Origin Map' : 'Use static value'}}
-        </Button>
+        <!-- Read, static and derived. Static and derived are the
+           - Manager's own, so a driver's interface never offers them. -->
+        <div class="flex items-center rounded-md border border-input overflow-hidden" role="group" aria-label="Value from">
+          <button v-for="m in MODES" :key="m.id" type="button"
+              class="px-2 h-6 text-sm border-l first:border-l-0 border-input"
+              :class="mode === m.id ? 'bg-gray-900 text-white' : 'text-gray-500 hover:bg-gray-100'"
+              :aria-pressed="mode === m.id"
+              @click="setMode(m.id)">{{ m.label }}</button>
+        </div>
       </div>
     </div>
-    <div class="rounded-lg border border-gray-300 p-5 bg-gray-100">
+    <div v-if="isDerived" class="rounded-lg border border-gray-300 p-5 bg-gray-100 grid gap-4">
+      <Control label="Type" :help="schema.properties.Sparkplug_Type.description" class="@4xl:max-w-xs">
+        <Select :model-value="localModel.Sparkplug_Type" @update:model-value="onTypeChange">
+          <SelectTrigger :class="isValidType(localModel.Sparkplug_Type, availableTypes) ? '' : 'bg-red-200'">
+            <SelectValue placeholder="Select type"/>
+          </SelectTrigger>
+          <SelectContent>
+            <SelectGroup>
+              <SelectItem v-for="type in availableTypes" :key="type.value" :value="type.value">
+                {{type.title}}
+              </SelectItem>
+            </SelectGroup>
+          </SelectContent>
+        </Select>
+      </Control>
+      <DerivedRuleForm :key="selectedMetric.path.join('/')"
+          :text="typeof localModel.Derived === 'string' ? localModel.Derived : ''"
+          :path="selectedMetric.path.join('/')"
+          :type="localModel.Sparkplug_Type ?? ''"
+          :spec="spec"
+          :connections="connections"
+          :pick-connections="pickConnections"
+          :agent-rules="agentRules"
+          @update="t => localModel.Derived = t"
+          @unit="onUnit"
+          @pick-input="e => $emit('pick-input', e)"/>
+    </div>
+    <div v-else class="rounded-lg border border-gray-300 p-5 bg-gray-100">
       <div class="grid gap-3 @4xl:grid-cols-[2fr_1fr_1fr]">
         <Control v-if="!isStatic" :label="addressLabel" :help="addressHelp">
           <div class="flex items-center gap-2">
@@ -95,7 +135,7 @@
           <Input v-model="localModel.Value" placeholder="Value" icon="i-cursor"/>
         </Control>
         <Control label="Type" :help="schema.properties.Sparkplug_Type.description">
-          <Select v-model="localModel.Sparkplug_Type">
+          <Select :model-value="localModel.Sparkplug_Type" @update:model-value="onTypeChange">
             <SelectTrigger :class="isValidType(localModel.Sparkplug_Type, availableTypes) ? '' : 'bg-red-200'">
               <SelectValue placeholder="Select type"/>
             </SelectTrigger>
@@ -200,6 +240,16 @@ import { useDriverStore }     from '@/store/useDriverStore'
 import DriverCustomUI from './DriverCustomUI.vue'
 import { ui_document, ui_version, apply_proposal } from '@/lib/driver-ui/contract.js'
 import { toast } from 'vue-sonner'
+import DerivedRuleForm from './DerivedRuleForm.vue'
+import { useEngUnitStore } from '@/store/useEngUnitStore.js'
+import { metricMode, setMetricMode } from '@/lib/derived-rules.js'
+
+/* The three ways to fill a metric. */
+const MODES = [
+  { id: 'read', label: 'Address' },
+  { id: 'static', label: 'Static' },
+  { id: 'derived', label: 'Derived' },
+]
 
 /* The connection list's entry that opens Add connection. */
 const ADD_CONNECTION = '__add__'
@@ -216,6 +266,7 @@ export default {
     return {
       conn:  useConnectionStore(),
       driver: useDriverStore(),
+      units: useEngUnitStore(),
     }
   },
 
@@ -241,6 +292,7 @@ export default {
     TabsTrigger,
     Button,
     DriverCustomUI,
+    DerivedRuleForm,
   },
 
   props: {
@@ -273,9 +325,30 @@ export default {
       type: Boolean,
       default: false,
     },
+    /* The device as the rule library describes it, with the editor's
+     * unsaved changes (deviceSpec in lib/derived-rules.js). */
+    spec: {
+      type: Object,
+      default: () => ({ metrics: {}, connections: {}, first_connection: null }),
+    },
+    /* The connections a scan is loaded for, for a rule's direct reads. */
+    pickConnections: {
+      type: Array,
+      default: () => [],
+    },
+    /* Whether the node's Edge Agent runs rules: yes, no or unknown. */
+    agentRules: {
+      type: String,
+      default: 'unknown',
+    },
+    /* The derived metrics whose rules take this metric. */
+    ruleUsers: {
+      type: Array,
+      default: () => [],
+    },
   },
 
-  emits: ['input', 'remove-metric', 'pick-from-scan', 'add-connection', 'connection-chosen'],
+  emits: ['input', 'remove-metric', 'pick-from-scan', 'pick-input', 'add-connection', 'connection-chosen'],
 
   data () {
     return {
@@ -284,7 +357,9 @@ export default {
        * connection alone does not keep a metric, so the form holds the
        * choice until an address is entered. */
       chosenConnection: null,
+      MODES,
       isStatic: false,
+      isDerived: false,
       localModel: {},
       activeTab: 'principals',
       isToggling: false,
@@ -328,8 +403,13 @@ export default {
       return !!this.metricConnection && !this.connections.some(c => c.uuid === this.metricConnection)
     },
 
+    mode () {
+      return this.isDerived ? 'derived' : this.isStatic ? 'static' : 'read'
+    },
+
+    /* A derived metric names its connections inside its rule. */
     showConnectionField () {
-      return !this.isStatic && (this.connections.length !== 1 || this.connectionMissing)
+      return !this.isStatic && !this.isDerived && (this.connections.length !== 1 || this.connectionMissing)
     },
 
     /* The driver fields below come from the metric's connection. */
@@ -372,7 +452,7 @@ export default {
     /* Static values are the Manager's own concept, not the driver's, so a
      * custom UI never takes over that mode. */
     showCustomUI() {
-      return !this.isStatic
+      return !this.isStatic && !this.isDerived
         && !!this.driverUiDocument
         && !this.useStandardFields
         && !this.uiUnavailable
@@ -382,7 +462,7 @@ export default {
      * fields instead, which is the only time offering a way back makes
      * sense. */
     driverUiSuppressed() {
-      return !this.isStatic
+      return !this.isStatic && !this.isDerived
         && !!this.driverUiDocument
         && (this.useStandardFields || this.uiUnavailable)
     },
@@ -445,7 +525,9 @@ export default {
       handler (val) {
         this.localModel = val.model
         // Set isStatic to true if there's a Value, false if there's an Address/Path
-        this.isStatic = 'Value' in val.model
+        const mode = metricMode(val.model)
+        this.isDerived = mode === 'derived'
+        this.isStatic = mode === 'static'
         /* Both of these are per-metric decisions. A driver UI that failed
          * on one metric deserves a fresh attempt on the next. */
         this.useStandardFields = false
@@ -476,10 +558,13 @@ export default {
         })
 
         // Check if the metric has any of the required fields (Address, Path, or Value)
+        // A rule counts too, even one whose text is being edited
         const hasRequiredFields =
           ('Address' in newObject && newObject.Address) ||
           ('Path' in newObject && newObject.Path) ||
-          ('Value' in newObject && newObject.Value);
+          ('Value' in newObject && newObject.Value) ||
+          ('Derived' in newObject && newObject.Derived) ||
+          (this.isDerived && val.Derived !== null && val.Derived !== undefined);
 
         // If no required fields, emit a special event to remove the metric
         // But only if we're not in the middle of toggling modes
@@ -530,12 +615,16 @@ export default {
       }
       if (!uuid || uuid === this.metricConnection) return
       const hasAddress = !!(this.localModel.Address || this.localModel.Path)
-      if (!hasAddress) {
+      if (!hasAddress && !this.ruleUsers.length) {
         this.setConnection(uuid)
         return
       }
+      const said = [
+        hasAddress ? 'The address and path were written for the other connection\'s driver, so they are cleared.' : null,
+        this.usedByText(),
+      ].filter(Boolean).join(' ')
       toast.warning('Change connection?', {
-        description: 'The address and path were written for the other connection\'s driver, so they are cleared.',
+        description: said,
         duration: 8000,
         closeButton: true,
         pauseOnHover: true,
@@ -559,44 +648,70 @@ export default {
       setTimeout(() => { this.isToggling = false }, 100)
     },
 
-    toggleMode () {
-      // Set the isToggling flag to prevent metric removal during mode switch
-      this.isToggling = true;
+    /* "Used by the rules of A, B." for a metric that rules take. */
+    usedByText () {
+      const n = this.ruleUsers.length
+      if (!n) return null
+      return `Used by the rule${n === 1 ? '' : 's'} of ${this.ruleUsers.join(', ')}.`
+    },
 
-      this.isStatic = !this.isStatic
-
-      // Set default values before clearing to ensure we always have at least one required field
-      if (this.isStatic) {
-        // Switching to static value mode
-        // Set a default Value before clearing Address and Path
-        if (!this.localModel.Value) {
-          this.localModel.Value = ''
-        }
-        // Now clear Address and Path
-        this.localModel.Address = null
-        this.localModel.Path = null
-      } else {
-        // Switching to origin map mode
-        // Set default Address and Path before clearing Value
-        if (!this.localModel.Address) {
-          this.localModel.Address = ''
-        }
-        // Only set Path if it should be shown for this driver
-        if (!this.hidePathField && !this.localModel.Path) {
-          this.localModel.Path = ''
-        } else if (this.hidePathField) {
-          // If path shouldn't be shown, make sure it's null
-          this.localModel.Path = null
-        }
-        // Now clear Value
-        this.localModel.Value = null
+    /* Choose read, static or derived. Making a metric derived that
+     * rules take asks first, since a rule can't take a derived metric. */
+    setMode (mode) {
+      if (mode === this.mode) return
+      if (mode === 'derived' && this.ruleUsers.length) {
+        toast.warning('Make derived?', {
+          description: this.usedByText(),
+          duration: 8000,
+          closeButton: true,
+          pauseOnHover: true,
+          action: { label: 'Make derived', onClick: () => this.applyMode(mode) },
+        })
+        return
       }
+      this.applyMode(mode)
+    },
+
+    /* A rule writes null for Address, Path, Value and Connection, and
+     * leaving derived writes null for Derived (section 5.1 of the
+     * derived metrics design). */
+    applyMode (mode) {
+      // Set the isToggling flag to prevent metric removal during mode switch
+      this.isToggling = true
+      setMetricMode(this.localModel, mode, { hidePath: this.hidePathField })
+      this.isDerived = mode === 'derived'
+      this.isStatic = mode === 'static'
 
       // Clear the isToggling flag after a short delay to allow the watch to process
       setTimeout(() => {
-        this.isToggling = false;
-      }, 100);
+        this.isToggling = false
+      }, 100)
     },
+
+    /* A new type for a metric that rules take asks first, as the rules
+     * may not take the new type. */
+    onTypeChange (type) {
+      if (type === this.localModel.Sparkplug_Type) return
+      if (!this.ruleUsers.length) {
+        this.localModel.Sparkplug_Type = type
+        return
+      }
+      toast.warning('Change type?', {
+        description: this.usedByText(),
+        duration: 8000,
+        closeButton: true,
+        pauseOnHover: true,
+        action: { label: 'Change type', onClick: () => { this.localModel.Sparkplug_Type = type } },
+      })
+    },
+
+    /* A Scale preset names the unit of its result. It is set when the
+     * unit vocabulary knows it. */
+    onUnit (symbol) {
+      const unit = this.units.ready ? this.units.resolve(symbol) : null
+      if (unit) this.localModel.Eng_Unit = unit.symbol
+    },
+
     isValidType (val, options) {
       return options.some(e => e.value === val)
     },

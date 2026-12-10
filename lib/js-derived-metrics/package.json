@@ -25,7 +25,8 @@
     "build": "tsc -p tsconfig.build.json",
     "clean": "rm -rf dist build",
     "test": "tsc -p tsconfig.json && node --test 'build/test/*.test.js'",
-    "bench": "tsc -p tsconfig.json && node build/bench/run.js"
+    "bench": "tsc -p tsconfig.json && node build/bench/run.js",
+    "replay": "tsc -p tsconfig.json && node build/bin/replay.js"
   },
   "keywords": [],
   "author": "",

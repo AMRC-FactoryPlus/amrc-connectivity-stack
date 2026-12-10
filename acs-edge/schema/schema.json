@@ -2,6 +2,12 @@
     "title": "Configure Device Translation",
     "type": "object",
     "properties": {
+        "version": {
+            "type": "integer",
+            "title": "Config form",
+            "description": "2 for this form, in which devices are listed beside connections and a device can read through several connections. A config with no version is form 1, in which devices are nested in deviceConnections. See docs/design/2026-12-01-multiple-connections-design.md.",
+            "minimum": 2
+        },
         "sparkplug": {
             "type": "object",
             "title": "Sparkplug Client",
@@ -360,6 +366,119 @@
                     "devices": {
                         "title": "Devices",
                         "$ref": "#/definitions/devices"
+                    }
+                }
+            }
+        },
+        "connections": {
+            "type": "array",
+            "title": "Connections",
+            "description": "Form 2: every connection a device of this node reads through.",
+            "items": {
+                "type": "object",
+                "title": "Connection",
+                "required": [
+                    "uuid",
+                    "connType"
+                ],
+                "properties": {
+                    "uuid": {
+                        "type": "string",
+                        "title": "Connection UUID"
+                    },
+                    "name": {
+                        "type": "string",
+                        "title": "Connection Name"
+                    },
+                    "connType": {
+                        "type": "string",
+                        "title": "Connection Type"
+                    },
+                    "driverId": {
+                        "type": "string",
+                        "title": "Driver ID"
+                    },
+                    "DriverDetails": {
+                        "type": "object",
+                        "title": "Driver configuration"
+                    },
+                    "pollInt": {
+                        "type": "integer",
+                        "title": "Polling Interval (ms)"
+                    },
+                    "payloadFormat": {
+                        "type": "string",
+                        "title": "Payload Format"
+                    },
+                    "delimiter": {
+                        "type": "string",
+                        "title": "Delimiter"
+                    },
+                    "polled": {
+                        "type": "boolean",
+                        "title": "Polled",
+                        "description": "From the driver definition: the driver answers a poll with a current value."
+                    }
+                }
+            }
+        },
+        "devices": {
+            "type": "array",
+            "title": "Devices",
+            "description": "Form 2: every device of this node.",
+            "items": {
+                "type": "object",
+                "title": "Device",
+                "required": [
+                    "deviceId",
+                    "connection"
+                ],
+                "properties": {
+                    "deviceId": {
+                        "type": "string",
+                        "title": "Device ID"
+                    },
+                    "connection": {
+                        "type": "string",
+                        "title": "First connection",
+                        "description": "The UUID of the connection a metric reads through when it names none."
+                    },
+                    "connections": {
+                        "type": "array",
+                        "title": "Further connections",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "requiredConnections": {
+                        "type": "array",
+                        "title": "Required connections",
+                        "description": "The device is offline while any of these is down.",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "pubInterval": {
+                        "type": "integer",
+                        "title": "Publish Interval (ms)"
+                    },
+                    "templates": {
+                        "type": "array",
+                        "title": "Templates"
+                    },
+                    "tags": {
+                        "type": "array",
+                        "title": "Metrics",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "connection": {
+                                    "type": "string",
+                                    "title": "Connection",
+                                    "description": "The UUID of the connection the metric reads through, when it is not the device's first."
+                                }
+                            }
+                        }
                     }
                 }
             }

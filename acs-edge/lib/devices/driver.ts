@@ -4,7 +4,7 @@
 
 import crypto from "crypto";
 
-import {Metrics, serialisationType, sparkplugMetric, writeValToBuffer, writeValToJSON} from "../helpers/typeHandler.js";
+import {AddressList, Metrics, serialisationType, sparkplugMetric, writeValToBuffer, writeValToJSON} from "../helpers/typeHandler.js";
 import {log} from "../helpers/log.js";
 import {Clock, system_clock, TimerHandle} from "../clock.js";
 
@@ -136,7 +136,7 @@ export class DriverConnection extends DeviceConnection {
 
 
 
-    readMetrics(metrics: Metrics, payloadFormat?: string, delimiter?: string) {
+    readMetrics(metrics: AddressList, payloadFormat?: string, delimiter?: string) {
         const poll = metrics.addresses
             .filter(a => this.topics.has(a))
             .map(a => this.topics.get(a))
@@ -290,7 +290,7 @@ export class DriverConnection extends DeviceConnection {
      * @param deviceId The device ID whose metrics are to be watched
      * @param subscriptionStartCallback A function to call once the subscription has been setup
      */
-    async startSubscription(metrics: Metrics, payloadFormat: serialisationType, delimiter: string, interval: number, deviceId: string, subscriptionStartCallback: Function) {
+    async startSubscription(metrics: AddressList, payloadFormat: serialisationType, delimiter: string, interval: number, deviceId: string, subscriptionStartCallback: Function) {
 
         const addrs = metrics.addresses;
         const unassigned = addrs.filter(a => !this.topics.has(a));

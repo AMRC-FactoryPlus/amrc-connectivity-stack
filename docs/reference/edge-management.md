@@ -228,6 +228,8 @@ There is one entry per Kubernetes resource kind that Edge Sync manages: `GitRepo
 
 The Edge Agent reads its configuration from this entry when it starts. The entry's contents are private to the Admin and the Edge Agent. The Edge Agent publishes the revision it is running over Sparkplug, and the Edge Monitor compares that revision with the entry's current ETag.
 
+The entry is in form 2, which has `version: 2`, a `connections` list and a `devices` list. A device names its first connection in `connection` and any further ones in `connections`, and a metric that reads through a connection other than the first names it in its own `connection` key. `requiredConnections` lists the connections the device cannot be online without. Form 1, the earlier form, nested each device under its one connection in `deviceConnections`. Service-setup converts every stored entry to form 2 when ACS is upgraded, and an Edge Agent that is given a form 1 entry converts it in memory. The Edge Agent publishes the newest form it reads as the `Config_Format` node metric, and the Admin refuses to save a form 2 entry for an Edge Agent that does not publish it. An Edge Agent from before form 2 given a form 2 entry runs no devices until it is upgraded. The design record is [Multiple connections per device](../design/2026-12-01-multiple-connections-design.md), and `acs-edge/schema/schema.json` describes both forms.
+
 ## Kubernetes objects on an edge cluster
 
 These objects are all in the cluster's namespace, `fplus-edge` for clusters made in the Admin.

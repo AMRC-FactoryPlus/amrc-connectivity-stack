@@ -145,6 +145,27 @@ describe("Golden-output harness", () => {
         });
     });
 
+    /* Every other run here is given its config in form 2. The same
+     * config in form 1 must publish the same, and so must form 2 with
+     * keys the agent does not know at every level. */
+    each(of_protocol(DRIVER_PROTOCOL).slice(0, 1))("config form %s", (name, fixture) => {
+        it(`${DRIVER_NAME} publishes the same from form 1 as the recording`, async () => {
+            const r = await against(sample_key(name), fixture, { driver: driver(), form: 1 });
+            show(`${name} form 1`, r);
+            expect(r.comparison.values).toBeGreaterThan(0);
+            expect(explain(r)).toBe("");
+        });
+
+        it(`${DRIVER_NAME} ignores keys it does not know`, async () => {
+            const r = await against(sample_key(name), fixture, {
+                driver: driver(), unknown_keys: true,
+            });
+            show(`${name} unknown keys`, r);
+            expect(r.comparison.values).toBeGreaterThan(0);
+            expect(explain(r)).toBe("");
+        });
+    });
+
     /* One recorded value changed: the comparison with the recorded run
      * must fail and name the metric. */
     each(of_protocol(DRIVER_PROTOCOL).slice(0, 1))("negative check %s", (name, fixture) => {

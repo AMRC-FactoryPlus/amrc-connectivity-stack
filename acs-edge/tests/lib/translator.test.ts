@@ -11,26 +11,12 @@ import { EventEmitter } from "events";
 
 import { DriverConnection } from "../../lib/devices/driver";
 import { Translator } from "../../lib/translator";
+import { FakeBroker, FakeSparkplugClient } from "../support/fakes";
 
 const UUID = "11111111-2222-4333-8444-555555555555";
 
-class FakeClient extends EventEmitter {
-    stopped = 0;
-    connect () {}
-    stop () { this.stopped++; }
-    publishNodeBirth () {}
-}
-
-class FakeBroker extends EventEmitter {
-    started = 0;
-    stopped = 0;
-    async start () { this.started++; }
-    async stop () { this.stopped++; }
-    async publish () {}
-}
-
 function setup (opts: { config?: any, mqtt?: () => Promise<any> } = {}) {
-    const client = new FakeClient();
+    const client = new FakeSparkplugClient();
     const config = opts.config ?? {
         sparkplug: {},
         deviceConnections: [{

@@ -9,24 +9,11 @@
 
 import { DriverConnection } from "../../../lib/devices/driver";
 import { DriverBroker } from "../../../lib/driverBroker";
+import { FakeBroker } from "../../support/fakes";
 
 const ID = "drv";
 const DEVICES = 7_302;
 const TAGS = 5;
-
-class FakeBroker {
-    sent: any[] = [];
-    listener?: (m: any) => void;
-
-    on (ev: string, l: (m: any) => void) { this.listener = l; }
-    off () {}
-    publish (p: any) { this.sent.push(p); }
-
-    status (st: string) {
-        this.listener!({ id: ID, msg: "status", payload: Buffer.from(st) });
-    }
-    of (msg: string) { return this.sent.filter(p => p.msg == msg); }
-}
 
 function tick (): Promise<void> {
     return new Promise(resolve => setImmediate(resolve));
@@ -51,7 +38,7 @@ describe("DriverConnection address map", () => {
     const subs: string[] = [];
 
     beforeEach(() => {
-        broker = new FakeBroker();
+        broker = new FakeBroker({ id: ID });
         conn = new DriverConnection("Driver", { a: 1 }, ID,
             broker as unknown as DriverBroker);
         conn.open();
@@ -186,7 +173,7 @@ describe("DriverConnection polls", () => {
 
     beforeEach(() => {
         jest.useFakeTimers();
-        broker = new FakeBroker();
+        broker = new FakeBroker({ id: ID });
         conn = new DriverConnection("Driver", { a: 1 }, ID,
             broker as unknown as DriverBroker);
         conn.open();

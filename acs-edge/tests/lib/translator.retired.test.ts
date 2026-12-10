@@ -14,12 +14,7 @@ import {
     connectionAlertName, MOVED_CONN_TYPES, RETIRED_CONN_TYPES, Translator,
 } from "../../lib/translator";
 import * as UUIDs from "../../lib/uuids";
-
-class FakeBroker extends EventEmitter {
-    async start () {}
-    async stop () {}
-    async publish () {}
-}
+import { FakeBroker } from "../support/fakes";
 
 function setup () {
     const errors: string[] = [];

@@ -1,0 +1,95 @@
+{
+    "rules": {
+        "change": {
+            "rule": {
+                "Kind": "Formula",
+                "Inputs": {
+                    "f": {
+                        "Metric": "fast"
+                    },
+                    "s": {
+                        "Metric": "slow"
+                    }
+                },
+                "Formula": "f + s",
+                "Trigger": {
+                    "On": "Change"
+                }
+            },
+            "type": "Double"
+        },
+        "wait": {
+            "rule": {
+                "Kind": "Formula",
+                "Inputs": {
+                    "f": {
+                        "Metric": "fast"
+                    },
+                    "s": {
+                        "Metric": "slow"
+                    }
+                },
+                "Formula": "f + s",
+                "Trigger": {
+                    "On": "Change",
+                    "Wait": 50
+                }
+            },
+            "type": "Double"
+        },
+        "all": {
+            "rule": {
+                "Kind": "Formula",
+                "Inputs": {
+                    "f": {
+                        "Metric": "fast"
+                    },
+                    "s": {
+                        "Metric": "slow"
+                    }
+                },
+                "Formula": "f + s",
+                "Trigger": {
+                    "On": "All"
+                },
+                "Stale_After": 10000
+            },
+            "type": "Double"
+        },
+        "interval": {
+            "rule": {
+                "Kind": "Formula",
+                "Inputs": {
+                    "f": {
+                        "Metric": "fast"
+                    },
+                    "s": {
+                        "Metric": "slow"
+                    }
+                },
+                "Formula": "f + s",
+                "Trigger": {
+                    "On": "Interval",
+                    "Every": 1000
+                }
+            },
+            "type": "Double"
+        }
+    },
+    "sources": {
+        "fast": {
+            "connection": "fast",
+            "polled": true,
+            "poll_interval": 100
+        },
+        "slow": {
+            "connection": "slow",
+            "polled": true,
+            "poll_interval": 5000
+        }
+    },
+    "options": {
+        "gather": 0,
+        "offset": 0
+    }
+}

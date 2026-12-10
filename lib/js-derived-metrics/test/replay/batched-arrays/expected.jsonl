@@ -1,0 +1,12 @@
+{"metric": "change_sum", "at": 1000, "t": 0, "value": 0}
+{"metric": "change_sum", "at": 1000, "t": 250, "value": 1}
+{"metric": "change_sum", "at": 1000, "t": 500, "value": 12}
+{"metric": "change_sum", "at": 1000, "t": 750, "value": 13}
+{"metric": "change_sum", "at": 2000, "t": 1000, "value": 24}
+{"metric": "change_sum", "at": 2000, "t": 1250, "value": 25}
+{"metric": "change_sum", "at": 2000, "t": 1500, "value": 36}
+{"metric": "change_sum", "at": 2000, "t": 1750, "value": 37}
+{"metric": "all_sum", "at": 1000, "t": 0, "value": 0}
+{"metric": "all_sum", "at": 1000, "t": 500, "value": 12}
+{"metric": "all_sum", "at": 2000, "t": 1000, "value": 24}
+{"metric": "all_sum", "at": 2000, "t": 1500, "value": 36}

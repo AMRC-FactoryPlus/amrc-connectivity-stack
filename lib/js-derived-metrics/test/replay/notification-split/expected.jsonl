@@ -1,0 +1,5 @@
+{"metric": "plain_sum", "at": 0, "t": 0, "value": 2}
+{"metric": "wait_sum", "at": 0, "t": 0, "value": 2}
+{"metric": "plain_sum", "at": 1000, "t": 1000, "value": 3}
+{"metric": "plain_sum", "at": 1002, "t": 1000, "value": 4}
+{"metric": "wait_sum", "at": 1002, "t": 1000, "value": 4}

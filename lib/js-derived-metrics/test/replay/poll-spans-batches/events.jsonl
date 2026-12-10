@@ -1,0 +1,12 @@
+# One poll of three registers is delivered in two batches, 5 ms apart.
+# All waits for the whole poll. Change publishes the half poll first.
+{"t": 0, "input": "a", "value": 1}
+{"t": 0, "input": "b", "value": 1}
+{"end_batch": true}
+{"t": 0, "at": 5, "input": "c", "value": 1}
+{"end_batch": true}
+{"t": 1000, "input": "a", "value": 2}
+{"t": 1000, "input": "b", "value": 2}
+{"end_batch": true}
+{"t": 1000, "at": 1005, "input": "c", "value": 2}
+{"end_batch": true}

@@ -1,0 +1,7 @@
+{"metric": "sum", "at": 1, "t": 0, "value": 11}
+{"metric": "sum", "at": 1000, "t": 1000, "value": 21}
+{"metric": "sum", "at": 3500, "t": 3200, "value": 41}
+{"metric": "sum", "at": 3600, "t": 3600, "value": 42}
+{"metric": "opens", "at": 1, "t": 0, "value": 0}
+{"metric": "opens", "at": 1000, "t": 1000, "value": 1}
+{"metric": "mean", "at": 5000, "t": 5000, "value": 40}

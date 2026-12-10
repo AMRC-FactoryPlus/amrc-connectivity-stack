@@ -22,6 +22,7 @@ import {
     sparkplugTemplate
 } from "./helpers/typeHandler.js";
 import { EventEmitter } from "events";
+import { Clock, system_clock, TimerHandle } from "./clock.js";
 import Long from "long";
 // import { UniqueDictionary } from "./helpers/uniquedictionary.js";
 
@@ -39,10 +40,10 @@ export interface deviceOptions {
     delimiter?: string                // An optional delimiter character if the payload is a delimited string type
 }
 
-type Timer = ReturnType<typeof setTimeout> | null | undefined;
+type Timer = TimerHandle | null | undefined;
 
-/* When a connection's message for an address arrived: Date.now() and
- * the agent's nanosecond clock, read together. */
+/* When a connection's message for an address arrived: the clock's
+ * milliseconds and nanoseconds, read together. */
 export interface Received {
     ms: number,
     ns: bigint,
@@ -65,21 +66,25 @@ export interface DataGroup {
  */
 export abstract class DeviceConnection extends EventEmitter {
     _type: string
+    /* The clock this connection reads and sets its timers on. */
+    clock: Clock
 
     #intHandles: {
-        [index: string]: ReturnType<typeof setInterval>
+        [index: string]: TimerHandle
     }
     #subHandles: Map<string, any>
 
     /**
      * Basic class constructor, doesn't do much. Must emit a 'ready' event when complete.
      * @param type The type of connection
+     * @param clock The clock to read and set timers on
      */
-    constructor(type: string) {
+    constructor(type: string, clock: Clock = system_clock) {
         // Call constructor of parent class
         super();
         // Assign type to class attribute
         this._type = type;
+        this.clock = clock;
 
 
 
@@ -162,7 +167,7 @@ export abstract class DeviceConnection extends EventEmitter {
          * millisecond: nothing for a built-in push connection, but a
          * poll message to a split driver each time. */
         if (interval > 0)
-            this.#intHandles[deviceId] = setInterval(() => {
+            this.#intHandles[deviceId] = this.clock.set_interval(() => {
                 this.readMetrics(metrics, payloadFormat, delimiter);
             }, interval);
         subscriptionStartCallback();
@@ -174,7 +179,7 @@ export abstract class DeviceConnection extends EventEmitter {
      * @param stopSubCallback A function to call once the subscription has been cancelled
      */
     async stopSubscription(deviceId: string, stopSubCallback: Function) {
-        clearInterval(this.#intHandles[deviceId]);
+        this.clock.clear_interval(this.#intHandles[deviceId]);
         delete this.#intHandles[deviceId];
         await this.unsubscribe(this.#subHandles.get(deviceId));
         this.#subHandles.delete(deviceId);
@@ -211,7 +216,7 @@ export class Device {
     /* Checks every 100 ms for the connection to come up. Cleared when
      * it does, or by stop(), so a device whose driver never comes up
      * doesn't keep its old device graph alive across reloads. */
-    #readyTimer: ReturnType<typeof setInterval> | null = null
+    #readyTimer: TimerHandle | null = null
     /* Payload failures already logged, by address and message, so a
      * device sent the same bad payload on every poll logs it once. */
     #failures = new Set<string>()
@@ -220,7 +225,13 @@ export class Device {
     _payloadFormat: serialisationType               // The format of the payloads produced by this device
     _delimiter: string                              // String specifying the delimiter character if needed
 
-    constructor(spClient: SparkplugNode, devConn: DeviceConnection, options: deviceOptions) {
+    /* The clock the device stamps values with and sets its timers on. */
+    #clock: Clock
+
+    constructor(spClient: SparkplugNode, devConn: DeviceConnection, options: deviceOptions,
+        clock: Clock = system_clock)
+    {
+        this.#clock = clock;
         // Get sparkplug and device connections
         this.#spClient = spClient;
         this.#devConn = devConn;
@@ -237,7 +248,7 @@ export class Device {
                 name: "Device Control/Polling Interval",
                 value: options.pollInt,
                 type: sparkplugDataType.uInt16,
-                timestamp: Date.now(),
+                timestamp: clock.now(),
                 isTransient: true,
                 properties: {
                     method: {
@@ -262,7 +273,7 @@ export class Device {
                 name: "Device Control/Publish Interval",
                 value: options.pubInterval,
                 type: sparkplugDataType.uInt16,
-                timestamp: Date.now(),
+                timestamp: clock.now(),
                 isTransient: true,
                 properties: {
                     method: {
@@ -287,7 +298,7 @@ export class Device {
                 name: "Device Control/Reboot",
                 value: false,
                 type: sparkplugDataType.boolean,
-                timestamp: Date.now(),
+                timestamp: clock.now(),
                 isTransient: true,
                 properties: {
                     method: {
@@ -306,7 +317,7 @@ export class Device {
                 name: "Device Control/Rebirth",
                 value: false,
                 type: sparkplugDataType.boolean,
-                timestamp: Date.now(),
+                timestamp: clock.now(),
                 isTransient: true,
                 properties: {
                     method: {
@@ -328,7 +339,7 @@ export class Device {
             this.#populateTemplates(options.templates);
         }
         // Add default metrics to the device metrics object
-        this._metrics = new Metrics(this._defaultMetrics);
+        this._metrics = new Metrics(this._defaultMetrics, clock);
         this._metrics.add(options.metrics);
         // Flag to keep track of device online status
         this.#isAlive = false;
@@ -344,7 +355,7 @@ export class Device {
 
         //What to do when the device is ready
         //We Just need to sub to metric changes
-        this.#readyTimer = setInterval(() => {
+        this.#readyTimer = this.#clock.set_interval(() => {
             // Keep checking if the device is ready
             // If so...
             if (this._isConnected) {
@@ -428,7 +439,7 @@ export class Device {
                                         // the non-batched JSON path.
                                         const updatedMetric = {
                                             ...this._metrics.setValueByIndex(index, processedValue,
-                                                timestamp || group?.received[addr]?.ms || Date.now(), timestampNs)
+                                                timestamp || group?.received[addr]?.ms || this.#clock.now(), timestampNs)
                                         };
 
                                         // Add to the list of changed metrics
@@ -545,7 +556,7 @@ export class Device {
 
     #stopReadyTimer() {
         if (this.#readyTimer === null) return;
-        clearInterval(this.#readyTimer);
+        this.#clock.clear_interval(this.#readyTimer);
         this.#readyTimer = null;
     }
 
@@ -653,7 +664,7 @@ export class Device {
             }
         );
         if (this.#pubInterval) {
-            this.#pubTimer = setInterval(
+            this.#pubTimer = this.#clock.set_interval(
                 () => this.#publishBuffer(),
                 this.#pubInterval);
             log(`Started buffered publish for ${this._name} with ${this.#pubInterval} ms interval.`);
@@ -668,7 +679,7 @@ export class Device {
         this.#devConn.stopSubscription(this._name, () => {
             log(`Stopped metric change subscription for ${this._name}`);
             if (this.#pubTimer) {
-                clearInterval(this.#pubTimer);
+                this.#clock.clear_interval(this.#pubTimer);
                 this.#pubTimer = null;
                 this.#publishBuffer();
             }
@@ -869,7 +880,7 @@ export class Device {
             }
         }
         if (metricsToWrite.length) {
-            this.#writeMetrics(new Metrics(metricsToWrite));
+            this.#writeMetrics(new Metrics(metricsToWrite, this.#clock));
         }
     }
 }

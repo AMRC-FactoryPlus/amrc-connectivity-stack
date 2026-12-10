@@ -20,6 +20,7 @@ import { DataGroup, Device, DeviceConnection, deviceOptions } from "./device.js"
 import { DriverBroker } from "./driverBroker.js";
 import { connection_hash, ScoutManager } from "./scout.js";
 import { SparkplugNode } from "./sparkplugNode.js";
+import { Clock, system_clock } from "./clock.js";
 import * as UUIDs from "./uuids.js";
 
 import { log } from "./helpers/log.js";
@@ -161,11 +162,16 @@ export class Translator extends EventEmitter {
     /* The config_hash of each connection, by connection UUID, from
      * the config as stored, before secrets are filled in. */
     configHashes: Map<string, string> = new Map()
+    /* The clock handed to the node, the connections and the devices. */
+    clock: Clock
 
-    constructor(fplus: ServiceClient, pollInt: number, broker: DriverBroker) {
+    constructor(fplus: ServiceClient, pollInt: number, broker: DriverBroker,
+        clock: Clock = system_clock)
+    {
         super();
 
         this.fplus = fplus;
+        this.clock = clock;
         this.broker = broker;
         this.pollInt = pollInt;
         this.connections = {};
@@ -294,7 +300,7 @@ export class Translator extends EventEmitter {
             };
 
             // Create sparkplug node
-            this.sparkplugNode = await new SparkplugNode(this.fplus, spConf).init();
+            this.sparkplugNode = await new SparkplugNode(this.fplus, spConf, this.clock).init();
             log(`Created Sparkplug node "${ids.sparkplug!}".`);
 
             /* Scanning is an extra. If it can't start, the devices
@@ -432,7 +438,8 @@ export class Translator extends EventEmitter {
              * later. A split driver's id is its name unless the config
              * gives it a driverId, because the name can't be an id. */
             connection.driverId ?? connection.name,
-            this.broker);
+            this.broker,
+            this.clock);
 
         this.allConnections.push(newConn);
 
@@ -481,7 +488,7 @@ export class Translator extends EventEmitter {
         try{
             connection.devices?.forEach((devConf: deviceOptions) => {
                 this.devices[devConf.deviceId] = new Device(
-                    this.sparkplugNode, newConn, devConf);
+                    this.sparkplugNode, newConn, devConf, this.clock);
             });
             this.deviceGen++;
     

@@ -4,8 +4,9 @@
 
 import crypto from "crypto";
 
-import {Metrics, now_ns, serialisationType, sparkplugMetric, writeValToBuffer, writeValToJSON} from "../helpers/typeHandler.js";
+import {Metrics, serialisationType, sparkplugMetric, writeValToBuffer, writeValToJSON} from "../helpers/typeHandler.js";
 import {log} from "../helpers/log.js";
+import {Clock, system_clock, TimerHandle} from "../clock.js";
 
 import {DriverBroker} from "../driverBroker.js";
 import {DataGroup, DeviceConnection} from "../device.js";
@@ -25,7 +26,7 @@ interface addrGroup {
 interface pendingWrite {
     addr:       string,
     metric:     sparkplugMetric,
-    timer:      NodeJS.Timeout,
+    timer:      TimerHandle,
     callback:   Function,
 }
 
@@ -70,7 +71,7 @@ export class DriverConnection extends DeviceConnection {
     addrs:      Map<string, string>
     topics:     Map<string, string>
     groups:     Map<string, addrGroup>
-    #addrsPending: NodeJS.Immediate | null = null
+    #addrsPending: TimerHandle | null = null
     /* Writes waiting for an answer, by write id. The random prefix
      * means an answer meant for an earlier agent can't match. */
     #pending:   Map<string, pendingWrite> = new Map()
@@ -83,14 +84,16 @@ export class DriverConnection extends DeviceConnection {
     #data:      { [addr: string]: Buffer } = Object.create(null)
     #received:  DataGroup["received"] = Object.create(null)
     #dataCount  = 0
-    #dataTimer: NodeJS.Immediate | NodeJS.Timeout | null = null
+    #dataTimer: TimerHandle | null = null
     #dataWait   = data_wait()
     #onMessage  = this.#message.bind(this)
     #nextTopic  = Math.floor(Math.random() * 100000)
 
-    constructor(type: string, details: any, name: string, broker: DriverBroker) {
+    constructor(type: string, details: any, name: string, broker: DriverBroker,
+        clock: Clock = system_clock)
+    {
         // Call constructor of parent class
-        super(type);
+        super(type, clock);
         this.id = name;
         this.conf = details;
         this.broker = broker;
@@ -120,7 +123,7 @@ export class DriverConnection extends DeviceConnection {
         this.#drop_data();
         /* The device is stopping, so nothing is waiting for these. */
         for (const w of this.#pending.values())
-            clearTimeout(w.timer);
+            this.clock.clear_timeout(w.timer);
         this.#pending.clear();
         this.broker.publish({
             id:         this.id,
@@ -219,7 +222,7 @@ export class DriverConnection extends DeviceConnection {
                 continue;
             }
 
-            const timer = setTimeout(() => {
+            const timer = this.clock.set_timeout(() => {
                 this.#pending.delete(id);
                 fail(`the driver didn't answer within ${this.#writeTimeout} ms`);
             }, this.#writeTimeout);
@@ -374,7 +377,7 @@ export class DriverConnection extends DeviceConnection {
         this.status = status;
         log(`DRIVER [${this.id}]: status ${ost} -> ${status}`);
         if (status == "UP" && ost != "UP")
-            this.up_since = Date.now();
+            this.up_since = this.clock.now();
         else if (status != "UP")
             this.up_since = null;
         /* Before the conf below goes out, so that the ScoutManager
@@ -416,7 +419,7 @@ export class DriverConnection extends DeviceConnection {
      * per turn of the event loop, after the timers due in that turn. */
     #queue_addrs () {
         if (this.#addrsPending) return;
-        this.#addrsPending = setImmediate(() => {
+        this.#addrsPending = this.clock.set_immediate(() => {
             this.#addrsPending = null;
             if (this.status != "DOWN")
                 this.#send_addrs();
@@ -434,7 +437,7 @@ export class DriverConnection extends DeviceConnection {
 
     #cancel_addrs () {
         if (!this.#addrsPending) return;
-        clearImmediate(this.#addrsPending);
+        this.clock.clear_immediate(this.#addrsPending);
         this.#addrsPending = null;
     }
 
@@ -478,7 +481,7 @@ export class DriverConnection extends DeviceConnection {
 
         if (addr in this.#data) this.#flush_data();
         this.#data[addr] = payload;
-        this.#received[addr] = { ms: Date.now(), ns: now_ns() };
+        this.#received[addr] = { ms: this.clock.now(), ns: this.clock.now_ns() };
         this.#dataCount++;
 
         if (this.#dataTimer) return;
@@ -487,8 +490,8 @@ export class DriverConnection extends DeviceConnection {
             this.#flush_data();
         };
         this.#dataTimer = this.#dataWait > 0
-            ? setTimeout(flush, this.#dataWait)
-            : setImmediate(flush);
+            ? this.clock.set_timeout(flush, this.#dataWait)
+            : this.clock.set_immediate(flush);
     }
 
     /* Hand the gathered data to the devices now. */
@@ -503,9 +506,9 @@ export class DriverConnection extends DeviceConnection {
     #drop_data () {
         if (this.#dataTimer) {
             if (this.#dataWait > 0)
-                clearTimeout(this.#dataTimer as NodeJS.Timeout);
+                this.clock.clear_timeout(this.#dataTimer);
             else
-                clearImmediate(this.#dataTimer as NodeJS.Immediate);
+                this.clock.clear_immediate(this.#dataTimer);
             this.#dataTimer = null;
         }
         this.#data = Object.create(null);
@@ -523,7 +526,7 @@ export class DriverConnection extends DeviceConnection {
             return;
         }
         this.#pending.delete(id);
-        clearTimeout(w.timer);
+        this.clock.clear_timeout(w.timer);
         w.callback(result == "" ? undefined : result.replace(/\n/, " ").trim());
     }
 

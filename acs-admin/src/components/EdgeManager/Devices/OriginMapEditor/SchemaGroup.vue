@@ -45,6 +45,7 @@
         <div class="flex items-center gap-1 justify-between w-full">
             {{ key }}
           <div class="flex items-center gap-1">
+          <i v-if="isMetricDerived(key)" class="fa-solid fa-calculator text-gray-500 text-xs" title="Derived"></i>
           <i v-if="isMetricNotRecorded(key)" class="fa-solid fa-circle-exclamation text-red-500 text-xs" title="Not recorded to historian"></i>
           <i v-else-if="isMetricInModel(key)" class="fa-solid fa-circle-check text-green-500 text-xs" title="Added to model"></i>
           </div>
@@ -121,6 +122,7 @@ import { SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar'
 import { ChevronRight } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { hasRule, isPopulated } from '@/lib/derived-rules.js'
 export default {
   name: 'SchemaGroup',
 
@@ -284,10 +286,18 @@ export default {
       // - Value (with a non-empty value)
       // - Address (with a non-empty value)
       // - Path (with a non-empty value)
+      // - Derived (a rule)
       // Just having Method is not enough
-      return (('Value' in currentObj && currentObj.Value) ||
-              ('Address' in currentObj && currentObj.Address) ||
-              ('Path' in currentObj && currentObj.Path));
+      return isPopulated(currentObj);
+    },
+
+    isMetricDerived(key) {
+      let currentObj = this.model;
+      for (const segment of [...this.nestedPath, key]) {
+        if (!currentObj || typeof currentObj !== 'object') return false;
+        currentObj = currentObj[segment];
+      }
+      return hasRule(currentObj);
     },
 
     isMetricNotRecorded(key) {
@@ -323,18 +333,9 @@ export default {
       if (!currentObj || typeof currentObj !== 'object') return false;
 
       // Helper function to check if a metric is populated
-      const isMetricPopulated = (metric) => {
-        if (!metric || typeof metric !== 'object') return false;
-
-        // For a metric to be considered "populated", it MUST have at least one of:
-        // - Value (with a non-empty value)
-        // - Address (with a non-empty value)
-        // - Path (with a non-empty value)
-        // Just having Method is not enough
-        return (('Value' in metric && metric.Value) ||
-                ('Address' in metric && metric.Address) ||
-                ('Path' in metric && metric.Path));
-      };
+      // A metric is populated by a value, an address, a path or a rule.
+      // Just having Method is not enough
+      const isMetricPopulated = isPopulated;
 
       // Helper function to recursively check if an object has populated metrics
       const hasPopulatedMetrics = (obj, depth = 0) => {
@@ -444,18 +445,9 @@ export default {
       if (currentObj === undefined || currentObj === null) return false;
 
       // Helper function to check if a metric is populated
-      const isMetricPopulated = (metric) => {
-        if (!metric || typeof metric !== 'object') return false;
-
-        // For a metric to be considered "populated", it MUST have at least one of:
-        // - Value (with a non-empty value)
-        // - Address (with a non-empty value)
-        // - Path (with a non-empty value)
-        // Just having Method is not enough
-        return (('Value' in metric && metric.Value) ||
-                ('Address' in metric && metric.Address) ||
-                ('Path' in metric && metric.Path));
-      };
+      // A metric is populated by a value, an address, a path or a rule.
+      // Just having Method is not enough
+      const isMetricPopulated = isPopulated;
 
       // Helper function to recursively check if an object has populated metrics
       const hasPopulatedMetrics = (obj, depth = 0) => {

@@ -193,8 +193,11 @@ Every workflow below runs on pull requests, and `docs.yaml` also runs once a wee
 | `acs-admin-tests.yaml` | `dev`, `main`, `feature/**` | `acs-admin`, `lib/js-*`, `lib/edge-scout-schemas` | Admin and i3X Explorer Vitest suites |
 | `acs-chart-values.yaml` | `dev`, `main`, `feature/**` | `deploy`, `acs-service-setup/lib/split-drivers.js` | `deploy/test/split-drivers-values.sh` on three Helm versions |
 | `acs-configdb-tests.yaml` | `dev`, `main`, `feature/**` | `acs-configdb`, `lib/js-pg-client`, `acs-service-setup/lib/retired-drivers.js` | ConfigDB and pg-client tests against PostgreSQL 16 |
+| `acs-directory-tests.yaml` | `dev`, `main`, `feature/**` | `acs-directory`, `lib/js-*` | Directory tests |
 | `acs-edge-tests.yaml` | `dev`, `main`, `feature/**` | `acs-edge`, `lib/js-service-client`, `lib/js-edge-driver`, `lib/edge-scout-schemas`, the split-driver code and move fixtures in `acs-service-setup` | Edge Agent Jest suites and the test rig type check |
 | `acs-files-tests.yaml` | `dev`, `main`, `feature/**` | `acs-files`, `lib/js-service-client`, `lib/js-service-api`, `lib/js-rx-client`, `lib/js-rx-util` | File service tests |
+| `acs-i3x-tests.yaml` | `dev`, `main`, `feature/**` | `acs-i3x`, `lib/js-*` | i3X Jest suites, with the Kerberos headers and CMake for the native GSSAPI module |
+| `acs-placement-watcher-tests.yaml` | `dev`, `main`, `feature/**` | `acs-placement-watcher`, `lib/js-service-client`, `lib/js-rx-client`, `lib/js-rx-util` | Placement watcher tests |
 | `briefcase.yaml` | `dev`, `main` | `acs-briefcase` | Unit tests and the sample briefcase validators |
 | `data-access-tests.yaml` | `dev`, `main` | `acs-data-access`, `lib/js-*` | Data Access Vitest suites |
 | `edge-agent-chart.yaml` | `dev`, `main`, `feature/**` | `edge-helm-charts/charts/edge-agent`, `edge-helm-charts/test/edge-agent` | Edge Agent chart render comparison |
@@ -202,6 +205,7 @@ Every workflow below runs on pull requests, and `docs.yaml` also runs once a wee
 | `edge-opcua.yaml` | `dev`, `main`, `feature/**` | `edge-opcua`, `lib/rs-edge-driver`, the `acs-edge` package files | OPC UA driver integration tests |
 | `elixir.yaml` | `dev`, `main` | `lib/ex-*`, `lib/erl-*`, `acs-ingest`, `lib/js-service-client/lib/uuids.js` | Format, compile, Credo and tests for each Elixir project |
 | `js-edge-driver-tests.yaml` | `dev`, `main`, `feature/**` | `lib/js-edge-driver`, `lib/edge-scout-schemas` | ESLint and tests, with mosquitto |
+| `js-service-client-tests.yaml` | `dev`, `main`, `feature/**` | `lib/js-service-client` | Service client library tests |
 | `py-edge-driver.yaml` | `dev`, `main`, `feature/**` | `lib/py-edge-driver`, `lib/edge-scout-schemas` | Poetry and pytest, with mosquitto |
 | `rust.yaml` | `dev`, `main`, `feature/**` | `lib/rs-*`, any `Cargo.toml`, `Cargo.lock` or `*.rs` file | `cargo fmt`, `cargo clippy` and `cargo test` in every Rust project |
 | `scout-e2e.yaml` | `dev`, `main`, `feature/**` | The Edge Agent, the Rust and JavaScript drivers it uses, and the libraries they share | Edge Scout end-to-end test |

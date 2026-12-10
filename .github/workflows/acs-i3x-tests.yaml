@@ -1,0 +1,47 @@
+name: i3X tests
+
+# Runs the i3X service's Jest suites, including the end-to-end test
+# of the whole API against mock central services.
+
+on:
+  pull_request:
+    branches:
+      - dev
+      - main
+      - 'feature/**'
+    paths:
+      - 'acs-i3x/**'
+      - 'lib/js-*/**'
+      - '.github/workflows/acs-i3x-tests.yaml'
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      # The same major version as the JS base image the service runs on.
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.x'
+
+      # The npm shipped with Node 22 crashes on file: dependencies.
+      # Pin to the same npm as the JS base image.
+      - name: Update npm
+        run: npm install -g npm@11.6.0
+
+      # gssapi.js is a native module built with CMake against the
+      # Kerberos headers.
+      - name: Install Kerberos headers and CMake
+        run: sudo apt-get update && sudo apt-get install -y libkrb5-dev cmake
+
+      - name: Install dependencies
+        working-directory: acs-i3x
+        run: npm install --save=false --install-links --no-audit --no-fund
+
+      - name: Run the tests
+        working-directory: acs-i3x
+        run: npm test

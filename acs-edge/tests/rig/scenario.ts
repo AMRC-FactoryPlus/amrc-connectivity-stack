@@ -293,15 +293,20 @@ async function run_two_connections (rig: Rig, args: Args): Promise<ScenarioResul
 
         for (const { c, uuid, driver_id } of conns) {
             const stage = { connection: c.id, uuid, driver_id };
-            await mock(control, c.id, "stop");
+            /* Taken before the request: the agent can publish the nulls
+             * and the alert before the mock's answer arrives. */
             const stopped = Date.now();
-            /* Down until its metrics are null and its alert is raised. */
+            await mock(control, c.id, "stop");
+            /* Down until its metrics are null, its alert is raised and
+             * the other connection has delivered a value. A metric only
+             * goes out when it changes, so the other connection's next
+             * value can come some seconds after the alert. */
             await until(async () => {
                 const o = watch(stage, stopped, Date.now());
-                return o.nulled == o.stopped_metrics && o.alert.includes(true);
+                return o.nulled == o.stopped_metrics && o.alert.includes(true) && o.others > 0;
             }, stopped + outage);
-            await mock(control, c.id, "start");
             const restarted = Date.now();
+            await mock(control, c.id, "start");
             /* Back until its metrics have values and the alert is clear. */
             await until(async () => {
                 const o = watch(stage, stopped, restarted);

@@ -10,6 +10,10 @@
         "outDir": "./build",
         "emitDecoratorMetadata": true,
         "experimentalDecorators": true,
-        "sourceMap": true
+        "sourceMap": true,
+        "baseUrl": ".",
+        "paths": {
+           "@amrc-factoryplus/derived-metrics": ["../lib/js-derived-metrics/lib/index.ts"]
+        }
      }
   }

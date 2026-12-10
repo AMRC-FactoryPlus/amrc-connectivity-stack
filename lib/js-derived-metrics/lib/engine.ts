@@ -790,7 +790,7 @@ class Unit {
 
         const rising = m.prev === false && c === true;
         const falling = m.prev === true && c === false;
-        m.prev = c;
+        m.prev = c as boolean;
         switch (rule.kind) {
             case "Count":
                 if (rising) m.count++;
@@ -993,7 +993,7 @@ export class Engine {
             const rev = rule_revision(spec.rule, conns);
             const res = compile_rule(spec.rule, { type: spec.type, inputs });
             const group = typeof raw.Group == "string" && raw.Group != "" ? raw.Group : null;
-            const m = res.ok
+            const m = res.ok === true
                 ? new Member(metric, res.rule, null, rev, res.rule.group)
                 : new Member(metric, null,
                     `the rule has a problem: ${res.problems.map(p => p.field ? `${p.field}: ${p.message}` : p.message).join("; ")}`,

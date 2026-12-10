@@ -130,6 +130,9 @@ export interface LoadedConfig {
     connections:    LoadedConnection[],
     devices:        LoadedDevice[],
     problems:       string[],
+    /* Whether the agent was given a config at all. A start with none,
+     * as before a late secret, is not valid. */
+    valid:          boolean,
 }
 
 /* Whether a tag reads a value through a connection, as the device's
@@ -139,6 +142,25 @@ export interface LoadedConfig {
 function is_read_tag (tag: any): boolean {
     if (!tag || typeof tag != "object" || tag.derived != null) return false;
     return tag.address != null && /GET/.test(String(tag.method ?? ""));
+}
+
+/* The connections the direct reads of a derived tag's rule use: each
+ * one's own Connection, or the device's first connection. */
+function direct_read_connections (tag: any, first: unknown): string[] {
+    let rule = tag?.derived;
+    if (typeof rule == "string") {
+        try { rule = JSON.parse(rule); }
+        catch (e) { return []; }
+    }
+    const inputs = rule?.Inputs;
+    if (!inputs || typeof inputs != "object") return [];
+    const out: string[] = [];
+    for (const def of Object.values(inputs) as any[]) {
+        if (!def || typeof def != "object" || typeof def.Address != "string") continue;
+        const k = typeof def.Connection == "string" && def.Connection != "" ? def.Connection : first;
+        if (typeof k == "string" && k != "") out.push(k);
+    }
+    return out;
 }
 
 /** Work out what the agent runs from a config of either form: each
@@ -200,6 +222,10 @@ export function load_config (raw: any): LoadedConfig {
         const invalid: string[] = [];
         const metrics = tags.map(tag => {
             const metric = buildTagObject(tag, suppress, interner);
+            /* A direct read of a rule counts as a use of its
+             * connection (section 5.2 of the derived metrics design). */
+            for (const k of direct_read_connections(tag, d.connection))
+                if (known.includes(k) && !used.includes(k)) used.push(k);
             if (!is_read_tag(tag)) {
                 metricConnections.push(undefined);
                 return metric;
@@ -259,7 +285,8 @@ export function load_config (raw: any): LoadedConfig {
     }
 
     for (const p of problems) log(`Config: ${p}`);
-    return { form, connections, devices, problems };
+    return { form, connections, devices, problems,
+        valid: raw != null && typeof raw == "object" };
 }
 
 /** The devices of a loaded config that list a connection, for the

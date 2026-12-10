@@ -74,8 +74,8 @@ describe("metrics added since the recordings", () => {
         t0: T0,
     });
 
-    it("are exactly Config_Format", () => {
-        expect([...SINCE_RECORDING]).toEqual(["Config_Format"]);
+    it("are exactly Config_Format and Derived_Metrics", () => {
+        expect([...SINCE_RECORDING]).toEqual(["Config_Format", "Derived_Metrics"]);
     });
 
     it("are not a difference when only a recording lacks them", () => {

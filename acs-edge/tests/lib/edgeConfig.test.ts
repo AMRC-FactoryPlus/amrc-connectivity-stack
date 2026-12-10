@@ -154,6 +154,29 @@ describe("load_config", () => {
     });
 
     it("loads nothing from no config", () => {
-        expect(load_config(null)).toEqual({ form: 1, connections: [], devices: [], problems: [] });
+        expect(load_config(null)).toEqual({ form: 1, connections: [], devices: [], problems: [],
+            valid: false });
+    });
+
+    it("says a config it was given is valid, so derived metrics snapshots can be pruned", () => {
+        expect(load_config({ version: 2, connections: [], devices: [] }).valid).toBe(true);
+    });
+
+    it("counts a direct read of a rule as a use of its connection", () => {
+        const loaded = load_config({
+            version: 2,
+            connections: [
+                { uuid: "c1", name: "A", connType: "Driver", driverId: "a", payloadFormat: "JSON" },
+                { uuid: "c2", name: "B", connType: "Driver", driverId: "b", payloadFormat: "JSON" },
+            ],
+            devices: [{
+                deviceId: "D", connection: "c1", connections: ["c2"], tags: [
+                    { Name: "X", type: "Double", method: "GET", recordToDB: true,
+                        derived: { Kind: "Scale", Inputs: {
+                            t: { Address: "t", Type: "Double", Connection: "c2" } } } },
+                ],
+            }],
+        });
+        expect(loaded.devices[0].active).toEqual(["c2"]);
     });
 });

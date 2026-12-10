@@ -254,6 +254,18 @@ describe("the clocks (section 7.5)", () => {
         assert.deepEqual(tv(rig), [[3000, 2]]);
     });
 
+    test("a result that does not carry a later timestamp than the one before is logged once", () => {
+        const rig = new Rig({ s: SUM({ On: "Change" }) }, { sources: { a: source("c1"), b: source("c2") } });
+        /* c1 stamps on arrival, c2's payloads carry a clock 5 s behind. */
+        rig.sample("a", 1, 10000).end();
+        rig.batch("b", 1, 5100, 10100);
+        rig.batch("a", 2, 10200);
+        rig.batch("b", 2, 5300, 10300);
+        rig.batch("b", 3, 5400, 10400);
+        assert.deepEqual(rig.results.map(r => r.t), [5100, 10200, 5300, 5400]);
+        assert.deepEqual(rig.logs.filter(l => /later/.test(l)), ["device: a result of s does not carry a later timestamp than the one before"]);
+    });
+
     test("Wait: the Edge Agent's clock", () => {
         const rig = new Rig({ s: SUM({ On: "Change", Wait: 100 }) });
         rig.sample("a", 0, 0).sample("b", 0, 0).end();

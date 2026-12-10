@@ -31,6 +31,7 @@
   },
   "type": "module",
   "dependencies": {
+    "@amrc-factoryplus/derived-metrics": "file:../lib/js-derived-metrics",
     "@amrc-factoryplus/edge-scout-schemas": "file:../lib/edge-scout-schemas",
     "@amrc-factoryplus/service-client": "file:../lib/js-service-client",
     "@amrc-factoryplus/utilities": "^1.3.4",

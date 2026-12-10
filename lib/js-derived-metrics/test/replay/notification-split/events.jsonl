@@ -1,0 +1,10 @@
+# Two related values change together at the source, and the
+# subscription delivers them in two batches 2 ms apart. Wait pairs them.
+{"t": 0, "input": "x", "value": 1}
+{"t": 0, "input": "y", "value": 1}
+{"end_batch": true}
+{"t": 1000, "input": "x", "value": 2}
+{"end_batch": true}
+{"t": 1000, "at": 1002, "input": "y", "value": 2}
+{"end_batch": true}
+{"at": 1100}

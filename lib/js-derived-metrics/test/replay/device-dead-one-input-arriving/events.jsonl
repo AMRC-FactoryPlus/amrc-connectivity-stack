@@ -1,0 +1,22 @@
+# plc is the device's required connection. While it is down the
+# device is dead and the engine is paused, and opc keeps delivering.
+{"t": 0, "input": "a", "value": 1}
+{"end_batch": true}
+{"t": 0, "at": 1, "input": "b", "value": 10}
+{"t": 0, "at": 1, "input": "door", "value": false}
+{"end_batch": true}
+{"t": 1000, "input": "b", "value": 20}
+{"t": 1000, "input": "door", "value": true}
+{"end_batch": true}
+{"at": 1500, "pause": true}
+{"t": 2000, "input": "b", "value": 30}
+{"t": 2000, "input": "door", "value": false}
+{"end_batch": true}
+{"t": 2500, "input": "door", "value": true}
+{"end_batch": true}
+{"t": 3200, "input": "b", "value": 40}
+{"end_batch": true}
+{"at": 3500, "resume": true}
+{"t": 3600, "input": "a", "value": 2}
+{"end_batch": true}
+{"at": 5000}

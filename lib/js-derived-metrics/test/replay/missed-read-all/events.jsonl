@@ -1,0 +1,21 @@
+# Two registers polled every second. b misses the poll at 2 s, then
+# stops after 3 s. One miss is waited out, a dead input is not.
+{"t": 0, "input": "a", "value": 1}
+{"t": 0, "input": "b", "value": 1}
+{"end_batch": true}
+{"t": 1000, "input": "a", "value": 2}
+{"t": 1000, "input": "b", "value": 2}
+{"end_batch": true}
+{"t": 2000, "input": "a", "value": 3}
+{"end_batch": true}
+{"t": 3000, "input": "a", "value": 4}
+{"t": 3000, "input": "b", "value": 4}
+{"end_batch": true}
+{"t": 4000, "input": "a", "value": 5}
+{"end_batch": true}
+{"t": 5000, "input": "a", "value": 6}
+{"end_batch": true}
+{"at": 5600}
+{"t": 6000, "input": "a", "value": 7}
+{"t": 6000, "input": "b", "value": 7}
+{"end_batch": true}

@@ -30,7 +30,7 @@ Run `npm test` in the package folder. The test framework differs between package
 
 | Framework | Packages |
 |---|---|
-| Node.js test runner (`node --test`) | `acs-auth`, `acs-briefcase`, `acs-cluster-manager`, `acs-cmdesc`, `acs-configdb`, `acs-directory`, `acs-files`, `acs-gateway-depot`, `acs-monitor`, `acs-placement-watcher`, `acs-service-setup`, `edge-ftp`, `edge-pathfindr`, `edge-sim`, `edge-test`, `lib/edge-scout-schemas`, `lib/js-edge-driver`, `lib/js-pg-client`, `lib/js-rx-client`, `lib/js-service-api`, `lib/js-service-client` |
+| Node.js test runner (`node --test`) | `acs-auth`, `acs-briefcase`, `acs-cluster-manager`, `acs-cmdesc`, `acs-configdb`, `acs-directory`, `acs-files`, `acs-gateway-depot`, `acs-monitor`, `acs-placement-watcher`, `acs-service-setup`, `edge-ftp`, `edge-pathfindr`, `edge-sim`, `edge-test`, `lib/edge-scout-schemas`, `lib/js-derived-metrics`, `lib/js-edge-driver`, `lib/js-pg-client`, `lib/js-rx-client`, `lib/js-service-api`, `lib/js-service-client` |
 | Vitest | `acs-admin` (the Admin and the i3X Explorer suites), `acs-data-access`, `lib/js-json-schema-ref-parser` |
 | Jest | `acs-edge`, `acs-i3x` |
 | No tests yet | `acs-edge-sync`, `acs-git`, `acs-mcp`, `acs-opcua-server-edge`, `acs-visualiser`, `edge-ads`, `edge-bacnet`, `edge-modbus`, `edge-openprotocol`, `edge-rtde`, `edge-tplink-smartplug`, `lib/js-gssapi`, `lib/js-rx-util`, `lib/js-sparkplug-app` |
@@ -45,6 +45,7 @@ Some packages need more than `npm test`:
   `acs-edge/tests/support/fakes.ts` has the fakes the Edge Agent tests share: `FakeBroker` for the driver broker, and `FakeSparkplugClient` with `fake_fplus` for the Sparkplug client a node connects through. Use these in a new test rather than writing another fake.
 - `acs-configdb`: three suites need a migrated PostgreSQL database and are skipped without one, with the message "set PGHOST etc. to a migrated ConfigDB database". The [contributor tutorial](README.md#run-the-database-tests) shows how to run them against PostgreSQL 16 in Docker.
 - `lib/js-pg-client`: the tests need a PostgreSQL server and `libpq-dev`. Install with `npm install --no-package-lock`, because the lock file pins a libpq binding that is too old to build on current Node.js. Then run `npm test` with `PGHOST`, `PGUSER`, `PGPASSWORD` and `PGDATABASE` set.
+- `lib/js-derived-metrics`: `npm test` compiles the TypeScript to `build/` and runs the tests there. The tests never wait on real time, because every test that depends on time moves a simulated clock. `npm run bench` runs the benchmark.
 - `lib/js-edge-driver`: one test runs a mosquitto broker in Docker and is skipped when Docker is not available. Set `SCOUT_MOSQUITTO=1`, as CI does, to make it fail instead of skip.
 
 ### Lint
@@ -196,7 +197,7 @@ Every workflow below runs on pull requests, and `docs.yaml` also runs once a wee
 | `acs-chart-values.yaml` | `dev`, `main`, `feature/**` | `deploy`, `acs-service-setup/lib/split-drivers.js` | `deploy/test/split-drivers-values.sh` on three Helm versions |
 | `acs-configdb-tests.yaml` | `dev`, `main`, `feature/**` | `acs-configdb`, `lib/js-pg-client`, `acs-service-setup/lib/retired-drivers.js` | ConfigDB and pg-client tests against PostgreSQL 16 |
 | `acs-directory-tests.yaml` | `dev`, `main`, `feature/**` | `acs-directory`, `lib/js-*` | Directory tests |
-| `acs-edge-tests.yaml` | `dev`, `main`, `feature/**` | `acs-edge`, `lib/js-service-client`, `lib/js-edge-driver`, `lib/edge-scout-schemas`, the split-driver code and move fixtures in `acs-service-setup` | Edge Agent Jest suites and the test rig type check |
+| `acs-edge-tests.yaml` | `dev`, `main`, `feature/**` | `acs-edge`, `lib/js-service-client`, `lib/js-edge-driver`, `lib/js-derived-metrics`, `lib/edge-scout-schemas`, the split-driver code and move fixtures in `acs-service-setup` | Edge Agent Jest suites and the test rig type check |
 | `acs-files-tests.yaml` | `dev`, `main`, `feature/**` | `acs-files`, `lib/js-service-client`, `lib/js-service-api`, `lib/js-rx-client`, `lib/js-rx-util` | File service tests |
 | `acs-i3x-tests.yaml` | `dev`, `main`, `feature/**` | `acs-i3x`, `lib/js-*` | i3X Jest suites, with the Kerberos headers and CMake for the native GSSAPI module |
 | `acs-placement-watcher-tests.yaml` | `dev`, `main`, `feature/**` | `acs-placement-watcher`, `lib/js-service-client`, `lib/js-rx-client`, `lib/js-rx-util` | Placement watcher tests |
@@ -207,6 +208,7 @@ Every workflow below runs on pull requests, and `docs.yaml` also runs once a wee
 | `edge-opcua.yaml` | `dev`, `main`, `feature/**` | `edge-opcua`, `lib/rs-edge-driver`, the `acs-edge` package files | OPC UA driver integration tests |
 | `elixir.yaml` | `dev`, `main` | `lib/ex-*`, `lib/erl-*`, `acs-ingest`, `lib/js-service-client/lib/uuids.js` | Format, compile, Credo and tests for each Elixir project |
 | `js-edge-driver-tests.yaml` | `dev`, `main`, `feature/**` | `lib/js-edge-driver`, `lib/edge-scout-schemas` | ESLint and tests, with mosquitto |
+| `js-derived-metrics-tests.yaml` | `dev`, `main`, `feature/**` | `lib/js-derived-metrics` | Derived metrics rule library tests, and its build |
 | `js-service-client-tests.yaml` | `dev`, `main`, `feature/**` | `lib/js-service-client` | Service client library tests |
 | `py-edge-driver.yaml` | `dev`, `main`, `feature/**` | `lib/py-edge-driver`, `lib/edge-scout-schemas` | Poetry and pytest, with mosquitto |
 | `rust.yaml` | `dev`, `main`, `feature/**` | `lib/rs-*`, any `Cargo.toml`, `Cargo.lock` or `*.rs` file | `cargo fmt`, `cargo clippy` and `cargo test` in every Rust project |

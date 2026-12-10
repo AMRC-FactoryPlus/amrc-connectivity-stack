@@ -17,6 +17,8 @@ import monacoEditorEsmPlugin from 'vite-plugin-monaco-editor-esm'
 // XXX I'm not sure why we're mixing __dirname and import.meta here?
 const EMPTY = path.resolve(__dirname, './emptyModule.js');
 const src = d => fileURLToPath(new URL(`./src/${d}`, import.meta.url));
+const DERIVED_METRICS = fileURLToPath(
+  new URL('../lib/js-derived-metrics/lib/index.ts', import.meta.url));
 
 /* Remove the inline script vite-plugin-monaco-editor-esm injects.
  *
@@ -136,6 +138,10 @@ export default defineConfig({
       '@amrc-factoryplus/gssapi': EMPTY,
       'path': 'path-browserify',
       'buffer': 'buffer/',
+      // The rule library is TypeScript. Its package serves Node a
+      // compiled build that only the Edge Agent image makes, so the
+      // Admin compiles the source.
+      '@amrc-factoryplus/derived-metrics': DERIVED_METRICS,
     },
     preserveSymlinks: true,
   }

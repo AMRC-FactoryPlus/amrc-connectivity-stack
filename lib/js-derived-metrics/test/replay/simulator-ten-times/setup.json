@@ -1,0 +1,32 @@
+{
+    "rules": {
+        "parts": {
+            "rule": {
+                "Kind": "Count",
+                "Inputs": {
+                    "done": {
+                        "Metric": "done"
+                    }
+                }
+            },
+            "type": "UInt32"
+        },
+        "cycle": {
+            "rule": {
+                "Kind": "Time_Between",
+                "Inputs": {
+                    "done": {
+                        "Metric": "done"
+                    }
+                }
+            },
+            "type": "Double"
+        }
+    },
+    "sources": {
+        "done": {
+            "connection": "sim",
+            "polled": false
+        }
+    }
+}

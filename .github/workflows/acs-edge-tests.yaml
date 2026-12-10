@@ -17,6 +17,9 @@ on:
       # The Edge Scout schemas and the shared merge fixtures, which
       # the agent validates against and tests with.
       - 'lib/edge-scout-schemas/**'
+      # The derived metrics rule library, which the tests compile from
+      # its source.
+      - 'lib/js-derived-metrics/**'
       # The golden-output harness (acs-edge/tests/golden) runs the
       # reference REST driver on lib/js-edge-driver and reads
       # service-setup's split driver payload format maps.

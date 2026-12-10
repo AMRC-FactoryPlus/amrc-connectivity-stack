@@ -1,0 +1,61 @@
+{
+    "rules": {
+        "sum": {
+            "rule": {
+                "Kind": "Formula",
+                "Inputs": {
+                    "a": {
+                        "Metric": "a"
+                    },
+                    "b": {
+                        "Metric": "b"
+                    }
+                },
+                "Formula": "a + b",
+                "Trigger": {
+                    "On": "Change"
+                }
+            },
+            "type": "Double"
+        },
+        "opens": {
+            "rule": {
+                "Kind": "Count",
+                "Inputs": {
+                    "door": {
+                        "Metric": "door"
+                    }
+                }
+            },
+            "type": "UInt32"
+        },
+        "mean": {
+            "rule": {
+                "Kind": "Window",
+                "Inputs": {
+                    "b": {
+                        "Metric": "b"
+                    }
+                },
+                "Function": "Mean",
+                "Period": 1000
+            },
+            "type": "Double"
+        }
+    },
+    "sources": {
+        "a": {
+            "connection": "plc",
+            "polled": true,
+            "poll_interval": 1000
+        },
+        "b": {
+            "connection": "opc",
+            "polled": false
+        },
+        "door": {
+            "connection": "opc",
+            "polled": false
+        }
+    }
+}

@@ -104,6 +104,7 @@ Reference pages hold facts to look up, without the steps for a task. [Reference]
 - [Edge management reference](reference/edge-management.md) lists the Cluster Manager API, ConfigDB applications and custom resources for edge clusters.
 - [Edge Agent driver protocol](reference/edge-driver-protocol.md) specifies the protocol between the Edge Agent and its drivers.
 - [Edge Scout reference](reference/edge-scout.md) lists the formats, names and permissions Edge Scout uses.
+- [Derived metrics rule reference](reference/derived-metrics.md) lists what a rule for a derived metric can say: its kinds, triggers, groups, formulas and limits.
 - [Change-notify API (notify v2)](reference/notify-v2.md) specifies the change-notify API.
 - [Glossary](reference/glossary.md) defines the terms used across ACS.
 

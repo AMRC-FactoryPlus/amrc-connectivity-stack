@@ -1,0 +1,50 @@
+{
+    "rules": {
+        "s": {
+            "rule": {
+                "Kind": "Scale",
+                "Inputs": {
+                    "x": {
+                        "Metric": "x"
+                    }
+                }
+            },
+            "type": "Double"
+        },
+        "mean": {
+            "rule": {
+                "Kind": "Window",
+                "Inputs": {
+                    "x": {
+                        "Metric": "x"
+                    }
+                },
+                "Function": "Mean",
+                "Period": 1000
+            },
+            "type": "Double"
+        },
+        "samples": {
+            "rule": {
+                "Kind": "Window",
+                "Inputs": {
+                    "x": {
+                        "Metric": "x"
+                    }
+                },
+                "Function": "Samples",
+                "Period": 1000
+            },
+            "type": "UInt32"
+        }
+    },
+    "sources": {
+        "x": {
+            "connection": "mqtt",
+            "polled": false
+        }
+    },
+    "options": {
+        "start": 9500
+    }
+}

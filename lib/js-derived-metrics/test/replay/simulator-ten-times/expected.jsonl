@@ -1,0 +1,4 @@
+{"metric": "parts", "at": 0, "t": 0, "value": 0, "simulated": true, "run_id": "run-1"}
+{"metric": "parts", "at": 1000, "t": 10000, "value": 1, "simulated": true, "run_id": "run-1"}
+{"metric": "cycle", "at": 5000, "t": 50000, "value": 40, "simulated": true, "run_id": "run-1"}
+{"metric": "parts", "at": 5000, "t": 50000, "value": 2, "simulated": true, "run_id": "run-1"}

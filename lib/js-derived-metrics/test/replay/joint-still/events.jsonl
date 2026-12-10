@@ -1,0 +1,11 @@
+# Three joints of a group on a subscription. Joint 3 does not move,
+# so it sends nothing, and the set is published when the wait ends.
+{"t": 0, "input": "j1", "value": 0}
+{"t": 0, "input": "j2", "value": 0}
+{"t": 0, "input": "j3", "value": 0}
+{"end_batch": true}
+{"t": 1000, "input": "j1", "value": 1}
+{"end_batch": true}
+{"t": 1003, "input": "j2", "value": 1}
+{"end_batch": true}
+{"at": 1100}

@@ -286,6 +286,24 @@ describe("the derived-metrics scenario", () => {
             DERIVED_CHECKS.map(c => [c, "pass"])));
     });
 
+    test("a state that was already true at the birth counts, though no DDATA carries it", () => {
+        /* resume calculates the state for the birth, and report by
+         * exception sends nothing more while the inputs stay above
+         * zero. */
+        const born = msg("DBIRTH", 0, NAMES.map(n => ({
+            name: n, alias: alias(n),
+            ...(n == "Derived_State" ? { value: true } : { value: null, isNull: true }),
+            type: n == "Derived_State" ? "Boolean" : "Double",
+            ...(n.startsWith("Derived_") ? { properties: marked } : {}),
+        })));
+        const o = observe_derived([msg("NBIRTH", 0, []), born,
+            data(1_000, [["Speed", 3], ["Load", 1], ["Derived_Scaled", 6], ["Derived_Direct_Scaled", 6]]),
+            ...fine().slice(3)], dev);
+        expect(o.values.Derived_State).toBe(1);
+        expect(o.states).toBe(1);
+        expect(outcomes(consumers(o))).toMatchObject({ values: "pass", state: "pass" });
+    });
+
     test.each<[string, () => Captured[], (o: DerivedObservation) => DerivedObservation,
         { [c: string]: string }]>([
         ["never born", () => fine().filter(m => m.kind != "DBIRTH"), o => o,

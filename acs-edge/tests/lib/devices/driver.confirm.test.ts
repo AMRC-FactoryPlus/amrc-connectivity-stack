@@ -21,6 +21,7 @@ import { DriverBroker } from "../../../lib/driverBroker";
 import {
     Metrics, serialisationType, sparkplugDataType as T, sparkplugMetric,
 } from "../../../lib/helpers/typeHandler";
+import { FakeBroker } from "../../support/fakes";
 
 const ID = "drv";
 
@@ -33,29 +34,6 @@ function metric (type: T, value: any, address = "a", name = `m-${address}`): spa
             path:       { type: T.string, value: "" },
         },
     } as sparkplugMetric;
-}
-
-class FakeBroker {
-    sent: any[] = [];
-    listener?: (m: any) => void;
-
-    constructor (public confirms: boolean) {}
-
-    on (ev: string, l: (m: any) => void) { this.listener = l; }
-    off () {}
-    publish (p: any) { this.sent.push(p); }
-    confirms_writes (id: string) { return this.confirms && id == ID; }
-
-    deliver (msg: string, data: string | undefined, payload: string) {
-        this.listener!({ id: ID, msg, data, payload: Buffer.from(payload) });
-    }
-    of (msg: string) { return this.sent.filter(p => p.msg == msg); }
-    /* The typed writes sent, as parsed JSON with the address. */
-    writes () {
-        return this.of("write").map(w => ({
-            addr: w.data, ...JSON.parse(w.payload.toString()),
-        }));
-    }
 }
 
 function sleep (ms: number) {
@@ -79,7 +57,7 @@ describe("DriverConnection confirmed writes", () => {
     const conns: DriverConnection[] = [];
     let broker: FakeBroker;
 
-    beforeEach(() => { broker = new FakeBroker(true); });
+    beforeEach(() => { broker = new FakeBroker({ id: ID, confirms: true }); });
     afterEach(async () => {
         delete process.env.DRIVER_WRITE_TIMEOUT;
         for (const c of conns.splice(0)) {
@@ -94,8 +72,8 @@ describe("DriverConnection confirmed writes", () => {
         conn.open();
         await conn.startSubscription({ addresses } as any, "JSON" as any, "",
             3_600_000, "dev", () => {});
-        broker.deliver("status", undefined, "READY");
-        broker.deliver("status", undefined, "UP");
+        broker.send("status", undefined, "READY");
+        broker.send("status", undefined, "UP");
         return conn;
     }
 
@@ -123,7 +101,7 @@ describe("DriverConnection confirmed writes", () => {
         expect(w.id).toMatch(/^\w+$/);
         expect(calls).toEqual([]);
 
-        broker.deliver("result", w.id, "");
+        broker.send("result", w.id, "");
         expect(calls).toEqual([{ err: undefined, written: [m] }]);
     });
 
@@ -132,7 +110,7 @@ describe("DriverConnection confirmed writes", () => {
         const calls = write(conn, [metric(T.int16, 1, "a")]);
         const [w] = broker.writes();
 
-        broker.deliver("result", w.id, "RO\nBadNotWritable");
+        broker.send("result", w.id, "RO\nBadNotWritable");
         expect(calls).toHaveLength(1);
         expect(calls[0].written).toEqual([]);
         expect(calls[0].err?.message).toBe(
@@ -152,7 +130,7 @@ describe("DriverConnection confirmed writes", () => {
         expect(calls[0].err?.message).toMatch(/didn't answer within 30 ms/);
 
         /* A late answer changes nothing, and is logged. */
-        const [, logged] = await quietly(() => broker.deliver("result", w.id, ""));
+        const [, logged] = await quietly(() => broker.send("result", w.id, ""));
         expect(calls).toHaveLength(1);
         expect(logged).toMatch(new RegExp(`answer to unknown write ${w.id} ignored`));
     });
@@ -173,14 +151,14 @@ describe("DriverConnection confirmed writes", () => {
         /* Answers in another order from the writes. Each value is
          * reported when its own answer arrives, so the last one
          * written by the driver is the one reported last. */
-        broker.deliver("result", ids[2], "");
-        broker.deliver("result", ids[1], "ERR\ndevice busy");
-        broker.deliver("result", ids[0], "");
+        broker.send("result", ids[2], "");
+        broker.send("result", ids[1], "ERR\ndevice busy");
+        broker.send("result", ids[0], "");
         expect(calls.map(c => c.written)).toEqual([[a2], [], [a1]]);
 
         /* Only an empty answer means written. */
         const odd = write(conn, [metric(T.int16, 4, "a")]);
-        broker.deliver("result", broker.writes()[3].id, " \n");
+        broker.send("result", broker.writes()[3].id, " \n");
         expect(odd[0].written).toEqual([]);
         expect(odd[0].err?.message).toMatch(/refused it: no reason given/);
         expect(calls[1].err?.message).toMatch(/m-b to b failed: the driver refused it: ERR device busy/);
@@ -200,7 +178,7 @@ describe("DriverConnection confirmed writes", () => {
         ]);
         expect(broker.writes().map(w => w.value)).toEqual([1]);
 
-        broker.deliver("result", broker.writes()[0].id, "");
+        broker.send("result", broker.writes()[0].id, "");
         expect(calls[2]).toEqual({ err: undefined, written: [good] });
     });
 
@@ -228,15 +206,15 @@ describe("DriverConnection confirmed writes", () => {
  * the same bytes. */
 describe("DriverConnection writes to a driver that can't confirm", () => {
     it.each([
-        ["a broker that says so", new FakeBroker(false)],
-        ["a broker from before confirmations", Object.assign(new FakeBroker(false),
+        ["a broker that says so", new FakeBroker({ id: ID, confirms: false })],
+        ["a broker from before confirmations", Object.assign(new FakeBroker({ id: ID, confirms: false }),
             { confirms_writes: undefined })],
     ])("behaves as before with %s", async (_, broker) => {
         const conn = new DriverConnection("Driver", {}, ID, broker as any);
         conn.open();
         await conn.startSubscription({ addresses: ["a", "b"] } as any, "JSON" as any, "",
             3_600_000, "dev", () => {});
-        broker.deliver("status", undefined, "READY");
+        broker.send("status", undefined, "READY");
 
         const args: any[][] = [];
         conn.writeMetrics(new Metrics([metric(T.int16, -2, "a"), metric(T.uInt8, 7, "b")]),
@@ -262,7 +240,7 @@ describe("DriverConnection writes to a driver that can't confirm", () => {
 /* The device reports what the connection says was written. */
 describe("Device with confirmed writes", () => {
     function rig (confirms: boolean) {
-        const broker = new FakeBroker(confirms);
+        const broker = new FakeBroker({ id: ID, confirms });
         const conn = new DriverConnection("Driver", {}, ID, broker as any);
         const ddata: Array<{ name: string, value: any, timestamp: any }[]> = [];
         const sp: any = {
@@ -284,8 +262,8 @@ describe("Device with confirmed writes", () => {
 
     async function connect ({ broker, conn, device }: ReturnType<typeof rig>) {
         conn.open();
-        broker.deliver("status", undefined, "READY");
-        broker.deliver("status", undefined, "UP");
+        broker.send("status", undefined, "READY");
+        broker.send("status", undefined, "UP");
         device._deviceConnected();
         /* Let DBIRTH resolve and the ready timer subscribe. */
         await sleep(150);
@@ -310,7 +288,7 @@ describe("Device with confirmed writes", () => {
 
             await sleep(20);
             const before = Date.now();
-            r.broker.deliver("result", r.broker.writes()[0].id, "");
+            r.broker.send("result", r.broker.writes()[0].id, "");
             const after = Date.now();
 
             expect(r.ddata).toHaveLength(1);
@@ -332,7 +310,7 @@ describe("Device with confirmed writes", () => {
             r.device._handleDCmd(dcmd(5));
             r.device._handleDCmd(dcmd(6));
             const [, logged] = await quietly(async () => {
-                r.broker.deliver("result", r.broker.writes()[0].id, "CMD\nBadTypeMismatch");
+                r.broker.send("result", r.broker.writes()[0].id, "CMD\nBadTypeMismatch");
                 await sleep(60);
             });
             expect(r.ddata).toEqual([]);

@@ -18,6 +18,7 @@ import { Device } from "../../lib/device";
 import { DriverConnection } from "../../lib/devices/driver";
 import { DriverBroker } from "../../lib/driverBroker";
 import { Translator } from "../../lib/translator";
+import { FakeBroker } from "../support/fakes";
 
 const BARE = [null, 0, false, "", 5, "text"];
 const bare_name = (v: any) => JSON.stringify(v);
@@ -111,16 +112,6 @@ describe("plain JSON with a bare payload", () => {
 describe("a bare payload from a split driver", () => {
     const ID = "drv";
 
-    class FakeBroker {
-        listener?: (m: any) => void;
-        on (_ev: string, l: (m: any) => void) { this.listener = l; }
-        off () { this.listener = undefined; }
-        publish () {}
-        send (msg: string, data: string | undefined, payload: string) {
-            this.listener?.({ id: ID, msg, data, payload: Buffer.from(payload) });
-        }
-    }
-
     function metric (name: string, address: string, path = "") {
         return { name, type: "Double", value: null, properties: {
             method:  { type: "String", value: "GET" },
@@ -131,7 +122,7 @@ describe("a bare payload from a split driver", () => {
 
     async function setup (format: string) {
         jest.useRealTimers();
-        const broker = new FakeBroker();
+        const broker = new FakeBroker({ id: ID });
         const ddata: { device: string, name: string, value: any }[] = [];
         const tr = new Translator({} as any, 100, {} as any);
         tr.sparkplugNode = {

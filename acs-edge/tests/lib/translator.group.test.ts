@@ -8,18 +8,9 @@
 import { DriverConnection } from "../../lib/devices/driver";
 import { DriverBroker } from "../../lib/driverBroker";
 import { Translator } from "../../lib/translator";
+import { FakeBroker } from "../support/fakes";
 
 const ID = "drv";
-
-class FakeBroker {
-    listener?: (m: any) => void;
-    on (_ev: string, l: (m: any) => void) { this.listener = l; }
-    off () { this.listener = undefined; }
-    publish () {}
-    send (msg: string, data: string | undefined, payload: string) {
-        this.listener?.({ id: ID, msg, data, payload: Buffer.from(payload) });
-    }
-}
 
 function metric (name: string, address: string) {
     return {
@@ -58,7 +49,7 @@ afterAll(() => jest.restoreAllMocks());
 /* A Translator running `devices` on one driver connection, UP, with
  * every address in the driver's map. */
 async function setup (devices: any[]) {
-    const broker = new FakeBroker();
+    const broker = new FakeBroker({ id: ID });
     const ddata: { device: string, metrics: { name: string, value: any }[] }[] = [];
     const tr = new Translator({} as any, 100, {} as any);
     tr.sparkplugNode = {

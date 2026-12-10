@@ -137,6 +137,10 @@ class Member {
     /* The last value published. A derived metric starts as a null in
      * the birth. */
     last: ResultValue | null = null;
+    /* The timestamp of the last result published as data, and whether
+     * one that did not move forward has been logged. */
+    last_ts = -1n;
+    went_back = false;
     logged = new Set<string>();
     out: Out = { value: null, reason: "" };
     /* The state of a stateful kind. */
@@ -1330,6 +1334,13 @@ export class Engine {
             }
         }
         m.last = v;
+        /* Inputs stamped by two clocks can give results that do not
+         * move forward in time (section 7.5). Logged once a metric. */
+        if (ts <= m.last_ts && !m.went_back) {
+            m.went_back = true;
+            this.log(`${this.name}: a result of ${m.metric} does not carry a later timestamp than the one before`);
+        }
+        if (ts > m.last_ts) m.last_ts = ts;
         out.push(this.result(m, v, ts, o.reason, u));
     }
 

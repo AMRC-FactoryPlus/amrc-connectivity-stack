@@ -110,6 +110,21 @@ The MTConnect, S7, EtherNet/IP and Websocket connection types are retired and ha
 
 The Edge Agent and its driver sidecars take their image tag from the edge Helm charts. Every image of one ACS release shares that tag, so an edge cluster runs the drivers of whichever release its charts come from. An edge cluster whose charts were not updated after a central upgrade keeps running the older Edge Agent and drivers. [Edge clusters](edge-clusters.md#how-the-central-cluster-controls-an-edge-cluster) explains how the charts reach the edge.
 
+## Derived metrics
+
+A metric in an origin map can take its value from a rule instead of an address. The rule calculates the metric from other metrics of the same device, such as a part count from a cycle-complete bit, a machine state from several signals or a speed in another unit. A rule can also read a value that is not a metric of the device, which is called a direct read. The Edge Agent runs the rules, so a derived metric is published, recorded and read like any other metric, and no consumer needs to change.
+
+In the Edge Agent configuration a derived metric is a tag with a `derived` key that holds the rule, and with no address, path or value, because the metric reads nothing itself. The Admin writes the tag from the `Derived` rule in the origin map, as it writes a read metric from its `Address`.
+
+- The Edge Agent works out each rule's results as the device's readings arrive. A result leaves in the same data message as the readings that caused it.
+- A derived metric is in the device birth with two extra properties, `derived` (true) and `derivedRev`, which changes whenever the rule or the source of one of its inputs changes. A direct read is never published.
+- A result is null, published once, when an input is missing, its last reading failed, or its connection is down. The Edge Agent writes one line to its log saying which input and why.
+- A command to write to a derived metric is refused.
+- Rule state such as counts and window values survives a configuration reload, and starts again when the Edge Agent's pod restarts.
+- An Edge Agent that runs rules publishes the node metric `Derived_Metrics`, the version of its rule engine. The origin map editor warns when you save a rule for a node whose Edge Agent does not publish it, because that Edge Agent ignores the rule.
+
+The [derived metrics rule reference](../reference/derived-metrics.md) lists what a rule can say and how to make one in the origin map editor.
+
 ## Optional driver features
 
 Some drivers do more than read and write values.

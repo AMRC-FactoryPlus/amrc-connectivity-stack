@@ -8,9 +8,12 @@ gives the reasons behind each point, and the rule library in
 [`lib/js-derived-metrics`](../../lib/js-derived-metrics/README.md)
 implements it.
 
-The rule library is built and tested. The Edge Agent does not run
-rules yet, and the Admin UI does not offer a form for them yet, so a
-rule written today has no effect.
+The Edge Agent runs rules from this release, and the origin map editor
+in the Admin UI has a form for them (see
+[The origin map editor](#the-origin-map-editor)). An older Edge Agent
+ignores a rule, and the editor warns when you save one for it.
+[Edge Agent and drivers](../concepts/edge-agent-and-drivers.md#derived-metrics)
+describes how the Edge Agent publishes derived metrics.
 
 ## Where a rule goes
 
@@ -281,3 +284,120 @@ problem stops the device from being saved, and a warning does not.
 | A direct read on a connection the device does not have | A `Stale_After` with no input on a polled connection |
 | Members of a group that disagree, or a group with more than one input and no trigger | A formula input the formula does not use, or a rule whose inputs are all static |
 | More than 500 derived metrics on the device | A `Scale` with a fraction into an integer type and no `Round` |
+
+## The origin map editor
+
+The metric panel of the origin map editor on a device's page fills a
+metric in one of three ways, chosen with the buttons above its fields:
+**Address** reads it through a connection, **Static** gives it a fixed
+value, and **Derived** gives it a rule. A driver's own form never
+offers Static or Derived, so the buttons sit above that form as well.
+A derived metric has a calculator mark in the schema tree.
+
+### Making a derived metric
+
+1. Select the metric in the schema tree and choose **Derived**. The
+   metric starts with a `Scale` rule of one input, and its address,
+   path, static value and connection are cleared, which the save writes
+   as null. Choosing Address or Static again removes the rule the same
+   way.
+2. Choose the **Kind**. A change of kind removes the keys the new kind
+   does not take.
+3. Fill in the inputs. Each input has a name and a source. A **Metric**
+   source is another metric of the device that is read or static. An
+   **Address** source is a direct read, which has a connection field
+   when the device has more than one connection, then the address
+   fields of that connection's driver, then its type.
+4. Fill in the kind's own fields. A `Scale` rule has a list of
+   conversions, such as rad to ° or °C to °F, that fill in the scale
+   and the offset and set the metric's unit when the unit vocabulary
+   has it. **Publish unchanged** gives a scale of 1, which is how a
+   value that needs no conversion joins a group. A `Count`,
+   `Time_Between`, `Time_In_State` or `Window` rule can copy the
+   formula and inputs of another derived metric into its `Of`, and the
+   copy is not linked to that metric.
+5. Save. **JSON** shows the rule as it is stored, for editing by hand.
+
+### The trigger
+
+The trigger fields appear once a rule has more than one input that
+can change, with the group, `Stale_After` and, for a full set, `Within`
+under **Advanced**.
+
+| Choice in the editor | Trigger |
+|---|---|
+| When any input updates | `{ "On": "Change" }` |
+| When these inputs update | `{ "On": "Change", "From": [names] }`, with a `Wait` when one is given |
+| When any input updates, then wait | `{ "On": "Change", "Wait": ms }` |
+| When a full set has arrived | `{ "On": "All" }`, with `Stale_After` |
+| Every N ms | `{ "On": "Interval", "Every": ms }` |
+
+When a rule gets its second input that can change and has no trigger,
+the editor chooses one from the sources of its inputs. A connection's
+driver says whether it is polled, and the connection holds its poll
+interval.
+
+| The rule's inputs | Chosen |
+|---|---|
+| All polled at one interval, on one connection or several | When a full set has arrived, with `Stale_After` at three times that interval |
+| Polled at different intervals | Every N ms, with N the slowest of those intervals |
+| Anything else | When any input updates, then wait, at 20 ms |
+
+A time below the least the rule allows is raised to it, so a 20 ms
+poll gives a `Stale_After` of 100 ms.
+
+### The checks
+
+Every edit is checked with the rest of the device by the same library
+the Edge Agent uses. A problem is shown in red beside the field it
+concerns and a warning in amber. Every save of the device checks all
+its rules again, including a save after a CSV import or a bulk mapping
+from a scan, because an edit elsewhere can break a rule. A save with a
+problem is refused for that device only, and the problem is shown on
+the derived metric. Another device of the same node still saves, even
+when one is stored with a faulty rule.
+
+The editor asks first before it removes a metric that a rule takes,
+changes its type, makes it derived or moves it to another connection,
+and before Edge Scout's **Use**, a drag from the Addresses panel or a
+bulk mapping replaces a rule with an address. Deleting an object names
+the rules that take a metric inside it.
+
+The metric panel warns when the node's Edge Agent has been born
+without the `Derived_Metrics` node metric, because that Edge Agent
+does not run rules. The device page lists each derived metric whose
+rule is missing from the stored Edge Agent config, as happens when the
+device was last saved from an Admin UI from before derived metrics.
+Saving the device again writes the rules.
+
+### The test panel
+
+**Test** under the form runs the rule on samples typed into a table:
+a time in milliseconds from the start, an input and a value. Values are
+read by the input's type, so `1` is a number for a Double input and
+`true` is a Boolean for a Boolean input. Samples at the same time are
+one batch. The panel runs the rule in the library's engine on a
+simulated clock, ten seconds past the last sample, and lists each
+result with its timestamp and, for a null, its reason. The results are
+the ones the Edge Agent would publish for those samples.
+
+### Picking a direct read from a scan
+
+When a scan of a direct read's connection is loaded, the read has a
+**Pick from scan** button. It opens the Addresses panel on that
+connection, and the item chosen fills the read's address, path, type
+and connection.
+
+### Connections
+
+**Move metrics**, a connection's **Remove** on the device page and the
+check before a connection is deleted count each direct read as a
+metric of its connection. Move metrics also moves the direct reads,
+and writes each rule it changed back whole.
+
+### CSV files
+
+The CSV export has a `Derived` column with each rule as stored, and an
+import puts it back unchanged and checks it on save. An empty cell
+removes the rule. A direct read names its connection by UUID inside
+the rule, so a file with one loads only on the node it came from.

@@ -41,7 +41,11 @@ All times that cross the library's boundary are nanoseconds as a `bigint`. The e
 | `engine.pause()`, `engine.resume()` | The device dies and is born. `resume` returns the results for the birth |
 | `engine.snapshot()`, `engine.restore(state)` | Values and state across a config reload |
 | `engine.stop()` | Cancels every timer |
+| `engine.stateful(metric)`, `engine.birth_value(metric)` | Whether a metric's rule keeps history, and the value its birth carries: the last value published, or null when an input is missing, invalid or stale |
+| `engine.input_status(input)` | `ok`, `missing` or `invalid` for an input the engine knows |
 | `replay(rules, events, options)` | Runs JSON lines in the format of section 14 of the design against `SimClock` and returns every result |
+
+`npm run replay -- <setup.json> <events.jsonl> [--expected <expected.jsonl>]` runs a sequence offline and prints each result as a JSON line. With `--expected` it compares the results with the file, prints each difference and exits 1 if there is one.
 
 The engine's `debug` lines are in the replay format, so a log taken from a device can be replayed as it is. The named replay cases are in `test/replay/`, one directory each, with the rules and sources in `setup.json`, the events in `events.jsonl` and the expected results in `expected.jsonl`. The expected results were worked out from the design, not copied from the engine.
 

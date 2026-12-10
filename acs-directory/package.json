@@ -17,7 +17,7 @@
   "scripts": {
     "mqtt": "node bin/directory-mqtt",
     "webapi": "node bin/directory-webapi",
-    "test": "node --test test/"
+    "test": "node --test 'test/*.test.js'"
   },
   "dependencies": {
     "@amrc-factoryplus/rx-client": "file:../lib/js-rx-client",

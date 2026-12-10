@@ -250,7 +250,7 @@ export function compile_rule (rule: unknown, context: RuleContext): CompileResul
     const fail = (): CompileResult => ({ ok: false, problems: c.problems, warnings: c.warnings });
 
     const parsed = parse_rule(rule);
-    if (!parsed.ok) {
+    if (parsed.ok === false) {
         c.problems.push(parsed.problem);
         return fail();
     }
@@ -754,7 +754,7 @@ function compile_formula_kind (
     }
     const { slots, types } = slots_and_types(inputs);
     const f = compile_formula(text, types, slots);
-    if (!f.ok) {
+    if (f.ok === false) {
         for (const p of f.problems) c.problem(key, p);
         return;
     }

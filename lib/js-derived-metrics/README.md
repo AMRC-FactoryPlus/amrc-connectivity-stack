@@ -8,11 +8,11 @@ The library is TypeScript and uses nothing specific to Node. It has three consum
 
 | Consumer | How it loads the library |
 |---|---|
-| The Edge Agent's Jest tests | `acs-edge/jest.config.ts` maps the package to `lib/index.ts`, and ts-jest compiles it with the agent's sources |
+| The Edge Agent's Jest tests | `acs-edge/jest.config.ts` maps the package to `lib/index.ts` at run time, and `acs-edge/tsconfig.test.json` does the same for type checks, so ts-jest compiles the source with the agent's and never a stale installed copy |
 | The Edge Agent image | `acs-edge/Dockerfile` runs `npm run build`, which writes the ES module build to `dist`, before the agent installs its dependencies |
 | The Admin UI | `acs-admin/vite.config.js` and `acs-admin/vitest.config.js` alias the package to `lib/index.ts` |
 
-The source must compile under the Edge Agent's TypeScript 4.9 with `lib` set to ES2020, so it uses no later library functions such as `replaceAll` or `Object.hasOwn`.
+The Edge Agent's tests type-check the source with their own settings, which are TypeScript 4.9, `lib` set to ES2020 and `strict` off. The source must compile there as well as under its own strict settings, so it uses no later library functions such as `replaceAll` or `Object.hasOwn`, and it narrows a result by `ok === false` rather than `!ok`, which needs strict null checks.
 
 Run the tests and the benchmark with Node 22 or later:
 

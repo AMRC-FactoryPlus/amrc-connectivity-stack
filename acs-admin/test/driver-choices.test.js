@@ -13,7 +13,9 @@
 import { describe, it, expect } from 'vitest'
 import fs from 'node:fs'
 
-import { UNNAMED_DRIVER, driverByUuid, driverChoices, driverLabel } from '../src/utils/driverChoices.js'
+import {
+  UNNAMED_DRIVER, driverByUuid, driverChoices, driverLabel, takesPollInterval,
+} from '../src/utils/driverChoices.js'
 
 const BUILTIN_REST = { uuid: 'rest-builtin', name: 'REST', definition: { hidden: true } }
 const SPLIT_REST = { uuid: 'rest-split', name: 'REST', definition: { image: { repository: 'edge-rest' } } }
@@ -100,5 +102,26 @@ describe('the connection dialog', () => {
   it('never finds a driver by its name', () => {
     expect(source).not.toMatch(/d\.name\s*===?/)
     expect(source).not.toMatch(/selectedDriverName/)
+  })
+})
+
+/* OPC UA is not polled but samples at the poll interval, so its
+ * connections keep the interval when the dialog saves them. */
+describe('the poll interval', () => {
+  it('is taken by a polled driver and by one that asks for it', () => {
+    expect(takesPollInterval({ polled: true })).toBe(true)
+    expect(takesPollInterval({ polled: false, pollInterval: true })).toBe(true)
+  })
+
+  it('is not taken by a push driver, or with no driver chosen', () => {
+    expect(takesPollInterval({ polled: false })).toBe(false)
+    expect(takesPollInterval(undefined)).toBe(false)
+  })
+
+  it('is shown, checked and saved by the dialog by the same rule', () => {
+    const source = fs.readFileSync(new URL(
+      '../src/components/EdgeManager/Connections/NewConnectionDialog.vue', import.meta.url), 'utf8')
+    expect(source).not.toMatch(/definition\?\.polled/)
+    expect(source.match(/usesPollInterval/g).length).toBeGreaterThanOrEqual(5)
   })
 })

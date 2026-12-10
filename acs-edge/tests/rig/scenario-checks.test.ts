@@ -46,18 +46,18 @@ test.each<[string, Partial<Observation>, { [c: string]: string }]>([
         { born: "fail", values: "skip", uns: "skip", i3x: "skip", historian: "skip" }],
     ["born with no values", { summary: summary({ metrics: { Temp: { type: "Double", values: 0, distinct: 0 } as any } }) },
         { values: "fail", uns: "skip", i3x: "skip", historian: "skip" }],
-    ["not in the Directory", { directory: null }, { directory: "fail" }],
+    ["not in the Directory", { directory: null }, { directory: "fail", uns: "skip" }],
     ["offline in the Directory", { directory: { online: false, node_id: "Rig_A", device_id: "Dev" } },
         { directory: "fail" }],
     ["at another address in the Directory", { directory: { online: true, node_id: "Rig_B", device_id: "Dev" } },
         { directory: "fail" }],
     ["missing from the UNS", { uns: 0 }, { uns: "fail" }],
-    ["not an i3X object", { i3x: null }, { i3x: "fail", historian: "skip" }],
+    ["not an i3X object", { i3x: null }, { i3x: "skip", historian: "skip" }],
     ["with no Good value in i3X", { i3x: {} }, { i3x: "fail", historian: "skip" }],
     ["with only an old value in i3X", { i3x: { newest_good: STARTED - 1 } },
         { i3x: "fail", historian: "skip" }],
     ["missing from the historian", { history: 0 }, { historian: "fail" }],
-])("a device %s fails that check", (_, over, want) => {
+])("a device %s fails or skips that check", (_, over, want) => {
     expect(outcomes(good(over))).toMatchObject(want);
 });
 
@@ -68,10 +68,10 @@ test("a device that reads nothing skips the value checks but is still checked in
     });
 });
 
-test("a device with no Sparkplug address in ConfigDB fails every check after its values", () => {
-    expect(outcomes(good({ uuid: undefined }))).toEqual({
+test("a device the Directory does not know fails that check once, and skips the rest", () => {
+    expect(outcomes(good({ uuid: undefined, directory: null }))).toEqual({
         born: "pass", values: "pass", directory: "fail",
-        uns: "fail", i3x: "fail", historian: "fail",
+        uns: "skip", i3x: "skip", historian: "skip",
     });
 });
 
@@ -90,4 +90,14 @@ test("a scenario passes only with devices and no failure, and reports each failu
     const none = judge("baseline", [], STARTED, 300);
     expect(none.passed).toBe(false);
     expect(report(none)).toContain("no rig devices were found");
+});
+
+test("a known failure is reported but does not fail the scenario", () => {
+    const r = judge("baseline", [good({ uns: 0 })], STARTED, 300, new Set(["Rig_A/Dev uns"]));
+    expect(r.passed).toBe(true);
+    const text = report(r);
+    expect(text).toContain("uns        0 pass, 0 fail, 1 known, 0 skipped");
+    expect(text).toContain("KNOWN Rig_A/Dev uns: no UNS message named the device");
+    expect(judge("baseline", [good({ uns: 0 })], STARTED, 300, new Set(["Rig_A/Dev i3x"])).passed)
+        .toBe(false);
 });

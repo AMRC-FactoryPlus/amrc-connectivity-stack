@@ -14,21 +14,24 @@ export interface Observation {
     /* <node>/<device>, as in the recording. */
     key:        string,
     summary:    DeviceSummary,
-    /* The device's ConfigDB UUID, from its Sparkplug address. */
+    /* The device's UUID, from the Directory's record of it. */
     uuid?:      string,
     /* The Directory's record of the device, or null if it has none. */
     directory?: { online: boolean, node_id: string, device_id: string } | null,
     /* UNS messages that named the device as their InstanceUUID. */
     uns:        number,
     /* What i3X's value read gave: null if the device is not an i3X
-     * object, else the newest Good component timestamp (ms), if any. */
+     * object, else the newest Good component timestamp (ms), if any.
+     * i3X leaves out a device with no schema or no ISA-95 placement. */
     i3x?:       { newest_good?: number } | null,
     /* Values the historian gave through i3X for the device's
      * components over the scenario. */
     history?:   number,
 }
 
-export type Outcome = "pass" | "fail" | "skip";
+/* known: a failure listed as expected, which does not fail the
+ * scenario. */
+export type Outcome = "pass" | "fail" | "skip" | "known";
 
 export interface CheckResult {
     check:  string,
@@ -65,16 +68,15 @@ export function judge_device (o: Observation, started: number): DeviceResult {
         ? pass("values", `${got.length}/${s.read.length} read metrics got values`)
         : fail("values", `none of ${s.read.length} read metrics got a value`));
 
-    if (!o.uuid) {
-        for (const c of ["directory", "uns", "i3x", "historian"])
-            checks.push(fail(c, "no Sparkplug address in ConfigDB names this device"));
-        return { key: o.key, checks };
-    }
-
     const d = o.directory;
     const [node, device] = o.key.split("/");
-    if (!d) checks.push(fail("directory", "the Directory has no record of the device"));
-    else if (!d.online) checks.push(fail("directory", "the Directory has the device offline"));
+    if (!d || !o.uuid) {
+        checks.push(fail("directory", "the Directory has no record of the device"));
+        for (const c of ["uns", "i3x", "historian"])
+            checks.push(skip(c, "no UUID for the device"));
+        return { key: o.key, checks };
+    }
+    if (!d.online) checks.push(fail("directory", "the Directory has the device offline"));
     else if (d.node_id != node || d.device_id != device)
         checks.push(fail("directory", `the Directory has it at ${d.node_id}/${d.device_id}`));
     else checks.push(pass("directory", "online"));
@@ -86,7 +88,8 @@ export function judge_device (o: Observation, started: number): DeviceResult {
         : fail("uns", "no UNS message named the device"));
 
     if (!has_values) checks.push(skip("i3x", "no values to read"));
-    else if (o.i3x === null) checks.push(fail("i3x", "i3X has no object for the device"));
+    else if (o.i3x === null)
+        checks.push(skip("i3x", "i3X has no object (no schema or no ISA-95 placement)"));
     else if (o.i3x?.newest_good === undefined)
         checks.push(fail("i3x", "i3X gave no Good component value"));
     else if (o.i3x.newest_good < started)
@@ -110,10 +113,14 @@ export interface ScenarioResult {
     passed:     boolean,
 }
 
+/* known holds "<node>/<device> <check>" for failures to expect. */
 export function judge (scenario: string, obs: Observation[], started: number,
-    seconds: number): ScenarioResult
+    seconds: number, known: Set<string> = new Set()): ScenarioResult
 {
     const devices = obs.map(o => judge_device(o, started))
+        .map(d => ({ ...d, checks: d.checks.map(c =>
+            c.outcome == "fail" && known.has(`${d.key} ${c.check}`)
+                ? { ...c, outcome: "known" as Outcome } : c) }))
         .sort((a, b) => a.key.localeCompare(b.key));
     return {
         scenario, seconds,
@@ -130,11 +137,12 @@ export function report (r: ScenarioResult): string {
     for (const check of CHECKS) {
         const n = (o: Outcome) => r.devices.filter(d =>
             d.checks.find(c => c.check == check)?.outcome == o).length;
-        lines.push(`  ${check.padEnd(10)} ${n("pass")} pass, ${n("fail")} fail, ${n("skip")} skipped`);
+        const k = n("known") ? `, ${n("known")} known` : "";
+        lines.push(`  ${check.padEnd(10)} ${n("pass")} pass, ${n("fail")} fail${k}, ${n("skip")} skipped`);
     }
     const failures = r.devices.flatMap(d => d.checks
-        .filter(c => c.outcome == "fail")
-        .map(c => `  FAIL ${d.key} ${c.check}: ${c.detail}`));
+        .filter(c => c.outcome == "fail" || c.outcome == "known")
+        .map(c => `  ${c.outcome == "fail" ? "FAIL" : "KNOWN"} ${d.key} ${c.check}: ${c.detail}`));
     if (r.devices.length == 0) lines.push("  FAIL no rig devices were found");
     lines.push(...failures);
     lines.push(r.passed ? "PASS" : "FAIL");

@@ -91,7 +91,11 @@ function parse_args (argv: string[]) {
     return { pos, args };
 }
 
-export async function record (rig: Rig, args: Args): Promise<Summary> {
+/* Record the rig for --seconds. With until, stop as soon as until says
+ * the recording so far is enough, so --seconds is only the limit. */
+export async function record (rig: Rig, args: Args,
+    until?: (s: Summary) => boolean): Promise<Summary>
+{
     const seconds = Number(args.seconds ?? 300);
     const { client, fplus } = await connect(args);
     const by_node = new Map<string, Captured[]>();
@@ -119,7 +123,11 @@ export async function record (rig: Rig, args: Args): Promise<Summary> {
         const n = [...by_node.values()].reduce((s, l) => s + l.length, 0);
         console.log("%d s: %d messages", Math.round((Date.now() - started) / 1000), n);
     }, 60_000);
-    await new Promise(r => setTimeout(r, seconds * 1000));
+    const limit = started + seconds * 1000;
+    while (Date.now() < limit) {
+        await new Promise(r => setTimeout(r, until ? 1000 : limit - Date.now()));
+        if (until?.(summarise(rig, "so far", started, Date.now(), by_node))) break;
+    }
     clearInterval(tick);
     const ended = Date.now();
     await client.endAsync();

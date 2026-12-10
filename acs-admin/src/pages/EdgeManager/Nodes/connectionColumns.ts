@@ -25,7 +25,31 @@ export const connectionColumns: ColumnDef<Connection>[] = [
         filterFn: (row, id, value) => {
             return value.includes(row.getValue(id))
         },
-    }
+    },
+    {
+        // The connection's driver, from connectionRows.
+        id: 'driver',
+        accessorFn: (row: any) => row._driver ?? '',
+        header: ({column}) => h(DataTableColumnHeader, {
+            column,
+            title: 'Driver'
+        }),
+        cell: ({row}) => {
+            return h('div', {class: 'max-w-[300px] truncate text-gray-500'}, row.getValue('driver'))
+        },
+    },
+    {
+        // How many devices list the connection, from connectionRows.
+        id: 'devices',
+        accessorFn: (row: any) => row._devices ?? 0,
+        header: ({column}) => h(DataTableColumnHeader, {
+            column,
+            title: 'Devices'
+        }),
+        cell: ({row}) => {
+            return h('div', {class: 'tabular-nums'}, String(row.getValue('devices')))
+        },
+    },
     // {
     //     accessorKey: 'schema',
     //     accessorFn: (row) => row.configuration.schema.name,

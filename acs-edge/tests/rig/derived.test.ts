@@ -9,7 +9,7 @@ import path from "path";
 
 import { validate_device } from "@amrc-factoryplus/derived-metrics";
 
-import { App, device_uuid, node_uuid } from "./acs";
+import { App, conn_uuid, device_uuid, node_uuid } from "./acs";
 import {
     add_derived_tags, config_tags, DEGREES, derived_plan, derived_rules,
     numeric_reads, origin_map_entries, rule_devices,
@@ -184,5 +184,47 @@ describe("load --derived", () => {
         const config = await cdb.get_config(App.EdgeAgentConfig, nuuid);
         expect(config.connections).toEqual([{ connType: "Driver" }]);
         expect(rule_devices(config)).toEqual([{ device: d.device, metrics: d.metrics }]);
+    });
+    it("leaves a form 2 config as it is, apart from the rules", async () => {
+        const rig = example_rig();
+        const fplus = await cluster();
+        const cdb = fplus.ConfigDB;
+        await load(rig, { dry: false }, fplus);
+        const [d] = derived_plan(rig);
+        const nuuid = node_uuid(rig, d.connection.node);
+        /* A form 2 config has no deviceConnections at all. */
+        const old = await cdb.get_config(App.EdgeAgentConfig, nuuid);
+        const form2 = {
+            version: 2, sparkplug: old.sparkplug,
+            connections: [{ uuid: "c-1", connType: "Driver" }],
+            devices: old.deviceConnections.flatMap((c: any) => c.devices),
+        };
+        await cdb.put_config(App.EdgeAgentConfig, nuuid, form2);
+        await load(rig, { dry: false, derived: true }, fplus);
+        const config = await cdb.get_config(App.EdgeAgentConfig, nuuid);
+        expect(config.deviceConnections).toBeUndefined();
+        expect(config.connections).toEqual(form2.connections);
+        expect(rule_devices(config)).toEqual([{ device: d.device, metrics: d.metrics }]);
+    });
+
+    it("adds the rules to the origin map of a device whose connection has moved", async () => {
+        const rig = example_rig();
+        const fplus = await cluster();
+        const cdb = fplus.ConfigDB;
+        await load(rig, { dry: false }, fplus);
+        const [d] = derived_plan(rig);
+        const cuuid = conn_uuid(rig, d.connection);
+        const cconf = await cdb.get_config(App.ConnectionConfiguration, cuuid);
+        await cdb.put_config(App.ConnectionConfiguration, cuuid,
+            { ...cconf, driver: "d0000000-0000-4000-8000-00000000000d" });
+        const duuid = device_uuid(rig, d.connection, d.device);
+        const before = await cdb.get_config(App.DeviceInformation, duuid);
+        await load(rig, { dry: false, derived: true }, fplus);
+        const info = await cdb.get_config(App.DeviceInformation, duuid);
+        expect(Object.keys(info.originMap).filter(k => k.startsWith("Derived_")))
+            .toEqual(d.metrics.map(m => m.name));
+        expect(info.connection).toBe(before.connection);
+        expect((await cdb.get_config(App.ConnectionConfiguration, cuuid)).driver)
+            .toBe("d0000000-0000-4000-8000-00000000000d");
     });
 });

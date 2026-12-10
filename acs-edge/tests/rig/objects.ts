@@ -80,6 +80,20 @@ export async function load (rig: Rig, opts: LoadOpts, client?: any) {
                 console.log("Connection %s has moved to driver %s; leaving it alone",
                     c.name, cconf.driver);
                 skipped++;
+                /* Its devices still get their rules, added to the origin
+                 * map they have now, so the editor shows them. */
+                for (const dev of device_ids(c)) {
+                    const rules = plan.get(`${c.id}/${dev}`);
+                    if (!rules) continue;
+                    const duuid = device_uuid(rig, c, dev);
+                    const info = await cdb.get_config(App.DeviceInformation, duuid);
+                    if (!info) continue;
+                    await w.do(`add ${rules.metrics.length} derived metrics to the origin map of ${dev}`,
+                        () => cdb.put_config(App.DeviceInformation, duuid, {
+                            ...info,
+                            originMap: { ...info.originMap, ...origin_map_entries(rules.metrics) },
+                        }));
+                }
                 continue;
             }
 
@@ -137,8 +151,15 @@ export async function load (rig: Rig, opts: LoadOpts, client?: any) {
             }
         }
 
+        /* A config in form 2, or with split driver connections, has
+         * been upgraded, and writing the rig's built-in form over it
+         * would undo the upgrade. */
         const current = await cdb.get_config(App.EdgeAgentConfig, nuuid);
-        if (current?.deviceConnections?.some((e: any) => e.connType == "Driver")) {
+        if (current?.version >= 2) {
+            console.log("%s has a form %d config; leaving its config alone", node.name, current.version);
+            skipped++;
+        }
+        else if (current?.deviceConnections?.some((e: any) => e.connType == "Driver")) {
             console.log("%s already has split driver connections; leaving its config alone", node.name);
             skipped++;
         }

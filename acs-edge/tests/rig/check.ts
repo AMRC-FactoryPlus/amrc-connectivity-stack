@@ -44,7 +44,7 @@ import {
 const KINDS = ["NBIRTH", "NDEATH", "DBIRTH", "DDEATH", "DDATA", "NDATA"];
 
 /* Topic -> who sent it. spBv1.0/<group>/<type>/<node>[/<device>] */
-function parse_topic (topic: string) {
+export function parse_topic (topic: string) {
     const [ns, group, type, node, device] = topic.split("/");
     if (ns != "spBv1.0" || !KINDS.includes(type)) return;
     return { group, type: type as Kind, node, device };
@@ -61,7 +61,7 @@ async function connect (args: Args): Promise<{ client: mqtt.MqttClient, fplus?: 
 }
 
 /* Ask each rig node to rebirth, as the Manager's button does. */
-async function rebirth (fplus: any, rig: Rig) {
+export async function rebirth (fplus: any, rig: Rig) {
     const addrs: Map<string, any> = await fplus.ConfigDB.get_all_configs(
         (UUIDs as any).App.SparkplugAddress);
     const want = new Set(rig.nodes.map(n => n.name));

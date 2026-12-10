@@ -3,6 +3,32 @@
   -->
 
 <template>
+  <div>
+  <!-- The connection the metric reads through. It sits above the
+     - address fields, and a driver's own interface below cannot set it.
+     - With one connection there is nothing to choose, so it is hidden
+     - unless the metric names a connection the device does not have. -->
+  <div v-if="showConnectionField" class="mb-3">
+    <Control label="Connection">
+      <Select :model-value="connectionMissing ? null : metricConnection" @update:model-value="onConnectionChange">
+        <SelectTrigger :class="connectionMissing || !metricConnection ? 'bg-red-200' : ''">
+          <SelectValue placeholder="Choose a connection"/>
+        </SelectTrigger>
+        <SelectContent>
+          <SelectGroup>
+            <SelectItem v-for="c in connections" :key="c.uuid" :value="c.uuid">
+              {{ c.name }}<span v-if="c.driverName" class="text-gray-500"> ({{ c.driverName }})</span>
+            </SelectItem>
+            <SelectItem :value="ADD_CONNECTION">Add connection</SelectItem>
+          </SelectGroup>
+        </SelectContent>
+      </Select>
+    </Control>
+    <div v-if="connectionMissing"
+        class="mt-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
+      This metric reads through a connection the device does not have.
+    </div>
+  </div>
   <!-- A driver may supply its own interface for the per-metric fields. It
      - replaces this region only; the rest of the origin map editor is
      - untouched. We fall back to the standard fields whenever the driver
@@ -153,6 +179,7 @@
     </div>
   </div>
   </div>
+  </div>
 </template>
 
 <script>
@@ -172,6 +199,15 @@ import { useConnectionStore } from '@/store/useConnectionStore'
 import { useDriverStore }     from '@/store/useDriverStore'
 import DriverCustomUI from './DriverCustomUI.vue'
 import { ui_document, ui_version, apply_proposal } from '@/lib/driver-ui/contract.js'
+import { toast } from 'vue-sonner'
+
+/* The connection list's entry that opens Add connection. */
+const ADD_CONNECTION = '__add__'
+
+/* Whether a metric reads through a connection: it has an address or a
+ * path. */
+const reads = m => !!(m && ((typeof m.Address === 'string' && m.Address !== '')
+  || (typeof m.Path === 'string' && m.Path !== '')))
 
 export default {
   name: 'SparkplugMetric',
@@ -220,8 +256,15 @@ export default {
       required: true,
       type: Object,
     },
-    connection: {
-      required: false,
+    /* The device's connections, first connection first, each
+     * `{ uuid, name, driverName }`. */
+    connections: {
+      type: Array,
+      default: () => [],
+    },
+    /* The connection a new metric starts on: the one last used on this
+     * device. */
+    defaultConnection: {
       type: String,
       default: null,
     },
@@ -232,10 +275,15 @@ export default {
     },
   },
 
-  emits: ['input', 'remove-metric', 'pick-from-scan'],
+  emits: ['input', 'remove-metric', 'pick-from-scan', 'add-connection', 'connection-chosen'],
 
   data () {
     return {
+      ADD_CONNECTION,
+      /* The connection chosen for a metric that has no address yet. A
+       * connection alone does not keep a metric, so the form holds the
+       * choice until an address is entered. */
+      chosenConnection: null,
       isStatic: false,
       localModel: {},
       activeTab: 'principals',
@@ -263,9 +311,31 @@ export default {
       }))
     },
 
-    // Connection-specific computed properties
+    firstConnection () {
+      return this.connections[0]?.uuid ?? null
+    },
+
+    /* The connection this metric reads through: its own, or the one
+     * chosen for it while it has no address, or the first. */
+    metricConnection () {
+      const own = this.localModel?.Connection
+      if (typeof own === 'string' && own !== '') return own
+      if (reads(this.localModel)) return this.firstConnection
+      return this.chosenConnection ?? this.firstConnection
+    },
+
+    connectionMissing () {
+      return !!this.metricConnection && !this.connections.some(c => c.uuid === this.metricConnection)
+    },
+
+    showConnectionField () {
+      return !this.isStatic && (this.connections.length !== 1 || this.connectionMissing)
+    },
+
+    /* The driver fields below come from the metric's connection. */
     connectionInfo() {
-      return this.conn.data.find(c => c.uuid === this.connection) || null
+      if (this.connectionMissing) return null
+      return this.conn.data.find(c => c.uuid === this.metricConnection) || null
     },
 
     driverInfo() {
@@ -380,12 +450,22 @@ export default {
          * on one metric deserves a fresh attempt on the next. */
         this.useStandardFields = false
         this.uiUnavailable = false
+        this.chosenConnection = reads(val.model) ? null
+          : (this.connections.some(c => c.uuid === this.defaultConnection) ? this.defaultConnection : null)
       },
       immediate: true,
     },
 
     localModel: {
       handler (val) {
+        /* An address entered on a metric with a chosen connection takes
+         * that connection with it. The first connection is no key. */
+        if (reads(val) && !val.Connection && this.chosenConnection
+            && this.chosenConnection !== this.firstConnection) {
+          val.Connection = this.chosenConnection
+          return
+        }
+
         let newObject = Object.assign({}, val)
 
         // Remove null or empty string properties
@@ -438,6 +518,45 @@ export default {
     restore_driver_ui () {
       this.useStandardFields = false
       this.uiUnavailable = false
+    },
+
+    /* The connection field changed. Address and path were written for
+     * the old connection's driver, so they are cleared, after a
+     * confirmation if there are any. */
+    onConnectionChange (uuid) {
+      if (uuid === ADD_CONNECTION) {
+        this.$emit('add-connection')
+        return
+      }
+      if (!uuid || uuid === this.metricConnection) return
+      const hasAddress = !!(this.localModel.Address || this.localModel.Path)
+      if (!hasAddress) {
+        this.setConnection(uuid)
+        return
+      }
+      toast.warning('Change connection?', {
+        description: 'The address and path were written for the other connection\'s driver, so they are cleared.',
+        duration: 8000,
+        closeButton: true,
+        pauseOnHover: true,
+        action: {
+          label: 'Change',
+          onClick: () => this.setConnection(uuid),
+        },
+      })
+    },
+
+    setConnection (uuid) {
+      this.isToggling = true
+      this.chosenConnection = uuid
+      if (this.localModel.Address || this.localModel.Path) {
+        this.localModel.Address = ''
+        this.localModel.Path = this.hidePathField ? null : ''
+      }
+      if (uuid === this.firstConnection) delete this.localModel.Connection
+      else this.localModel.Connection = uuid
+      this.$emit('connection-chosen', uuid)
+      setTimeout(() => { this.isToggling = false }, 100)
     },
 
     toggleMode () {

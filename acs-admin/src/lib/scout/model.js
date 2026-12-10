@@ -325,17 +325,30 @@ export function is_metric_node (node) {
 }
 
 /**
+ * The connection a metric reads through: its own `Connection`, or the
+ * device's first connection.
+ */
+export const metric_connection_of = (metric, first) =>
+  typeof metric?.Connection === 'string' && metric.Connection !== '' ? metric.Connection : first ?? null
+
+/**
  * Every metric in an origin map that reads from an address.
  *
  * @param {object} model The origin map.
+ * @param {object} [opts]
+ * @param {string|null} [opts.connection] Only the metrics that read
+ *   through this connection. Left out, every metric.
+ * @param {string|null} [opts.first] The device's first connection, which
+ *   a metric with no `Connection` reads through.
  * @returns {{path: string[], metric: object}[]}
  */
-export function collect_metrics (model) {
+export function collect_metrics (model, { connection = null, first = null } = {}) {
   const out = []
   const walk = (node, path) => {
     if (!is_obj(node)) return
     if (is_metric_node(node)) {
-      if (typeof node.Address === 'string' && node.Address !== '' && !('Value' in node))
+      if (typeof node.Address === 'string' && node.Address !== '' && !('Value' in node)
+          && (!connection || metric_connection_of(node, first) === connection))
         out.push({ path, metric: node })
       return
     }
@@ -400,14 +413,17 @@ export function metric_status (metric, index, meta, form) {
 }
 
 /**
- * The "Mapped but missing" list for one device.
+ * The "Mapped but missing" list for one device. With `opts.connection`
+ * only the metrics that read through that connection are tested, since
+ * the scan is of that connection.
  *
+ * @param {object} [opts] As for collect_metrics.
  * @returns {{missing: object[], not_seen: object[], conflicts: object[]}}
  */
-export function mapped_but_missing (model, index, meta, form) {
+export function mapped_but_missing (model, index, meta, form, opts = {}) {
   const out = { missing: [], not_seen: [], conflicts: [] }
   if (!index) return out
-  for (const entry of collect_metrics(model)) {
+  for (const entry of collect_metrics(model, opts)) {
     const st = metric_status(entry.metric, index, meta, form)
     if (!st) continue
     if (st.status === 'missing') out.missing.push(entry)
@@ -420,16 +436,19 @@ export function mapped_but_missing (model, index, meta, form) {
 /**
  * Which devices on the connection use each address.
  *
- * @param {{name: string, model: object}[]} devices Every device on the
- *   connection, with its origin map.
+ * @param {{name: string, model: object, first?: string}[]} devices
+ *   Every device on the node, with its origin map and first connection.
  * @param {string} form The address form.
  * @param {object} index The snapshot index, for the normaliser.
+ * @param {object} [opts]
+ * @param {string|null} [opts.connection] Count only the metrics that read
+ *   through this connection, the one the scan is of.
  * @returns {Map<string, {device: string, path: string[]}[]>} By item key.
  */
-export function usage (devices, form, index) {
+export function usage (devices, form, index, { connection = null } = {}) {
   const out = new Map()
   for (const dev of devices ?? []) {
-    for (const { path, metric } of collect_metrics(dev.model)) {
+    for (const { path, metric } of collect_metrics(dev.model, { connection, first: dev.first ?? null })) {
       const key = metric_key(metric, form, index)
       if (!key) continue
       if (!out.has(key)) out.set(key, [])
@@ -688,15 +707,22 @@ export function existing_objects (model, path) {
  *
  * @param {{item: object, path: string[], metric: object|null,
  *   allowed_types: string[], default_type?: string|null}[]} choices
+ * @param {object} [opts]
+ * @param {function} [opts.resolve_unit]
+ * @param {string|null} [opts.connection] The connection the scan is of,
+ *   written onto each metric. Left out, no metric's connection changes.
+ * @param {string|null} [opts.first] The device's first connection, which
+ *   a metric holds as no `Connection`.
  * @returns {{tagPath: string, fields: object}[]}
  */
-export function bulk_rows (choices, { resolve_unit } = {}) {
+export function bulk_rows (choices, { resolve_unit, connection = null, first = null } = {}) {
   return choices.map(({ item, path, metric, allowed_types, default_type = null }) => {
     const values = proposal_for_item(item, metric ?? {}, { allowed_types, default_type, resolve_unit })
     const fields = {}
     for (const [k, v] of Object.entries(values))
       fields[k] = v == null ? '' : String(v)
     if (is_obj(metric) && 'Value' in metric) fields.Value = ''
+    if (connection) fields.Connection = connection === first ? '' : connection
     return { tagPath: path.join('/'), fields }
   })
 }

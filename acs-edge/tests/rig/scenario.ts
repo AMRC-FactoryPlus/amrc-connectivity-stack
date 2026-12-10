@@ -6,6 +6,9 @@
  *   scenario list
  *   scenario run <name> --rig <rig.json> [--timeout <s>] [--out <file.json>]
  *       [--known <file>]
+ *   scenario run two-connections --rig <rig.json> --device <node>/<device>
+ *       [--control <url>] [--outage <s>] [--timeout <s>] [--out <file.json>]
+ *       [--known <file>]
  *
  * A scenario asks the rig to rebirth and records its Sparkplug output,
  * as `check record --rebirth` does, and listens to the UNS at the same
@@ -29,21 +32,44 @@
  *
  * It connects as a service client (DIRECTORY_URL, SERVICE_USERNAME,
  * SERVICE_PASSWORD). It only reads, except for the rebirth request.
+ *
+ * `two-connections` checks one device that reads through two rig OPC
+ * UA connections (docs/design/2026-12-01-multiple-connections-
+ * design.md, section 8). Give the device its second connection in the
+ * Admin first: add the second rig OPC UA connection on the same node
+ * to it, and map at least one metric through it. The scenario stops
+ * each connection's mock in turn through the mocks' control API
+ * (run-mocks.ts, --control, port-forwarded from the rig's namespace),
+ * waits up to --outage seconds (60) with it stopped, then starts it
+ * again. For each outage it checks that the device stayed alive, that
+ * the stopped connection's metrics were published as null and its
+ * alert went true, that the other connection kept delivering, and
+ * that after the restart the metrics got values and the alert went
+ * false. This scenario stops and starts mocks, so it changes the rig
+ * while it runs, and leaves every mock running at the end.
  */
 
 import fs from "fs";
 
 import { ServiceClient, UUIDs } from "@amrc-factoryplus/service-client";
 
-import { record } from "./check.js";
-import { read_rig, Rig } from "./rig.js";
-import { judge, Observation, report } from "./scenario-checks.js";
+import type { Captured } from "../golden/capture.js";
+import { conn_uuid, node_uuid } from "./acs.js";
+import { parse_topic, rebirth, record } from "./check.js";
+import { CONTROL_PORT, read_rig, Rig, RigConnection } from "./rig.js";
+import {
+    judge, judge_outages, observe_outage, Observation, OutageObservation,
+    OutageStage, report, ScenarioResult,
+} from "./scenario-checks.js";
 
 /* What the rig does while a scenario records. Each scenario after
  * `baseline` changes something on the rig and says what it expects. */
 const SCENARIOS: { [name: string]: { about: string } } = {
     baseline: {
         about: "The rig as it is: every device publishes, and the Directory, the UNS, i3X and the historian show it.",
+    },
+    "two-connections": {
+        about: "One device on two OPC UA mocks, each stopped in turn: the device stays alive, the stopped connection's metrics go null and its alert is raised, and both clear when it returns.",
     },
 };
 
@@ -140,9 +166,10 @@ async function until (check: () => Promise<boolean>, limit: number) {
 /* Each stage of a scenario stops as soon as every device has passed it,
  * so a healthy rig finishes in seconds. --timeout bounds the whole run,
  * and only a device that fails waits that long. */
-export async function run (name: string, rig: Rig, args: Args) {
+export async function run (name: string, rig: Rig, args: Args): Promise<ScenarioResult> {
     const scenario = SCENARIOS[name];
     if (!scenario) throw new Error(`No scenario called ${name}`);
+    if (name == "two-connections") return run_two_connections(rig, args);
     const timeout = Number(args.timeout ?? 180) * 1000;
     if (!process.env.DIRECTORY_URL)
         throw new Error("Set DIRECTORY_URL, SERVICE_USERNAME and SERVICE_PASSWORD");
@@ -191,6 +218,115 @@ export async function run (name: string, rig: Rig, args: Args) {
     return result();
 }
 
+/* Ask the mocks' control API to stop or start one mock. */
+async function mock (control: string, id: string, action: "stop" | "start") {
+    const res = await fetch(`${control}/mocks/${encodeURIComponent(id)}/${action}`,
+        { method: "POST" });
+    if (!res.ok)
+        throw new Error(`The mock control API answered ${res.status} to ${action} ${id}`);
+    console.log("Mock %s: %s", id, action == "stop" ? "stopped" : "started");
+}
+
+/* Record every Sparkplug message of one rig node. */
+async function listen_node (fplus: any, node: string) {
+    const messages: Captured[] = [];
+    const client = await fplus.MQTT.mqtt_client({});
+    client.on("message", (topic: string, payload: Buffer) => {
+        const t = parse_topic(topic);
+        if (!t || t.node != node) return;
+        messages.push({ kind: t.type, device: t.device, at: Date.now(), bytes: payload });
+    });
+    await new Promise<void>((resolve, reject) => {
+        if (client.connected) return resolve();
+        client.once("connect", () => resolve());
+        client.once("error", reject);
+    });
+    await client.subscribeAsync([`spBv1.0/+/+/${node}`, `spBv1.0/+/+/${node}/+`]);
+    return { messages, stop: () => client.endAsync() };
+}
+
+/* The two-connections scenario: see the header. */
+async function run_two_connections (rig: Rig, args: Args): Promise<ScenarioResult> {
+    if (!args.device?.includes("/"))
+        throw new Error("two-connections needs --device <node>/<device>");
+    if (!process.env.DIRECTORY_URL)
+        throw new Error("Set DIRECTORY_URL, SERVICE_USERNAME and SERVICE_PASSWORD");
+    const [node, device] = args.device.split("/");
+    const control = args.control ?? `http://localhost:${CONTROL_PORT}`;
+    const outage = Number(args.outage ?? 60) * 1000;
+    const timeout = Number(args.timeout ?? 180) * 1000;
+    const known = new Set(args.known
+        ? fs.readFileSync(args.known, "utf8").split("\n").map(l => l.trim())
+            .filter(l => l && !l.startsWith("#"))
+        : []);
+    const fplus = new ServiceClient({ env: process.env });
+
+    /* The device's connections, from its node's Edge Agent config. */
+    const config = await fplus.ConfigDB.get_config((UUIDs as any).App.EdgeAgentConfig,
+        node_uuid(rig, node));
+    const entries: any[] = config?.connections ?? config?.deviceConnections ?? [];
+    const dev = (config?.devices ?? []).find((d: any) => d.deviceId == device);
+    if (!dev) throw new Error(`${args.device} is not a form 2 device in its Edge Agent config`);
+    const listed: string[] = [dev.connection, ...(dev.connections ?? [])];
+    const conns = listed.map(uuid => {
+        const c = rig.connections.find(c => c.node == node && conn_uuid(rig, c) == uuid);
+        const entry = entries.find(e => e.uuid == uuid);
+        return c && entry ? { c, uuid, driver_id: entry.driverId ?? entry.name } : undefined;
+    }).filter((x): x is { c: RigConnection, uuid: string, driver_id: string } => !!x);
+    if (conns.length != 2 || conns.some(x => x.c.protocol != "OPC UA"))
+        throw new Error(`${args.device} must read through two rig OPC UA connections; `
+            + `it lists ${listed.length}, ${conns.length} of them rig connections`);
+
+    console.log("Scenario two-connections: %s on %s", args.device,
+        conns.map(x => x.c.id).join(" and "));
+    const rec = await listen_node(fplus, node);
+    const started = Date.now();
+    const stages: OutageStage[] = [];
+    const watch = (stage: Partial<OutageStage>, from: number, to: number) =>
+        observe_outage(rec.messages, { key: args.device, ...stage,
+            stopped: from, restarted: to, ended: Date.now() } as OutageStage);
+
+    try {
+        await rebirth(fplus, rig);
+        await until(async () => rec.messages.some(m =>
+            m.kind == "DBIRTH" && m.device == device), Date.now() + timeout);
+
+        for (const { c, uuid, driver_id } of conns) {
+            const stage = { connection: c.id, uuid, driver_id };
+            /* Taken before the request: the agent can publish the nulls
+             * and the alert before the mock's answer arrives. */
+            const stopped = Date.now();
+            await mock(control, c.id, "stop");
+            /* Down until its metrics are null, its alert is raised and
+             * the other connection has delivered a value. A metric only
+             * goes out when it changes, so the other connection's next
+             * value can come some seconds after the alert. */
+            await until(async () => {
+                const o = watch(stage, stopped, Date.now());
+                return o.nulled == o.stopped_metrics && o.alert.includes(true) && o.others > 0;
+            }, stopped + outage);
+            const restarted = Date.now();
+            await mock(control, c.id, "start");
+            /* Back until its metrics have values and the alert is clear. */
+            await until(async () => {
+                const o = watch(stage, stopped, restarted);
+                return o.recovered > 0 && o.alert.lastIndexOf(false) > o.alert.indexOf(true);
+            }, restarted + outage);
+            stages.push({ key: args.device, ...stage, stopped, restarted, ended: Date.now() });
+        }
+    }
+    finally {
+        /* Leave every mock running, whatever failed. */
+        for (const { c } of conns)
+            await mock(control, c.id, "start").catch(() => {});
+        await rec.stop();
+    }
+
+    const outages: OutageObservation[] = stages.map(s => observe_outage(rec.messages, s));
+    return judge_outages("two-connections", outages, started,
+        Math.round((Date.now() - started) / 1000), known);
+}
+
 async function main () {
     const { pos, args } = parse_args(process.argv.slice(2));
     const [cmd, name] = pos;
@@ -202,7 +338,9 @@ async function main () {
     if (cmd != "run" || !name || !args.rig) {
         console.error("Usage: scenario list\n"
             + "       scenario run <name> --rig <rig.json> [--timeout s] [--out file.json]"
-            + " [--known file]");
+            + " [--known file]\n"
+            + "       scenario run two-connections --rig <rig.json> --device <node>/<device>"
+            + " [--control url] [--outage s]");
         process.exit(2);
     }
     const result = await run(name, read_rig(args.rig), args);

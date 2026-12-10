@@ -103,8 +103,8 @@
           </Select>
         </div>
 
-        <!-- Poll Interval (in milliseconds) - only for polled drivers -->
-        <div v-if="selectedDriver?.definition?.polled === true" class="flex flex-col gap-1">
+        <!-- Poll Interval (in milliseconds) - only for drivers that use one -->
+        <div v-if="usesPollInterval" class="flex flex-col gap-1">
           <label class="text-sm font-medium" for="pollInt">Poll Interval (ms) <span class="text-red-500">*</span></label>
           <Input
             type="number"
@@ -219,10 +219,13 @@ import { useConnectionStore } from '@store/useConnectionStore.js'
 import { useNodeStore } from '@store/useNodeStore.js'
 import { useDeviceStore } from '@store/useDeviceStore.js'
 import { updateEdgeAgentConfig } from '@utils/edgeAgentConfigUpdater.js'
+import { saveErrorText } from '@/lib/edge-agent-save.js'
+import { storeReady } from '@store/useStoreReady.js'
+import { connectionUsers, connectionUsersText } from '@/lib/device-connections.js'
 import { hostPortClash } from '@utils/hostPorts.js'
 import { useAccessStore } from '@store/useAccessStore.js'
 import { can_delete_connection, can_edit_connection, can_new_connection } from '@/lib/access/perms-edge.js'
-import { driverByUuid, driverChoices, driverLabel } from '@utils/driverChoices.js'
+import { driverByUuid, driverChoices, driverLabel, takesPollInterval } from '@utils/driverChoices.js'
 import { connection_name_hint, connection_name_problem } from '@/lib/edge-names.js'
 
 /* The format a new connection starts with. Most drivers send JSON, and
@@ -321,6 +324,10 @@ export default {
   },
 
   computed: {
+    usesPollInterval () {
+      return takesPollInterval(this.selectedDriver?.definition)
+    },
+
     /* An existing connection opens for viewing even without the
      * permissions to save or delete it. */
     can () {
@@ -404,7 +411,7 @@ export default {
       pollInt: {
         requiredWhenPolled: helpers.withMessage(
           'Poll interval is required for polled drivers',
-          (value) => !this.selectedDriver?.definition?.polled || value !== null
+          (value) => !this.usesPollInterval || value !== null
         ),
         numeric: helpers.withMessage(
           'Must be a number',
@@ -690,7 +697,7 @@ export default {
               deployment: {
                 hostPaths: this.cleanHostPaths.length ? this.cleanHostPaths : null,
               },
-              ...(this.selectedDriver?.definition?.polled === true ? { pollInt: parseInt(this.pollInt) } : {}), // Add poll interval only for polled drivers
+              ...(this.usesPollInterval ? { pollInt: parseInt(this.pollInt) } : {}), // Add poll interval only for drivers that use one
               source: {
                 payloadFormat: payloadFormat,
               },
@@ -732,7 +739,7 @@ export default {
             deployment: this.cleanHostPaths.length ? { hostPaths: this.cleanHostPaths } : {},
             driver: this.selectedDriver.uuid,
             edgeAgent: this.node.uuid,
-            ...(this.selectedDriver?.definition?.polled === true ? { pollInt: parseInt(this.pollInt) } : {}), // Add poll interval only for polled drivers
+            ...(this.usesPollInterval ? { pollInt: parseInt(this.pollInt) } : {}), // Add poll interval only for drivers that use one
             source: {
               payloadFormat: payloadFormat,
             },
@@ -759,7 +766,9 @@ export default {
         this.handleOpen(false)
         this.resetForm()
       } catch (err) {
-        toast.error(this.existingConnection ? 'Unable to update connection' : 'Unable to create new connection')
+        toast.error(this.existingConnection ? 'Unable to update connection' : 'Unable to create new connection', {
+          description: saveErrorText(err),
+        })
         console.error(err)
       } finally {
         this.isSubmitting = false
@@ -788,6 +797,21 @@ export default {
     async deleteConnection() {
       if (this.isDeleting) return
 
+      /* A connection a device lists is not deleted: the devices would
+       * keep metrics that read through nothing (design section 9.6). */
+      if (this.d.start) {
+        this.d.start()
+        await storeReady(this.d)
+      }
+      const users = connectionUsers(this.existingConnection.uuid, this.d.data)
+      if (users.length) {
+        toast.error('This connection is in use', {
+          description: connectionUsersText(users),
+          pauseOnHover: true,
+        })
+        return
+      }
+
       toast.warning('Delete connection?', {
         description: 'Are you sure you want to delete this connection? This action cannot be undone.',
         duration: 5000,
@@ -803,21 +827,6 @@ export default {
               await this.s.client.ConfigDB.delete_object(
                 this.existingConnection.uuid
               )
-
-              // Set all devices that use this connection UUID to have a
-              // connection value of null (use the deviceStore)
-              this.d.data.forEach(device => {
-                if (device.deviceInformation.connection === this.existingConnection.uuid) {
-                  this.s.client.ConfigDB.patch_config(
-                    UUIDs.App.DeviceInformation,
-                    device.uuid,
-                    'merge',
-                    {
-                      connection: null,
-                    }
-                  )
-                }
-              })
 
 
               toast.success('Success!', {

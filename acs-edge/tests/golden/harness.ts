@@ -19,7 +19,7 @@ import { compare, Comparison, DEFAULT_TIME_ALLOWANCE_MS, report } from "./compar
 import { sleep } from "./devices/device.js";
 import { make_device } from "./devices/index.js";
 import type { DriverSpec, RunningDriver } from "./driver.js";
-import { to_split, without_unread_paths } from "./migrate.js";
+import { to_form_2, to_split, with_unknown_keys, without_unread_paths } from "./migrate.js";
 
 /* The poll or publish interval a run uses in real time, unless
  * GOLDEN_INTERVAL_MS says otherwise. Fixture time is sped up so that
@@ -56,6 +56,13 @@ export interface RunOpts {
     speed?:     number,
     /* Give up after this long. */
     timeout_ms?: number,
+    /* The Edge Agent config form to give the agent. Form 2 unless
+     * set, converted with the shared conversion service-setup runs, so
+     * every comparison with a recorded run shows a converted config
+     * publishes what form 1 did. */
+    form?:      1 | 2,
+    /* Add keys the agent does not know at every level of the config. */
+    unknown_keys?: boolean,
 }
 
 /* A DCMD setting one metric of one device. */
@@ -170,7 +177,11 @@ export async function run_agent (fixture: Fixture, opts: RunOpts = {}): Promise<
                 fs.writeFileSync(path.join(secrets, name), value);
             process.env.SECRETS_PATH = secrets;
         }
-        const config = { deviceConnections: [entry] };
+        let config: any = { deviceConnections: [entry] };
+        if ((opts.form ?? 2) == 2)
+            config = to_form_2(config);
+        if (opts.unknown_keys)
+            config = with_unknown_keys(config);
 
         /* Port 0: the broker takes whatever port is free, and the
          * driver is told the port it got. */

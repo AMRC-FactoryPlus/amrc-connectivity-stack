@@ -7,6 +7,8 @@
  * hands it here, so the checks run without a cluster in the tests.
  */
 
+import { decode } from "../golden/capture.js";
+import type { Captured, Metric } from "../golden/capture.js";
 import type { DeviceSummary } from "./summary.js";
 
 /* What the cluster showed for one rig device during a scenario. */
@@ -134,11 +136,16 @@ export function judge (scenario: string, obs: Observation[], started: number,
 /* The report: a count per check, then each failure. */
 export function report (r: ScenarioResult): string {
     const lines = [`Scenario ${r.scenario}: ${r.devices.length} devices, ${r.seconds} s from ${r.started}`];
-    for (const check of CHECKS) {
+    /* The checks the devices had, in order: CHECKS, or OUTAGE_CHECKS
+     * for the two-connections scenario. */
+    const names: readonly string[] = r.devices.length
+        ? [...new Set(r.devices.flatMap(d => d.checks.map(c => c.check)))] : CHECKS;
+    const width = Math.max(10, ...names.map(n => n.length));
+    for (const check of names) {
         const n = (o: Outcome) => r.devices.filter(d =>
             d.checks.find(c => c.check == check)?.outcome == o).length;
         const k = n("known") ? `, ${n("known")} known` : "";
-        lines.push(`  ${check.padEnd(10)} ${n("pass")} pass, ${n("fail")} fail${k}, ${n("skip")} skipped`);
+        lines.push(`  ${check.padEnd(width)} ${n("pass")} pass, ${n("fail")} fail${k}, ${n("skip")} skipped`);
     }
     const failures = r.devices.flatMap(d => d.checks
         .filter(c => c.outcome == "fail" || c.outcome == "known")
@@ -147,4 +154,158 @@ export function report (r: ScenarioResult): string {
     lines.push(...failures);
     lines.push(r.passed ? "PASS" : "FAIL");
     return lines.join("\n");
+}
+
+/* The two-connections scenario: one device that reads through two
+ * connections, each connection's mock stopped in turn and started
+ * again. See section 8 of
+ * docs/design/2026-12-01-multiple-connections-design.md. */
+
+/* What one connection's outage looked like on the device, from the
+ * recording of that stage. */
+export interface OutageObservation {
+    /* <node>/<device>. */
+    key:        string,
+    /* The connection stopped: its rig id. */
+    connection: string,
+    /* DDEATH and DBIRTH of the device from the stop until the end of
+     * the stage. */
+    deaths:     number,
+    births:     number,
+    /* The device's metrics that read through the stopped connection,
+     * and how many of them were published as null while it was down. */
+    stopped_metrics: number,
+    nulled:     number,
+    /* Values of the connection's alert Active metric during the stage,
+     * in order. */
+    alert:      boolean[],
+    /* Values the device's other connection delivered while this one
+     * was down. */
+    others:     number,
+    /* Values the stopped connection's metrics got after it started
+     * again. */
+    recovered:  number,
+}
+
+/* The checks of one outage, in order. */
+export const OUTAGE_CHECKS = [
+    "stays alive", "nulls", "alert raised", "others deliver", "recovers", "alert cleared",
+] as const;
+
+/* Judge one connection's outage. */
+export function judge_outage (o: OutageObservation): DeviceResult {
+    const checks: CheckResult[] = [];
+    const key = `${o.key} (${o.connection} stopped)`;
+
+    checks.push(o.deaths == 0 && o.births == 0
+        ? pass("stays alive", "no DDEATH and no DBIRTH")
+        : fail("stays alive", `${o.deaths} DDEATH and ${o.births} DBIRTH`));
+
+    if (o.stopped_metrics == 0)
+        checks.push(fail("nulls", "the device reads nothing through the connection"));
+    else checks.push(o.nulled == o.stopped_metrics
+        ? pass("nulls", `${o.nulled} metrics published as null`)
+        : fail("nulls", `${o.nulled} of ${o.stopped_metrics} metrics published as null`));
+
+    const raised = o.alert.indexOf(true);
+    checks.push(raised >= 0
+        ? pass("alert raised", "Active went true")
+        : fail("alert raised", "Active never went true"));
+
+    checks.push(o.others > 0
+        ? pass("others deliver", `${o.others} values from the other connection`)
+        : fail("others deliver", "the other connection delivered nothing"));
+
+    checks.push(o.recovered > 0
+        ? pass("recovers", `${o.recovered} values after the connection started`)
+        : fail("recovers", "no value after the connection started"));
+
+    if (raised < 0) checks.push(skip("alert cleared", "the alert was never raised"));
+    else checks.push(o.alert.slice(raised).includes(false)
+        ? pass("alert cleared", "Active went false again")
+        : fail("alert cleared", "Active stayed true"));
+
+    return { key, checks };
+}
+
+/* One stage of the scenario: when the connection was stopped, when it
+ * was started again, and when the stage's recording ended, in ms. */
+export interface OutageStage {
+    key:        string,
+    /* The connection's rig id, its UUID and its driver id. */
+    connection: string,
+    uuid:       string,
+    driver_id:  string,
+    stopped:    number,
+    restarted:  number,
+    ended:      number,
+}
+
+/* Work out an outage from what the device published. `messages` is
+ * the whole recording, from the device's first birth, so every alias
+ * is known. A metric is on the stopped connection when its latest
+ * birth gives that connection's UUID as its `connection` property. */
+export function observe_outage (messages: Captured[], stage: OutageStage): OutageObservation {
+    const [, device] = stage.key.split("/");
+    const in_stage = (at: number) => at >= stage.stopped && at <= stage.ended;
+    const count = (kind: string) => messages
+        .filter(m => m.kind == kind && m.device == device && in_stage(m.at)).length;
+
+    /* The DDATA that arrived between from and to, decoded with the
+     * births before them so their aliases are known. Arrival times
+     * are used because a metric need not carry a timestamp. */
+    const window = (from: number, to: number) => decode(messages.filter(m =>
+        (m.at >= from && m.at <= to)
+        || (m.at < from && (m.kind == "NBIRTH" || m.kind == "DBIRTH")))).data;
+
+    const births = decode(messages.filter(m => m.at <= stage.ended))
+        .births.get(`DBIRTH ${device}`) ?? [];
+    const birth = births[births.length - 1] ?? [];
+    const conn_of = (m: Metric) => {
+        try { return JSON.parse(m.props ?? "{}")?.connection?.value; }
+        catch { return undefined; }
+    };
+    const mine = new Set(birth.filter(m => conn_of(m) == stage.uuid).map(m => m.name));
+    const others = new Set(birth
+        .filter(m => conn_of(m) && conn_of(m) != stage.uuid).map(m => m.name));
+    const values = (names: Set<string>, data: Map<string, Metric[]>) => [...names]
+        .flatMap(n => data.get(`${device}/${n}`) ?? []);
+
+    const down = window(stage.stopped, stage.restarted);
+    const after = window(stage.restarted, stage.ended);
+    const nulled = new Set(values(mine, down)
+        .filter(m => m.value == "null").map(m => m.name));
+    const alert = (window(stage.stopped, stage.ended)
+        .get(`${device}/Alerts/Connection/${stage.driver_id}/Active`) ?? [])
+        .map(m => m.value == "true");
+
+    return {
+        key:        stage.key,
+        connection: stage.connection,
+        deaths:     count("DDEATH"),
+        births:     count("DBIRTH"),
+        stopped_metrics: mine.size,
+        nulled:     nulled.size,
+        alert,
+        others:     values(others, down).filter(m => m.value != "null").length,
+        recovered:  values(mine, after).filter(m => m.value != "null").length,
+    };
+}
+
+/* Judge every outage of the scenario. known holds "<key> <check>" for
+ * failures to expect, where key is "<node>/<device> (<id> stopped)". */
+export function judge_outages (scenario: string, outages: OutageObservation[],
+    started: number, seconds: number, known: Set<string> = new Set()): ScenarioResult
+{
+    const devices = outages.map(judge_outage)
+        .map(d => ({ ...d, checks: d.checks.map(c =>
+            c.outcome == "fail" && known.has(`${d.key} ${c.check}`)
+                ? { ...c, outcome: "known" as Outcome } : c) }));
+    return {
+        scenario, seconds,
+        started: new Date(started).toISOString(),
+        devices,
+        passed: devices.length > 0
+            && devices.every(d => d.checks.every(c => c.outcome != "fail")),
+    };
 }

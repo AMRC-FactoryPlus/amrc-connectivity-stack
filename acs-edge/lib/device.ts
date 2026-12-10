@@ -2,10 +2,14 @@
  * Copyright (c) University of Sheffield AMRC 2025.
  */
 
+import { v5 as uuidv5 } from "uuid";
+
 import { log } from "./helpers/log.js";
 import { inside_deadband } from "./helpers/deadband.js";
 import { SparkplugNode } from "./sparkplugNode.js";
+import * as UUIDs from "./uuids.js";
 import {
+    AddressList,
     Metrics,
     MetricValueError,
     parseNsTimestampFromPayload,
@@ -38,6 +42,49 @@ export interface deviceOptions {
     payloadFormat: serialisationType, // The format of the payloads produced by this device. Must be one of
     // serialisationType
     delimiter?: string                // An optional delimiter character if the payload is a delimited string type
+
+    /* A device that reads through several connections (see
+     * lib/edge-config.ts). Without these the device reads through the
+     * one connection it is given, with the settings above. */
+    connection?: string | null,       // The key of the first connection
+    sources?: DeviceSource[],         // Every connection of the device, first first
+    required?: string[],              // The keys of its required connections
+    metricConnections?: (string | null | undefined)[], // Each metric's connection
+    instance?: string,                // The device's Instance_UUID
+}
+
+/* One connection of a device, with the settings the device reads its
+ * payloads with. */
+export interface DeviceSource {
+    key:            string,
+    conn:           DeviceConnection,
+    pollInt:        number,
+    payloadFormat:  serialisationType,
+    delimiter?:     string,
+    /* The connection's UUID and driver id, for its alert. */
+    uuid?:          string,
+    driverId?:      string,
+}
+
+/* The state of a connection. "starting" runs from a start or a reload
+ * until the driver first reports. See section 8.1 of
+ * docs/design/2026-12-01-multiple-connections-design.md. */
+export type ConnState = "starting" | "up" | "down";
+
+/* A device's own view of one of its connections. */
+interface Source extends DeviceSource {
+    state:          ConnState,
+    /* The addresses the device reads through this connection. */
+    view:           AddressList,
+    /* Whether the device reads anything through it. */
+    active:         boolean,
+    required:       boolean,
+    subscribed:     boolean,
+    /* Poll once the subscription is made, for a connection that came
+     * up before the device had subscribed to it. */
+    pollAfterSubscribe: boolean,
+    /* The index of its alert's Active metric, if it has an alert. */
+    alertIndex?:    number,
 }
 
 type Timer = TimerHandle | null | undefined;
@@ -110,7 +157,7 @@ export abstract class DeviceConnection extends EventEmitter {
      * @param payloadFormat Optional string denoting the payload format, must be one of serialisationType
      * @param delimiter Optional string specifying the delimiter character if needed
      */
-    readMetrics(metrics: Metrics, payloadFormat?: string, delimiter?: string) {
+    readMetrics(metrics: AddressList, payloadFormat?: string, delimiter?: string) {
         // This function must emit a data event with an argument containing the changed metrics
         // The format of this object must be {address: value, ...}
     }
@@ -158,7 +205,7 @@ export abstract class DeviceConnection extends EventEmitter {
      * @param deviceId The device ID whose metrics are to be watched
      * @param subscriptionStartCallback A function to call once the subscription has been setup
      */
-    async startSubscription(metrics: Metrics, payloadFormat: serialisationType, delimiter: string, interval: number, deviceId: string, subscriptionStartCallback: Function) {
+    async startSubscription(metrics: AddressList, payloadFormat: serialisationType, delimiter: string, interval: number, deviceId: string, subscriptionStartCallback: Function) {
         this.#subHandles.set(deviceId,
             await this.subscribe(metrics.addresses));
         /* Only a positive interval polls. A connection with no poll
@@ -203,13 +250,19 @@ export abstract class DeviceConnection extends EventEmitter {
 export class Device {
 
     #spClient: SparkplugNode                        // The sparkplug client
-    #devConn: DeviceConnection                      // The associated device connection to this device
+    /* Every connection of the device, by key, first connection first. */
+    #sources: Map<string, Source> = new Map()
+    /* The key a metric with no connection of its own reads through,
+     * and the one a write to a metric that reads nothing goes to. */
+    #first: string
+    /* Set by stop(): the device takes no notice of its connections
+     * closing after it. */
+    #stopped = false
     _name: string                                   // The name of this device
     _metrics: Metrics                               // The metrics of this device
     _defaultMetrics: sparkplugMetric[]              // The default metrics common to all devices
     #isAlive: boolean                               // Whether this device is alive or not
     _isConnected: boolean                               // Whether this device is ready to publish or not
-    #pollInterval: number                           // Poll interval
     #pubInterval: number                            // Batch interval for DATA packets
     #pubTimer: Timer                                // Batch timer
     #pubBuffer: sparkplugMetric[]                   // Batch buffer
@@ -228,18 +281,31 @@ export class Device {
     /* The clock the device stamps values with and sets its timers on. */
     #clock: Clock
 
-    constructor(spClient: SparkplugNode, devConn: DeviceConnection, options: deviceOptions,
+    /**
+     * @param spClient The Sparkplug node
+     * @param devConn The device's one connection, for a device given no
+     * sources in its options. Ignored when it has sources.
+     * @param options The device's options
+     * @param clock The clock to stamp values with and set timers on
+     */
+    constructor(spClient: SparkplugNode, devConn: DeviceConnection | null, options: deviceOptions,
         clock: Clock = system_clock)
     {
         this.#clock = clock;
         // Get sparkplug and device connections
         this.#spClient = spClient;
-        this.#devConn = devConn;
+        const sources: DeviceSource[] = options.sources ?? [{
+            key:            options.connection ?? "",
+            conn:           devConn!,
+            pollInt:        options.pollInt,
+            payloadFormat:  options.payloadFormat,
+            delimiter:      options.delimiter,
+        }];
+        this.#first = options.connection ?? sources[0]?.key ?? "";
         this._payloadFormat = options.payloadFormat;
         this._delimiter = "delimiter" in options ? options.delimiter || "" : "";
         // Set device name
         this._name = options.deviceId;
-        this.#pollInterval = options.pollInt;
         this.#pubInterval = options.pubInterval;
         this.#pubBuffer = [];
         // Define default properties of device
@@ -340,11 +406,43 @@ export class Device {
         }
         // Add default metrics to the device metrics object
         this._metrics = new Metrics(this._defaultMetrics, clock);
-        this._metrics.add(options.metrics);
+        /* Each read metric reads through its own connection, or the
+         * first. A metric whose connection is not in the config (null)
+         * reads nothing. */
+        const conns = options.metricConnections
+            ?? options.metrics.map(() => this.#first);
+        this._metrics.add(options.metrics, conns);
+
+        const active = new Set(this._metrics.connectionKeys);
+        const required = new Set(options.required ?? []);
+        for (const s of sources) {
+            if (this.#sources.has(s.key)) continue;
+            this.#sources.set(s.key, {
+                ...s,
+                state:              "starting",
+                view:               { addresses: this._metrics.addressesOn(s.key) },
+                active:             active.has(s.key),
+                required:           required.has(s.key),
+                subscribed:         false,
+                pollAfterSubscribe: false,
+            });
+        }
+
+        /* A device that reads through more than one connection has an
+         * alert for each of them (section 8.4 of the design). */
+        const alerting = [...this.#sources.values()].filter(s => s.active);
+        if (alerting.length > 1)
+            for (const s of alerting) {
+                const alert = this.#alertMetrics(s, options.instance ?? options.deviceId);
+                this._metrics.add(alert);
+                s.alertIndex = this._metrics.length - 1;
+            }
+
         // Flag to keep track of device online status
         this.#isAlive = false;
 
-        // Flag for device to indicate when it is ready to publish DBIRTH and start DDATA publishing
+        // Flag for device to indicate when it is ready to publish DBIRTH and start DDATA publishing.
+        // True while the device is alive by the rule in #aliveByRule.
         this._isConnected = false;
 
         // Create watchdog timer which, if allowed to elapse, will set the device as offline
@@ -353,21 +451,179 @@ export class Device {
         //    this.#publishDDeath();
         //}, 10000);
 
-        //What to do when the device is ready
-        //We Just need to sub to metric changes
-        this.#readyTimer = this.#clock.set_interval(() => {
-            // Keep checking if the device is ready
-            // If so...
-            if (this._isConnected) {
-                // Stop checking if device is ready
-                this.#stopReadyTimer();
-                this.#subscribeToMetricChanges();
-            }
-        }, 100);
-
+        /* Subscribe on each connection once it is up. Checked every
+         * 100 ms, as the device always has, so that a device with one
+         * connection subscribes exactly when it did. */
+        this.#readyTimer = this.#clock.set_interval(() => this.#subscribeReady(), 100);
     }
 
-    _handleData(obj: { [p: string]: any }, parseVals: boolean, group?: DataGroup) {
+    /* The Alert schema instance for one connection of the device, as
+     * the node's own alerts are built (sparkplugNode.ts). The instance
+     * UUID comes from the device and the connection, since the
+     * Directory tells alerts apart by that UUID alone. */
+    #alertMetrics(s: Source, device: string): sparkplugMetric[] {
+        const prefix = `Alerts/Connection/${s.driverId ?? s.key}`;
+        const instance = uuidv5(
+            [UUIDs.Special.V5Metric, device, s.uuid ?? s.key].join(":"),
+            UUIDs.Special.FactoryPlus);
+        const now = this.#clock.now();
+        return [
+            { name: `${prefix}/Schema_UUID`, type: sparkplugDataType.uuid,
+                value: UUIDs.Schema.Alert, timestamp: now },
+            { name: `${prefix}/Instance_UUID`, type: sparkplugDataType.uuid,
+                value: instance, timestamp: now },
+            { name: `${prefix}/Type`, type: sparkplugDataType.uuid,
+                value: UUIDs.Alert.DeviceConnection, timestamp: now },
+            { name: `${prefix}/Active`, type: sparkplugDataType.boolean,
+                value: false, timestamp: now },
+        ];
+    }
+
+    /** The state of each of the device's connections, by key. */
+    get connectionStates(): { [key: string]: ConnState } {
+        return Object.fromEntries([...this.#sources].map(([k, s]) => [k, s.state]));
+    }
+
+    /* The connections the alive rule looks at: the active ones, or all
+     * of them for a device that reads nothing yet. */
+    #ruled(): Source[] {
+        const all = [...this.#sources.values()];
+        const active = all.filter(s => s.active);
+        return active.length ? active : all;
+    }
+
+    /* A device is alive when every required connection is up and at
+     * least one of its active connections is up (section 8.2). */
+    #aliveByRule(): boolean {
+        const all = [...this.#sources.values()];
+        return all.filter(s => s.required).every(s => s.state == "up")
+            && this.#ruled().some(s => s.state == "up");
+    }
+
+    /**
+     * A connection of the device has changed state. The device is
+     * born when it becomes alive and dies when it stops being alive.
+     * While it stays alive, a connection that goes down has its
+     * metrics published once as null, and one that comes up is polled
+     * once.
+     * @param key The connection's key
+     * @param state Its new state
+     */
+    _connectionState(key: string, state: ConnState) {
+        if (this.#stopped) return;
+        const s = this.#sources.get(key);
+        if (!s || s.state == state) return;
+        const old = s.state;
+        s.state = state;
+
+        const was = this._isConnected;
+        const now = this.#aliveByRule();
+
+        if (now && !was) {
+            log(`✅ ${this._name} connected`);
+            this._isConnected = true;
+            this.#applyStates();
+            this._publishDBirth();
+            return;
+        }
+        if (!now && was) {
+            log(`❌ ${this._name} disconnected`);
+            this.#publishDDeath();
+            this._isConnected = false;
+            return;
+        }
+        if (!now || !s.active) return;
+
+        /* Alive before and after: only this connection changed. */
+        if (state == "down") {
+            log(`${this._name}: connection ${key} is down; its metrics are null`);
+            const changed = this.#nullMetrics(s);
+            const alert = this.#setAlert(s, true);
+            if (alert) changed.push(alert);
+            if (changed.length) this._publishDData(changed);
+        }
+        else if (state == "up") {
+            const alert = this.#setAlert(s, false);
+            if (alert) this._publishDData([alert]);
+            /* Its readings may be held as null, or not yet read since
+             * a start, so ask for them once. */
+            this.#pollOnce(s);
+        }
+        void old;
+    }
+
+    /* At a birth: the metrics of a connection that is down are null,
+     * and each alert says whether its connection is down. */
+    #applyStates() {
+        for (const s of this.#sources.values()) {
+            if (s.state == "down" && s.active) this.#nullMetrics(s);
+            this.#setAlert(s, s.state == "down");
+        }
+    }
+
+    /* Set every metric read through a connection to null. Returns the
+     * metrics that were not null already. */
+    #nullMetrics(s: Source): sparkplugMetric[] {
+        const out: sparkplugMetric[] = [];
+        const arr = this._metrics.array;
+        for (let i = 0; i < arr.length; i++) {
+            if (this._metrics.connectionOf(i) !== s.key) continue;
+            if (arr[i].value === null) continue;
+            out.push({ ...this._metrics.setValueByIndex(i, null) });
+        }
+        return out;
+    }
+
+    /* Set a connection's alert. Returns the Active metric if it
+     * changed. */
+    #setAlert(s: Source, active: boolean): sparkplugMetric | undefined {
+        if (s.alertIndex === undefined) return;
+        const m = this._metrics.array[s.alertIndex];
+        if (m.value === active) return;
+        return { ...this._metrics.setValueByIndex(s.alertIndex, active) };
+    }
+
+    /* Ask a connection's driver to read the device's addresses on it
+     * once, or once the device has subscribed to it. */
+    #pollOnce(s: Source) {
+        if (!s.view.addresses.length) return;
+        if (!s.subscribed) {
+            s.pollAfterSubscribe = true;
+            return;
+        }
+        s.conn.readMetrics(s.view, s.payloadFormat, s.delimiter ?? "");
+    }
+
+    /* Subscribe on each connection that is up and not yet subscribed:
+     * the first connection, as a device always has, and each other
+     * connection the device reads through. */
+    #subscribeReady() {
+        let waiting = false;
+        for (const s of this.#sources.values()) {
+            if (s.subscribed || (s.key != this.#first && !s.active)) continue;
+            if (s.state != "up") {
+                waiting = true;
+                continue;
+            }
+            this.#subscribe(s);
+        }
+        if (!waiting) this.#stopReadyTimer();
+    }
+
+    /**
+     * Handle a connection's data.
+     * @param obj The payloads, by address
+     * @param parseVals Whether the payloads need decoding
+     * @param group When each address's message arrived, for a gathered group
+     * @param key The connection the data came through. Only the metrics
+     * read through it are looked at, and its payload format decodes
+     * them. The first connection if not given.
+     */
+    _handleData(obj: { [p: string]: any }, parseVals: boolean, group?: DataGroup, key?: string) {
+        const source = this.#sources.get(key ?? this.#first);
+        const conn = source?.key ?? key ?? this.#first;
+        const payloadFormat = source?.payloadFormat ?? this._payloadFormat;
+        const delimiter = source ? source.delimiter || "" : this._delimiter;
         // Array to keep track of values that changed
         let changedMetrics: sparkplugMetric[] = [];
         // A metric with no path reads the whole payload, which only makes
@@ -379,8 +635,8 @@ export class Device {
         for (let addr in obj) {
             try {
                 // Every metric read from this address, whatever its path
-                const indices = this._metrics.getPathsForAddr(addr)
-                    .flatMap(path => this._metrics.getIndicesByAddrPath(addr, path));
+                const indices = this._metrics.getPathsForAddr(addr, conn)
+                    .flatMap(path => this._metrics.getIndicesByAddrPath(addr, path, conn));
                 // Decode the payload at most once, for every metric on it
                 const decoded = new DecodedPayload(obj[addr]);
                 // JSON (Batched) reads a JSON object exactly as plain JSON
@@ -389,7 +645,7 @@ export class Device {
                 // else that is not an array (null, a number, a string, a
                 // boolean) is neither, so it is logged and dropped as it
                 // always was, as is a payload that is not valid JSON.
-                let format = this._payloadFormat;
+                let format = payloadFormat;
                 if (parseVals && format === serialisationType.JSONBatched && indices.length) {
                     const { value, err } = decoded.json_result();
                     if (!err && typeof value === "object" && value !== null
@@ -453,7 +709,7 @@ export class Device {
                                     newVal = parseVals ? parseValueFromPayload(decoded,
                                         metric,
                                         format,
-                                        this._delimiter
+                                        delimiter
                                     ) : obj[addr];
                                 }
                                 catch (e) {
@@ -492,7 +748,7 @@ export class Device {
                                     const timestamp = parseTimeStampFromPayload(decoded,
                                         metric,
                                         format,
-                                        this._delimiter
+                                        delimiter
                                     );
                                     const timestampNs = parseNsTimestampFromPayload(decoded,
                                         metric,
@@ -618,35 +874,37 @@ export class Device {
 
 
     /**
-     * Defines what to do when the connection is lost to the device
+     * The device's first connection has gone down. A device given one
+     * connection is told this way.
      */
     _deviceDisconnected() {
-        log(`❌ ${this._name} disconnected`);
-        this.#publishDDeath();
-        this._isConnected = false;
+        this._connectionState(this.#first, "down");
     }
 
     /**
-     * Defines what to do when the connection is made to the device
+     * The device's first connection has come up.
      */
     _deviceConnected() {
-        this._isConnected = true;
-        log(`✅ ${this._name} connected`);
-        this._publishDBirth();
+        this._connectionState(this.#first, "up");
     }
 
     /**
      *  Read metrics from device connection
      */
     #readMetricsOnce() {
-        // Request tag read from device connection
-        this.#devConn.readMetrics(this._metrics, this._payloadFormat, this._delimiter);
+        // Request tag read from each connection that is up
+        for (const s of this.#sources.values())
+            if (s.state == "up" && s.subscribed && s.view.addresses.length)
+                s.conn.readMetrics(s.view, s.payloadFormat, s.delimiter ?? "");
     }
 
     /**
-     * Start Subscription for tag value changes
+     * Start the subscription on one connection, with only the
+     * addresses the device reads through it and that connection's poll
+     * interval.
      */
-    #subscribeToMetricChanges() {
+    #subscribe(s: Source) {
+        s.subscribed = true;
 
         // Get the polling interval time from config
         /* XXX bmz: The Manager only configures a single polling
@@ -654,16 +912,20 @@ export class Device {
          * over all devices. However instead each device runs its own
          * poll loop. */
         // Request subscription from device connection and save interval handle
-        this.#devConn.startSubscription(this._metrics,
-            this._payloadFormat,
-            this._delimiter,
-            this.#pollInterval,
+        s.conn.startSubscription(s.view,
+            s.payloadFormat,
+            s.delimiter ?? "",
+            s.pollInt,
             this._name,
             () => {
-                log(`Started subscription to metrics changes for ${this._name} with ${this.#pollInterval} ms interval.`);
+                log(`Started subscription to metrics changes for ${this._name} with ${s.pollInt} ms interval.`);
             }
         );
-        if (this.#pubInterval) {
+        if (s.pollAfterSubscribe) {
+            s.pollAfterSubscribe = false;
+            if (s.state == "up") this.#pollOnce(s);
+        }
+        if (this.#pubInterval && !this.#pubTimer) {
             this.#pubTimer = this.#clock.set_interval(
                 () => this.#publishBuffer(),
                 this.#pubInterval);
@@ -675,15 +937,22 @@ export class Device {
      * Stop subscription for tag value changes
      */
     _stopMetricSubscription() {
+        const stopping = [...this.#sources.values()]
+            .filter(s => s.subscribed || s.key == this.#first);
+        let left = stopping.length;
         // Stop subscription for this devices interval handle
-        this.#devConn.stopSubscription(this._name, () => {
-            log(`Stopped metric change subscription for ${this._name}`);
-            if (this.#pubTimer) {
-                this.#clock.clear_interval(this.#pubTimer);
-                this.#pubTimer = null;
-                this.#publishBuffer();
-            }
-        });
+        for (const s of stopping) {
+            s.subscribed = false;
+            s.conn.stopSubscription(this._name, () => {
+                log(`Stopped metric change subscription for ${this._name}`);
+                if (--left > 0) return;
+                if (this.#pubTimer) {
+                    this.#clock.clear_interval(this.#pubTimer);
+                    this.#pubTimer = null;
+                    this.#publishBuffer();
+                }
+            });
+        }
     }
 
     #bufferOrPublish(metrics: sparkplugMetric[]) {
@@ -701,12 +970,45 @@ export class Device {
     }
 
     /**
-     * Request tag values to be written to device using device connection
+     * Request tag values to be written to device using device connection.
+     * A command is split by the connection of each metric it names, and
+     * each part goes to its own connection. A part whose connection is
+     * not up, or any part while the device is dead, fails at once.
      * @param {sparkplugMetric[]} metrics Array of tag objects to write
      */
     #writeMetrics(metrics: Metrics) {
+        const parts = new Map<string | null, sparkplugMetric[]>();
+        for (const m of metrics.array) {
+            const index = this._metrics.array.findIndex(x => x.name === m.name);
+            const own = index < 0 ? undefined : this._metrics.connectionOf(index);
+            /* A metric that reads nothing (a static one) goes to the
+             * first connection, which refuses it as it always has. */
+            const key = own === undefined ? this.#first : own;
+            const part = parts.get(key) ?? [];
+            part.push(m);
+            parts.set(key, part);
+        }
+
+        for (const [key, part] of parts) {
+            const s = key === null ? undefined : this.#sources.get(key);
+            const why = !this._isConnected ? "the device is offline"
+                : !s ? "its connection is not in the Edge Agent config"
+                : s.state != "up" ? `connection ${key} is ${s.state == "down" ? "down" : "starting"}`
+                : undefined;
+            if (why) {
+                for (const m of part)
+                    console.log(`${this._name}: write of ${m.name} failed: ${why}. `
+                        + `The value was not reported.`);
+                continue;
+            }
+            this.#writePart(s!, new Metrics(part, this.#clock));
+        }
+    }
+
+    /* Write the metrics of one connection. */
+    #writePart(s: Source, metrics: Metrics) {
         // Write metrics to physical device
-        this.#devConn.writeMetrics(metrics, (err: Error, written?: sparkplugMetric[]) => {
+        s.conn.writeMetrics(metrics, (err: Error, written?: sparkplugMetric[]) => {
             /* A connection that waits for the driver to confirm each
              * write says which metrics were written. */
             if (written)
@@ -727,7 +1029,7 @@ export class Device {
             } else {
                 console.log(err);
             }
-        }, this._payloadFormat);
+        }, s.payloadFormat);
 
     }
 
@@ -804,6 +1106,13 @@ export class Device {
 
         this.#stopReadyTimer();
         this._stopMetricSubscription();
+        /* A device that has stopped publishes its death once, here,
+         * and takes no notice of its connections closing after it. */
+        if (!this.#stopped) {
+            this.#publishDDeath();
+            this._isConnected = false;
+            this.#stopped = true;
+        }
 
         // Stop the watchdog timer so that we can instantly stop
         //clearTimeout(this.#deathTimer);

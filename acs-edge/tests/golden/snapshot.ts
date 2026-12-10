@@ -111,6 +111,7 @@ export function from_snapshot (s: Snapshot): RunResult {
         data: new Map(Object.entries(s.data).map(([k, v]) =>
             [k, v.map(load)])),
         counts: new Map(Object.entries(s.counts)),
+        recorded: true,
     };
     return {
         label:      `recorded ${s.label}`,

@@ -81,6 +81,8 @@ changed" check never skips a metric.
 | `json-10`, `json-100`, `json-1000` | Nested JSON. Metric paths look like `$.machine.group3.tag34`, and every fifth one is an object read through `.value`. 60% Double, 20% Int32, 10% Boolean, 10% String. |
 | `json-ts-100` | As `json-100`, with `timestamp` and `timestampNs` in the payload. |
 | `json-batched-100x10` | JSON (Batched): an array of 10 rows, each with all 100 metrics and its own timestamp. |
+| `sampled-150`, `sampled-1024` | JSON (Batched) as a sampling driver such as a DAQ sends it: one Double metric with no path, and an array of 150 or 1024 `{"timestampNs", "value"}` samples. 150 samples is one 8 KB message. |
+| `sampled-150-m3`, `sampled-150-m3-path` | As `sampled-150` with three metrics on the address, with no path or with the path `$.value`. |
 | `xml-100` | XML read with XPath paths such as `/machine/group3/tag34/text()`. |
 | `delimited-100` | Delimited String, 100 comma-separated fields. |
 | `buffer-100` | Buffer, 100 big-endian 4-byte slots (Float, Int32, UInt16 and bit-addressed Boolean). |

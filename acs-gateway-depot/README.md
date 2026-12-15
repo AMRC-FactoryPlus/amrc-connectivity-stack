@@ -27,7 +27,7 @@ The directory holds the service and the files it serves or builds:
 |---|---|
 | `bin/`, `lib/` | The service |
 | `gateway/` | What the service serves to a gateway: the scout and agent (`agent/agent.py`), the setup scripts (`start.sh` and `sh/`), the systemd units, and `versions.env`, which pins K3s and Ubuntu Server |
-| `stick/` | The scripts that build the depot stick: `fetch.sh` downloads and checks the Ubuntu image and K3s, `build-stick.sh` builds the stick, and `bake.sh` builds it in the cluster, and `boot-from-disk.sh` starts it on a machine that already runs Ubuntu, with no USB stick |
+| `stick/` | The scripts that build the depot stick: `fetch.sh` downloads and checks the Ubuntu image and K3s, `build-stick.sh` builds the stick, and `bake.sh` builds it in the cluster, `fetch-stick.sh` downloads the stick at boot for the small stick, and `boot-from-disk.sh` starts the stick on a machine that already runs Ubuntu, with no USB stick |
 
 The service code is in these files:
 
@@ -97,14 +97,18 @@ To build and push an image of your change, follow [Build and push a service imag
 
 The service serves the setup scripts in `gateway/` while a gateway installs, so a change to those scripts reaches gateways with the next image and needs no new stick. The Job builds a new stick only when the scout, the build script, the service address, the Ubuntu version or the private CA certificate has changed.
 
+## The small stick and boot-from-disk
+
+With `gatewayDepot.stick.bootOverHttp`, `bake.sh` runs `build-stick.sh -n`, which also builds a small stick of the installer's kernel and initrd, about 120 MB. `fetch-stick.sh` replaces the initrd's `casper-premount/20iso_scan`. At boot it asks each network port for a DHCP address in turn, downloads the full stick over plain HTTP into memory, checks it against the SHA-512 on the kernel command line and points the installer at it. The installer then runs as if it had booted from the full stick.
+
+To move a machine that already runs Ubuntu onto the depot without a visit, run `stick/boot-from-disk.sh -u <service address>` on it as root, over SSH. It downloads the kernel, initrd and kernel options over HTTPS, adds a boot entry for them, sets that entry for the next boot only, and reboots. GRUB only loads about 100 MB, so this works on firmware that cannot load a large initrd. If the download fails, the machine reboots into its old system. The scout reports that the machine started this way, and the installer then reboots into the new system when it finishes, where a machine started from a USB stick powers off. Once the machine is approved and the disk is erased, a failed install needs someone at the machine.
+
 ## Test
 
 ```sh
 cd acs-gateway-depot
 npm test
 ```
-
-To move a machine that already runs Ubuntu onto the depot without a visit, run `stick/boot-from-disk.sh -u <service address>` on it as root, over SSH. It downloads the stick, adds a boot entry that loads the whole stick into memory, sets that entry for the next boot only, and reboots. The machine then waits on the service's page like one booted from a USB stick. The stick must be under 2 GB, which the stick the service builds is. If the installer cannot start, the machine reboots into its old system after a minute. Once the machine is approved and the disk is erased, a failed install needs someone at the machine.
 
 `npm test` runs the Node.js test runner over `test/*.test.js`, which covers the gateway stages, edge cluster creation, the package mirror, the stick and the tar archive. No CI workflow runs these tests, so run them before you open a pull request.
 

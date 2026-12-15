@@ -83,6 +83,10 @@ export class APIv1 {
         /* The depot stick holds no settings and no secrets, and a
          * browser downloads it without Factory+ credentials. */
         api.get("/payload/:name.iso", this.wrap(this.stick_file));
+        /* What a gateway needs to start the stick over the network.
+         * The chart also serves these over plain HTTP, because the
+         * installer's initramfs has no HTTPS client. */
+        api.get("/boot/:name", this.wrap(this.boot_file));
         /* The Ubuntu packages the depot stick leaves out. The installer
          * uses this as its package mirror. */
         api.get("/payload/ubuntu/:arch/*file", this.wrap(this.mirror_file));
@@ -134,6 +138,11 @@ export class APIv1 {
     stick_file (req, res) {
         const file = this.stick.path_for(`${req.params.name}.iso`);
         res.download(file, path.basename(file));
+    }
+
+    boot_file (req, res) {
+        const file = this.stick.boot_path(req.params.name);
+        res.type("application/octet-stream").sendFile(file);
     }
 
     mirror_file (req, res) {

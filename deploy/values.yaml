@@ -819,6 +819,14 @@ gatewayDepot:
     # -- Where to download the Ubuntu Server image from, if not from
     # releases.ubuntu.com. It is checked against a pinned checksum.
     ubuntuIsoUrl: ""
+    # -- Whether to also build the small depot stick, about 120 MB, and
+    # the files stick/boot-from-disk.sh uses. A gateway started from them
+    # downloads the full stick at boot over plain HTTP, because the
+    # installer cannot use HTTPS, and checks it against a checksum it got
+    # over HTTPS. This serves /v1/boot/ on port 80 even when
+    # acs.secure is true. Turn it off if port 80 is closed or redirected
+    # to HTTPS, and use the full stick instead.
+    bootOverHttp: true
 
 userAdmin:
   # -- Whether or not to enable the User Admin component

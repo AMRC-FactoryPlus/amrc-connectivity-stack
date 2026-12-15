@@ -134,7 +134,11 @@ export function build_autoinstall (opts) {
             kernel:     { package: "linux-generic" },
             drivers:    { install: false },
             updates:    "security",
-            shutdown:   "poweroff",
+            /* A gateway from a USB stick powers off, so someone can take
+             * the stick out and carry it to the edge. One started with
+             * stick/boot-from-disk.sh is already in place, with nobody
+             * there to power it on. */
+            shutdown:   box.inventory.boot_from_disk ? "reboot" : "poweroff",
             /* Keep the installer's own screen output, and also post each
              * event to the depot so the Admin UI can show progress. A
              * failed post is logged by the installer and ignored. */

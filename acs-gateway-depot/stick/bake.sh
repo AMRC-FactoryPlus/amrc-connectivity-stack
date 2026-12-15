@@ -9,8 +9,11 @@
 #
 #   DEPOT_DIR=/depot PUBLIC_URL=https://gateway-depot.<base> stick/bake.sh
 #
-# Set GATEWAY_CA_FILE to a CA certificate if the service's certificate
-# does not come from a public CA. Set UBUNTU_ISO_URL to download Ubuntu
+# Set BOOT_URL to the service's plain-HTTP address to also build the
+# small stick and the boot files, which download the full stick from
+# that address (see build-stick.sh -n). Set GATEWAY_CA_FILE to a CA
+# certificate if the service's certificate does not come from a public
+# CA. Set UBUNTU_ISO_URL to download Ubuntu
 # from a mirror.
 
 set -euo pipefail
@@ -21,6 +24,8 @@ dir="${DEPOT_DIR:?set DEPOT_DIR}"
 url="${PUBLIC_URL:?set PUBLIC_URL}"
 url="${url%/}"
 ca="${GATEWAY_CA_FILE:-}"
+boot_url="${BOOT_URL:-}"
+boot_url="${boot_url%/}"
 [ -z "$ca" ] || [ -f "$ca" ] || { echo "No CA certificate at $ca." >&2; exit 1; }
 
 export DEPOT_CACHE="$dir/cache"
@@ -31,7 +36,8 @@ mkdir -p "$DEPOT_CACHE" "$stick"
 # What the stick is built from. The service works out the same value to
 # tell whether the stick it holds is current.
 made_from="$( { printf '%s\n%s\n' "$url" "$UBUNTU_VERSION"
-    cat "$root/gateway/agent/agent.py" "$root/stick/build-stick.sh"
+    [ -z "$boot_url" ] || printf 'boot %s\n' "$boot_url"
+    cat "$root/gateway/agent/agent.py" "$root/stick/build-stick.sh" "$root/stick/fetch-stick.sh"
     [ -z "$ca" ] || cat "$ca"; } | sha256sum | awk '{print $1}')"
 
 # The stick leaves out Ubuntu's package pool, and the service serves it
@@ -59,27 +65,38 @@ mirror_index () {
     mv "$index.new" "$index"
 }
 
-if [ -f "$stick/$name" ] && grep -qs "\"made_from\": \"$made_from\"" "$stick/$name.json"; then
+boot_files=("depot-boot-$arch.iso" "vmlinuz-$arch" "initrd-$arch" "cmdline-$arch")
+if [ -z "$boot_url" ]; then
+    for file in "${boot_files[@]}"; do rm -f "$stick/$file"; done
+fi
+if [ -f "$stick/$name" ] && { [ -z "$boot_url" ] || [ -f "$stick/depot-boot-$arch.iso" ]; } && grep -qs "\"made_from\": \"$made_from\"" "$stick/$name.json"; then
     [ -f "$iso" ] && mirror_index
     echo "==> The depot stick is already up to date"
     exit 0
 fi
 
 date +%s > "$stick/building"
-trap 'rm -f "$stick/building" "$stick/$name.new"' EXIT
+trap 'rm -rf "$stick/building" "$stick/$name.new" "$stick/boot.new"' EXIT
 
 STICK_ONLY=yes "$root/stick/fetch.sh" "$arch"
 mirror_index
-"$root/stick/build-stick.sh" -l -u "$url" -a "$arch" -o "$stick/$name.new" ${ca:+-C "$ca"} >/dev/null
+"$root/stick/build-stick.sh" -l -u "$url" -a "$arch" -o "$stick/$name.new" ${ca:+-C "$ca"} \
+    ${boot_url:+-n "$stick/boot.new" -H "$boot_url"} >/dev/null
 
 size="$(stat -c %s "$stick/$name.new")"
 rm -f "$stick/$name.json"
 mv "$stick/$name.new" "$stick/$name"
+boot=
+if [ -n "$boot_url" ]; then
+    for file in "${boot_files[@]}"; do mv "$stick/boot.new/$file" "$stick/$file"; done
+    boot="
+  \"boot_size\": $(stat -c %s "$stick/depot-boot-$arch.iso"),"
+fi
 cat > "$stick/$name.json" <<JSON
 {
   "arch": "$arch",
   "ubuntu": "$UBUNTU_VERSION",
-  "size": $size,
+  "size": $size,$boot
   "built_at": $(date +%s)000,
   "made_from": "$made_from"
 }

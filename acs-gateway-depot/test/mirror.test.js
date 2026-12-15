@@ -82,9 +82,9 @@ test("a new index is read when it changes", () => {
     assert.equal(mirror.for_arch("amd64").codename, "resolute");
 });
 
-function autoinstall (arch, mirror, settings = {}) {
+function autoinstall (arch, mirror, settings = {}, inventory = {}) {
     return build_autoinstall({
-        box:        { id: "box1", password_hash: "$6$x", inventory: { arch } },
+        box:        { id: "box1", password_hash: "$6$x", inventory: { arch, ...inventory } },
         settings:   { admin_user: "fplus", disk: "/dev/sda", ...settings },
         payload:    { archive_sha: "a".repeat(64), k3s_for: () => ({ sha: "b".repeat(64) }) },
         public_url: "https://depot.example",
@@ -119,4 +119,12 @@ test("without a mirror the installer uses the packages on the stick", () => {
     const ai = autoinstall("arm64", null);
     assert.deepEqual(ai.apt, { fallback: "offline-install" });
     assert.ok(!ai["late-commands"].some(c => c.includes("ubuntu.sources")));
+});
+
+test("a gateway from a USB stick powers off after the install", () => {
+    assert.equal(autoinstall("amd64", null).shutdown, "poweroff");
+});
+
+test("a gateway started from its own disk reboots after the install", () => {
+    assert.equal(autoinstall("amd64", null, {}, { boot_from_disk: true }).shutdown, "reboot");
 });

@@ -44,6 +44,7 @@ const stick = new Stick({
     gateway_dir:    payload.gateway_dir,
     versions:       payload.versions,
     ca_file:        env.GATEWAY_CA_FILE,
+    boot_url:       env.BOOT_URL,
 });
 
 /* The Ubuntu packages the stick leaves out, from the same volume. */

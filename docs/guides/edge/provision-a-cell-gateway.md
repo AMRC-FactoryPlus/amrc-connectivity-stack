@@ -38,7 +38,7 @@ ACS builds one depot stick that serves every gateway. The stick holds no setting
 
 The stick is small because the gateway downloads the rest of the installer from the depot when it boots, over plain HTTP on port 80. If the site network blocks that, use **Download full depot stick** in the **More actions** menu instead, which needs a USB stick of at least 2 GB.
 
-To start the stick on a PC that already runs Ubuntu, with nobody at the PC, run `stick/boot-from-disk.sh -u https://gateway-depot.acs.example.com` on it as root, from a checkout of this repository. The PC reboots into the depot stick once, and goes back to its own system if the download fails.
+To start the stick on a PC that already runs Ubuntu, with nobody at the PC, run `stick/boot-from-disk.sh -u https://gateway-depot.acs.example.com` on it as root, from a checkout of this repository. The PC reboots into the depot stick once, and goes back to its own system if the download fails. After the install it restarts into its new system, where a PC started from a USB stick powers off.
 
 Check: your image writer reports that it wrote and verified the image.
 

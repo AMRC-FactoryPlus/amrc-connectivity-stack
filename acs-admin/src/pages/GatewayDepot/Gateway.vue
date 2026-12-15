@@ -105,7 +105,7 @@
               </p>
               <p class="text-slate-500">
                 {{ gateway.state === 'approved' ? 'Approved' : 'Started' }} {{ install_from ? ago(install_from, now.getTime()) : '' }}{{ gateway.approved_by ? ' by ' + gateway.approved_by : '' }}.
-                The gateway powers off when the install finishes.
+                {{ gateway.inventory?.boot_from_disk ? 'The gateway restarts into its new system when the install finishes.' : 'The gateway powers off when the install finishes.' }}
               </p>
               <details v-if="gateway.log" open>
                 <summary class="cursor-pointer py-1 text-sm font-medium">Log from the installer</summary>

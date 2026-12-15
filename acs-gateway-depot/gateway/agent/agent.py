@@ -138,6 +138,9 @@ def inventory():
         "cpus": os.cpu_count(),
         "nics": nics(),
         "disks": disks(),
+        # stick/boot-from-disk.sh started the stick, so nobody is at the
+        # machine to power it on after the install.
+        "boot_from_disk": "fplus-boot-from-disk" in read("/proc/cmdline").split(),
     }
 
 

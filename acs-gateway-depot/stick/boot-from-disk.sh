@@ -23,7 +23,9 @@
 # that may use half of it.
 #
 # The entry is for one boot. If the download fails, the machine reboots
-# into the system it runs now, within about ten minutes. Once the scout
+# into the system it runs now, within about ten minutes. After the
+# install the machine reboots into its new system, where a machine
+# started from a USB stick powers off. Once the scout
 # has reported, the machine waits in the installer until it is approved.
 #
 # Needs curl and update-grub, which Ubuntu Server has.
@@ -82,6 +84,9 @@ addr="$(getent ahostsv4 "$host" | awk 'NR == 1 { print $1 }')"
 dev="$(ip -4 route get "$addr" 2>/dev/null | sed -n 's/.* dev \([^ ]*\).*/\1/p')"
 mac="$([ -n "$dev" ] && cat "/sys/class/net/$dev/address" 2>/dev/null || true)"
 [ -z "$mac" ] || args="$args fplus-stick-mac=$mac"
+# The scout reports this, so the installer reboots into the new system
+# when it finishes, where a gateway from a USB stick powers off.
+args="$args fplus-boot-from-disk"
 
 need=$(( 3584 * 1024 * 1024 ))
 total=$(awk '/^MemTotal:/ { print $2 * 1024 }' /proc/meminfo)

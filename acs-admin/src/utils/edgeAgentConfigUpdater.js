@@ -112,6 +112,24 @@ export function applyMetricPaths (entry, connection) {
 }
 
 /**
+ * Marks a device's entry disabled when an administrator has disabled
+ * the device. The Edge Agent leaves a disabled device out, so it reads,
+ * births and publishes nothing. An enabled device's entry has no flag,
+ * so its entry is the same as before devices could be disabled.
+ *
+ * @param {Object} entry - The device's entry, changed in place
+ * @param {Object} device - The device store entry
+ * @returns {Object} - The entry
+ */
+export function applyEnabled (entry, device) {
+  if (device.deviceInformation?.enabled === false)
+    entry.enabled = false
+  else
+    delete entry.enabled
+  return entry
+}
+
+/**
  * The payload format a device takes from its connection.
  * @param {Object} connectionConfiguration - The connection's configuration
  * @returns {string}
@@ -611,6 +629,7 @@ async function buildEdgeAgentConfig({
            * recording for every metric on this device. */
           recordToHistorian: device.deviceInformation.recordToHistorian !== false,
         }
+        applyEnabled(deviceConfig, device)
 
         if (deviceIndex >= 0) {
           // Update existing device

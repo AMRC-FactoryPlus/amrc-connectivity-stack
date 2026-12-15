@@ -18,6 +18,8 @@ objects:
       name: "Edge Agent: Config unavailable"
     !u Edge.Alert.Agent.DeviceConnection:
       name: "Edge Agent: Device connection down"
+    !u Edge.Alert.Agent.PreferredSource:
+      name: "Edge Agent: Preferred source fault"
     !u Edge.Alert.Monitor.Offline:
       name: "Monitor: Node offline"
     !u Edge.Alert.Monitor.Reload:

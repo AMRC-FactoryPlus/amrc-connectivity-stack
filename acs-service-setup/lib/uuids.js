@@ -408,6 +408,9 @@ export const Edge = {
             /* One connection of a device with several is down while
              * the device stays alive. acs-edge/lib/uuids.ts. */
             DeviceConnection: "5cdbe46b-b955-425c-89aa-d557003c5978",
+            /* A preferred source of a device has a fault.
+             * acs-edge/lib/uuids.ts. */
+            PreferredSource: "8d758a85-0795-45fc-a4ff-143d44db7a71",
         },
         Monitor: {
             Offline:        "e6eff8b6-7b16-4827-9136-ac5202c0df59",

@@ -253,6 +253,13 @@ describe('ports', () => {
     expect(plain).toContainEqual(['Time servers', 'Ubuntu default'])
   })
 
+  it('lists the node address and the extra firewall rules', () => {
+    const rows = settings_rows(gateway('installed', { settings: { ...SETTINGS, node_ip_port: 'north', firewall_rules: [{ proto: 'udp', port: '123', source: '192.0.2.0/24' }, { proto: 'tcp', port: '8000-8010', source: '' }] } }))
+    expect(rows).toContainEqual(['K3s node address', 'Northbound port'])
+    expect(rows).toContainEqual(['Northbound firewall', 'udp 123 from 192.0.2.0/24, tcp 8000-8010'])
+    expect(settings_rows(gateway('installed', { settings: { ...SETTINGS, firewall_rules: [] } })).map(r => r[0])).not.toContain('Northbound firewall')
+  })
+
   it('warns unless the gateway has exactly one default route', () => {
     const with_routes = n => gateway('onboarded', { report: { default_routes: n } })
     expect(route_warning(with_routes(1))).toBe('')

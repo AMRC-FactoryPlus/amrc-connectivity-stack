@@ -311,6 +311,10 @@ export function settings_rows (gw) {
   ]
   if (clean(s.south_mac)) rows.push(['Southbound address', clean(s.south_addr)])
   if (clean(s.south_mac) && clean(s.south_addr) === 'dhcp') rows.push(['DNS from', s.south_dns ? 'Northbound and southbound DHCP' : 'Northbound DHCP'])
+  if (s.node_ip_port === 'north' || s.node_ip_port === 'south') rows.push(['K3s node address', s.node_ip_port === 'south' ? 'Southbound port' : 'Northbound port'])
+  if (Array.isArray(s.firewall_rules) && s.firewall_rules.length) {
+    rows.push(['Northbound firewall', s.firewall_rules.map(r => clean(r.proto) + ' ' + clean(r.port) + (clean(r.source) ? ' from ' + clean(r.source) : '')).join(', ')])
+  }
   if (Array.isArray(s.ntp_servers)) rows.push(['Time servers', s.ntp_servers.map(clean).filter(Boolean).join(' ') || 'Ubuntu default'])
   rows.push(['Disk', clean(s.disk)], ['Admin user', clean(s.admin_user)])
   if (clean(s.label)) rows.push(['Note', clean(s.label)])

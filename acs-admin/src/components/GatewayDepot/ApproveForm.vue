@@ -104,6 +104,14 @@
             </label>
           </template>
         </FormField>
+        <OptionList v-if="F.south" legend="K3s node address" :options="NODE_IP_OPTIONS" :model-value="F.nodeIp"
+            @update:model-value="v => typed('nodeIp', v)"/>
+        <FormField label="Northbound firewall" optional :error="message('fw')"
+            info="Extra ports to let in, one per line, such as udp 123 from 192.0.2.0/24.">
+          <textarea :value="F.fw" rows="2" placeholder="udp 123" autocomplete="off" autocapitalize="none" spellcheck="false"
+              class="flex min-h-16 w-full rounded-md border border-input bg-background px-3 py-2 font-mono text-base ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 lg:text-[0.8125rem]"
+              :class="v$.fw.$error ? 'border-red-500' : ''" @input="e => typed('fw', e.target.value)"></textarea>
+        </FormField>
       </div>
       <div class="flex min-w-0 flex-col gap-5">
         <h3 class="text-sm font-semibold">Install settings</h3>
@@ -214,6 +222,10 @@ const old = computed(() => (F.replaces ? candidates.value.find(c => c.id === F.r
 const view = computed(() => approve_view(F, props.gateway, old.value))
 const chosen_disk = computed(() => view.value.disks.find(d => d.path === F.disk) ?? null)
 const lines = computed(() => erase_lines(F, props.gateway, old.value))
+const NODE_IP_OPTIONS = [
+  { value: 'north', title: 'Northbound port', detail: 'The usual choice.' },
+  { value: 'south', title: 'Southbound port' },
+]
 const ntp_placeholder = computed(() => depot.defaultNtpServers.join(' ') || 'Ubuntu default')
 
 /* The hosts of the cluster chosen to take a host from. They are asked
@@ -302,7 +314,7 @@ const rule = field => ({
 })
 const v$ = useVuelidate({
   north: rule('north'), south: rule('south'), addr: rule('addr'),
-  ntp: rule('ntp'), disk: rule('disk'), admin: rule('admin'), keys: rule('keys'),
+  ntp: rule('ntp'), fw: rule('fw'), disk: rule('disk'), admin: rule('admin'), keys: rule('keys'),
   takeCluster: rule('takeCluster'), takeHost: rule('takeHost'),
 }, F)
 const message = field => (v$.value[field].$error ? problems.value[field] ?? null : null)

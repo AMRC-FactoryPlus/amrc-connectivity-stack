@@ -12,7 +12,7 @@
 import { describe, it, expect } from 'vitest'
 
 import {
-  MAX_NTP, approve_body, approve_view, erase_lines, new_approve_form, ntp_list, old_choices, south_after_north,
+  MAX_NTP, MAX_RULES, approve_body, parse_fw_rules, rule_text, approve_view, erase_lines, new_approve_form, ntp_list, old_choices, south_after_north,
   south_dns_possible, suggest_disk, suggest_north, valid_admin_user, valid_ntp, valid_south_addr, valid_ssh_keys,
   validate_approve,
 } from '../src/lib/gateway-depot/approve.js'
@@ -176,6 +176,12 @@ describe('replacing a gateway', () => {
     expect(old_choices(new_approve_form(), { id: 'bare' })).toEqual({})
   })
 
+  it('carries over the node address and the firewall rules of the gateway it replaces', () => {
+    const was = { id: 'was', settings: { node_ip_port: 'south', firewall_rules: [{ proto: 'udp', port: '123', source: '192.0.2.0/24' }] } }
+    expect(old_choices(new_approve_form(), was)).toEqual({ nodeIp: 'south', fw: 'udp 123 from 192.0.2.0/24' })
+    expect(old_choices({ ...new_approve_form(), touched: { nodeIp: true, fw: true } }, was)).toEqual({})
+  })
+
   it('sends which gateway it replaces and whether to keep its hostname', () => {
     const form = { ...new_approve_form('fplus'), north: A, south: '', disk: '/dev/nvme0n1', keepName: false }
     expect(approve_body(form, old)).toMatchObject({ replaces: 'old', keep_hostname: false })
@@ -235,6 +241,16 @@ describe('validating the form', () => {
     })
   })
 
+  it('checks each firewall rule, and allows none', () => {
+    expect(parse_fw_rules('')).toEqual({ rules: [], bad: [] })
+    for (const bad of ['icmp 1', 'udp 0', 'udp 70000', 'tcp 9000-8000', 'udp 123 from banana', 'udp 123 from 192.0.2.0/33', 'udp 123; reboot', 'udp'])
+      expect(parse_fw_rules(bad).bad, bad).toEqual([bad])
+    expect(validate_approve({ ...good(), fw: 'udp 123\nicmp 1' }).fw).toMatch(/Check: icmp 1$/)
+    expect(validate_approve({ ...good(), fw: Array.from({ length: MAX_RULES + 1 }, (_, i) => 'tcp ' + (i + 1)).join('\n') }).fw)
+      .toBe('Enter at most 32 rules.')
+    expect(rule_text({ proto: 'udp', port: '123', source: '' })).toBe('udp 123')
+  })
+
   it('checks the admin username', () => {
     for (const ok of ['fplus', 'a', 'cell-1_x', 'a'.repeat(31)]) expect(valid_admin_user(ok), ok).toBe(true)
     for (const bad of ['', 'Fplus', '1abc', 'has space', 'a'.repeat(32), 'root!']) expect(valid_admin_user(bad), bad).toBe(false)
@@ -256,6 +272,7 @@ describe('what approving sends', () => {
     const form = { ...new_approve_form('fplus'), north: A, south: B, addr: ' DHCP ', disk: '/dev/nvme0n1', admin: ' fplus ', note: ' cell-01 ', keys: 'ssh-ed25519 AAAA' }
     expect(approve_body(form)).toEqual({
       north_mac: A, south_mac: B, south_addr: 'dhcp', south_dns: false, ntp_servers: '',
+      node_ip_port: 'north', firewall_rules: [],
       disk: '/dev/nvme0n1', admin_user: 'fplus', label: 'cell-01', ssh_keys: 'ssh-ed25519 AAAA',
     })
   })
@@ -268,6 +285,21 @@ describe('what approving sends', () => {
     expect(south_dns_possible({ ...form, addr: '192.168.1.200/24' })).toBe(false)
     expect(approve_body({ ...form, south: '' }).south_dns).toBe(false)
     expect(approve_body({ ...form, southDns: false }).south_dns).toBe(false)
+  })
+
+  it('sends the southbound node address only when there is a southbound port', () => {
+    const form = { ...new_approve_form('fplus'), north: A, south: B, addr: 'dhcp', disk: '/dev/nvme0n1', nodeIp: 'south' }
+    expect(new_approve_form().nodeIp).toBe('north')
+    expect(approve_body(form).node_ip_port).toBe('south')
+    expect(approve_body({ ...form, south: '' }).node_ip_port).toBe('north')
+  })
+
+  it('sends the firewall rules as the service takes them', () => {
+    const form = { ...new_approve_form('fplus'), north: A, south: '', disk: '/dev/nvme0n1', fw: ' UDP 123 from 192.0.2.0/24 \n\ntcp 8000-8010\n' }
+    expect(approve_body(form).firewall_rules).toEqual([
+      { proto: 'udp', port: '123', source: '192.0.2.0/24' },
+      { proto: 'tcp', port: '8000-8010', source: '' },
+    ])
   })
 
   it('sends the time servers as one list, separated by spaces', () => {
@@ -289,6 +321,7 @@ describe('what approving sends', () => {
       { text: 'Disk to erase: /dev/nvme0n1 · 256 GB · SAMSUNG MZVLB256', strong: true },
       { text: 'Northbound: enp1s0 · ' + A },
       { text: 'Southbound: enp2s0 · ' + B + ', address 192.168.1.200/24' },
+      { text: 'K3s node address: northbound port' },
       { text: 'The install erases everything on the disk. This cannot be undone.' },
     ])
     const old = { id: 'old', report: { hostname: 'fpcgw-old' }, settings: { label: 'cell-01' } }
@@ -296,6 +329,9 @@ describe('what approving sends', () => {
     expect(lines).toContain('Southbound: none')
     const dns = erase_lines({ ...form, addr: 'dhcp', southDns: true }, gw).map(l => l.text)
     expect(dns).toContain('Southbound: enp2s0 · ' + B + ', address dhcp, with its DNS')
+    const more = erase_lines({ ...form, nodeIp: 'south', fw: 'udp 123 from 192.0.2.0/24\ntcp 8000-8010' }, gw).map(l => l.text)
+    expect(more).toContain('K3s node address: southbound port')
+    expect(more).toContain('Also let in on the northbound port: udp 123 from 192.0.2.0/24, tcp 8000-8010')
     expect(lines).toContain('Replaces: fpcgw-old · cell-01, keeping its hostname')
   })
 })

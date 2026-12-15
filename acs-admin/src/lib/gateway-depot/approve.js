@@ -5,10 +5,13 @@
 /* The approval form: starting choices, validation and the request body.
  * Pure functions, so the form component only holds what a person typed. */
 
-import { clean, disk_size, disks_of, hardware_of, host_of, is_usb, label_for, link_text, nics_of, serial_of, transport_name } from './model.js'
+import { clean, plural, disk_size, disks_of, hardware_of, host_of, is_usb, label_for, link_text, nics_of, serial_of, transport_name } from './model.js'
 
 /* The value of "No, this is a new gateway" in the replace menu. */
 export const NEW_GATEWAY = 'new'
+
+/* The value of "A host in an existing edge cluster" in the replace menu. */
+export const TAKE_HOST = 'host'
 
 /**
  * A new form. `north`, `south` and `disk` are null until chosen; an
@@ -17,7 +20,7 @@ export const NEW_GATEWAY = 'new'
  * the live ports for those fields.
  */
 export function new_approve_form (admin_user = '') {
-  return { north: null, south: null, disk: null, addr: '', admin: clean(admin_user), note: '', keys: '', replaces: '', keepName: true, touched: {} }
+  return { north: null, south: null, disk: null, addr: '', admin: clean(admin_user), note: '', keys: '', replaces: '', takeCluster: '', takeHost: '', keepName: true, touched: {} }
 }
 
 /** The northbound guess: the port with an address, or the only port. */
@@ -161,6 +164,10 @@ export function validate_approve (form) {
   if (!form.disk) e.disk = 'Choose the disk to install on.'
   if (!valid_admin_user(form.admin)) e.admin = 'Start with a lowercase letter, then use lowercase letters, digits, - or _. At most 31 characters.'
   if (!valid_ssh_keys(form.keys)) e.keys = 'One of these lines is not an SSH public key. A public key starts with ssh-, ecdsa- or sk-.'
+  if (form.replaces === TAKE_HOST) {
+    if (!clean(form.takeCluster)) e.takeCluster = 'Choose the edge cluster.'
+    else if (!clean(form.takeHost)) e.takeHost = 'Choose the host this gateway takes the place of.'
+  }
   return e
 }
 
@@ -176,7 +183,43 @@ export function approve_body (form, old = null) {
     ssh_keys: form.keys,
   }
   if (old) { body.replaces = old.id; body.keep_hostname = !!form.keepName }
+  else if (form.replaces === TAKE_HOST) {
+    body.takes_over = { cluster: clean(form.takeCluster), host: clean(form.takeHost) }
+    body.keep_hostname = !!form.keepName
+  }
   return body
+}
+
+/** What the person chose to take the place of, in words, or ''. */
+export function take_text (form, cluster) {
+  if (form.replaces !== TAKE_HOST || !clean(form.takeHost)) return ''
+  return clean(form.takeHost) + ' in ' + (cluster && clean(cluster.name) ? clean(cluster.name) : 'its edge cluster')
+}
+
+/**
+ * The hosts of a cluster as options. A host that is a depot gateway
+ * already is chosen under the gateways instead, and one that another
+ * gateway is taking the place of is taken.
+ *
+ * @param hosts  what the service listed for the cluster
+ * @param for_id the gateway being approved
+ */
+export function host_options (hosts, for_id) {
+  return (hosts ?? []).map(h => {
+    const taken = h.taken_by && h.taken_by !== for_id
+    const role = h.control_plane ? 'Control plane' : 'Worker'
+    const deps = h.deployments ? plural(h.deployments, 'deployment') + ' pinned to it' : 'No deployments pinned to it'
+    const seen = h.reported ? (h.ready ? 'Ready' : 'Not ready') : 'No longer reported by the cluster'
+    return {
+      value: h.hostname,
+      title: h.hostname,
+      mono: true,
+      disabled: !!h.gateway || !!taken,
+      detail: h.gateway ? 'A Gateway Depot gateway: choose it as the gateway this one replaces'
+        : taken ? 'Another gateway is taking its place'
+        : [role, deps, seen].join(' · '),
+    }
+  })
 }
 
 /**
@@ -192,6 +235,8 @@ export function erase_lines (form, gw, old = null) {
     { text: 'Northbound: ' + pn(form.north) },
     { text: 'Southbound: ' + (form.south ? pn(form.south) + ', address ' + south_addr_value(form.addr) : 'none') },
     old ? { text: 'Replaces: ' + label_for(old) + (form.keepName ? ', keeping its hostname' : ', with a new hostname') } : null,
+    !old && form.replaces === TAKE_HOST && clean(form.takeHost)
+      ? { text: 'Takes the place of: ' + clean(form.takeHost) + (form.keepName ? ', keeping its hostname' : ', with a new hostname') } : null,
     { text: 'The install erases everything on the disk. This cannot be undone.' },
   ].filter(Boolean)
 }

@@ -34,9 +34,16 @@
       <PortTiles :gateway-id="gateway.id" :nics="ports.nics" :role="ports.role" copy/>
     </div>
 
-    <div v-if="replacing" class="flex flex-col gap-2 rounded-lg bg-slate-100 p-4 text-sm">
+    <div v-if="kind === 'replace'" class="flex flex-col gap-2 rounded-lg bg-slate-100 p-4 text-sm">
       <h3 class="font-semibold">This gateway replaces another</h3>
       <p>{{ takeover }}</p>
+    </div>
+    <div v-else-if="kind === 'leader'" class="flex flex-col gap-2 rounded-lg bg-slate-100 p-4 text-sm">
+      <h3 class="font-semibold">Takes over {{ taken.cluster?.name }} from {{ taken.host }}</h3>
+      <p>Switch {{ taken.host }} off first.</p>
+    </div>
+    <div v-else-if="kind === 'worker'" class="flex flex-col gap-2 rounded-lg bg-slate-100 p-4 text-sm">
+      <h3 class="font-semibold">Takes the place of {{ taken.host }} in {{ taken.cluster?.name }}</h3>
     </div>
 
     <Alert v-if="!gateway.online" variant="destructive">
@@ -47,10 +54,29 @@
     </Alert>
 
     <form class="flex max-w-xl flex-col gap-5" novalidate autocomplete="off" ref="form" @submit.prevent="submit">
-      <OptionList v-if="!replacing" legend="How to onboard" :options="MODES" :model-value="F.mode"
+      <OptionList v-if="kind === 'new'" legend="How to onboard" :options="MODES" :model-value="F.mode"
           @update:model-value="v => F.mode = v"/>
 
-      <template v-if="replacing"></template>
+      <FormField v-if="replacing" label="Sealing keys" optional
+          info="Without them, the cluster’s saved secrets must be entered again.">
+        <div class="flex flex-wrap items-center gap-3">
+          <input ref="keyInput" type="file" accept=".json,application/json" class="hidden" @change="pick_keys"/>
+          <Button type="button" variant="outline" size="sm" class="gap-2" @click="keyInput?.click()">
+            <i class="fa-solid fa-key"></i>{{ keyFile ? 'Choose another file' : 'Choose file' }}
+          </Button>
+          <span v-if="keyFile" class="text-sm">{{ keyFile }} · {{ keyCount === null ? 'not a sealing key file' : plural(keyCount, 'key') }}</span>
+          <Button v-if="keyFile" type="button" variant="ghost" size="sm" @click="clear_keys">Remove</Button>
+        </div>
+        <template #after>
+          <p class="text-xs text-slate-500">{{ kind === 'replace' ? 'From the old gateway’s page.' : 'On the old control plane:' }}</p>
+          <div v-if="kind === 'leader'" class="flex flex-wrap items-center gap-2">
+            <code class="min-w-0 flex-1 basis-52 select-all break-all rounded-md bg-slate-100 px-3 py-2 font-mono text-[0.8125rem]">{{ SEALING_KEY_COMMAND }}</code>
+            <Button type="button" variant="outline" size="sm" class="gap-2" aria-label="Copy the command" @click="copy_text(SEALING_KEY_COMMAND, 'Command')">
+              <i class="fa-solid fa-copy"></i>Copy
+            </Button>
+          </div>
+        </template>
+      </FormField>
       <FormField v-else-if="F.mode === 'create'" label="Cluster name" :invalid="v$.cluster.$error">
         <Input :model-value="F.cluster" input-class="text-base lg:text-sm" :v="v$.cluster"
             @update:model-value="v => { F.cluster = v; F.touchedCluster = true }"/>
@@ -109,10 +135,10 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useGatewayDepotStore } from '@store/useGatewayDepotStore.js'
 import { copy_text } from '@/lib/gateway-depot/copy.js'
-import { ago, clean, cluster_name, configured_ports, host_of, label_for } from '@/lib/gateway-depot/model.js'
+import { ago, clean, cluster_name, configured_ports, host_of, label_for, plural } from '@/lib/gateway-depot/model.js'
 import {
-  MANUAL, TOKEN_COMMAND, cluster_name_taken, join_choices, join_options, needs_manual, new_onboard_form,
-  onboard_body, validate_onboard,
+  MANUAL, SEALING_KEY_COMMAND, TOKEN_COMMAND, cluster_name_taken, count_sealing_keys, join_choices, join_options,
+  needs_manual, new_onboard_form, onboard_body, onboard_kind, validate_onboard,
 } from '@/lib/gateway-depot/onboard.js'
 import FormField from './FormField.vue'
 import GatewayLog from './GatewayLog.vue'
@@ -139,7 +165,29 @@ if (!slot.onboard) slot.onboard = new_onboard_form(props.gateway)
 const F = slot.onboard
 
 /* Set at approval, so it does not change under the form. */
-const replacing = !!props.gateway.replaces
+const kind = onboard_kind(props.gateway)
+const taken = props.gateway.takes_over ?? {}
+/* It takes over a cluster rather than creating or joining one. */
+const replacing = kind === 'replace' || kind === 'leader'
+
+/* The sealing keys are a secret like the join token: held here only. */
+const keyInput = ref(null)
+const keyFile = ref('')
+const keyText = ref('')
+const keyCount = computed(() => count_sealing_keys(keyText.value))
+
+async function pick_keys (ev) {
+  const file = ev.target.files?.[0]
+  ev.target.value = ''
+  if (!file) return
+  keyText.value = await file.text()
+  keyFile.value = file.name
+}
+
+function clear_keys () {
+  keyText.value = ''
+  keyFile.value = ''
+}
 
 const form = ref(null)
 const token = ref('')
@@ -154,7 +202,9 @@ const takeover = computed(() => {
     + 'from ' + (from ? label_for(from) : 'the gateway it replaces') + '.'
 })
 
-const choices = computed(() => join_choices(depot.clusters, depot.gateways, props.gateway))
+/* A gateway that takes the place of a worker joins that worker's cluster only. */
+const choices = computed(() => join_choices(depot.clusters, depot.gateways, props.gateway)
+  .filter(c => kind !== 'worker' || c.key === taken.cluster?.uuid))
 const server_options = computed(() => join_options(choices.value, now.value.getTime()))
 const picked = computed(() => choices.value.find(c => c.key === F.server) ?? null)
 const manual = computed(() => needs_manual(F.server, picked.value))
@@ -191,11 +241,12 @@ async function submit () {
     first?.querySelector('input:not(:disabled)')?.focus({ preventScroll: true })
     return
   }
-  const body = onboard_body(F, token.value, choices.value, replacing)
+  const body = onboard_body(F, token.value, choices.value, replacing, keyText.value)
   busy.value = true
   try {
     await depot.onboard(props.gateway.id, body)
     token.value = ''
+    clear_keys()
   }
   catch (err) {
     failure.value = err.message

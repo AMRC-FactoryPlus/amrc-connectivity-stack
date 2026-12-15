@@ -31,6 +31,20 @@ import {
   check_coverage, LIMITS as SeriesLimits,
 } from "./series.js";
 import { SeriesAbort, SeriesQueryError } from "./series-reader.js";
+import { Format } from "./influx-reader.js";
+
+const Extension = {
+  [Format.CSV]:     "csv",
+  [Format.Parquet]: "parquet",
+};
+
+/** The format a download asks for in its Accept header. CSV unless
+ * the caller prefers Parquet, so a caller that asks for neither, or
+ * for JSON as clients do by default, still gets CSV. */
+export function download_format(req) {
+  const best = req.accepts([Format.CSV, Format.Parquet]);
+  return best == Format.Parquet ? Format.Parquet : Format.CSV;
+}
 
 
 /** Settles with `promise`, or rejects with the signal's reason if the
@@ -942,6 +956,9 @@ export class APIv1 {
               * device_uuid, instance_uuid, schema_uuid - the device, the
                 instance that owns the metric's folder, and its schema
               * type - double, int, uint, boolean or string
+    * With `Accept: application/vnd.apache.parquet` the same rows come
+    * as one Parquet file instead, with the value split by type: see
+    * ParquetRows in parquet.js.
     * Don't return valid response if dataset is invalid
    */
   async dataset_data(req, res) {
@@ -975,20 +992,22 @@ export class APIv1 {
           return res.status(422).json({ error: bound_error });
         }
 
-        res.setHeader("Content-Type", "text/csv");
+        const format = download_format(req);
+        res.setHeader("Content-Type", format);
+        res.setHeader("Vary", "Accept");
         res.setHeader(
             "Content-Disposition",
-            `attachment; filename="${dataset_uuid}.csv"`
+            `attachment; filename="${dataset_uuid}.${Extension[format]}"`
         );
 
-        const csvStream = this.influxReader.exportDevices(sources, meta);
+        const stream = this.influxReader.exportDevices(sources, meta, format);
 
-        csvStream.on("error", err => {
+        stream.on("error", err => {
             this.log(err);
             res.destroy(err);
         });
 
-        csvStream.pipe(res);
+        stream.pipe(res);
 
        }catch (err) {
         if (err instanceof Refusal) return this.send_refusal(err, res);

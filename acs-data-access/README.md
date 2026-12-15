@@ -91,6 +91,10 @@ Every grant to the `Principal` class must live in `acs-service-setup/dumps/every
 
 The read routes answer from the in-memory index (the dataset map, names, metadata and functional classes), which `lib/dataflow.js` updates from ConfigDB notifications a few milliseconds after each write. The functional classes come from a `watch_member_members` of `Functional dataset group`, so a dataset in a subclass of a functional class is reported in both. Every route that writes calls `DataFlow.caught_up` and waits, up to `WRITE_WAIT_MS`, until the index holds what it wrote. `parts` is not in the index, because `GET v1/metadata/:uuid` asks ConfigDB for the dataset's subclasses on every read (`DataFlow.allowed_dataset_parts`).
 
+### Download formats
+
+`POST v1/data/:uuid` reads InfluxDB once, whichever format the caller asks for. `lib/influx-reader.js` turns each InfluxDB row into one plain row and hands it to a writer for the format: CSV text, or `ParquetRows` in `lib/parquet.js`. Up to four devices are read at once, so rows from several devices reach the writer interleaved. `ParquetRows` fills one row group of 25,000 rows while the last one is written, and when the response is full it makes every device wait, so a download holds at most two row groups in memory. Larger groups made the file barely smaller (under 4% at 100,000 rows) but raised peak memory by half. The Parquet schema follows the briefcase exporter's (`acs-briefcase/lib/parquet.js`), including its use of the older `UINT_64` type for `value_uint`, because `hyparquet-writer` 0.18 writes the newer type in a form pyarrow cannot read. Keep both packages on the same pinned `hyparquet-writer` version.
+
 ### Series queries and the InfluxDB storage engine
 
 `POST v1/series` (`lib/series.js`, `lib/series-reader.js`, `lib/series-query.js`) is written so that InfluxDB does as much work as possible in its storage engine, where it is fast.

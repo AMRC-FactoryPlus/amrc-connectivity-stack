@@ -189,6 +189,19 @@ export const useGatewayDepotStore = defineStore('gateway-depot', {
       catch { /* optional, so say nothing */ }
     },
 
+    /**
+     * The hosts of an edge cluster, for the approve form. Asked for
+     * each time, as they change when a gateway is approved.
+     */
+    async clusterHosts (uuid) {
+      return await api.cluster_hosts(client(), uuid)
+    },
+
+    /** An in-service control plane gateway's sealing keys, to save. */
+    async sealingKey (id) {
+      return await api.download_sealing_key(client(), id)
+    },
+
     /** The form state for a gateway, made on first use. */
     form (id) {
       if (!this.forms[id]) this.forms[id] = {}

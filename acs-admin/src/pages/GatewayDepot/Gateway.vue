@@ -29,8 +29,8 @@
             </div>
             <p class="break-words text-sm text-slate-500">{{ subline_of(gateway) }}</p>
             <p v-if="relation" class="break-words text-sm text-slate-500">
-              {{ relation.pre }}<RouterLink v-if="related" :to="{ name: 'GatewayDepotGateway', params: { id: related.id } }"
-                  class="font-medium underline">{{ label_for(related) }}</RouterLink><template v-else>a gateway that is no longer in the list</template>{{ relation.post }}.
+              <template v-if="relation.text">{{ relation.text }}</template><template v-else>{{ relation.pre }}<RouterLink v-if="related" :to="{ name: 'GatewayDepotGateway', params: { id: related.id } }"
+                  class="font-medium underline">{{ label_for(related) }}</RouterLink><template v-else>a gateway that is no longer in the list</template>{{ relation.post }}</template>.
             </p>
             <p class="flex items-center gap-2 text-sm" :class="contact.warn ? 'font-medium text-amber-700' : ''">
               <i v-if="contact.warn" class="fa-solid fa-triangle-exclamation"></i>

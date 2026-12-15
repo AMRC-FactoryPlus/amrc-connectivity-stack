@@ -206,6 +206,14 @@ export function relation_of (gw, gateways) {
       post: clean(gw.settings && gw.settings.hostname) ? ', keeping its hostname' : ', with a new hostname',
     }
   }
+  const t = gw.takes_over
+  if (t && t.host) {
+    return {
+      text: (gw.state === 'onboarded' ? 'Took the place of ' : 'Takes the place of ') + t.host
+        + (t.cluster && clean(t.cluster.name) ? ' in ' + clean(t.cluster.name) : '')
+        + (clean(gw.settings && gw.settings.hostname) ? ', keeping its hostname' : ', with a new hostname'),
+    }
+  }
   const by = (gateways ?? []).find(x => x.replaces === gw.id)
   return by ? { pre: 'Being replaced by ', id: by.id, post: '' } : null
 }
@@ -332,7 +340,9 @@ export function onboarded_text (gw, by_id, now = Date.now()) {
   const o = gw.onboard || {}
   const server = o.server ? by_id.get(o.server) : null
   const what = o.mode === 'join' ? (server ? 'Joined the cluster of ' + label_for(server) : 'Joined an existing cluster')
-    : gw.replaces ? 'Took over the cluster of the gateway it replaced' : 'Created a new edge cluster'
+    : gw.replaces ? 'Took over the cluster of the gateway it replaced'
+    : gw.takes_over ? 'Took over the control plane of ' + (clean(gw.takes_over.cluster && gw.takes_over.cluster.name) || 'an existing cluster')
+    : 'Created a new edge cluster'
   return what + (o.by ? '. Started by ' + clean(o.by) + (o.started ? ', ' + clock(o.started, now) : '') : '') + '.'
 }
 

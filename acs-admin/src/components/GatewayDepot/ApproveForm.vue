@@ -24,7 +24,7 @@
     </div>
     <p class="text-xs text-slate-500">{{ facts }}</p>
 
-    <FormField v-if="candidates.length" label="Does this gateway replace one that has died?" class="max-w-2xl">
+    <FormField label="Does this gateway take the place of another?" class="max-w-2xl">
       <Select :model-value="F.replaces || NEW_GATEWAY" @update:model-value="choose_replaces">
         <SelectTrigger class="h-10 text-base lg:text-sm">
           <SelectValue/>
@@ -35,6 +35,7 @@
             <SelectItem v-for="c in candidates" :key="c.id" :value="c.id">
               {{ label_for(c) }} · {{ c.online ? 'in contact' : 'not in contact' }}
             </SelectItem>
+            <SelectItem v-if="depot.clusters?.length" :value="TAKE_HOST">A host in an existing edge cluster</SelectItem>
           </SelectGroup>
         </SelectContent>
       </Select>
@@ -51,6 +52,30 @@
           </p>
           <p>Connection secrets entered for the old gateway, such as a driver’s password, do not carry over, so enter them again in the Factory+ admin tool once this gateway is in service.</p>
           <p class="text-xs text-slate-500">The form now starts from the old gateway’s settings, so check the ports before you approve.</p>
+        </div>
+        <div v-else-if="F.replaces === TAKE_HOST" class="mt-1 flex flex-col gap-3 rounded-lg bg-slate-100 p-4 text-sm">
+          <FormField label="Edge cluster" :error="message('takeCluster')">
+            <Select :model-value="F.takeCluster" @update:model-value="choose_cluster">
+              <SelectTrigger class="h-10 bg-white text-base lg:text-sm">
+                <SelectValue placeholder="Choose a cluster"/>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  <SelectItem v-for="c in depot.clusters" :key="c.uuid" :value="c.uuid">{{ c.name || c.uuid }}</SelectItem>
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+          </FormField>
+          <p v-if="hostsError" class="text-red-600">{{ hostsError }}</p>
+          <OptionList v-else-if="hosts" legend="Host" :options="hostChoices" :model-value="F.takeHost" :error="message('takeHost')"
+              @update:model-value="v => F.takeHost = v"/>
+          <label v-if="F.takeHost" class="flex min-h-9 cursor-pointer items-center gap-2">
+            <Checkbox :model-value="F.keepName" @update:model-value="v => F.keepName = !!v"/>
+            Keep the hostname {{ F.takeHost }}
+          </label>
+          <p v-if="takenHost?.control_plane">Takes over the control plane. Have the cluster’s sealing keys ready to onboard it.</p>
+          <p v-else-if="takenHost">Joins the cluster as a worker.</p>
+          <p v-if="takenHost && !F.keepName">Move its deployments to the new hostname after onboarding.</p>
         </div>
       </template>
     </FormField>
@@ -132,7 +157,7 @@
 </template>
 
 <script setup>
-import { computed, nextTick, ref, watch, watchEffect } from 'vue'
+import { computed, nextTick, onMounted, ref, watch, watchEffect } from 'vue'
 import { useNow } from '@vueuse/core'
 import useVuelidate from '@vuelidate/core'
 import { helpers } from '@vuelidate/validators'
@@ -146,7 +171,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 import { useGatewayDepotStore } from '@store/useGatewayDepotStore.js'
 import { cluster_name, facts_of, label_for, replace_candidates, secret_name, serial_of } from '@/lib/gateway-depot/model.js'
 import {
-  NEW_GATEWAY, approve_body, approve_view, disk_line, erase_lines, keep_name_text, new_approve_form,
+  NEW_GATEWAY, TAKE_HOST, approve_body, host_options, approve_view, disk_line, erase_lines, keep_name_text, new_approve_form,
   old_choices, south_after_north, validate_approve,
 } from '@/lib/gateway-depot/approve.js'
 import FormField from './FormField.vue'
@@ -179,6 +204,38 @@ const view = computed(() => approve_view(F, props.gateway, old.value))
 const chosen_disk = computed(() => view.value.disks.find(d => d.path === F.disk) ?? null)
 const lines = computed(() => erase_lines(F, props.gateway, old.value))
 
+/* The hosts of the cluster chosen to take a host from. They are asked
+ * for when the cluster is chosen, as approvals change them. */
+const hosts = ref(null)
+const hostsError = ref('')
+const hostChoices = computed(() => host_options(hosts.value?.hosts, props.gateway.id))
+const takenHost = computed(() => hosts.value?.hosts?.find(h => h.hostname === F.takeHost) ?? null)
+
+async function load_hosts () {
+  hosts.value = null
+  hostsError.value = ''
+  if (F.replaces !== TAKE_HOST || !F.takeCluster) return
+  const want = F.takeCluster
+  try {
+    const got = await depot.clusterHosts(want)
+    if (F.takeCluster === want) hosts.value = got
+  }
+  catch (err) {
+    if (F.takeCluster === want) hostsError.value = err.message
+  }
+}
+
+function choose_cluster (uuid) {
+  F.takeCluster = uuid
+  F.takeHost = ''
+  load_hosts()
+}
+
+onMounted(() => {
+  depot.loadClusters()
+  load_hosts()
+})
+
 /* Keep the choices in step with the ports and disks the gateway
  * reports. This only ever changes a field the person has not chosen,
  * or one whose port or disk has gone. */
@@ -187,7 +244,7 @@ watchEffect(() => {
   if (F.north !== v.north) F.north = v.north
   if (F.south !== v.south) F.south = v.south
   if (F.disk !== v.disk) F.disk = v.disk
-  if (F.replaces && depot.loaded && !candidates.value.some(c => c.id === F.replaces)) F.replaces = ''
+  if (F.replaces && F.replaces !== TAKE_HOST && depot.loaded && !candidates.value.some(c => c.id === F.replaces)) F.replaces = ''
 })
 
 /* The service's default admin user may arrive after the form opens. */
@@ -220,6 +277,7 @@ function choose_disk (path) {
 
 function choose_replaces (id) {
   F.replaces = id === NEW_GATEWAY ? '' : id
+  if (id === TAKE_HOST) load_hosts()
   const from = depot.byId.get(F.replaces)
   if (from) Object.assign(F, old_choices(F, from))
 }
@@ -233,6 +291,7 @@ const rule = field => ({
 const v$ = useVuelidate({
   north: rule('north'), south: rule('south'), addr: rule('addr'),
   disk: rule('disk'), admin: rule('admin'), keys: rule('keys'),
+  takeCluster: rule('takeCluster'), takeHost: rule('takeHost'),
 }, F)
 const message = field => (v$.value[field].$error ? problems.value[field] ?? null : null)
 

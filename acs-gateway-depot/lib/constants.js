@@ -29,6 +29,8 @@ export const App = {
     ServiceConfig:  "5b47881c-b012-4040-945c-eacafca539b2",
     ClusterConfig:  "bdb13634-0b3d-4e38-a065-9d88c12ee78d",
     ClusterStatus:  "747a62c9-1b66-4a2e-8dd9-0b70a91b6b75",
+    /* Edge deployments, each pinned to a host or floating. */
+    Deployment:     "f2b9417a-ef7f-421f-b387-bb8183a48cdb",
 };
 
 export const Perm = {

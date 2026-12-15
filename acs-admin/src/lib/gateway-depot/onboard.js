@@ -14,8 +14,46 @@ export const MANUAL = '(another cluster)'
 export const TOKEN_COMMAND = 'sudo cat /var/lib/rancher/k3s/server/node-token'
 
 export function new_onboard_form (gw) {
+  /* A gateway that takes the place of a worker joins that worker's cluster. */
+  const t = gw && gw.takes_over
+  if (t && !t.control_plane) return { mode: 'join', cluster: '', server: clean(t.cluster && t.cluster.uuid) || null, url: '', touchedCluster: false }
   return { mode: 'create', cluster: host_of(gw), server: null, url: '', touchedCluster: false }
 }
+
+/**
+ * How a gateway is to be onboarded, from what was chosen when it was
+ * approved: 'replace' (takes over a depot gateway's cluster), 'leader'
+ * (takes over the control plane of a cluster the depot did not build),
+ * 'worker' (joins the cluster of a worker host it takes the place of)
+ * or 'new'.
+ */
+export function onboard_kind (gw) {
+  if (gw && gw.replaces) return 'replace'
+  const t = gw && gw.takes_over
+  if (t) return t.control_plane ? 'leader' : 'worker'
+  return 'new'
+}
+
+/** True for a gateway that takes over an existing cluster's control plane. */
+export const takes_cluster = gw => ['replace', 'leader'].includes(onboard_kind(gw))
+
+/**
+ * Count the sealing keys in a file a person chose, to show before it
+ * is sent. The service checks them properly. Returns a number, or null
+ * if the file is not a kubectl List or Secret in JSON.
+ */
+export function count_sealing_keys (text) {
+  if (!clean(text)) return 0
+  try {
+    const doc = JSON.parse(text)
+    const items = doc && Array.isArray(doc.items) ? doc.items : [doc]
+    return items.filter(s => s && s.kind === 'Secret').length || null
+  }
+  catch { return null }
+}
+
+/** The command that prints an edge cluster's sealing keys. */
+export const SEALING_KEY_COMMAND = 'kubectl -n sealed-secrets get secret -l sealedsecrets.bitnami.com/sealed-secrets-key -o json > sealing-keys.json'
 
 /* Factory+ makes a cluster's Sparkplug group from its name, so two
  * names that differ only in case or punctuation clash. */
@@ -146,9 +184,14 @@ export function validate_onboard (form, token, choices, replacing) {
   return e
 }
 
-/** The body of the onboard request. */
-export function onboard_body (form, token, choices, replacing) {
-  if (replacing) return { mode: 'create' }
+/**
+ * The body of the onboard request.
+ *
+ * @param keys  the sealing key file's text, for a gateway that takes
+ *  over a cluster, or ''
+ */
+export function onboard_body (form, token, choices, replacing, keys = '') {
+  if (replacing) return clean(keys) ? { mode: 'create', sealing_key: keys } : { mode: 'create' }
   if (form.mode === 'create') return { mode: 'create', cluster_name: clean(form.cluster) }
   const p = (choices ?? []).find(c => c.key === form.server) || null
   return p && p.gateway ? { mode: 'join', server: p.gateway.id }

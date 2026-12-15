@@ -11,6 +11,8 @@ import { State }        from "./constants.js";
 import { DepotError }   from "./errors.js";
 import { build_autoinstall, hash_password, random_password }
     from "./autoinstall.js";
+import { parse_sealing_keys, sealing_key_list }
+    from "./sealing-key.js";
 
 const PENDING_EXPIRY = 15 * 60 * 1000;
 const ONLINE = 90 * 1000;
@@ -310,6 +312,31 @@ export class Depot {
         }));
     }
 
+    /* The hosts of an edge cluster, for a person choosing which one a
+     * new gateway takes the place of. Each says whether a gateway of
+     * this depot is that host already, or has been approved to take
+     * its place. */
+    async cluster_hosts (uuid) {
+        const cluster = await this.clusters.hosts_of(uuid);
+        if (!cluster) throw new DepotError(404, "No such edge cluster.");
+        const boxes = this.store.list();
+        for (const h of cluster.hosts) {
+            h.gateway = boxes.find(b => b.state != State.Replaced
+                && b.onboard?.cluster?.uuid == uuid
+                && b.report?.hostname == h.hostname)?.id;
+            h.taken_by = this.taker(uuid, h.hostname, boxes)?.id;
+        }
+        return cluster;
+    }
+
+    /* The gateway approved to take the place of a host, if any. One
+     * whose install failed, or that ended up replaced, has let go. */
+    taker (cluster, hostname, boxes = this.store.list()) {
+        return boxes.find(b => b.takes_over?.cluster?.uuid == cluster
+            && b.takes_over.host == hostname
+            && b.state != State.Replaced && !b.install_failed);
+    }
+
     get (id) {
         const box = this.store.get(id);
         if (!box) throw new DepotError(404, "No such gateway.");
@@ -327,6 +354,34 @@ export class Depot {
         if (old.replaced_by)
             throw new DepotError(409, "Another gateway already replaced that one.");
         return old;
+    }
+
+    /* Check a choice of host to take the place of, and return what the
+     * gateway's record keeps of it. */
+    async host_to_take (want) {
+        const uuid = String(want?.cluster ?? "");
+        const host = String(want?.host ?? "");
+        const cluster = await this.clusters.hosts_of(uuid);
+        if (!cluster) throw new DepotError(400, "Choose an edge cluster.");
+        const h = cluster.hosts.find(x => x.hostname == host);
+        if (!h) throw new DepotError(400,
+            `${cluster.name} has no host called ${host || "that"}.`);
+
+        const boxes = this.store.list();
+        if (boxes.some(b => b.state != State.Replaced
+                && b.onboard?.cluster?.uuid == uuid
+                && b.report?.hostname == host))
+            throw new DepotError(409,
+                `${host} is a Gateway Depot gateway. Choose it as the gateway this one replaces instead.`);
+        if (this.taker(uuid, host, boxes))
+            throw new DepotError(409,
+                `Another gateway is already taking the place of ${host}.`);
+
+        return {
+            cluster:        { uuid, name: cluster.name },
+            host,
+            control_plane:  h.control_plane,
+        };
     }
 
     async approve (id, body, who) {
@@ -375,12 +430,23 @@ export class Depot {
          * can take its hostname as well, which is what keeps the devices
          * deployed to the old gateway running on the new one, because
          * ACS pins each deployment to a hostname. */
-        let replaces;
+        let replaces, takes_over;
+        if (body.replaces && body.takes_over)
+            throw new DepotError(400,
+                "A gateway replaces another gateway or takes the place of a host, not both.");
         if (body.replaces) {
             const old = this.replaceable(String(body.replaces));
             replaces = old.id;
             if (body.keep_hostname !== false && old.report?.hostname)
                 s.hostname = old.report.hostname;
+        }
+        /* A gateway can also take the place of a host in an edge
+         * cluster that this depot did not build, so that clusters set
+         * up another way can move onto depot gateways. */
+        if (body.takes_over) {
+            takes_over = await this.host_to_take(body.takes_over);
+            if (body.keep_hostname !== false)
+                s.hostname = takes_over.host;
         }
 
         /* Fail now, not 15 minutes into the install. */
@@ -392,6 +458,7 @@ export class Depot {
             password_hash:  hash_password(password),
             settings:       s,
             replaces,
+            takes_over,
             state:          State.Approved,
             approved_by:    who,
             approved_at:    Date.now(),
@@ -400,7 +467,8 @@ export class Depot {
          * ConfigDB will not take it, the gateway stays waiting. */
         await this.store.create(approved);
         this.log("%s approved gateway %s (serial %s)%s", who, box.id,
-            box.inventory.serial, replaces ? `, replacing ${replaces}` : "");
+            box.inventory.serial, replaces ? `, replacing ${replaces}`
+                : takes_over ? `, taking the place of ${takes_over.host}` : "");
 
         /* The only time the password leaves this service. */
         return {
@@ -436,6 +504,10 @@ export class Depot {
                 || server.onboard?.mode != "create")
                 throw new DepotError(409,
                     "Choose a gateway that is onboarded as the first gateway of its cluster.");
+            const want = box.takes_over?.cluster;
+            if (want && server.onboard.cluster?.uuid != want.uuid)
+                throw new DepotError(409,
+                    `This gateway takes the place of a host in ${want.name}, so it must join that cluster.`);
             const name = server.report?.hostname ?? "That gateway";
             if (Date.now() - server.last_seen > ONLINE)
                 throw new DepotError(409,
@@ -465,9 +537,23 @@ export class Depot {
             };
         }
         else {
+            /* A gateway that takes over a cluster gets that cluster's
+             * sealing keys, so the secrets already sealed for it can
+             * still be opened. */
+            const keys = parse_sealing_keys(body.sealing_key);
+            if (keys.length && !box.replaces && !box.takes_over)
+                throw new DepotError(400,
+                    "Sealing keys are only for a gateway that takes over an existing cluster.");
+
             let cluster;
             if (box.replaces) {
                 cluster = this.get(box.replaces).onboard.cluster;
+            }
+            else if (box.takes_over) {
+                if (!box.takes_over.control_plane)
+                    throw new DepotError(409,
+                        `${box.takes_over.host} was a worker in ${box.takes_over.cluster.name}, so this gateway must join that cluster's control plane gateway.`);
+                cluster = box.takes_over.cluster;
             }
             else {
                 const name = String(body.cluster_name ?? "").trim();
@@ -478,7 +564,8 @@ export class Depot {
                     : { ...await this.clusters.create(name), name_given: name };
             }
             ob.cluster = cluster;
-            work = () => this.create_and_bootstrap(box, cluster);
+            ob.sealing_keys = keys.length;
+            work = () => this.create_and_bootstrap(box, cluster, keys);
         }
 
         box.onboard = { ...ob, step: "Starting" };
@@ -499,7 +586,7 @@ export class Depot {
         this.store.put(box);
     }
 
-    async create_and_bootstrap (box, cluster) {
+    async create_and_bootstrap (box, cluster, keys = []) {
         this.step(box, "Waiting for Factory+ to prepare the cluster");
         /* The token lets the gateway join without an administrator's
          * credentials. It is good for this cluster only and expires. */
@@ -509,7 +596,8 @@ export class Depot {
         try {
             await this.run_job(box,
                 { type: "onboard", mode: "create",
-                    bootstrap_url: bootstrap, token },
+                    bootstrap_url: bootstrap, token,
+                    ...(keys.length ? { sealing_keys: keys } : {}) },
                 45 * 60 * 1000);
         }
         finally {
@@ -575,6 +663,26 @@ export class Depot {
                 return;
             }
         }
+    }
+
+    /* Fetch an edge cluster's sealing keys from the gateway that runs
+     * its control plane, for a person to keep before that gateway is
+     * re-imaged or replaced. The keys open every secret sealed for the
+     * cluster, so the service passes them through and keeps nothing. */
+    async sealing_key (id, who) {
+        const box = this.get(id);
+        if (box.state != State.Onboarded || box.onboard?.mode != "create")
+            throw new DepotError(409,
+                "Only a gateway that runs its cluster's control plane has the sealing keys.");
+        if (Date.now() - (box.last_seen ?? 0) > ONLINE)
+            throw new DepotError(409,
+                "This gateway is not in contact, so it cannot send the sealing keys.");
+
+        const result = await this.run_job(box, { type: "sealing-key" }, 2 * 60 * 1000);
+        const keys = parse_sealing_keys(JSON.stringify(result?.list ?? null));
+        this.log("%s downloaded the sealing keys of %s from gateway %s",
+            who, box.onboard.cluster?.name, box.id);
+        return sealing_key_list(keys);
     }
 
     async forget (id, who) {

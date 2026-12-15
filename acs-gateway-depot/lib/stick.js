@@ -17,7 +17,7 @@ const ARCH = "amd64";
 /* The scripts that build the stick, so a new way of building it makes
  * the stick out of date. */
 const STICK_SRC = new URL("../stick/", import.meta.url);
-const STICK_SCRIPTS = ["build-stick.sh"];
+const STICK_SCRIPTS = ["build-stick.sh", "fetch-stick.sh"];
 /* A build that started this long ago has died. */
 const BUILD_LIMIT = 60 * 60 * 1000;
 
@@ -27,10 +27,18 @@ export class Stick {
         this.gateway_dir    = opts.gateway_dir;
         this.public_url     = opts.public_url;
         this.ca_file        = opts.ca_file;
+        /* The plain-HTTP address the boot files download the stick
+         * from. Without one, stick/bake.sh builds no boot files. */
+        this.boot_url       = opts.boot_url?.replace(/\/$/, "");
         this.versions       = opts.versions;
 
         this.log = opts.fplus.debug.bound("stick");
         this.name = `depot-stick-${ARCH}.iso`;
+        this.boot_name = `depot-boot-${ARCH}.iso`;
+        /* What a gateway downloads to start the stick from a small USB
+         * stick or from its own disk (stick/boot-from-disk.sh). */
+        this.boot_files = [this.name, this.boot_name,
+            `vmlinuz-${ARCH}`, `initrd-${ARCH}`, `cmdline-${ARCH}`];
     }
 
     /* What a current stick is built from. stick/bake.sh works out the
@@ -38,6 +46,7 @@ export class Stick {
     made_from () {
         const hash = crypto.createHash("sha256");
         hash.update(`${this.public_url}\n${this.versions.UBUNTU_VERSION}\n`);
+        if (this.boot_url) hash.update(`boot ${this.boot_url}\n`);
         hash.update(fs.readFileSync(
             path.join(this.gateway_dir, "agent", "agent.py")));
         for (const file of STICK_SCRIPTS)
@@ -83,6 +92,11 @@ export class Stick {
             built_at:   info.built_at,
             name:       this.name,
             url:        `${this.public_url}/v1/payload/${this.name}`,
+            ...(info.boot_size ? {
+                boot_size:  info.boot_size,
+                boot_name:  this.boot_name,
+                boot_url:   `${this.public_url}/v1/boot/${this.boot_name}`,
+            } : {}),
         };
     }
 
@@ -90,5 +104,13 @@ export class Stick {
         if (name != this.name || !this.manifest())
             throw new DepotError(404, "This service has no depot stick to download yet.");
         return path.join(this.dir, this.name);
+    }
+
+    boot_path (name) {
+        const file = this.dir && path.join(this.dir, name);
+        if (!this.boot_files.includes(name) || !this.manifest()
+                || !fs.existsSync(file))
+            throw new DepotError(404, "This service has no such boot file.");
+        return file;
     }
 }

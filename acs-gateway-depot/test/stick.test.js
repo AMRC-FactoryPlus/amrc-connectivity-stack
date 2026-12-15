@@ -31,10 +31,14 @@ function setup () {
     return { dir, stick };
 }
 
-function bake (dir, made_from) {
+function bake (dir, made_from, boot = false) {
     fs.writeFileSync(path.join(dir, NAME), "image");
+    if (boot)
+        for (const file of ["depot-boot-amd64.iso", "vmlinuz-amd64", "initrd-amd64", "cmdline-amd64"])
+            fs.writeFileSync(path.join(dir, file), "boot");
     fs.writeFileSync(path.join(dir, NAME + ".json"), JSON.stringify({
         arch: "amd64", ubuntu: "24.04.5", size: 5, built_at: 1795082353000, made_from,
+        ...(boot ? { boot_size: 4 } : {}),
     }));
 }
 
@@ -87,4 +91,28 @@ test("a manifest with no image is no stick", () => {
     bake(dir, stick.made_from());
     fs.rmSync(path.join(dir, NAME));
     assert.deepEqual(stick.status(), { state: "none" });
+});
+
+test("a stick built with boot files offers the small stick", () => {
+    const { dir, stick } = setup();
+    bake(dir, stick.made_from(), true);
+    const st = stick.status();
+    assert.equal(st.boot_size, 4);
+    assert.equal(st.boot_url, "https://gateway-depot.example.org/v1/boot/depot-boot-amd64.iso");
+    for (const file of [NAME, "depot-boot-amd64.iso", "vmlinuz-amd64", "initrd-amd64", "cmdline-amd64"])
+        assert.equal(stick.boot_path(file), path.join(dir, file));
+});
+
+test("only the boot files are served under boot", () => {
+    const { dir, stick } = setup();
+    bake(dir, stick.made_from(), true);
+    for (const file of [NAME + ".json", "building", "../stick", "initrd-arm64"])
+        assert.throws(() => stick.boot_path(file), DepotError);
+});
+
+test("a stick built before boot files has none to serve", () => {
+    const { dir, stick } = setup();
+    bake(dir, stick.made_from());
+    assert.equal(stick.status().boot_url, undefined);
+    assert.throws(() => stick.boot_path("vmlinuz-amd64"), DepotError);
 });

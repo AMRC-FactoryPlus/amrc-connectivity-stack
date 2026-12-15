@@ -153,6 +153,23 @@ describe("load_config", () => {
         expect(loaded.connections.map(c => c.key)).toEqual([C1, C2]);
     });
 
+    it("leaves out a disabled device, in either form, and keeps its connections", () => {
+        const log = jest.spyOn(console, "log").mockImplementation(() => {});
+        const loaded = load_config(two_connection_config({ enabled: false }));
+        expect(loaded.devices).toEqual([]);
+        expect(loaded.connections.map(c => c.key)).toEqual([C1, C2]);
+        const form1 = load_config({ sparkplug: {}, deviceConnections: [{
+            uuid: C1, name: "Controller", connType: "Driver", DriverDetails: {},
+            pollInt: 500, payloadFormat: "JSON",
+            devices: [
+                { deviceId: "Off", enabled: false, tags: [] },
+                { deviceId: "On", tags: [] },
+            ] }] });
+        expect(form1.devices.map(d => d.deviceId)).toEqual(["On"]);
+        expect(log).toHaveBeenCalledWith("Device Off is disabled and will not publish.");
+        log.mockRestore();
+    });
+
     it("loads nothing from no config", () => {
         expect(load_config(null)).toEqual({ form: 1, connections: [], devices: [], problems: [] });
     });

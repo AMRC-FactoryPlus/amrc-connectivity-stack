@@ -7,7 +7,10 @@
 import { APIv1 } from "./api-v1.js";
 
 /* Requests from gateways carry no Factory+ credentials. */
-export const PUBLIC = "/v1/(box|payload)/(.*)";
+/* Gateways call these with no Factory+ credentials: the scout and the
+ * installer (box), the files they install (payload) and the files that
+ * start the depot stick over the network (boot). */
+export const PUBLIC = "/v1/(box|payload|boot)/(.*)";
 
 export function routes (opts) {
     const api_v1 = new APIv1(opts);

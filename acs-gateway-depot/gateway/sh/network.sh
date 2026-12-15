@@ -114,43 +114,7 @@ echo 'network: {config: disabled}' > /etc/cloud/cloud.cfg.d/99-fplus-gw-disable-
 rm -f /etc/cloud/cloud.cfg.d/90-installer-network.cfg
 
 netplan_new="$(mktemp)"
-{
-    cat <<NETPLAN
-# Written by fplus-gw-configure. Edit $GW_CONF and run start.sh again
-# instead of changing this file.
-network:
-  version: 2
-  renderer: networkd
-  ethernets:
-    $ENN:
-      dhcp4: true
-      critical: true
-NETPLAN
-    if [ -n "$ENS" ] && [ "$SOUTH_ADDR" = dhcp ]; then
-        cat <<NETPLAN
-    $ENS:
-      optional: true
-      dhcp4: true
-      dhcp4-overrides:
-        use-routes: false
-        use-dns: false
-        use-ntp: false
-        use-domains: false
-      dhcp6: false
-      accept-ra: false
-NETPLAN
-    elif [ -n "$ENS" ]; then
-        cat <<NETPLAN
-    $ENS:
-      optional: true
-      dhcp4: false
-      dhcp6: false
-      accept-ra: false
-      addresses:
-        - $SOUTH_ADDR
-NETPLAN
-    fi
-} > "$netplan_new"
+render_netplan "$ENN" "$ENS" "$SOUTH_ADDR" "$SOUTH_DNS" "$GW_CONF" > "$netplan_new"
 
 if ! cmp -s "$netplan_new" /etc/netplan/60-fplus-gw.yaml \
         || [ "$(find /etc/netplan -maxdepth 1 -name '*.yaml' | wc -l)" != 1 ]; then

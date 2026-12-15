@@ -10,6 +10,9 @@ GW_CONF="${GW_CONF:-$GW_ETC/gateway.conf}"
 GW_STATE=/var/lib/fplus-gw
 GW_BACKUP=/var/backups/fplus-gw
 
+# shellcheck source=render.sh
+. "$GW_ROOT/sh/render.sh"
+
 log () { printf '==> %s\n' "$*"; }
 warn () { printf 'WARNING: %s\n' "$*" >&2; }
 die () { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
@@ -30,9 +33,12 @@ load_config () {
     NORTH_PROBE_URL=
     SOUTH_IF=auto
     SOUTH_ADDR=
+    SOUTH_DNS=no
+    NTP_SERVERS=
     HOSTNAME_PREFIX=fpcgw
     GW_HOSTNAME=
     REGISTRY_MIRROR=
+    K3S_POD_GC_THRESHOLD=
     APT_MIRROR=
     APT_MIRROR_KEY=
     APT_MIRROR_KEY_SHA256=
@@ -46,6 +52,10 @@ load_config () {
 
     case "$ROLE" in gateway|server) ;; *) die "ROLE must be gateway or server, not '$ROLE'." ;; esac
     case "$K3S_MODE" in create|join) ;; *) die "K3S_MODE must be create or join, not '$K3S_MODE'." ;; esac
+    case "$SOUTH_DNS" in yes|no) ;; *) die "SOUTH_DNS must be yes or no, not '$SOUTH_DNS'." ;; esac
+    if [ -n "$K3S_POD_GC_THRESHOLD" ] && ! [[ "$K3S_POD_GC_THRESHOLD" =~ ^[1-9][0-9]{0,6}$ ]]; then
+        die "K3S_POD_GC_THRESHOLD must be a whole number, not '$K3S_POD_GC_THRESHOLD'."
+    fi
     if [ "$K3S_MODE" = join ] && { [ -z "$K3S_URL" ] || [ -z "$K3S_TOKEN" ]; }; then
         die "K3S_MODE=join needs K3S_URL and K3S_TOKEN."
     fi

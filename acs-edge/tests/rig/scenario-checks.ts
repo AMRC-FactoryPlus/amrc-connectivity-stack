@@ -310,6 +310,196 @@ export function judge_outages (scenario: string, outages: OutageObservation[],
     };
 }
 
+/* The preferred-source scenario: a device whose metrics have a
+ * preferred source on a second rig connection, that connection's mock
+ * stopped and started again. See
+ * docs/design/2026-12-10-preferred-source-design.md. */
+
+/* The times of the scenario's stages, in ms. */
+export interface PreferredStage {
+    /* <node>/<device>. */
+    key:        string,
+    /* The preferred connection: its rig id, its UUID and its driver id. */
+    connection: string,
+    uuid:       string,
+    driver_id:  string,
+    /* When the scenario started recording, when the mock was stopped,
+     * when it was started again and when the recording ended. */
+    started:    number,
+    stopped:    number,
+    restarted:  number,
+    ended:      number,
+}
+
+/* What the device published during the scenario. */
+export interface PreferredObservation {
+    key:        string,
+    connection: string,
+    /* DDEATH and DBIRTH of the device after the stop. */
+    deaths:     number,
+    births:     number,
+    /* The metrics whose latest birth names the connection as their
+     * preferred source. */
+    metrics:    number,
+    /* The values of the "in use" metric, in order, with the stage each
+     * arrived in. */
+    in_use:     { value: boolean, stage: "before" | "stopped" | "restarted" }[],
+    /* Values of the metrics while the preferred source was in use
+     * before the stop, and after the return. */
+    captured:   number,
+    after_return: number,
+    /* Values of the metrics published as null. */
+    nulls:      number,
+    /* Values of a metric whose timestamp was not later than the one
+     * before it (section 7.4). */
+    out_of_order: number,
+    /* Values of the connection's Fault metric, in order. */
+    faults:     string[],
+    /* Whether the device published a connection alert for the
+     * preferred connection, which a preferred-only connection has not. */
+    connection_alert: boolean,
+}
+
+export const PREFERRED_CHECKS = [
+    "takes over", "stays alive", "returns", "no nulls", "ordinary delivers",
+    "takes over again", "in order", "no connection alert", "no fault",
+] as const;
+
+/* Work out the scenario from the device's Sparkplug output. */
+export function observe_preferred (messages: Captured[], stage: PreferredStage): PreferredObservation {
+    const [, device] = stage.key.split("/");
+    const mine = messages.filter(m => m.at <= stage.ended);
+    const out = decode(mine);
+    const births = out.births.get(`DBIRTH ${device}`) ?? [];
+    const birth = births[births.length - 1] ?? [];
+    const pref_of = (m: Metric) => {
+        try { return JSON.parse(m.props ?? "{}")?.preferredConnection?.value; }
+        catch { return undefined; }
+    };
+    const names = birth.filter(m => pref_of(m) == stage.uuid).map(m => m.name);
+    const in_use_name = `Preferred_Source/${stage.driver_id}/In_Use`;
+
+    /* Each DDATA metric with the time its message arrived. */
+    const timeline: { at: number, m: Metric }[] = [];
+    for (const msg of mine) {
+        if (msg.kind != "DDATA" || msg.device != device) continue;
+        const one = decode([...mine.filter(b => b.at <= msg.at
+            && (b.kind == "NBIRTH" || b.kind == "DBIRTH")), msg]);
+        for (const [k, list] of one.data)
+            if (k.startsWith(`${device}/`))
+                for (const m of list) timeline.push({ at: msg.at, m });
+    }
+    const stage_of = (at: number) => at < stage.stopped ? "before" as const
+        : at < stage.restarted ? "stopped" as const : "restarted" as const;
+    const in_use = timeline.filter(x => x.m.name == in_use_name)
+        .map(x => ({ value: x.m.value == "true", stage: stage_of(x.at) }));
+
+    const values = timeline.filter(x => names.includes(x.m.name));
+    const first_true = timeline.find(x => x.m.name == in_use_name && x.m.value == "true")?.at;
+    const returned = timeline.find(x => x.m.name == in_use_name && x.m.value == "false"
+        && x.at >= stage.stopped)?.at;
+    let out_of_order = 0;
+    const last = new Map<string, bigint>();
+    for (const { m } of values) {
+        const prev = last.get(m.name);
+        if (prev !== undefined && m.ts_ns <= prev) out_of_order++;
+        last.set(m.name, m.ts_ns);
+    }
+    const count = (kind: string) => mine.filter(m => m.kind == kind && m.device == device
+        && m.at >= stage.stopped).length;
+
+    return {
+        key:        stage.key,
+        connection: stage.connection,
+        deaths:     count("DDEATH"),
+        births:     count("DBIRTH"),
+        metrics:    names.length,
+        in_use,
+        captured:   first_true === undefined ? 0 : values
+            .filter(x => x.at >= first_true && x.at < stage.stopped && x.m.value != "null").length,
+        after_return: returned === undefined ? 0 : values
+            .filter(x => x.at > returned && x.at < stage.restarted && x.m.value != "null").length,
+        nulls:      values.filter(x => x.m.value == "null").length,
+        out_of_order,
+        faults:     timeline.filter(x => x.m.name == `Preferred_Source/${stage.driver_id}/Fault`)
+            .map(x => JSON.parse(x.m.value)),
+        connection_alert: birth.some(m =>
+            m.name.startsWith(`Alerts/Connection/${stage.driver_id}/`)),
+    };
+}
+
+/* Judge the scenario for one device. */
+export function judge_preferred (o: PreferredObservation): DeviceResult {
+    const checks: CheckResult[] = [];
+    const key = `${o.key} (preferred ${o.connection})`;
+    const before = o.in_use.filter(u => u.stage == "before");
+    const stopped = o.in_use.filter(u => u.stage == "stopped");
+    const restarted = o.in_use.filter(u => u.stage == "restarted");
+
+    if (o.metrics == 0)
+        checks.push(fail("takes over", "no metric of the device has the connection as its preferred source"));
+    else checks.push(before.some(u => u.value) && o.captured > 0
+        ? pass("takes over", `In_Use went true and ${o.captured} values came from the capture`)
+        : fail("takes over", before.some(u => u.value)
+            ? "In_Use went true but no value came"
+            : "In_Use never went true while the stream ran"));
+
+    checks.push(o.deaths == 0 && o.births == 0
+        ? pass("stays alive", "no DDEATH and no DBIRTH after the stream stopped")
+        : fail("stays alive", `${o.deaths} DDEATH and ${o.births} DBIRTH after the stream stopped`));
+
+    const back = stopped.some(u => !u.value);
+    checks.push(back
+        ? pass("returns", "In_Use went false once the stream stopped")
+        : fail("returns", "In_Use did not go false after the stream stopped"));
+
+    checks.push(o.nulls == 0
+        ? pass("no nulls", "no metric with a preferred source was null")
+        : fail("no nulls", `${o.nulls} null values`));
+
+    if (!back) checks.push(skip("ordinary delivers", "the metrics never returned"));
+    else checks.push(o.after_return > 0
+        ? pass("ordinary delivers", `${o.after_return} values from the ordinary source after the return`)
+        : fail("ordinary delivers", "no value from the ordinary source after the return"));
+
+    checks.push(restarted.some(u => u.value)
+        ? pass("takes over again", "In_Use went true when the stream started again")
+        : fail("takes over again", "In_Use stayed false after the stream started again"));
+
+    checks.push(o.out_of_order == 0
+        ? pass("in order", "every value was later than the one before it")
+        : fail("in order", `${o.out_of_order} values were not later than the one before them`));
+
+    checks.push(!o.connection_alert
+        ? pass("no connection alert", "the preferred-only connection has no connection alert")
+        : fail("no connection alert", "the device has a connection alert for the preferred connection"));
+
+    const faults = o.faults.filter(f => f != "None");
+    checks.push(faults.length == 0
+        ? pass("no fault", "Fault stayed None")
+        : fail("no fault", `Fault was ${[...new Set(faults)].join(", ")}`));
+
+    return { key, checks };
+}
+
+/* Judge the scenario. known holds "<key> <check>" for failures to
+ * expect, where key is "<node>/<device> (preferred <id>)". */
+export function judge_preferred_devices (scenario: string, obs: PreferredObservation[],
+    started: number, seconds: number, known: Set<string> = new Set()): ScenarioResult
+{
+    const devices = obs.map(judge_preferred)
+        .map(d => ({ ...d, checks: d.checks.map(c =>
+            c.outcome == "fail" && known.has(`${d.key} ${c.check}`)
+                ? { ...c, outcome: "known" as Outcome } : c) }));
+    return {
+        scenario, seconds,
+        started: new Date(started).toISOString(),
+        devices,
+        passed: devices.length > 0
+            && devices.every(d => d.checks.every(c => c.outcome != "fail")),
+    };
+}
+
 /* The derived-metrics scenario: devices with rules, their results on
  * the wire and in each consumer. See derived.ts for the rules and
  * docs/design/2026-12-01-derived-metrics-design.md for what they must

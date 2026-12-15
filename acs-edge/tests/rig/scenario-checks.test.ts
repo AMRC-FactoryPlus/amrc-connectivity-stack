@@ -11,8 +11,10 @@ import type { Captured } from "../golden/capture";
 import type { DeviceSummary } from "./summary";
 import {
     DERIVED_CHECKS, DerivedObservation, derived_ready, judge, judge_derived,
-    judge_derived_devices, judge_device, judge_outage, judge_outages, Observation,
-    observe_derived, observe_outage, OutageObservation, report, rule_device,
+    judge_derived_devices, judge_device, judge_outage, judge_outages, judge_preferred,
+    judge_preferred_devices, Observation, observe_derived, observe_outage,
+    observe_preferred, OutageObservation, PREFERRED_CHECKS, PreferredObservation,
+    report, rule_device,
 } from "./scenario-checks";
 
 const SpB = sparkplug.get("spBv1.0")!;
@@ -344,5 +346,109 @@ describe("the derived-metrics scenario", () => {
             new Set(["Rig_A/Dev directory"])).passed).toBe(true);
         expect(report(judge_derived_devices("derived-metrics", [o], [dev], STARTED, 30)))
             .toContain("direct read");
+    });
+});
+
+describe("the preferred-source scenario", () => {
+    /* A recording of a device whose Angle has its preferred source on
+     * the stream S: the stream runs from 1 s, is stopped at 10 s and
+     * started again at 20 s. */
+    const S = "33333333-3333-4333-8333-333333333333";
+    const C = "44444444-4444-4444-8444-444444444444";
+    const IN_USE = "Preferred_Source/stream/In_Use";
+    const FAULT = "Preferred_Source/stream/Fault";
+    const NS = 1_000_000n;
+    const msg = (kind: string, at: number, metrics: any[]): Captured => ({
+        kind: kind as any, device: kind == "NBIRTH" ? undefined : "Dev", at,
+        bytes: SpB.encodePayload({ timestamp: at, metrics }),
+    });
+    const birth = (at: number, extra: any[] = []) => msg("DBIRTH", at, [
+        { name: "Angle", alias: 1, type: "Double", value: 1, properties: {
+            connection: { type: "String", value: C },
+            preferredConnection: { type: "String", value: S },
+            preferredAddress: { type: "String", value: "q" },
+            preferredPath: { type: "String", value: "$.q[0]" },
+        } },
+        { name: "Speed", alias: 2, type: "Double", value: 1 },
+        { name: IN_USE, alias: 3, type: "Boolean", value: false },
+        { name: FAULT, alias: 4, type: "String", value: "None" },
+        ...extra,
+    ]);
+    /* A DDATA with metrics by alias, each [alias, type, value, ts ms]. */
+    const data = (at: number, ...ms: [number, string, any, number?][]) =>
+        msg("DDATA", at, ms.map(([alias, type, value, ts]) => ({
+            alias, type, timestamp: ts ?? at,
+            ...(value === null ? { value: null, isNull: true } : { value }),
+        })));
+    const stage = {
+        key: "Rig_A/Dev", connection: "mqtt-1", uuid: S, driver_id: "stream",
+        started: 0, stopped: 10_000, restarted: 20_000, ended: 30_000,
+    };
+    const good = () => [
+        msg("NBIRTH", 0, []), birth(0),
+        data(1_000, [3, "Boolean", true], [1, "Double", 10]),
+        data(1_001, [1, "Double", 11]),
+        data(10_600, [1, "Double", 12, 10_100], [3, "Boolean", false, 1_001]),
+        data(11_000, [1, "Double", 13]),
+        data(21_000, [3, "Boolean", true], [1, "Double", 20]),
+    ];
+    const checks = (o: PreferredObservation) => Object.fromEntries(
+        judge_preferred(o).checks.map(c => [c.check, c.outcome]));
+
+    test("a capture, a return and a second capture pass every check", () => {
+        const o = observe_preferred(good(), stage);
+        expect(o).toEqual({
+            key: "Rig_A/Dev", connection: "mqtt-1", deaths: 0, births: 0, metrics: 1,
+            in_use: [
+                { value: true, stage: "before" },
+                { value: false, stage: "stopped" },
+                { value: true, stage: "restarted" },
+            ],
+            captured: 2, after_return: 1, nulls: 0, out_of_order: 0, faults: [],
+            connection_alert: false,
+        });
+        expect(Object.values(checks(o)).every(c => c == "pass")).toBe(true);
+        expect(Object.keys(checks(o))).toEqual([...PREFERRED_CHECKS]);
+    });
+
+    test("a value at a time not later than the one before is out of order", () => {
+        const messages = [...good(), data(22_000, [1, "Double", 21, 10_000])];
+        const o = observe_preferred(messages, { ...stage, ended: 30_000 });
+        expect(o.out_of_order).toBe(1);
+        expect(checks(o)["in order"]).toBe("fail");
+    });
+
+    test("a null, a death and a fault each fail their check", () => {
+        const messages = [
+            ...good().slice(0, 4),
+            data(10_100, [1, "Double", null]),
+            msg("DDEATH", 10_200, []),
+            birth(10_300, [{ name: "Alerts/Connection/stream/Active", alias: 9,
+                type: "Boolean", value: false }]),
+            data(10_400, [4, "String", "Driver"]),
+        ];
+        const o = observe_preferred(messages, stage);
+        expect(checks(o)).toMatchObject({
+            "takes over": "pass", "stays alive": "fail", "returns": "fail",
+            "no nulls": "fail", "ordinary delivers": "skip", "takes over again": "fail",
+            "no connection alert": "fail", "no fault": "fail",
+        });
+    });
+
+    test("a device with no preferred source on the connection fails at once", () => {
+        const o = observe_preferred([msg("NBIRTH", 0, []), msg("DBIRTH", 0, [
+            { name: "Speed", alias: 2, type: "Double", value: 1 }])], stage);
+        expect(o.metrics).toBe(0);
+        expect(judge_preferred(o).checks[0]).toMatchObject({ check: "takes over", outcome: "fail" });
+    });
+
+    test("the scenario passes only with no failure, and takes known failures", () => {
+        const o = observe_preferred(good(), stage);
+        expect(judge_preferred_devices("preferred-source", [o], 0, 30).passed).toBe(true);
+        const bad = { ...o, nulls: 2 };
+        expect(judge_preferred_devices("preferred-source", [bad], 0, 30).passed).toBe(false);
+        expect(judge_preferred_devices("preferred-source", [bad], 0, 30,
+            new Set(["Rig_A/Dev (preferred mqtt-1) no nulls"])).passed).toBe(true);
+        expect(judge_preferred_devices("preferred-source", [], 0, 30).passed).toBe(false);
     });
 });

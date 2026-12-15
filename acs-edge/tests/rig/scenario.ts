@@ -11,6 +11,9 @@
  *       [--known <file>]
  *   scenario run derived-metrics --rig <rig.json> [--timeout <s>]
  *       [--out <file.json>] [--known <file>]
+ *   scenario run preferred-source --rig <rig.json> --device <node>/<device>
+ *       [--control <url>] [--outage <s>] [--timeout <s>] [--out <file.json>]
+ *       [--known <file>]
  *
  * A scenario asks the rig to rebirth and records its Sparkplug output,
  * as `check record --rebirth` does, and listens to the UNS at the same
@@ -66,6 +69,24 @@
  * device online, and that the UNS, i3X and the historian (through i3X)
  * carry each derived metric, looking again until they do or the time
  * is up. It only reads, except for the rebirth request.
+ *
+ * `preferred-source` checks one device whose metrics have a preferred
+ * source on a second rig connection that only pushes, such as an MQTT
+ * or UDP mock (docs/design/2026-12-10-preferred-source-design.md).
+ * Give the device its preferred source in the Admin first: add the
+ * second rig connection on the same node to the device, and press "Add
+ * preferred source" on at least one metric with an ordinary address,
+ * mapping it to an address of that connection. The scenario asks the
+ * rig to rebirth and waits until the device takes its values from the
+ * preferred source (In_Use true). Then it stops that connection's mock
+ * through the mocks' control API, waits until the metrics return to
+ * their ordinary source (In_Use false), waits up to --outage seconds
+ * (60) for ordinary values, and starts the mock again. It checks that
+ * the device took over with values from the stream, stayed alive with
+ * no null, returned, got ordinary values after the return, took over
+ * again once the stream was back, never published a value with a time
+ * before the one before it, has no connection alert for the stream and
+ * no fault. It stops and starts a mock, and leaves it running.
  */
 
 import fs from "fs";
@@ -79,8 +100,9 @@ import { parse_topic, rebirth, record } from "./check.js";
 import { CONTROL_PORT, read_rig, Rig, RigConnection } from "./rig.js";
 import {
     derived_ready, judge, judge_derived_devices, judge_outages, observe_derived,
-    observe_outage, Observation, OutageObservation, OutageStage, report,
-    rule_device, RuleDevice, ScenarioResult,
+    judge_preferred_devices, observe_outage, observe_preferred, Observation,
+    OutageObservation, OutageStage, PreferredStage, report, rule_device,
+    RuleDevice, ScenarioResult,
 } from "./scenario-checks.js";
 
 /* What the rig does while a scenario records. Each scenario after
@@ -94,6 +116,9 @@ const SCENARIOS: { [name: string]: { about: string } } = {
     },
     "derived-metrics": {
         about: "The devices `load --derived` gave rules: each derived metric is born marked as derived, gets correct values, a group arrives whole, and the Directory, the UNS, i3X and the historian carry them.",
+    },
+    "preferred-source": {
+        about: "One device with a preferred source on a second mock, stopped and started again: the device takes its values from the stream, returns to its ordinary source with no null and no death, takes over again, and every value is later than the one before.",
     },
 };
 
@@ -201,6 +226,7 @@ export async function run (name: string, rig: Rig, args: Args): Promise<Scenario
     if (!scenario) throw new Error(`No scenario called ${name}`);
     if (name == "two-connections") return run_two_connections(rig, args);
     if (name == "derived-metrics") return run_derived(rig, args);
+    if (name == "preferred-source") return run_preferred(rig, args);
     const timeout = Number(args.timeout ?? 180) * 1000;
     if (!process.env.DIRECTORY_URL)
         throw new Error("Set DIRECTORY_URL, SERVICE_USERNAME and SERVICE_PASSWORD");
@@ -359,6 +385,81 @@ async function run_two_connections (rig: Rig, args: Args): Promise<ScenarioResul
         Math.round((Date.now() - started) / 1000), known);
 }
 
+/* The preferred-source scenario: see the header. */
+async function run_preferred (rig: Rig, args: Args): Promise<ScenarioResult> {
+    if (!args.device?.includes("/"))
+        throw new Error("preferred-source needs --device <node>/<device>");
+    if (!process.env.DIRECTORY_URL)
+        throw new Error("Set DIRECTORY_URL, SERVICE_USERNAME and SERVICE_PASSWORD");
+    const [node, device] = args.device.split("/");
+    const control = args.control ?? `http://localhost:${CONTROL_PORT}`;
+    const outage = Number(args.outage ?? 60) * 1000;
+    const timeout = Number(args.timeout ?? 180) * 1000;
+    const known = new Set(args.known
+        ? fs.readFileSync(args.known, "utf8").split("\n").map(l => l.trim())
+            .filter(l => l && !l.startsWith("#"))
+        : []);
+    const fplus = new ServiceClient({ env: process.env });
+
+    /* The device's preferred connection, from its node's Edge Agent
+     * config. */
+    const config = await fplus.ConfigDB.get_config((UUIDs as any).App.EdgeAgentConfig,
+        node_uuid(rig, node));
+    const dev = (config?.devices ?? []).find((d: any) => d.deviceId == device);
+    if (!dev) throw new Error(`${args.device} is not a form 2 device in its Edge Agent config`);
+    const prefs = [...new Set<string>((dev.tags ?? [])
+        .map((t: any) => t?.preferredConnection)
+        .filter((u: any) => typeof u == "string"))];
+    if (prefs.length != 1)
+        throw new Error(`${args.device} must have preferred sources on one connection; `
+            + `it has them on ${prefs.length}`);
+    const uuid = prefs[0];
+    const c = rig.connections.find(c => c.node == node && conn_uuid(rig, c) == uuid);
+    const entry = (config?.connections ?? []).find((e: any) => e.uuid == uuid);
+    if (!c || !entry)
+        throw new Error(`${args.device}'s preferred connection ${uuid} is not a rig connection`);
+    const driver_id = entry.driverId ?? entry.name;
+
+    console.log("Scenario preferred-source: %s with its preferred source on %s",
+        args.device, c.id);
+    const rec = await listen_node(fplus, node);
+    const started = Date.now();
+    let stopped = Date.now(), restarted = Date.now();
+    const stage = (): PreferredStage => ({ key: args.device, connection: c.id, uuid,
+        driver_id, started, stopped, restarted, ended: Date.now() });
+    const seen = () => observe_preferred(rec.messages, stage());
+
+    try {
+        await rebirth(fplus, rig);
+        /* Running until the device has taken values from the stream. */
+        await until(async () => rec.messages.some(m => m.kind == "DBIRTH" && m.device == device)
+            && seen().in_use.some(u => u.value) && seen().captured > 0, started + timeout);
+
+        stopped = restarted = Date.now();
+        await mock(control, c.id, "stop");
+        /* Stopped until the metrics have returned and the ordinary
+         * source has delivered. A metric only goes out when it
+         * changes, so that can take some seconds. */
+        await until(async () => {
+            const o = seen();
+            return o.in_use.some(u => u.stage == "stopped" && !u.value) && o.after_return > 0;
+        }, stopped + outage);
+
+        restarted = Date.now();
+        await mock(control, c.id, "start");
+        /* Started until the stream is in use again. */
+        await until(async () => seen().in_use.some(u => u.stage == "restarted" && u.value),
+            restarted + outage);
+    }
+    finally {
+        await mock(control, c.id, "start").catch(() => {});
+        await rec.stop();
+    }
+
+    return judge_preferred_devices("preferred-source", [seen()], started,
+        Math.round((Date.now() - started) / 1000), known);
+}
+
 /* The derived-metrics scenario: see the header. */
 async function run_derived (rig: Rig, args: Args): Promise<ScenarioResult> {
     if (!process.env.DIRECTORY_URL)
@@ -457,7 +558,9 @@ async function main () {
             + " [--known file]\n"
             + "       scenario run two-connections --rig <rig.json> --device <node>/<device>"
             + " [--control url] [--outage s]\n"
-            + "       scenario run derived-metrics --rig <rig.json> [--timeout s]");
+            + "       scenario run derived-metrics --rig <rig.json> [--timeout s]\n"
+            + "       scenario run preferred-source --rig <rig.json> --device <node>/<device>"
+            + " [--control url] [--outage s]");
         process.exit(2);
     }
     const result = await run(name, read_rig(args.rig), args);

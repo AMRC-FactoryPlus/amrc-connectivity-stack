@@ -32,6 +32,39 @@ done
 [ -n "$url" ] || exit 0
 [ -n "$sum" ] || panic "fplus-stick is set but fplus-stick-sha512 is not."
 
+# The live system's network: DHCP on the port that reached the service
+# and on no other. Left alone, the live system takes DHCP on every port
+# (zz-all-en in its cloud.cfg). A machine network whose DHCP server
+# hands out a router then gives it a second default route, and every
+# connection that leaves that way hangs until the kernel gives up. The
+# installer posts each of its events to the service and waits for each
+# post, so the install crawls. casper-bottom/58server_network moves this
+# file into cloud-init's settings, which override cloud.cfg. Each port
+# is matched by its own address, and the wildcard entries are pointed at
+# no port, so no port matches two entries.
+#   pin_network <MAC of the port that reached the service>
+pin_network () {
+    north="$1" net="${SYSNET:-/sys/class/net}" run="${RUNDIR:-/run}"
+    mkdir -p "$run/netplan"
+    {
+        echo "network:"
+        echo "  version: 2"
+        echo "  ethernets:"
+        echo "    zz-all-en: {match: {name: \"fplus-none-en*\"}, dhcp4: false}"
+        echo "    zz-all-eth: {match: {name: \"fplus-none-eth*\"}, dhcp4: false}"
+        echo "    fplus-north: {match: {macaddress: \"$north\"}, dhcp4: true, dhcp6: false}"
+        n=0
+        for d in "$net"/*; do
+            [ -e "$d/device" ] || continue
+            m="$(cat "$d/address")"
+            [ "$m" = "$north" ] && continue
+            echo "    fplus-off$n: {match: {macaddress: \"$m\"}, optional: true, dhcp4: false, dhcp6: false, accept-ra: false, link-local: []}"
+            n=$((n + 1))
+        done
+    } > "$run/netplan/00-fplus-north.yaml"
+    echo "$north" > "$run/fplus-north-mac"
+}
+
 # The network ports, with the one fplus-stick-mac names first.
 ports () {
     for dev in /sys/class/net/*; do
@@ -73,6 +106,7 @@ while :; do
                 ip route flush dev "$dev"
                 ip link set "$dev" down
                 rm -f /run/net-*.conf /run/net6-*.conf /etc/resolv.conf
+                pin_network "$(cat "/sys/class/net/$dev/address")"
                 echo "LIVEMEDIA=$iso" >> /conf/param.conf
                 exit 0
             fi

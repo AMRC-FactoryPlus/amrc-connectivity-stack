@@ -22,18 +22,22 @@ import json
 import os
 import re
 import secrets
+import socket
 import ssl
 import subprocess
 import sys
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 
 STICK_CONF = "/cdrom/fplus-gw/depot.json"
 STICK_CA = "/cdrom/fplus-gw/ca.pem"
 LIVE_CONF = "/run/fplus-gw/depot.json"
+NORTH_MAC = "/run/fplus-north-mac"
+PIN_NETPLAN = "/etc/netplan/99-fplus-north.yaml"
 ETC = "/etc/fplus-gw"
 STATE = "/var/lib/fplus-gw"
 ROOT = "/opt/fplus-gw"
@@ -141,10 +145,76 @@ def inventory():
         # stick/boot-from-disk.sh started the stick, so nobody is at the
         # machine to power it on after the install.
         "boot_from_disk": "fplus-boot-from-disk" in read("/proc/cmdline").split(),
+        # More than one means the depot is not the only way out.
+        "default_routes": default_route_lines(),
     }
 
 
 # ---- scout ----
+
+def pinned_netplan(north, others):
+    """The live system's netplan with DHCP on the `north` MAC only. The
+    same file stick/fetch-stick.sh writes: each port is matched by its own
+    address, and the live system's wildcard entries match no port."""
+    lines = [
+        "network:",
+        "  version: 2",
+        "  ethernets:",
+        '    zz-all-en: {match: {name: "fplus-none-en*"}, dhcp4: false}',
+        '    zz-all-eth: {match: {name: "fplus-none-eth*"}, dhcp4: false}',
+        f'    fplus-north: {{match: {{macaddress: "{north}"}}, dhcp4: true, dhcp6: false}}',
+    ]
+    for i, mac in enumerate(m for m in others if m != north):
+        lines.append(f'    fplus-off{i}: {{match: {{macaddress: "{mac}"}}, optional: true,'
+                     " dhcp4: false, dhcp6: false, accept-ra: false, link-local: []}")
+    return "\n".join(lines) + "\n"
+
+
+def reaches(url, port):
+    """Whether a connection to the service leaves by `port` and gets an
+    answer."""
+    parts = urllib.parse.urlsplit(url)
+    target = (parts.hostname, parts.port or (443 if parts.scheme == "https" else 80))
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_BINDTODEVICE, port.encode())
+            s.settimeout(5)
+            s.connect((socket.gethostbyname(target[0]), target[1]))
+        return True
+    except OSError:
+        return False
+
+
+def pin_network(url):
+    """Make sure the live system takes DHCP on the northbound port only.
+
+    Left alone it takes DHCP on every port, and a machine network's DHCP
+    server can hand out a router too. Every connection that leaves by that
+    second default route hangs until the kernel gives up, and the
+    installer waits for each of its progress posts, so the install
+    crawls. A gateway started with stick/boot-from-disk.sh is pinned
+    already, by the initramfs, to the port that downloaded the stick. One
+    started from a USB stick is pinned here, to the first port that
+    reaches the service. Returns whether the network is pinned, so the
+    scout can try again until a port reaches the service."""
+    if os.path.exists(NORTH_MAC):
+        return True
+    ports = nics()
+    north = next((n for n in ports if n["ipv4"] and reaches(url, n["name"])), None)
+    if not north:
+        return False
+    say(f"Taking DHCP on {north['name']} only, the port that reaches the Gateway Depot.")
+    with open(os.open(PIN_NETPLAN, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+        f.write(pinned_netplan(north["mac"], [n["mac"] for n in ports]))
+    run(["netplan", "apply"])
+    with open(NORTH_MAC, "w") as f:
+        f.write(north["mac"] + "\n")
+    return True
+
+
+def default_route_lines():
+    return [l.strip() for l in run(["ip", "-4", "route", "show", "default"]).splitlines() if l.strip()]
+
 
 def scout():
     stick = json.loads(read(STICK_CONF))
@@ -155,10 +225,22 @@ def scout():
     with open(os.open(LIVE_CONF, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
         json.dump(conf, f)
 
+    # A connection that is never answered costs seconds, not the kernel's
+    # two minutes. The installer's progress posts have no timeout of
+    # their own, and it waits for each one.
+    try:
+        with open("/proc/sys/net/ipv4/tcp_syn_retries", "w") as f:
+            f.write("1\n")
+    except OSError:
+        pass
+    pinned = pin_network(conf["url"])
+
     svc = Service(conf, STICK_CA)
     say(f"Scout started. Dialling {svc.url}")
     told = False
     while True:
+        if not pinned:
+            pinned = pin_network(conf["url"])
         try:
             answer = svc.post("/v1/box/scout",
                               {"id": conf["id"], "secret": conf["secret"], "inventory": inventory()})

@@ -55,6 +55,8 @@ test("the NBIRTH names the Edge Agent schema and this node, and gives every metr
     expect(byName["Config_Revision"].value).toBe("rev-uuid");
     /* The version of the derived metrics rule engine. */
     expect(byName["Derived_Metrics"]).toMatchObject({ type: "UInt16", value: 1 });
+    /* The capability metric of preferred sources. */
+    expect(byName["Preferred_Sources"]).toMatchObject({ type: "UInt16", value: 1 });
     expect(byName["Node Control/Rebirth"].value).toBe(false);
     expect(byName["Alerts/Config_Unavailable/Active"].value).toBe(false);
     expect(payload.metrics.map((m: any) => m.alias))

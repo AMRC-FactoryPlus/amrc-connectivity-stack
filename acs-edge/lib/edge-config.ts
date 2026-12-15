@@ -23,6 +23,7 @@
 import { log } from "./helpers/log.js";
 import { serialisationType, sparkplugDataType, sparkplugMetric } from "./helpers/typeHandler.js";
 import { buildTagObject, PropInterner } from "../utils/FormatConfig.js";
+import { PreferredSpec } from "./preferred.js";
 
 /** The config form this release reads natively. */
 export const CONFIG_FORM = 2;
@@ -123,6 +124,9 @@ export interface LoadedDevice {
     metricConnections: (string | null | undefined)[],
     /* The device's Instance_UUID, for the alert instance UUIDs. */
     instance?:      string,
+    /* For each metric, its preferred source, if it has one and its
+     * connection is not paused. Absent for a device with none. */
+    preferred?:     (PreferredSpec | undefined)[],
 }
 
 export interface LoadedConfig {
@@ -161,6 +165,18 @@ function direct_read_connections (tag: any, first: unknown): string[] {
         if (typeof k == "string" && k != "") out.push(k);
     }
     return out;
+}
+
+/* A tag's preferred source (section 6 of
+ * docs/design/2026-12-10-preferred-source-design.md): a read tag with
+ * a preferredAddress or a preferredPath that is not empty. The
+ * connection has no default. */
+function tag_preferred (tag: any): { connection: unknown, address: string, path: string } | null {
+    if (!is_read_tag(tag)) return null;
+    const address = typeof tag.preferredAddress == "string" ? tag.preferredAddress : "";
+    const path = typeof tag.preferredPath == "string" ? tag.preferredPath : "";
+    if (address == "" && path == "") return null;
+    return { connection: tag.preferredConnection, address, path };
 }
 
 /** Work out what the agent runs from a config of either form: each
@@ -227,6 +243,10 @@ export function load_config (raw: any): LoadedConfig {
         const metricConnections: (string | null | undefined)[] = [];
         const used: string[] = [];
         const invalid: string[] = [];
+        const paused: unknown[] = Array.isArray(d.preferredPaused) ? d.preferredPaused : [];
+        const preferred: (PreferredSpec | undefined)[] = [];
+        const badPreferred: string[] = [];
+        const preferredKeys = new Set<string>();
         const metrics = tags.map(tag => {
             const metric = buildTagObject(tag, suppress, interner);
             /* A direct read of a rule counts as a use of its
@@ -242,6 +262,28 @@ export function load_config (raw: any): LoadedConfig {
             if (typeof k == "string" && known.includes(k)) {
                 metricConnections.push(k);
                 if (!used.includes(k)) used.push(k);
+                /* A preferred source on a connection the device does
+                 * not have is ignored, and the metric reads its
+                 * ordinary source. Its keys still go in the birth when
+                 * its connection is paused, since the mapping stays. */
+                const pref = tag_preferred(tag);
+                if (pref) {
+                    const pk = pref.connection;
+                    if (typeof pk == "string" && known.includes(pk)) {
+                        preferredKeys.add(pk);
+                        const uuid = by_key.get(pk)?.uuid ?? pk;
+                        metric.properties = interner.set({
+                            ...metric.properties,
+                            preferredConnection: interner.prop(uuid, sparkplugDataType.string),
+                            preferredAddress: interner.prop(pref.address, sparkplugDataType.string),
+                            preferredPath: interner.prop(pref.path, sparkplugDataType.string),
+                        });
+                        if (!paused.includes(pk))
+                            preferred[metricConnections.length - 1] = {
+                                key: pk, address: pref.address, path: pref.path };
+                    }
+                    else badPreferred.push(`${tag.Name} (${pk ?? "no connection"})`);
+                }
             }
             else {
                 metricConnections.push(null);
@@ -256,7 +298,23 @@ export function load_config (raw: any): LoadedConfig {
                 + `connection the device does not have, and are null: `
                 + `${invalid.join(", ")}.`);
 
+        if (badPreferred.length)
+            problems.push(`Device ${d.deviceId}: these metrics have a preferred `
+                + `source on a connection the device does not have, so they read `
+                + `their ordinary source only: ${badPreferred.join(", ")}.`);
+
         const active = known.filter(k => used.includes(k));
+
+        /* A connection used only for preferred sources can't be
+         * required (section 8.3 of the preferred source design). */
+        const preferredOnly = new Set([...preferredKeys].filter(k => !active.includes(k)));
+        const required = (Array.isArray(d.requiredConnections) ? d.requiredConnections : [])
+            .filter((k: any) => known.includes(k));
+        const notRequired = required.filter((k: string) => preferredOnly.has(k));
+        if (notRequired.length)
+            problems.push(`Device ${d.deviceId}: these connections are used only `
+                + `for preferred sources, so they are not required: `
+                + `${notRequired.join(", ")}.`);
 
         /* A birth says which connection each read metric is on only
          * for a device with more than one, so a device with one
@@ -283,11 +341,11 @@ export function load_config (raw: any): LoadedConfig {
             delimiter:      firstEntry?.delimiter,
             connection:     first,
             connections:    known,
-            required:       (Array.isArray(d.requiredConnections) ? d.requiredConnections : [])
-                .filter((k: any) => known.includes(k)),
+            required:       required.filter((k: string) => !preferredOnly.has(k)),
             active,
             metricConnections,
             instance:       typeof instance == "string" ? instance : undefined,
+            ...(preferred.some(p => p) ? { preferred } : {}),
         });
     }
 

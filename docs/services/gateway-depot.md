@@ -25,7 +25,7 @@ A gateway goes through these stages.
 
 A further gateway can *join* the cluster of a gateway that is already onboarded. It joins as a worker, or as one more *control plane* (a K3s server). Every cluster the depot creates keeps its datastore in embedded etcd (`cluster-init: true`) and can take more control planes. A cluster with three keeps running when one of them dies. A cluster the depot did not create takes only workers, because the depot cannot tell whether it uses etcd.
 
-When the service asks, a control plane gateway of the cluster makes a short-lived K3s join token. The service asks the control plane that created the cluster if it is in contact, and another control plane if not.
+When the service asks, a control plane gateway of the cluster gives a K3s join token. A worker gets a bootstrap token that lasts an hour. A new control plane gets the cluster's server token, because K3s refuses bootstrap tokens to servers. The token travels in the join job and is not saved on any record. The service asks the control plane that created the cluster if it is in contact, and another control plane if not.
 
 A new gateway can *replace* a control plane gateway whose hardware has died. The new gateway takes over the old gateway's edge cluster, and by default its hostname, so the deployments pinned to that hostname start on the new machine.
 

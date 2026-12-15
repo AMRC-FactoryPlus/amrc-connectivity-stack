@@ -372,12 +372,26 @@ def remove_node(node):
     return {}
 
 
-def join_token():
-    """Make a short-lived token that lets one more gateway join this
-    cluster, and open the firewall for cluster traffic."""
+SERVER_TOKEN = "/var/lib/rancher/k3s/server/token"
+
+
+def join_token(role="worker"):
+    """Give a token that lets one more gateway join this cluster, and
+    open the firewall for cluster traffic. A worker gets a short-lived
+    bootstrap token. K3s refuses those to a server, which has to read
+    the cluster's datastore, so a control plane gets the server token."""
     set_conf({"MULTI_NODE": "yes"})
     if run_quiet(["/bin/bash", f"{ROOT}/sh/configure.sh"]) != 0:
         raise RuntimeError("Could not open the firewall for another gateway. See the log.")
+    if role == "control-plane":
+        try:
+            with open(SERVER_TOKEN) as f:
+                token = f.read().strip()
+        except OSError as e:
+            raise RuntimeError(f"Could not read the K3s server token: {e}") from e
+        if not token:
+            raise RuntimeError("The K3s server token is empty.")
+        return {"token": token}
     out = subprocess.run(
         ["/usr/local/bin/k3s", "token", "create", "--ttl", "1h",
          "--description", "Gateway Depot join"],
@@ -406,7 +420,7 @@ class Job(threading.Thread):
                 if error is None:
                     open(f"{STATE}/onboarded", "w").close()
             elif self.job["type"] == "join-token":
-                done["result"] = join_token()
+                done["result"] = join_token(self.job.get("role", "worker"))
                 error = None
             elif self.job["type"] == "remove-node":
                 done["result"] = remove_node(self.job.get("node"))

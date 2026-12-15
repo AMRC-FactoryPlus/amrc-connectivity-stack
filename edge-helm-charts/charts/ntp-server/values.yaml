@@ -16,6 +16,14 @@ ntpServers:
   - 0.pool.ntp.org
   - 1.pool.ntp.org
   - 2.pool.ntp.org
+# Another NTP server to follow when the upstream servers are lost,
+# usually the Service name of another ntp-server deployment that takes
+# time from the same upstream. Point every server of a group at the same
+# one, and leave it empty on that one, so the group keeps one time.
+follow: ""
+# Use the host's network instead of a host port. Clients on the host's
+# networks reach the server either way.
+hostNetwork: false
 tolerations:
   specific:
     - key: factoryplus.app.amrc.co.uk/specialised

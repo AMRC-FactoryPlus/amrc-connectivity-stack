@@ -171,8 +171,8 @@ const props = defineProps({
 })
 
 const MODES = [
-  { value: 'create', title: 'Create a new edge cluster', detail: 'The usual choice.' },
-  { value: 'join', title: 'Join an existing edge cluster', detail: 'Rare.' },
+  { value: 'create', title: 'Create a new edge cluster' },
+  { value: 'join', title: 'Join an existing edge cluster' },
 ]
 
 const depot = useGatewayDepotStore()

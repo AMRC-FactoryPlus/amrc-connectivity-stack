@@ -105,7 +105,7 @@ The gateway is now an ordinary edge cluster, so carry on with [Connect a device]
 
 ## Add a gateway to an existing cluster
 
-A second gateway can join the cluster of one that is already in service, for example to share the load in one cell. Most sites give each gateway its own cluster, which is why the Admin calls joining **Rare**.
+A gateway can join the cluster of a gateway that is already in service, as a worker or as a control plane. An edge cluster usually has several gateways, so most gateways after a cluster's first join it.
 
 1. Provision the new gateway with Steps 1 to 4.
 2. In Step 5, choose **Join an existing edge cluster**.

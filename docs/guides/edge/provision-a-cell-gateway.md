@@ -53,7 +53,7 @@ Approving a gateway tells it how to install itself and erases the disk you choos
 
 1. On the **Gateway Depot** page, select the gateway.
 2. Compare **Serial number** with the label on the PC. If they differ, select **Reject** and check which machine you booted.
-3. If the form asks **Does this gateway replace one that has died?**, leave **No, this is a new gateway** selected. The question only appears when a gateway in the depot could be replaced. [Replace a gateway that has died](#replace-a-gateway-that-has-died) covers the other choice.
+3. Under **Does this gateway take the place of another?**, leave **No, this is a new gateway** selected. [Replace a gateway that has died](#replace-a-gateway-that-has-died) and [Move an edge cluster onto Gateway Depot gateways](#move-an-edge-cluster-onto-gateway-depot-gateways) cover the other choices.
 4. Under **Network ports**, find out which port is which by plugging or unplugging a cable and watching which port changes on the page.
 5. In **Northbound port**, choose the port connected to the site network.
 6. In **Southbound port**, choose the port for the machine network, or **No southbound port** if the gateway reads only devices on the site network.
@@ -117,14 +117,56 @@ Check: the gateway reaches **In service**, and the cluster's hosts tab lists bot
 A replacement takes over the dead gateway's edge cluster. By default it also takes the old gateway's hostname, so the deployments pinned to that host start on the new machine without being moved. This example replaces `gateway-old` with a new PC.
 
 1. Boot the new PC from the depot stick, as in Step 2.
-2. When you approve it, under **Does this gateway replace one that has died?**, choose `gateway-old`. The form now starts from the old gateway's settings, so check the ports before you continue.
+2. When you approve it, under **Does this gateway take the place of another?**, choose `gateway-old`. The form now starts from the old gateway's settings, so check the ports before you continue.
 3. Leave **Keep the hostname gateway-old** ticked. If you untick it, the new gateway gets its own hostname and you must [move each deployment](manage-edge-deployments.md#move-a-deployment-to-another-host) to it.
 4. Finish the approval and install as in Steps 3 and 4.
 5. Onboard the new gateway. The form says **This gateway replaces another** and needs no cluster choice, so select **Start onboarding**.
 
 Check: the new gateway reaches **In service**, and the old one moves to **Out of service** in the state **Replaced**.
 
-Passwords and other secrets that were saved in connections on the old gateway do not carry over, because they were sealed for the old cluster's key. The new gateway's page says **Enter the connection secrets again**, so open each connection on the cluster's nodes and type its passwords again.
+Passwords and other secrets that were saved in connections are sealed with keys that only the cluster's control plane holds. To carry them across, [save the sealing keys](#save-a-clusters-sealing-keys) while the old gateway is in service, and choose the file under **Sealing keys** when you onboard the new gateway. Without the keys, the new gateway's page says **Enter the connection secrets again**, so open each connection on the cluster's nodes and type its passwords again.
+
+## Save a cluster's sealing keys
+
+A cluster's sealing keys open the passwords and other secrets saved for it. The gateway that runs the cluster's control plane holds them, and a gateway that takes its place needs them. Save them before you re-image or replace that gateway, and keep the file as safe as a password.
+
+1. Open the control plane gateway's page. It must be in service and in contact.
+2. Select **Download sealing keys**.
+
+Check: the file has one Secret for each key. Sealed Secrets adds a key every 30 days, so an older cluster has several.
+
+For a cluster that the Gateway Depot did not build, run this on the cluster's control plane host instead:
+
+```sh
+sudo k3s kubectl -n sealed-secrets get secret -l sealedsecrets.bitnami.com/sealed-secrets-key -o json > sealing-keys.json
+```
+
+## Move an edge cluster onto Gateway Depot gateways
+
+A gateway can take the place of a host in an edge cluster that the Gateway Depot did not build. It keeps that host's hostname, so the deployments pinned to the host start on the gateway without being moved. Use this to bring a cluster that was set up by hand under the depot, one host at a time. The PC can be a new one, or the old host itself after you have saved what you need from it.
+
+The cluster's control plane goes first. A gateway that takes its place starts the Kubernetes cluster again. Factory+ keeps the edge cluster, with its name, deployments and secrets, but every other host must then join the new control plane, so the whole cluster is out of service until each host has been through the depot.
+
+1. On the old control plane, [save the cluster's sealing keys](#save-a-clusters-sealing-keys). If you may want to go back, also save an etcd snapshot with `sudo k3s etcd-snapshot save` and the token in `/var/lib/rancher/k3s/server/token`.
+2. Switch the old control plane off, and boot its replacement from the depot stick.
+3. When you approve it, under **Does this gateway take the place of another?**, choose **A host in an existing edge cluster**. Choose the cluster, then the host marked **Control plane**, and leave **Keep the hostname** ticked.
+4. Finish the approval and install as in Steps 3 and 4.
+5. Onboard the gateway. Under **Sealing keys**, choose the file from step 1, then select **Start onboarding**.
+6. For each other host of the cluster, approve its replacement in the same way, choosing that host. Onboarding then joins it to the new control plane gateway.
+
+Check: each gateway reaches **In service**, the cluster's hosts tab lists every hostname as before, and the cluster's connections are online.
+
+The host list also shows hosts that the cluster no longer reports, as long as a deployment is pinned to them. A host that is already a Gateway Depot gateway is chosen under the gateways instead.
+
+If you take the place of only a worker while the old control plane keeps running, remove the old host from Kubernetes on the control plane before you onboard its replacement, because K3s refuses a host that comes back under the same name:
+
+```sh
+sudo k3s kubectl delete node <hostname>
+```
+
+```sh
+sudo k3s kubectl -n kube-system delete secret <hostname>.node-password.k3s
+```
 
 ## If something goes wrong
 

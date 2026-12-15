@@ -27,6 +27,10 @@ A further gateway can *join* the cluster of a gateway that is already onboarded.
 
 A new gateway can *replace* one whose hardware has died. The new gateway takes over the old gateway's edge cluster, and by default its hostname, so the deployments pinned to that hostname start on the new machine.
 
+A new gateway can also *take the place of a host* in an edge cluster that the depot did not build, which is how a cluster set up by hand moves onto depot gateways. A gateway that takes the place of the control plane takes over the cluster, and one that takes the place of a worker joins the cluster's control plane gateway. Both keep the host's hostname by default.
+
+A gateway that takes over a cluster starts its Kubernetes cluster again, so it needs the cluster's *sealing keys* to open the secrets sealed for the cluster. A person uploads them when onboarding the gateway. The depot holds them in memory with the onboarding job, and the gateway loads them once Sealed Secrets is running and restarts its controller. The keys come from **Download sealing keys** on the control plane gateway's page, or from `kubectl` on a cluster the depot did not build.
+
 The gateway's hostname is `fpcgw-` followed by its serial number in lower case, with anything other than letters and digits removed. Some boards report a placeholder instead of a serial number, and on those boards the gateway uses its northbound MAC address instead (`acs-gateway-depot/gateway/sh/network.sh`).
 
 ## Architecture
@@ -61,7 +65,7 @@ A gateway proves who it is with a secret that the gateway makes up when its scou
 
 The installer settings contain the hash of the gateway's admin password, and the service only gives the settings to the gateway that was approved. The approve call returns the password itself once, to the person who approved the gateway, and the service does not store it.
 
-An onboarding job carries an enrolment token. The service holds jobs in memory and hands each one over once.
+An onboarding job carries an enrolment token, and for a gateway that takes over a cluster it may carry the cluster's sealing keys. The service holds jobs in memory and hands each one over once, and never writes the keys to the ConfigDB or to a log. The keys open every secret sealed for their cluster, so **Download sealing keys** needs the same Provision gateways permission as onboarding, and the service logs who downloaded them.
 
 ## HTTP API
 
@@ -77,8 +81,10 @@ The routes for people need the **Provision gateways** permission with a wildcard
 | `GET` | `settings` | Returns `{ defaults: { admin_user }, k3s_version }` |
 | `GET` | `stick` | Says whether the depot stick is built: `{ state }`, where `state` is `ready`, `building` or `none`. A ready stick also has `{ url, name, arch, size, ubuntu, built_at, building, current }`. `current` is false when the stick was built from another service address, scout, build script, CA certificate or Ubuntu version than the service has now |
 | `GET` | `cluster` | Lists edge clusters: `{ uuid, name, reported, hosts, gateway }`, where `gateway` is the id of the cluster's first gateway if the depot built it |
+| `GET` | `cluster/:uuid/host` | Lists a cluster's hosts: `{ uuid, name, hosts }`. Each host is `{ hostname, reported, ready, control_plane, deployments, gateway, taken_by }`. A host is one the cluster reports or one a deployment is pinned to. `gateway` is the depot gateway that is this host, and `taken_by` is the gateway approved to take its place |
 | `POST` | `gateway/:id/approve` | Approves a gateway that is waiting. Returns `{ gateway, admin_user, password }`. This is the only time the password is available |
 | `POST` | `gateway/:id/onboard` | Starts onboarding. Returns `{ gateway }` at once, and progress follows in the gateway's state |
+| `POST` | `gateway/:id/sealing-key` | Fetches the sealing keys of the cluster whose control plane this gateway runs, as a `kubectl` List of Secrets. The gateway must be in service and in contact. The response is not cached |
 | `DELETE` | `gateway/:id` | Removes the record. Does not change the gateway |
 
 `approve` takes a body like this.
@@ -93,11 +99,12 @@ The routes for people need the **Provision gateways** permission with a wildcard
   "label": "line-1",
   "ssh_keys": "ssh-ed25519 AAAA... one per line",
   "replaces": "id of the gateway this one replaces",
+  "takes_over": { "cluster": "edge cluster UUID", "host": "hostname" },
   "keep_hostname": true
 }
 ```
 
-`south_mac` may be empty for a gateway with one network. `south_addr` is an address with a prefix length, or `dhcp`. `replaces` and `keep_hostname` are optional.
+`south_mac` may be empty for a gateway with one network. `south_addr` is an address with a prefix length, or `dhcp`. `replaces`, `takes_over` and `keep_hostname` are optional, and a gateway has `replaces` or `takes_over`, not both.
 
 `onboard` takes one of these bodies.
 
@@ -107,7 +114,7 @@ The routes for people need the **Provision gateways** permission with a wildcard
 { "mode": "join", "k3s_url": "https://host:6443", "k3s_token": "..." }
 ```
 
-A replacement gateway takes `{ "mode": "create" }` with no cluster name, because it takes over the cluster of the gateway it replaces.
+A replacement gateway, or one that takes the place of a cluster's control plane, takes `{ "mode": "create" }` with no cluster name, because it takes over an existing cluster. It may add `"sealing_key"`, the text of the cluster's sealing keys as `kubectl ... -o json` prints them. A gateway that takes the place of a worker must join a gateway of that cluster.
 
 A gateway record looks like this, with fields appearing as the gateway progresses. All the values are examples.
 
@@ -131,6 +138,7 @@ A gateway record looks like this, with fields appearing as the gateway progresse
   "install_journal": "the end of the installer's journal, only after a failed install",
   "replaces": "id",
   "replaced_by": "id",
+  "takes_over": { "cluster": { "uuid": "...", "name": "Line 1" }, "host": "fpcgw-old", "control_plane": true },
   "inventory": {
     "serial": "ABC12345", "vendor": "Example", "model": "Edge PC",
     "arch": "amd64", "memory": 8589934592, "cpus": 4,
@@ -145,6 +153,7 @@ A gateway record looks like this, with fields appearing as the gateway progresse
     "error": "only when state is failed",
     "server": "id, when it joined another gateway's cluster",
     "cluster": { "uuid": "...", "name": "Line 1", "name_given": "Line 1" },
+    "sealing_keys": 0,
     "reported": true
   },
   "log": "the last 16000 characters of the gateway's setup log"
@@ -197,7 +206,7 @@ The service does not write what changes every few seconds to the ConfigDB: when 
 | --- | --- | --- |
 | Provision gateways | `f8a2ad0a-6a2f-4b1a-b8fe-958e7b01fd94` | Using the Gateway Depot. Grant it with a wildcard target |
 
-Administrators hold Provision gateways by default. The service's own account, `sv1gatewaydepot`, may keep its records, create and name edge clusters, ask the Cluster Manager for enrolment tokens, and read who holds Provision gateways.
+Administrators hold Provision gateways by default. The service's own account, `sv1gatewaydepot`, may keep its records, create and name edge clusters, read which hosts edge deployments are pinned to, ask the Cluster Manager for enrolment tokens, and read who holds Provision gateways.
 
 ## Helm values
 

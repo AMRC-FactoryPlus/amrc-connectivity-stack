@@ -373,13 +373,20 @@ export function service_cluster_text (gw, by_id) {
     + (o.server ? ', joined through ' + (server ? label_for(server) : 'a gateway that is no longer in the list') : '')
 }
 
+/**
+ * True for a gateway that runs its cluster's control plane: the one that
+ * created the cluster, or one that joined it as a control plane.
+ */
+export const is_control_plane = gw => !!gw && !!gw.onboard
+  && (gw.onboard.mode === 'create' || gw.onboard.role === 'control-plane')
+
 /* ---------- replacing ---------- */
 
 /** True when a new gateway may take over from this one. */
 export function can_be_replaced (gw, for_id) {
   const o = gw.onboard || {}
   return gw.id !== for_id && (gw.state === 'onboarded' || gw.state === 'failed') && !gw.install_failed
-    && o.mode === 'create' && !!(o.cluster && o.cluster.uuid) && !gw.replaced_by
+    && is_control_plane(gw) && !!(o.cluster && o.cluster.uuid) && !gw.replaced_by
 }
 
 /** The gateways `for_id` could replace, those not in contact first. */

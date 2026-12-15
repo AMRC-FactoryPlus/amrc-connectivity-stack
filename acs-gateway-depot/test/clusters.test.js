@@ -57,3 +57,38 @@ test("a refusal is not retried", async () => {
         e instanceof DepotError && /status 500/.test(e.message));
     assert.equal(calls.length, 1);
 });
+
+test("a cluster's hosts are the ones it reports and the ones deployments are pinned to", async () => {
+    const configs = {
+        "bdb13634-0b3d-4e38-a065-9d88c12ee78d/c1": { name: "Cell_7" },
+        "747a62c9-1b66-4a2e-8dd9-0b70a91b6b75/c1": { hosts: [
+            { hostname: "fpcgw-lead", ready: true, control_plane: true },
+            { hostname: "fpcgw-w1", ready: false, control_plane: false },
+        ] },
+        "f2b9417a-ef7f-421f-b387-bb8183a48cdb/d1": { cluster: "c1", hostname: "fpcgw-w1" },
+        "f2b9417a-ef7f-421f-b387-bb8183a48cdb/d2": { cluster: "c1", hostname: "fpcgw-gone" },
+        "f2b9417a-ef7f-421f-b387-bb8183a48cdb/d3": { cluster: "c1" },
+    };
+    const searched = [];
+    const fplus = {
+        debug:      { bound: () => () => {} },
+        ConfigDB:   {
+            get_config: async (app, obj) => configs[`${app}/${obj}`],
+            search:     async (opts) => {
+                searched.push(opts);
+                return ["d1", "d2", "d3"];
+            },
+        },
+    };
+    const clusters = new Clusters({ fplus });
+
+    const got = await clusters.hosts_of("c1");
+    assert.equal(got.name, "Cell_7");
+    assert.deepEqual(got.hosts, [
+        { hostname: "fpcgw-gone", reported: false, ready: false, control_plane: false, deployments: 1 },
+        { hostname: "fpcgw-lead", reported: true, ready: true, control_plane: true, deployments: 0 },
+        { hostname: "fpcgw-w1", reported: true, ready: false, control_plane: false, deployments: 1 },
+    ]);
+    assert.deepEqual(searched[0].query, { cluster: "c1" });
+    assert.equal(await clusters.hosts_of("nope"), null);
+});

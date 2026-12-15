@@ -51,6 +51,51 @@ export class Clusters {
         }));
     }
 
+    /* The hosts of one edge cluster that a new gateway could take the
+     * place of. A host is one the cluster reports, or one that a
+     * deployment is pinned to. The second kind matters because a
+     * cluster stops reporting a host once it is gone, but the
+     * deployments pinned to it stay until someone moves them.
+     * Resolves to null if there is no such cluster. */
+    async hosts_of (uuid) {
+        const { cdb } = this;
+
+        const config = await cdb.get_config(App.ClusterConfig, uuid);
+        if (!config) return null;
+        const status = await cdb.get_config(App.ClusterStatus, uuid);
+
+        const hosts = new Map();
+        for (const h of status?.hosts ?? []) {
+            if (!h?.hostname) continue;
+            hosts.set(h.hostname, {
+                hostname:       h.hostname,
+                reported:       true,
+                ready:          !!h.ready,
+                control_plane:  !!h.control_plane,
+                deployments:    0,
+            });
+        }
+
+        const deployed = await cdb.search({
+            app: App.Deployment, query: { cluster: uuid } });
+        for (const dep of deployed ?? []) {
+            const d = await cdb.get_config(App.Deployment, dep);
+            const name = d?.hostname;
+            if (!name) continue;
+            const h = hosts.get(name) ?? { hostname: name, reported: false,
+                ready: false, control_plane: false, deployments: 0 };
+            h.deployments++;
+            hosts.set(name, h);
+        }
+
+        return {
+            uuid,
+            name:   config.name,
+            hosts:  [...hosts.values()]
+                .sort((a, b) => a.hostname.localeCompare(b.hostname)),
+        };
+    }
+
     /* Create an edge cluster the way the Admin UI does. The Cluster
      * Manager sees the entry and prepares the cluster's repo and
      * accounts. */

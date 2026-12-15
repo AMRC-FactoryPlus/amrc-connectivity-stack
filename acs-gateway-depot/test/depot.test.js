@@ -55,6 +55,17 @@ class FakeClusters {
         return { token: `token-for-${uuid}`, bootstrap: `http://cm/${uuid}/bootstrap` };
     }
     async unenrol (uuid) { this.calls.push(["unenrol", uuid]); }
+    /* Clusters the depot did not build: uuid -> { name, hosts }. */
+    async hosts_of (uuid) {
+        const ext = this.external?.get(uuid);
+        return ext ? structuredClone({ uuid, ...ext }) : null;
+    }
+    add_external (uuid, name, hosts) {
+        this.external ??= new Map();
+        this.external.set(uuid, { name, hosts: hosts.map(h => ({
+            reported: true, ready: true, control_plane: false, deployments: 1, ...h })) });
+        this.hosts.set(uuid, hosts.map(h => h.hostname));
+    }
 }
 
 const payload = {
@@ -444,4 +455,179 @@ test("gateway.conf carries the apt mirror key as one line of base64", () => {
 
     const none = gateway_conf({ north_mac: "00:11:22:33:44:55" });
     assert.match(none, /^APT_MIRROR_KEY=(''|)$/m);
+});
+
+/* A sealing key as kubectl prints it. Not a real key: the depot only
+ * checks the shape. */
+function sealing_key_json (n = 1) {
+    const b64 = t => Buffer.from(t).toString("base64");
+    return JSON.stringify({ apiVersion: "v1", kind: "List", items:
+        Array.from({ length: n }, (_, i) => ({
+            apiVersion: "v1", kind: "Secret", type: "kubernetes.io/tls",
+            metadata: { name: `sealed-secrets-key${i}`, namespace: "sealed-secrets",
+                managedFields: [{ manager: "controller" }] },
+            data: {
+                "tls.crt": b64("-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n"),
+                "tls.key": b64("-----BEGIN RSA PRIVATE KEY-----\nMIIE\n-----END RSA PRIVATE KEY-----\n"),
+            },
+        })) });
+}
+
+function external_cell (clusters) {
+    clusters.add_external("ext-cell", "Cell_7", [
+        { hostname: "fpcgw-lead", control_plane: true },
+        { hostname: "fpcgw-w1" },
+        { hostname: "fpcgw-gone", reported: false, ready: false },
+    ]);
+}
+
+test("a gateway takes over the control plane of a cluster the depot did not build, with its sealing keys", async () => {
+    const { clusters, depot } = await setup();
+    external_cell(clusters);
+    const lead = machine("LEADNEW");
+
+    const approved = await ready(depot, lead,
+        { takes_over: { cluster: "ext-cell", host: "fpcgw-lead" } });
+    assert.equal(approved.gateway.settings.hostname, "fpcgw-lead");
+    assert.deepEqual(depot.get(lead.id).takes_over,
+        { cluster: { uuid: "ext-cell", name: "Cell_7" }, host: "fpcgw-lead", control_plane: true });
+
+    /* No cluster name: it takes over the cluster of the host. */
+    await depot.onboard(lead.id, { mode: "create", sealing_key: sealing_key_json(2) }, "alice@R");
+    let job;
+    await until(() => (job = collect(depot, lead)));
+    assert.equal(job.token, "token-for-ext-cell");
+    assert.deepEqual(job.sealing_keys.map(k => k.name), ["sealed-secrets-key0", "sealed-secrets-key1"]);
+    assert.deepEqual(Object.keys(job.sealing_keys[0]).sort(), ["crt", "key", "name"]);
+    /* The keys are not on the gateway's record. */
+    assert.doesNotMatch(JSON.stringify(depot.get(lead.id)), /PRIVATE|tls\.key|"key"/);
+    assert.equal(depot.get(lead.id).onboard.sealing_keys, 2);
+
+    const done = report(lead, "onboarded", { job_done: { id: job.id, ok: true } });
+    done.report.hostname = "fpcgw-lead";
+    depot.checkin(lead.id, done, "198.51.100.7");
+    await until(() => depot.get(lead.id).onboard.reported);
+    assert.equal(depot.get(lead.id).onboard.cluster.uuid, "ext-cell");
+    assert.equal(clusters.calls.filter(c => c[0] == "create").length, 0);
+
+    /* The cluster now counts as built by the depot, so others can join it. */
+    const listed = (await depot.list_clusters()).find(c => c.uuid == "ext-cell");
+    assert.equal(listed.gateway, lead.id);
+    const hosts = await depot.cluster_hosts("ext-cell");
+    assert.equal(hosts.hosts.find(h => h.hostname == "fpcgw-lead").gateway, lead.id);
+});
+
+test("a gateway that takes the place of a worker must join that cluster", async () => {
+    const { clusters, depot } = await setup();
+    external_cell(clusters);
+    const lead = machine("LEADNEW"), worker = machine("W1NEW"), other = machine("OTHER");
+
+    await ready(depot, lead, { takes_over: { cluster: "ext-cell", host: "fpcgw-lead" } });
+    await depot.onboard(lead.id, { mode: "create" }, "alice@R");
+    let job;
+    await until(() => (job = collect(depot, lead)));
+    assert.equal(job.sealing_keys, undefined);
+    const done = report(lead, "onboarded", { job_done: { id: job.id, ok: true } });
+    done.report.hostname = "fpcgw-lead";
+    depot.checkin(lead.id, done, "198.51.100.7");
+    await until(() => depot.get(lead.id).onboard.reported);
+
+    /* A host the cluster no longer reports, but a deployment is pinned to. */
+    await ready(depot, worker, { takes_over: { cluster: "ext-cell", host: "fpcgw-gone" } });
+    assert.equal(depot.get(worker.id).settings.hostname, "fpcgw-gone");
+    await assert.rejects(depot.onboard(worker.id, { mode: "create" }, "alice@R"),
+        e => e.status == 409 && /was a worker in Cell_7/.test(e.message));
+
+    /* Not the control plane of some other cluster. */
+    await ready(depot, other);
+    await depot.onboard(other.id, { mode: "create", cluster_name: "Elsewhere" }, "alice@R");
+    await until(() => (job = collect(depot, other)));
+    clusters.hosts.set("cluster-Elsewhere", ["fpcgw-other"]);
+    depot.checkin(other.id, report(other, "onboarded", { job_done: { id: job.id, ok: true } }), "198.51.100.8");
+    await until(() => depot.get(other.id).onboard.reported);
+    await assert.rejects(depot.onboard(worker.id, { mode: "join", server: other.id }, "alice@R"),
+        e => e.status == 409 && /must join that cluster/.test(e.message));
+
+    await depot.onboard(worker.id, { mode: "join", server: lead.id }, "alice@R");
+    let token_job;
+    await until(() => (token_job = depot.checkin(lead.id, done, "198.51.100.7").job));
+    assert.equal(token_job.type, "join-token");
+});
+
+test("approving a takeover checks the host", async () => {
+    const { clusters, depot } = await setup();
+    external_cell(clusters);
+    const a = machine("A"), b = machine("B");
+    depot.scout(a, "10.0.0.5");
+    depot.scout(b, "10.0.0.6");
+
+    await assert.rejects(depot.approve(a.id,
+        { ...SETTINGS, takes_over: { cluster: "nope", host: "fpcgw-lead" } }, "alice@R"),
+        e => e.status == 400);
+    await assert.rejects(depot.approve(a.id,
+        { ...SETTINGS, takes_over: { cluster: "ext-cell", host: "fpcgw-nobody" } }, "alice@R"),
+        e => e.status == 400 && /no host called fpcgw-nobody/.test(e.message));
+    await assert.rejects(depot.approve(a.id,
+        { ...SETTINGS, replaces: "x", takes_over: { cluster: "ext-cell", host: "fpcgw-lead" } }, "alice@R"),
+        e => e.status == 400);
+
+    const kept = await depot.approve(a.id,
+        { ...SETTINGS, takes_over: { cluster: "ext-cell", host: "fpcgw-w1" }, keep_hostname: false }, "alice@R");
+    assert.equal(kept.gateway.settings.hostname, undefined);
+    await assert.rejects(depot.approve(b.id,
+        { ...SETTINGS, takes_over: { cluster: "ext-cell", host: "fpcgw-w1" } }, "alice@R"),
+        e => e.status == 409 && /already taking the place/.test(e.message));
+    assert.equal((await depot.cluster_hosts("ext-cell")).hosts
+        .find(h => h.hostname == "fpcgw-w1").taken_by, a.id);
+});
+
+test("sealing keys are checked, and only go to a gateway that takes over a cluster", async () => {
+    const { clusters, depot } = await setup();
+    external_cell(clusters);
+    const fresh = machine("FRESH"), lead = machine("LEAD");
+    await ready(depot, fresh);
+    await assert.rejects(depot.onboard(fresh.id,
+        { mode: "create", cluster_name: "New", sealing_key: sealing_key_json() }, "alice@R"),
+        e => e.status == 400 && /only for a gateway that takes over/.test(e.message));
+
+    await ready(depot, lead, { takes_over: { cluster: "ext-cell", host: "fpcgw-lead" } });
+    await assert.rejects(depot.onboard(lead.id, { mode: "create", sealing_key: "apiVersion: v1" }, "alice@R"),
+        e => e.status == 400 && /not JSON/.test(e.message));
+    const no_key = JSON.parse(sealing_key_json());
+    delete no_key.items[0].data["tls.key"];
+    await assert.rejects(depot.onboard(lead.id,
+        { mode: "create", sealing_key: JSON.stringify(no_key) }, "alice@R"),
+        e => e.status == 400 && /certificate and a private key/.test(e.message));
+    /* Nothing started. */
+    assert.equal(depot.get(lead.id).state, State.Ready);
+});
+
+test("a control plane gateway sends its sealing keys for a person to keep", async () => {
+    const { clusters, depot } = await setup();
+    const lead = machine("LEAD"), join = machine("JOIN");
+    await ready(depot, lead);
+    await depot.onboard(lead.id, { mode: "create", cluster_name: "Cell" }, "alice@R");
+    let job;
+    await until(() => (job = collect(depot, lead)));
+    clusters.hosts.set("cluster-Cell", ["fpcgw-lead"]);
+    const done = report(lead, "onboarded", { job_done: { id: job.id, ok: true } });
+    depot.checkin(lead.id, done, "198.51.100.7");
+    await until(() => depot.get(lead.id).onboard.reported);
+
+    const asked = depot.sealing_key(lead.id, "alice@R");
+    let key_job;
+    await until(() => (key_job = depot.checkin(lead.id, done, "198.51.100.7").job));
+    assert.equal(key_job.type, "sealing-key");
+    depot.checkin(lead.id, { ...done, job_done: { id: key_job.id, ok: true,
+        result: { list: JSON.parse(sealing_key_json()) } } }, "198.51.100.7");
+    const list = await asked;
+    assert.equal(list.kind, "List");
+    assert.equal(list.items[0].metadata.labels["sealedsecrets.bitnami.com/sealed-secrets-key"], "active");
+    /* What it gives back can be uploaded again. */
+    const { parse_sealing_keys } = await import("../lib/sealing-key.js");
+    assert.equal(parse_sealing_keys(JSON.stringify(list)).length, 1);
+
+    /* A gateway that joined a cluster does not hold its keys. */
+    await ready(depot, join);
+    await assert.rejects(depot.sealing_key(join.id, "alice@R"), e => e.status == 409);
 });

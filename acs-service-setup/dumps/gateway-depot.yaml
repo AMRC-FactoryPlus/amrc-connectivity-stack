@@ -73,6 +73,10 @@ grants:
       # the chart a new one uses.
       !u Clusters.App.Cluster: false
       !u Clusters.App.EdgeStatus: false
+      # Which hosts a cluster's deployments are pinned to, so a new
+      # gateway can take the place of a host the cluster no longer
+      # reports.
+      !u Edge.App.Deployment: false
       !u UUIDs.App.ServiceConfig: false
       !u UUIDs.App.Info: false
     !u ConfigDB.Perm.WriteConfig:

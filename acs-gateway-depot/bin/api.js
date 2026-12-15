@@ -87,6 +87,9 @@ const api = await new WebAPI({
     keytab:     env.SERVER_KEYTAB,
     http_port:  env.PORT,
     max_age:    env.CACHE_MAX_AGE,
+    /* A cluster's sealing keys, uploaded or sent by a gateway, are a few
+     * kilobytes each, and Sealed Secrets makes a new one every month. */
+    body_limit: "2mb",
     public:     PUBLIC,
     /* We check the caller's permission ourselves and then act with our
      * own rights, so don't pass a caller's JWT on to other services. */

@@ -254,7 +254,75 @@ def onboard(job, svc):
     code = run_bootstrap(job["bootstrap_url"], job["token"], svc.ctx)
     if code != 0:
         return "The Factory+ bootstrap failed. See the log."
+    if job.get("sealing_keys"):
+        return restore_sealing_keys(job["sealing_keys"])
     return None
+
+
+SEALED_NS = "sealed-secrets"
+KEY_LABEL = "sealedsecrets.bitnami.com/sealed-secrets-key"
+
+
+def kubectl(args, stdin=None, timeout=120):
+    return subprocess.run(["/usr/local/bin/k3s", "kubectl", *args], input=stdin,
+                          capture_output=True, text=True, timeout=timeout)
+
+
+def gw_log(text):
+    with open(LOG, "a") as log:
+        log.write(f"fplus-gw: {text}\n")
+
+
+def restore_sealing_keys(keys, wait=30 * 60):
+    """Load the sealing keys of the cluster this gateway took over, so
+    the secrets already sealed for that cluster can still be opened.
+
+    The edge cluster chart creates the Sealed Secrets namespace and
+    controller, and Helm will not adopt a namespace it did not make, so
+    wait for Flux to install them and then add the keys beside the new
+    key the controller made. The controller reads its keys when it
+    starts, so restart it. The keys never go into the log.
+    """
+    gw_log(f"Waiting for Sealed Secrets, to load {len(keys)} sealing keys")
+    end = time.time() + wait
+    while not kubectl(["-n", SEALED_NS, "get", "deployment", "-o", "name"]).stdout.strip():
+        if time.time() > end:
+            return ("The cluster is running, but Sealed Secrets did not start within "
+                    "30 minutes, so the sealing keys were not loaded. Onboard again to retry.")
+        time.sleep(10)
+
+    manifest = {"apiVersion": "v1", "kind": "List", "items": [{
+        "apiVersion": "v1", "kind": "Secret", "type": "kubernetes.io/tls",
+        "metadata": {"name": k["name"], "namespace": SEALED_NS,
+                     "labels": {KEY_LABEL: "active"}},
+        "data": {"tls.crt": k["crt"], "tls.key": k["key"]},
+    } for k in keys]}
+    out = kubectl(["apply", "-f", "-"], stdin=json.dumps(manifest))
+    if out.returncode != 0:
+        gw_log(f"Loading the sealing keys failed: {out.stderr.strip()[:300]}")
+        return "The cluster is running, but loading its sealing keys failed. See the log."
+    out = kubectl(["-n", SEALED_NS, "rollout", "restart", "deployment"])
+    if out.returncode != 0:
+        gw_log(f"Restarting Sealed Secrets failed: {out.stderr.strip()[:300]}")
+        return "The sealing keys are loaded, but Sealed Secrets did not restart. See the log."
+    gw_log(f"Loaded {len(keys)} sealing keys and restarted Sealed Secrets")
+    return None
+
+
+def sealing_keys():
+    """This cluster's sealing keys, for a person to keep before this
+    gateway is re-imaged or replaced."""
+    out = kubectl(["-n", SEALED_NS, "get", "secret", "-l", KEY_LABEL, "-o", "json"])
+    if out.returncode != 0:
+        raise RuntimeError(f"Could not read the sealing keys: {out.stderr.strip()[:200]}")
+    items = [{"kind": "Secret",
+              "metadata": {"name": s["metadata"]["name"]},
+              "data": {k: s.get("data", {}).get(k, "") for k in ("tls.crt", "tls.key")}}
+             for s in json.loads(out.stdout).get("items", [])]
+    if not items:
+        raise RuntimeError("This cluster has no sealing keys.")
+    gw_log(f"Sent {len(items)} sealing keys to the Gateway Depot")
+    return {"list": {"kind": "List", "items": items}}
 
 
 def join_token():
@@ -292,6 +360,9 @@ class Job(threading.Thread):
                     open(f"{STATE}/onboarded", "w").close()
             elif self.job["type"] == "join-token":
                 done["result"] = join_token()
+                error = None
+            elif self.job["type"] == "sealing-key":
+                done["result"] = sealing_keys()
                 error = None
             else:
                 error = f"This gateway does not know the job type {self.job['type']}."

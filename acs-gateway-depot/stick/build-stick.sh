@@ -143,7 +143,9 @@ if [ -n "$boot" ]; then
 
     # The installer's own initrd, with stick/fetch-stick.sh in place of
     # the script that looks for an image on a disk. The kernel unpacks
-    # the archives in order, so the later file wins.
+    # the archives in order, so the later file wins. The kernel cannot
+    # find an archive that starts right after a compressed one, so pad
+    # the initrd with zeros, which it skips, to a 512-byte boundary.
     xorriso -osirrox on -indev "$iso" \
         -extract /casper/vmlinuz "$stage/vmlinuz" \
         -extract /casper/initrd "$stage/initrd" \
@@ -151,7 +153,10 @@ if [ -n "$boot" ]; then
     mkdir -p "$stage/hook/scripts/casper-premount"
     install -m 755 "$root/stick/fetch-stick.sh" "$stage/hook/scripts/casper-premount/20iso_scan"
     (cd "$stage/hook" && find scripts | LC_ALL=C sort | cpio --quiet -o -H newc -R 0:0) > "$stage/hook.cpio"
-    cat "$stage/initrd" "$stage/hook.cpio" > "$boot/initrd-$arch"
+    size=$(wc -c < "$stage/initrd")
+    { cat "$stage/initrd"
+      head -c $(( (512 - size % 512) % 512 )) /dev/zero
+      cat "$stage/hook.cpio"; } > "$boot/initrd-$arch"
     cp "$stage/vmlinuz" "$boot/vmlinuz-$arch"
 
     # panic=60 reboots the machine a minute after the download gives up,

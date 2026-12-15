@@ -104,3 +104,31 @@ test("K3s finds its node IP before it starts", () => {
     assert.match(render("render_node_ip_unit", "/opt/fplus-gw"),
         /^\[Service\]\nExecStartPre=\/opt\/fplus-gw\/sh\/node-ip\.sh$/m);
 });
+
+/* Run a render.sh function and say whether it succeeded. */
+function ok (fn, ...args) {
+    try { render(fn, ...args); return true; }
+    catch { return false; }
+}
+
+test("K3s takes its node IP from the northbound port unless told otherwise", () => {
+    assert.equal(render("node_ip_port", "north", "enp1s0", "enp2s0"), "enp1s0\n");
+    assert.equal(render("node_ip_port", "south", "enp1s0", "enp2s0"), "enp2s0\n");
+    assert.equal(ok("node_ip_port", "south", "enp1s0", ""), false);
+    assert.equal(ok("node_ip_port", "sideways", "enp1s0", "enp2s0"), false);
+});
+
+test("extra firewall rules are checked", () => {
+    for (const rule of ["udp:123", "tcp:8000-8010", "udp:123:192.0.2.0/24", "tcp:1-65535"])
+        assert.equal(ok("valid_fw_rule", rule), true, rule);
+    for (const rule of ["icmp:1", "udp:0", "udp:70000", "tcp:9000-8000", "udp:123:banana",
+        "udp:123;reboot", "udp:123:192.0.2.0/24:x", "udp"])
+        assert.equal(ok("valid_fw_rule", rule), false, rule);
+});
+
+test("extra firewall rules become nftables accepts, with the source when given", () => {
+    assert.equal(render("render_fw_rules", "udp:123:192.0.2.0/24 tcp:8000-8010"),
+        "        ip saddr 192.0.2.0/24 udp dport 123 accept\n"
+        + "        tcp dport 8000-8010 accept\n");
+    assert.equal(render("render_fw_rules", ""), "");
+});

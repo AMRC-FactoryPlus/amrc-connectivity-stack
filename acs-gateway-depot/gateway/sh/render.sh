@@ -113,6 +113,37 @@ CONFIG
     fi
 }
 
+# The port K3s takes its node IP from: the northbound port unless
+# NODE_IP_PORT=south. Fails if the southbound port is chosen and there
+# is none.
+#   node_ip_port <north|south> <north port> <south port or "">
+node_ip_port () {
+    case "$1" in
+        north) echo "$2" ;;
+        south) [ -n "$3" ] && echo "$3" ;;
+        *) return 1 ;;
+    esac
+}
+
+# Check one extra firewall rule: proto:port[-port][:source CIDR], for
+# example udp:123 or tcp:8000-8010:192.0.2.0/24.
+valid_fw_rule () {
+    [[ "$1" =~ ^(tcp|udp):([0-9]{1,5})(-([0-9]{1,5}))?(:([0-9]{1,3}(\.[0-9]{1,3}){3}/[0-9]{1,2}))?$ ]] || return 1
+    local lo="${BASH_REMATCH[2]}" hi="${BASH_REMATCH[4]:-${BASH_REMATCH[2]}}"
+    [ "$lo" -ge 1 ] && [ "$hi" -le 65535 ] && [ "$lo" -le "$hi" ]
+}
+
+# The nftables lines that let the extra firewall rules in on the
+# northbound port.
+#   render_fw_rules <rules, space separated>
+render_fw_rules () {
+    local rule proto ports source
+    for rule in $1; do
+        IFS=: read -r proto ports source <<< "$rule"
+        echo "        ${source:+ip saddr $source }$proto dport $ports accept"
+    done
+}
+
 # The K3s drop-in for /etc/rancher/k3s/config.yaml.d that pins the node
 # IP.
 #   render_node_ip <address>

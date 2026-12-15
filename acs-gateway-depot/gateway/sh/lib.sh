@@ -34,6 +34,8 @@ load_config () {
     SOUTH_IF=auto
     SOUTH_ADDR=
     SOUTH_DNS=no
+    NODE_IP_PORT=north
+    FIREWALL_RULES=
     NTP_SERVERS=
     HOSTNAME_PREFIX=fpcgw
     GW_HOSTNAME=
@@ -52,6 +54,11 @@ load_config () {
 
     case "$ROLE" in gateway|server) ;; *) die "ROLE must be gateway or server, not '$ROLE'." ;; esac
     case "$K3S_MODE" in create|join) ;; *) die "K3S_MODE must be create or join, not '$K3S_MODE'." ;; esac
+    case "$NODE_IP_PORT" in north|south) ;; *) die "NODE_IP_PORT must be north or south, not '$NODE_IP_PORT'." ;; esac
+    local rule
+    for rule in $FIREWALL_RULES; do
+        valid_fw_rule "$rule" || die "FIREWALL_RULES has '$rule', which is not proto:port[-port][:source/prefix]."
+    done
     case "$SOUTH_DNS" in yes|no) ;; *) die "SOUTH_DNS must be yes or no, not '$SOUTH_DNS'." ;; esac
     if [ -n "$K3S_POD_GC_THRESHOLD" ] && ! [[ "$K3S_POD_GC_THRESHOLD" =~ ^[1-9][0-9]{0,6}$ ]]; then
         die "K3S_POD_GC_THRESHOLD must be a whole number, not '$K3S_POD_GC_THRESHOLD'."

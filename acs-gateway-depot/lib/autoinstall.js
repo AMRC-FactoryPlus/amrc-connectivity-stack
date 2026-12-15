@@ -35,6 +35,9 @@ export function gateway_conf (settings) {
         SOUTH_ADDR:     settings.south_addr || "",
         SOUTH_DNS:      settings.south_dns ? "yes" : "no",
         NTP_SERVERS:    (settings.ntp_servers ?? []).join(" "),
+        NODE_IP_PORT:   settings.node_ip_port == "south" ? "south" : "north",
+        FIREWALL_RULES: (settings.firewall_rules ?? [])
+            .map(r => [r.proto, r.port, r.source].filter(Boolean).join(":")).join(" "),
         /* Set when this gateway replaces another and keeps its name. */
         GW_HOSTNAME:    settings.hostname ?? "",
         REGISTRY_MIRROR: settings.registry_mirror ?? "",

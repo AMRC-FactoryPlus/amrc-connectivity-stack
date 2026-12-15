@@ -12,7 +12,7 @@ import timers       from "node:timers/promises";
 
 import { gateway_conf } from "../lib/autoinstall.js";
 import { App, State }   from "../lib/constants.js";
-import { Depot, k3s_options, server_list }
+import { Depot, firewall_rules, k3s_options, server_list }
     from "../lib/depot.js";
 import { DepotError }   from "../lib/errors.js";
 import { Store }        from "../lib/store.js";
@@ -187,6 +187,12 @@ test("approval is validated before anything is written", async () => {
         { ...SETTINGS, admin_user: "Root User" },
         { ...SETTINGS, ssh_keys: "not a key" },
         { ...SETTINGS, ntp_servers: "ntp.example.org; rm -rf /" },
+        { ...SETTINGS, south_mac: "", south_addr: "", node_ip_port: "south" },
+        { ...SETTINGS, firewall_rules: [{ proto: "icmp", port: "1" }] },
+        { ...SETTINGS, firewall_rules: [{ proto: "udp", port: "123; reboot" }] },
+        { ...SETTINGS, firewall_rules: [{ proto: "tcp", port: "9000-8000" }] },
+        { ...SETTINGS, firewall_rules: [{ proto: "udp", port: "123", source: "192.0.2.0/33" }] },
+        { ...SETTINGS, firewall_rules: "udp 123" },
         { ...SETTINGS, ntp_servers: Array.from({ length: 9 }, (_, i) => `ntp${i}.example.org`) },
     ];
     for (const body of bad) {
@@ -724,4 +730,34 @@ test("the gateway's default route count reaches the Admin UI", async () => {
     r.report.default_routes = 2;
     depot.checkin(m.id, r, "10.0.0.9");
     assert.equal(depot.list()[0].report.default_routes, 2);
+});
+
+test("K3s takes its node address from the northbound port unless the southbound one is chosen", async () => {
+    const { depot } = await setup();
+    const a = machine("NIPA");
+    depot.scout(a, "10.0.0.5");
+    const rv = await depot.approve(a.id, SETTINGS, "alice@R");
+    assert.equal(rv.gateway.settings.node_ip_port, "north");
+    assert.match(conf_of(depot, a), /^NODE_IP_PORT='north'$/m);
+
+    const b = machine("NIPB");
+    depot.scout(b, "10.0.0.5");
+    await depot.approve(b.id, { ...SETTINGS, node_ip_port: "south" }, "alice@R");
+    assert.match(conf_of(depot, b), /^NODE_IP_PORT='south'$/m);
+});
+
+test("extra firewall rules for the northbound port reach gateway.conf", async () => {
+    const { depot } = await setup();
+    const m = machine("FW");
+    depot.scout(m, "10.0.0.5");
+    const rv = await depot.approve(m.id, { ...SETTINGS, firewall_rules: [
+        { proto: "UDP", port: "123", source: "192.0.2.0/24" },
+        { proto: "tcp", port: " 8000-8010 " },
+    ] }, "alice@R");
+    assert.deepEqual(rv.gateway.settings.firewall_rules, [
+        { proto: "udp", port: "123", source: "192.0.2.0/24" },
+        { proto: "tcp", port: "8000-8010", source: "" },
+    ]);
+    assert.match(conf_of(depot, m), /^FIREWALL_RULES='udp:123:192\.0\.2\.0\/24 tcp:8000-8010'$/m);
+    assert.deepEqual(firewall_rules(undefined), []);
 });

@@ -28,6 +28,40 @@ export function server_list (value) {
     return items.map(v => String(v).trim()).filter(Boolean);
 }
 
+const MAX_RULES = 32;
+
+const valid_cidr = s => {
+    const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})\/(\d{1,2})$/.exec(s);
+    return !!m && m.slice(1, 5).every(o => Number(o) <= 255) && Number(m[5]) <= 32;
+};
+
+/* The extra inbound rules for the northbound port, from the approve
+ * form: [{ proto, port, source }], where port is a number or a range
+ * such as 8000-8010 and source is an optional IPv4 address with a
+ * prefix length. */
+export function firewall_rules (value) {
+    if (value == null || value === "") return [];
+    if (!Array.isArray(value))
+        throw new DepotError(400, "Give the firewall rules as a list.");
+    if (value.length > MAX_RULES)
+        throw new DepotError(400, `Give at most ${MAX_RULES} firewall rules.`);
+    return value.map(r => {
+        const rule = {
+            proto:  String(r?.proto ?? "").trim().toLowerCase(),
+            port:   String(r?.port ?? "").trim(),
+            source: String(r?.source ?? "").trim(),
+        };
+        const ports = /^(\d{1,5})(?:-(\d{1,5}))?$/.exec(rule.port);
+        const [lo, hi] = ports ? [Number(ports[1]), Number(ports[2] ?? ports[1])] : [0, 0];
+        if (!["tcp", "udp"].includes(rule.proto) || !ports
+            || lo < 1 || hi > 65535 || lo > hi
+            || (rule.source && !valid_cidr(rule.source)))
+            throw new DepotError(400,
+                "Give each firewall rule as tcp or udp, a port from 1 to 65535 or a range such as 8000-8010, and optionally a source such as 192.0.2.0/24.");
+        return rule;
+    });
+}
+
 const valid_server = s => s.length <= 253 && /^[A-Za-z0-9.:-]+$/.test(s);
 
 /* The optional K3s settings for a new cluster, from the onboard form.
@@ -437,6 +471,10 @@ export class Depot {
         /* Time servers for this gateway alone, or the depot's. */
         const ntp = server_list(body.ntp_servers);
         s.ntp_servers = ntp.length ? ntp : [...(this.defaults.ntp_servers ?? [])];
+        /* K3s registers the northbound address unless someone chose
+         * the southbound port. */
+        s.node_ip_port = body.node_ip_port == "south" ? "south" : "north";
+        s.firewall_rules = firewall_rules(body.firewall_rules);
 
         if (!nics.includes(s.north_mac))
             throw new DepotError(400, "Choose which port is northbound.");
@@ -457,6 +495,9 @@ export class Depot {
                 "The admin username must be lowercase letters, digits, - or _.");
         if (s.ssh_keys.some(k => !/^(ssh-|ecdsa-|sk-)\S+ \S+/.test(k)))
             throw new DepotError(400, "One of the SSH keys is not a public key.");
+        if (s.node_ip_port == "south" && !s.south_mac)
+            throw new DepotError(400,
+                "K3s can only take its node address from the southbound port if there is one.");
         if (ntp.length > MAX_NTP)
             throw new DepotError(400, `Give at most ${MAX_NTP} time servers.`);
         if (!ntp.every(valid_server))

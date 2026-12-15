@@ -246,3 +246,34 @@ describe("shared property sets are never written", () => {
         await new Promise(r => setTimeout(r, 150));
     });
 });
+
+describe("disabled devices", () => {
+    const conf = () => ({
+        deviceConnections: [
+            {
+                uuid: "c1", pollInt: 1000,
+                devices: [
+                    { deviceId: "on", tags: [] },
+                    { deviceId: "off", tags: [], enabled: false },
+                    { deviceId: "explicit", tags: [], enabled: true },
+                ],
+            },
+            {
+                uuid: "c2", pollInt: 1000,
+                devices: [{ deviceId: "alone", tags: [], enabled: false }],
+            },
+        ],
+    });
+
+    test("a device with enabled false is left out", () => {
+        const out = reHashConf(conf());
+        expect(out.deviceConnections[0].devices.map((d: any) => d.deviceId))
+            .toEqual(["on", "explicit"]);
+    });
+
+    test("a connection keeps its entry when all its devices are disabled", () => {
+        const out = reHashConf(conf());
+        expect(out.deviceConnections).toHaveLength(2);
+        expect(out.deviceConnections[1].devices).toEqual([]);
+    });
+});

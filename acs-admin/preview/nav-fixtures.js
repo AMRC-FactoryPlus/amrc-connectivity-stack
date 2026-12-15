@@ -16,6 +16,18 @@ const { App } = UUIDs
 
 export const DEVICE = 'd0000000-0000-4000-8000-00000000c001'
 
+/* The device's configuration, for a user who can read it. */
+export function device_config (disabled) {
+  return {
+    uuid: DEVICE,
+    name: 'Mill_1_spindle',
+    deviceInformation: {
+      node: 'n',
+      ...(disabled ? { enabled: false } : {}),
+    },
+  }
+}
+
 /* What acs-service-setup/dumps/everyone.yaml gives every principal. */
 const EVERYONE = [
   App.ISA95Vocabulary, App.ISA95Placement, App.EngineeringUnit, App.Info, App.Registration,

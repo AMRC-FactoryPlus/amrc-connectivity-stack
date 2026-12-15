@@ -147,6 +147,23 @@
                 label="Created"
                 :value="moment(device.createdAt).fromNow()"
             />
+            <!-- An administrator can disable a device. The Edge Agent
+                 then leaves it out, so it reads and publishes nothing. -->
+            <div class="flex flex-col gap-1">
+              <div class="flex items-center gap-1.5">
+                <div class="flex items-center text-xs font-medium">Publishing</div>
+              </div>
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-sm text-gray-500">
+                  {{ enabled ? 'On' : 'Off' }}
+                </span>
+                <Switch
+                  :model-value="enabled"
+                  :disabled="enabledToggleBusy || !can.editEa"
+                  @update:model-value="setEnabled"
+                />
+              </div>
+            </div>
             <!-- Device-level historian override. On by default. Off
                  suppresses recording for every metric on this device
                  regardless of the per-metric settings; the per-metric
@@ -408,6 +425,9 @@ export default {
       return this.obj.data.find(o => o.uuid === this.deviceUuid)?.name ?? this.deviceUuid
     },
 
+    enabled () {
+      return this.device?.deviceInformation?.enabled !== false
+    },
     recordToHistorian () {
       return this.device?.deviceInformation?.recordToHistorian !== false
     },
@@ -455,6 +475,21 @@ export default {
   },
 
   methods: {
+    async setEnabled (value) {
+      this.enabledToggleBusy = true
+      try {
+        await useServiceClientStore().client.ConfigDB.patch_config(
+          UUIDs.App.DeviceInformation, this.device.uuid, 'merge',
+          { enabled: !!value })
+        await updateEdgeAgentConfig({ deviceId: this.device.uuid })
+        toast.success(value ? 'Device enabled' : 'Device disabled')
+      } catch (err) {
+        console.error(err)
+        toast.error('Unable to change whether the device publishes')
+      } finally {
+        this.enabledToggleBusy = false
+      }
+    },
     setRecordToHistorian (value) {
       this.applyRecordToHistorian(value)
     },
@@ -543,6 +578,7 @@ export default {
       /* The origin map editor's Addresses panel is open. */
       scoutOpen: false,
       historianToggleBusy: false,
+      enabledToggleBusy: false,
       showSchemaDialog: false,
       showConnectionDialog: false,
       loadingDetails: true,

@@ -12,13 +12,16 @@
 #           chose and exits, and the installer carries on with them.
 #   report  Runs at the end of the install to say it finished.
 #   agent   Runs on the installed gateway. Checks in with the service and
-#           runs the jobs it hands over: onboarding, and making a join
-#           token so another gateway can join this one's cluster.
+#           runs the jobs it hands over: onboarding, making a join token
+#           so another gateway can join this one's cluster, sending the
+#           cluster's sealing keys, and removing a dead gateway's node so
+#           its replacement can take its place.
 #
 # Standard library only, because it has to run in the installer.
 
 import json
 import os
+import re
 import secrets
 import ssl
 import subprocess
@@ -254,13 +257,18 @@ def run_bootstrap(url, token, ctx):
 
 
 def onboard(job, svc):
+    k3s = job.get("k3s") or {}
+    gc = k3s.get("terminated_pod_gc_threshold", "")
     if job["mode"] == "join":
-        set_conf({"K3S_DEFER": "no", "K3S_MODE": "join",
+        # A control plane joins as a K3s server, with the settings the
+        # cluster was created with.
+        role = "server" if job.get("role") == "control-plane" else "agent"
+        set_conf({"K3S_DEFER": "no", "K3S_MODE": "join", "K3S_ROLE": role,
+                  "K3S_POD_GC_THRESHOLD": gc if role == "server" else "",
                   "K3S_URL": job["k3s_url"], "K3S_TOKEN": job["k3s_token"]})
     else:
-        k3s = job.get("k3s") or {}
         set_conf({"K3S_DEFER": "no", "K3S_MODE": "create",
-                  "K3S_POD_GC_THRESHOLD": k3s.get("terminated_pod_gc_threshold", "")})
+                  "K3S_POD_GC_THRESHOLD": gc})
 
     if run_quiet(["/bin/bash", f"{ROOT}/sh/configure.sh"]) != 0:
         return "Setting up K3s failed. See the log."
@@ -341,6 +349,29 @@ def sealing_keys():
     return {"list": {"kind": "List", "items": items}}
 
 
+NODE_NAME = re.compile(r"^[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?$")
+
+
+def remove_node(node):
+    """Remove a dead gateway's node from this cluster, so a replacement
+    can join under the same hostname. On a control plane, K3s takes the
+    node out of etcd as well. K3s keeps a password for each node name,
+    and would refuse the replacement without its removal."""
+    if not isinstance(node, str) or not NODE_NAME.match(node):
+        raise RuntimeError("That is not a node name.")
+    if node == os.uname().nodename:
+        raise RuntimeError("A gateway cannot remove itself from its cluster.")
+    out = kubectl(["delete", "node", node, "--ignore-not-found", "--wait=true"])
+    if out.returncode != 0:
+        raise RuntimeError(f"Could not remove {node}: {out.stderr.strip()[:200]}")
+    out = kubectl(["-n", "kube-system", "delete", "secret", f"{node}.node-password.k3s",
+                   "--ignore-not-found"])
+    if out.returncode != 0:
+        raise RuntimeError(f"Could not remove the node password of {node}: {out.stderr.strip()[:200]}")
+    gw_log(f"Removed {node} from the cluster for its replacement")
+    return {}
+
+
 def join_token():
     """Make a short-lived token that lets one more gateway join this
     cluster, and open the firewall for cluster traffic."""
@@ -376,6 +407,9 @@ class Job(threading.Thread):
                     open(f"{STATE}/onboarded", "w").close()
             elif self.job["type"] == "join-token":
                 done["result"] = join_token()
+                error = None
+            elif self.job["type"] == "remove-node":
+                done["result"] = remove_node(self.job.get("node"))
                 error = None
             elif self.job["type"] == "sealing-key":
                 done["result"] = sealing_keys()

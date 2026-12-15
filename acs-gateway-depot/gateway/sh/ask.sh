@@ -48,13 +48,14 @@ fi
 if [ "$K3S_MODE" = join ]; then
     ask K3S_URL "Address of the cluster to join (for example https://fpcgw-abc123:6443)"
     ask K3S_TOKEN "Join token (on the server: sudo cat /var/lib/rancher/k3s/server/node-token)"
+    ask K3S_ROLE "Join as a worker (agent) or a control plane (server)"
 fi
 
 install -d -m 700 "$GW_ETC"
 umask 077
 {
     echo "# Written by start.sh on $(date -Is)"
-    for var in ROLE K3S_MODE K3S_DEFER K3S_URL K3S_TOKEN MULTI_NODE NORTH_IF NORTH_PROBE_URL SOUTH_IF \
+    for var in ROLE K3S_MODE K3S_DEFER K3S_URL K3S_TOKEN K3S_ROLE MULTI_NODE NORTH_IF NORTH_PROBE_URL SOUTH_IF \
                SOUTH_ADDR HOSTNAME_PREFIX GW_HOSTNAME REGISTRY_MIRROR APT_MIRROR \
                APT_MIRROR_KEY APT_MIRROR_KEY_SHA256 APT_MIRROR_ORIGIN ADMIN_PASSWORD; do
         printf '%s=%q\n' "$var" "${!var}"

@@ -9,10 +9,16 @@
 ROLE=gateway
 
 # create: start a new single-node K3s cluster on this machine.
-# join:   join an existing cluster as an agent (needs K3S_URL and K3S_TOKEN).
+# join:   join an existing cluster (needs K3S_URL and K3S_TOKEN).
 K3S_MODE=create
 K3S_URL=
 K3S_TOKEN=
+
+# For join: agent joins as a worker. server joins as one more control
+# plane, which needs a cluster created with embedded etcd (every cluster
+# these scripts create has it). Use three control planes, not two: etcd
+# needs more than half of them running, so two stop when either does.
+K3S_ROLE=agent
 
 # For a new cluster (create): how many finished pods K3s keeps before it
 # deletes the oldest. Empty keeps the K3s default of 12500.

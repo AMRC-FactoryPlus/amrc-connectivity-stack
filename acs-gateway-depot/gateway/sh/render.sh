@@ -93,14 +93,23 @@ LOGIND
 }
 
 # /etc/rancher/k3s/config.yaml.
-#   render_k3s_config <create|join> <terminated pod GC threshold or "">
+#   render_k3s_config <create|join> <terminated pod GC threshold or ""> <agent|server>
+#
+# A gateway that joins as a server (an extra control plane) gets the same
+# settings as the gateway that created the cluster, less cluster-init,
+# because K3s refuses a server whose critical settings differ from the
+# cluster's. The address and token of the cluster it joins come from the
+# environment that k3s.sh writes.
 render_k3s_config () {
     echo "# Written by fplus-gw-configure."
     echo "kubelet-arg:"
     echo "  - config=/etc/rancher/k3s/kubelet.yaml"
-    [ "$1" = create ] || return 0
+    if [ "$1" = create ]; then
+        echo "cluster-init: true"
+    elif [ "${3:-agent}" != server ]; then
+        return 0
+    fi
     cat <<'CONFIG'
-cluster-init: true
 disable:
   - traefik
 flannel-backend: wireguard-native
@@ -142,6 +151,33 @@ render_fw_rules () {
         IFS=: read -r proto ports source <<< "$rule"
         echo "        ${source:+ip saddr $source }$proto dport $ports accept"
     done
+}
+
+# The systemd unit K3s runs as: k3s for a server, k3s-agent for an agent.
+#   k3s_unit <create|join> <agent|server>
+k3s_unit () {
+    if [ "$1" = join ] && [ "${2:-agent}" != server ]; then
+        echo k3s-agent
+    else
+        echo k3s
+    fi
+}
+
+# The firewall rules, for the northbound port, that let cluster nodes
+# reach each other. A single-node gateway needs none. Every node of a
+# cluster with more than one needs the kubelet port and the WireGuard
+# ports that flannel uses. A control plane in a cluster with more than
+# one also needs the etcd client and peer ports, 2379 and 2380, because
+# the control planes keep the cluster's datastore between them. The
+# Kubernetes API, 6443, is open on every gateway already.
+#   render_node_ports <create|join> <MULTI_NODE yes|no> <agent|server>
+render_node_ports () {
+    [ "$1" = join ] || [ "$2" = yes ] || return 0
+    echo 'tcp dport 10250 accept'
+    echo '        udp dport { 51820, 51821 } accept'
+    if [ "$(k3s_unit "$1" "$3")" = k3s ]; then
+        echo '        tcp dport { 2379, 2380 } accept'
+    fi
 }
 
 # The K3s drop-in for /etc/rancher/k3s/config.yaml.d that pins the node

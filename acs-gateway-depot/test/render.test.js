@@ -91,6 +91,37 @@ test("a new cluster encrypts secrets, and a joining gateway only gets the kubele
     const join = render("render_k3s_config", "join", "500");
     assert.match(join, /config=\/etc\/rancher\/k3s\/kubelet\.yaml/);
     assert.doesNotMatch(join, /secrets-encryption|cluster-init|terminated-pod-gc/);
+    assert.equal(render("render_k3s_config", "join", "500", "agent"), join);
+});
+
+test("a gateway that joins as a control plane gets the cluster's settings, less cluster-init", () => {
+    const create = render("render_k3s_config", "create", "500");
+    const server = render("render_k3s_config", "join", "500", "server");
+    assert.doesNotMatch(server, /cluster-init/);
+    assert.equal(server, create.replace("cluster-init: true\n", ""));
+    for (const line of ["flannel-backend: wireguard-native", "secrets-encryption: true",
+        "  - traefik", "  - terminated-pod-gc-threshold=500"])
+        assert.ok(server.split("\n").includes(line), line);
+});
+
+test("K3s runs as k3s on a control plane and k3s-agent on a worker", () => {
+    assert.equal(render("k3s_unit", "create", "agent"), "k3s\n");
+    assert.equal(render("k3s_unit", "join", "server"), "k3s\n");
+    assert.equal(render("k3s_unit", "join", "agent"), "k3s-agent\n");
+    assert.equal(render("k3s_unit", "join", ""), "k3s-agent\n");
+});
+
+test("only control planes of a cluster with more than one node open etcd's ports", () => {
+    const etcd = /tcp dport \{ 2379, 2380 \} accept/, kubelet = /tcp dport 10250 accept/;
+    /* A single gateway opens nothing. */
+    assert.equal(render("render_node_ports", "create", "no", "agent"), "");
+    /* The first gateway, once others join. */
+    assert.match(render("render_node_ports", "create", "yes", "agent"), etcd);
+    const worker = render("render_node_ports", "join", "no", "agent");
+    assert.match(worker, kubelet);
+    assert.match(worker, /udp dport \{ 51820, 51821 \} accept/);
+    assert.doesNotMatch(worker, etcd);
+    assert.match(render("render_node_ports", "join", "no", "server"), etcd);
 });
 
 test("the finished pod limit is passed to the controller manager", () => {

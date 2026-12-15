@@ -19,11 +19,16 @@ import {
   Limits, validate_device,
 } from '@amrc-factoryplus/derived-metrics'
 import {
-  device_connection_list, device_entries, direct_read_connection, origin_map_metrics,
+  device_connection_list, device_entries, direct_read_connection, metric_preferred,
+  origin_map_metrics,
 } from '@amrc-factoryplus/service-client'
 
 /** The node metric an Edge Agent that runs rules publishes. */
 export const DERIVED_METRICS_METRIC = 'Derived_Metrics'
+
+/** The node metric an Edge Agent that takes preferred sources
+ * publishes (section 9.1 of the preferred source design). */
+export const PREFERRED_SOURCES_METRIC = 'Preferred_Sources'
 
 /* -------------------------------------------------------------------
  * A metric and its rule
@@ -183,6 +188,9 @@ export function deviceSpec (info, records = [], originMap = info?.originMap) {
       m.value = staticValue(metric.Value, metric.Sparkplug_Type)
     if (typeof metric.Connection === 'string' && metric.Connection !== '')
       m.connection = metric.Connection
+    /* As the Edge Agent gives it, so a rule's revision matches. */
+    const pref = m.derived === undefined && m.value === undefined ? metric_preferred(metric) : null
+    if (pref?.connection) m.preferred = [pref.connection, pref.address, pref.path].join('\n')
     metrics[path] = m
   }
 
@@ -571,6 +579,11 @@ export const NEW_RULE = { Kind: 'Scale', Inputs: { x: { Metric: '' } } }
  * @param {boolean} [opts.hidePath] The driver takes no path.
  */
 export function setMetricMode (metric, mode, { hidePath = false } = {}) {
+  /* A preferred source needs an ordinary source, so a rule or a static
+   * value removes it (section 5.4 of the preferred source design). */
+  if (mode !== 'read')
+    for (const k of ['Preferred_Connection', 'Preferred_Address', 'Preferred_Path'])
+      if (k in metric) metric[k] = null
   if (mode === 'derived') {
     if (typeof metric.Derived !== 'string' || metric.Derived === '') metric.Derived = ruleText(NEW_RULE)
     metric.Address = null
@@ -632,6 +645,14 @@ export function rulesMissingFromConfig (info, config, device) {
  * @param {boolean|null} s.online
  * @param {object[]|null} s.birth The metrics of its last birth.
  */
+/** Whether a node's Edge Agent takes preferred sources, from its last
+ * birth: `yes`, `no` or `unknown`. */
+export function agentPreferredState ({ online, birth } = {}) {
+  if (online === false || !Array.isArray(birth)) return 'unknown'
+  const m = birth.find(x => x?.name === PREFERRED_SOURCES_METRIC)
+  return m && Number(m.value) >= 1 ? 'yes' : 'no'
+}
+
 export function agentRulesState ({ online, birth } = {}) {
   if (online === false || !Array.isArray(birth)) return 'unknown'
   const m = birth.find(x => x?.name === DERIVED_METRICS_METRIC)

@@ -59,6 +59,10 @@ while :; do
         dhcpcd -1 -4 -q -t 20 "$dev" >/dev/null 2>&1
         log_end_msg
         if ip -4 addr show dev "$dev" | grep -q inet; then
+            # The service is named by hostname. Ubuntu's own network
+            # setup writes resolv.conf from the lease, but dhcpcd run
+            # directly only writes /run/net-<port>.conf.
+            netinfo_to_resolv_conf /etc/resolv.conf "/run/net-$dev.conf"
             log_begin_msg "Downloading the depot stick from $url"
             rm -f "$iso"
             if wget -q -O "$iso" "$url" \
@@ -68,7 +72,7 @@ while :; do
                 ip addr flush dev "$dev"
                 ip route flush dev "$dev"
                 ip link set "$dev" down
-                rm -f /run/net-*.conf /run/net6-*.conf
+                rm -f /run/net-*.conf /run/net6-*.conf /etc/resolv.conf
                 echo "LIVEMEDIA=$iso" >> /conf/param.conf
                 exit 0
             fi
@@ -78,6 +82,7 @@ while :; do
         ip addr flush dev "$dev"
         ip route flush dev "$dev"
         ip link set "$dev" down
+        rm -f "/run/net-$dev.conf" /etc/resolv.conf
     done
     [ "$round" -lt 10 ] || panic "Could not download the depot stick from $url."
     sleep 10

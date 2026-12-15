@@ -287,6 +287,19 @@ configs:
           fi
 
           echo "Installing edge cluster components..."
+          # The cluster's repo can hold objects of kinds the edge
+          # cluster chart defines, such as SealedSecrets, when this
+          # node takes over an existing cluster. self-link applies
+          # none of the repo until those kinds exist, so install the
+          # chart from the repo's own manifests first. The file is
+          # blank when the repo has none.
+          if grep -q '[^[:space:]]' edge-cluster.yaml 2>/dev/null
+          then
+              kubectl wait --for condition=Established --timeout=5m \
+                  crd/gitrepositories.source.toolkit.fluxcd.io \
+                  crd/helmreleases.helm.toolkit.fluxcd.io
+              kubectl apply -f edge-cluster.yaml
+          fi
           kubectl apply -f self-link.yaml
           wait_ready kustomization/self-link
 

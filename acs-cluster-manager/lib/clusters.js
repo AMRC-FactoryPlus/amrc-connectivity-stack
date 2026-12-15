@@ -306,12 +306,33 @@ export class Clusters {
 
         bootstrap.files["flux-system.yaml"] = flux;
         bootstrap.files["self-link.yaml"] = status.self_link;
-        
+        bootstrap.files["edge-cluster.yaml"] = await this.edge_cluster(uuid);
+
         const marker = crypto.randomBytes(15).toString("base64url");
         const files = Object.entries(bootstrap.files)
             .map(([n, f]) => `cat >${n} <<'${marker}'\n${f}\n${marker}`)
             .join("\n");
         return bootstrap.wrapper.replace("@@@@@", files);
+    }
+
+    /* The manifests from the cluster's own repo that install the edge
+     * cluster Helm chart. The repo can hold objects of kinds the chart
+     * defines, such as SealedSecrets. On a new Kubernetes cluster the
+     * self-link Kustomization applies none of the repo until those
+     * kinds exist, and the chart that defines them is in the repo, so
+     * the bootstrap script applies these first. A repo without them
+     * gives an empty file. */
+    async edge_cluster (uuid) {
+        const co = await Checkout.clone({ fplus: this.fplus, uuid });
+        try {
+            const files = await Promise.all(
+                ["helm-charts.yaml", "edge-cluster.yaml"]
+                    .map(f => co.read_file("edo", "cluster", f)));
+            return files.filter(f => f).join("\n---\n");
+        }
+        finally {
+            await co.dispose();
+        }
     }
 
 }

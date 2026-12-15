@@ -95,7 +95,7 @@
           <OptionList legend="Join as" :options="ROLES" :model-value="F.role" :error="message('role')"
               @update:model-value="v => F.role = v"/>
           <p v-if="even" class="-mt-3 text-xs font-medium text-amber-700">
-            This makes {{ even }} control planes. An even number survives no more failures than {{ even - 1 }}.
+            This makes {{ even }} control planes, which survive no more failures than {{ even - 1 }} would.
           </p>
         </template>
         <template v-if="manual">

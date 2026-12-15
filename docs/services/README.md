@@ -8,7 +8,7 @@ The ACS services and features in this section sit on top of the core Factory+ se
 
 | Page | What it covers | On by default |
 |---|---|---|
-| [Data Access](data-access.md) | Datasets, which are named selections of device history that people can share, chart and download as CSV, and the API that serves them. | Yes (`dataAccess.enabled`) |
+| [Data Access](data-access.md) | Datasets, which are named selections of device history that people can share, chart and download as CSV or Parquet, and the API that serves them. | Yes (`dataAccess.enabled`) |
 | [i3X](i3x.md) | The read-only i3X 1.0 REST API, which lets i3X clients browse devices and read their current values and history. | Yes (`i3x.enabled`) |
 | [Files](file-service.md) | The Files service, which stores whole files such as PDFs and zip archives and links each one to a ConfigDB object. | Yes (`files.enabled`) |
 | [Briefcase exporter](briefcase.md) | Packaging released datasets into zip files that can be shared outside Factory+. | No (`briefcase.enabled`) |

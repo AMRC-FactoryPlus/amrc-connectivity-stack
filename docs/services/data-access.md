@@ -160,7 +160,7 @@ All routes are under `/v1` on the service address. Request and response bodies a
 | [`GET v1/metadata/:uuid`](#get-v1metadatauuid) | Read one dataset's metadata |
 | [`GET v1/metadata/:uuid/contents`](#get-v1metadatauuidcontents) | List the devices and metrics a download reads |
 | [`PUT` and `PATCH v1/metadata/:uuid/<field>`](#metadata-writes) | Write a dataset's name, tags, labels, kind or run details |
-| [`POST v1/data/:uuid`](#post-v1datauuid) | Download a dataset as CSV |
+| [`POST v1/data/:uuid`](#post-v1datauuid) | Download a dataset as CSV or Parquet |
 | [`POST v1/series`](#post-v1series) | Bucketed counts, means and last-seen times for charts |
 | [`GET v1/coverage/status`](#get-v1coveragestatus) | State of the coverage summary |
 | [`GET v1/structure`](#get-v1structure) | List the datasets whose structure you may read |
@@ -310,7 +310,7 @@ The metadata routes exist because ConfigDB checks a config write against the app
 
 ### `POST v1/data/:uuid`
 
-Needs `Read dataset` on `:uuid`. Data Access resolves the dataset through unions and sessions into a flat list of `{ device, store, from, to }` sources, one per device source, with time bounds narrowed through every enclosing session. Data Access reads each source from its store's bucket with a Flux query filtered on `topLevelInstance == "<device UUID>"` and the time range. The answer streams all the sources back as one CSV file (`text/csv`, named `<dataset UUID>.csv`). A metrics source also filters on its metrics, and Data Access reads a metrics source with more than 100 metrics in several queries.
+Needs `Read dataset` on `:uuid`. Data Access resolves the dataset through unions and sessions into a flat list of `{ device, store, from, to }` sources, one per device source, with time bounds narrowed through every enclosing session. Data Access reads each source from its store's bucket with a Flux query filtered on `topLevelInstance == "<device UUID>"` and the time range. The answer streams all the sources back as one file, CSV unless you [ask for Parquet](#parquet). A metrics source also filters on its metrics, and Data Access reads a metrics source with more than 100 metrics in several queries.
 
 The columns are, in this order:
 
@@ -328,6 +328,43 @@ The columns are, in this order:
 | `type` | The type the historian stored: `double`, `int`, `uint`, `boolean` or `string` |
 
 The columns are the same whichever bucket a row comes from. A row from the `uns` bucket has no `device` tag, so Data Access takes `device` from the first segment of the row's `path` tag and `path` from the rest. With this split, a `UNS device` download and a `Sparkplug source` download of the same device match in `device`, `metric`, `path` and `unit`. Two metrics with the same name in different folders have the same `metric` and different `path` values. New columns are added at the end, so clients that read columns by position keep working.
+
+#### Format
+
+Data Access picks the format from the `Accept` header:
+
+| `Accept` | Format | File name |
+|---|---|---|
+| `application/vnd.apache.parquet` | One Parquet file, which [Parquet](#parquet) describes | `<dataset UUID>.parquet` |
+| Anything else, or no header | CSV (`text/csv`), with the columns above | `<dataset UUID>.csv` |
+
+A client that prefers CSV but takes Parquet, for example `text/csv, application/vnd.apache.parquet;q=0.5`, gets CSV. A refusal is JSON whichever format you asked for.
+
+#### Parquet
+
+The Parquet file holds the same rows in the same order as the CSV. The columns are typed, and the value is split by type into five columns, so a reader never has to parse text. The file is compressed with Zstandard and is usually much smaller than the CSV.
+
+| Column | Parquet type | Content |
+|---|---|---|
+| `device` | string | As in the CSV |
+| `metric` | string | As in the CSV |
+| `timestamp` | timestamp (microseconds, UTC) | The time, truncated to the microsecond |
+| `timestamp_ns` | int64 | The exact time, in nanoseconds since the Unix epoch |
+| `unit` | string | As in the CSV |
+| `path` | string | As in the CSV |
+| `device_uuid` | string | As in the CSV |
+| `instance_uuid` | string | As in the CSV |
+| `schema_uuid` | string | As in the CSV |
+| `type` | string | As in the CSV: `double`, `int`, `uint`, `boolean` or `string` |
+| `value_double` | double | The value, when `type` is `double` |
+| `value_int` | int64 | The value, when `type` is `int` |
+| `value_uint` | uint64 | The value, when `type` is `uint` |
+| `value_boolean` | boolean | The value, when `type` is `boolean` |
+| `value_string` | string | The value, when `type` is `string` |
+
+In each row, only the value column that `type` names is set, and the other four are null. A text column that is empty in the CSV is null. The columns that the Parquet file shares with a briefcase's Parquet copy have the same names and types, so code that reads one also reads the other.
+
+The file is streamed as it is written, in row groups of 25,000 rows. If a download fails partway, the file has no footer and no Parquet reader opens it. A CSV that fails partway can look complete.
 
 #### Time window
 

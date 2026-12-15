@@ -4,7 +4,7 @@ Collect device history into a dataset, then share and download the dataset from 
 
 ## What a dataset is
 
-A dataset is a named selection of device history that you can download as one CSV file, chart in the Admin or read through the API, without writing InfluxDB queries. A dataset copies no data. Instead the dataset records which devices (or which of their metrics) and which time window you mean. The Data Access service reads the data from InfluxDB each time you ask for it, so a dataset whose time window ends in the future fills in as data arrives.
+A dataset is a named selection of device history that you can download as one CSV or Parquet file, chart in the Admin or read through the API, without writing InfluxDB queries. A dataset copies no data. Instead the dataset records which devices (or which of their metrics) and which time window you mean. The Data Access service reads the data from InfluxDB each time you ask for it, so a dataset whose time window ends in the future fills in as data arrives.
 
 A dataset can be built from other datasets:
 
@@ -82,12 +82,26 @@ Pinning changes only this view and the pinned download, not the dataset itself.
 
 ## Download the data
 
-- **Download CSV**, at the top of the dataset's page and on the **Use** tab, downloads every metric in the dataset if the dataset has a time window.
+- **Download**, at the top of the dataset's page, and the download buttons on the **Overview** and **Use** tabs, download every metric in the dataset if the dataset has a time window.
 - **Download pinned only**, on the **Data** tab, downloads only the pinned metrics. For a dataset with no time window it downloads the time shown in the view.
+- **Download**, on the dataset list, downloads each ticked dataset in turn, one file each.
+
+Each download asks for a format:
+
+- **CSV** opens in Excel and gives each value exactly as InfluxDB stores it.
+- **Parquet** is much smaller and keeps each column's type, which suits pandas, Polars, Spark and DuckDB.
 
 A dataset with no time window of its own (a device dataset, or **Equipment**) cannot be downloaded whole, because that would read the device's entire history. Make a dataset with a time window over it, use **Download pinned only**, or give a `from` and `to` in an [API request](#download-through-the-api).
 
 The CSV has one row per reading, with these columns in order: `device`, `metric`, `timestamp` (UTC), `value`, `unit`, `path` (the metric's full name), `device_uuid`, `instance_uuid`, `schema_uuid` and `type`. The [reference](../../services/data-access.md#post-v1datauuid) explains each column.
+
+The Parquet file has the same rows. In place of `value` it has one column for each type of value (`value_double`, `value_int`, `value_uint`, `value_boolean` and `value_string`), and it adds `timestamp_ns`, the exact time in nanoseconds. The [reference](../../services/data-access.md#parquet) lists the columns. To read one in Python:
+
+```python
+import pandas as pd
+
+df = pd.read_parquet("<dataset UUID>.parquet")
+```
 
 ## Share a dataset
 
@@ -149,6 +163,20 @@ Every dataset can be read through the Data Access API, so scripts and notebooks 
    For a dataset with its own window, send `{}` as the body. To fetch only some metrics, add `"metrics": ["Axes/X/Position"]` to the body.
 
    Check: `dataset.csv` starts with the header row `device,metric,timestamp,value,unit,path,device_uuid,instance_uuid,schema_uuid,type`.
+
+4. To get the same data as Parquet, ask for it in the `Accept` header:
+
+   ```bash
+   curl --negotiate -u : \
+     -X POST \
+     -H "Accept: application/vnd.apache.parquet" \
+     -H "Content-Type: application/json" \
+     -d '{"from": "2026-01-01T00:00:00Z", "to": "2026-01-02T00:00:00Z"}' \
+     -o dataset.parquet \
+     "https://data-access.acs.example.com/v1/data/<dataset UUID>"
+   ```
+
+   Check: `dataset.parquet` starts with the four bytes `PAR1`, which `head -c 4 dataset.parquet` shows.
 
 A device's default dataset has a UUID that follows from the device's UUID (the UUIDv5 of the device UUID in the namespace `21892bf2-0d9d-4496-a84e-37ff1829b94c`), so a script that knows a device UUID can read its data without a lookup.
 

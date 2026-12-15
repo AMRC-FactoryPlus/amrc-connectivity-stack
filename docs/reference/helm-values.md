@@ -249,6 +249,7 @@ To use the backups, follow [Back up and restore](../guides/operate/back-up-and-r
 | `gatewayDepot.gateway.privateCA`, `.privateCASecret` | `false`, `""` | Use these when ACS has a certificate from a private CA, so the gateways trust it. |
 | `gatewayDepot.stick.enabled` | `true` | Build the depot stick image on every install and upgrade. The Job downloads Ubuntu Server, so it needs internet access or `gatewayDepot.stick.ubuntuIsoUrl`. |
 | `gatewayDepot.stick.ubuntuIsoUrl` | `""` | Where to download the Ubuntu Server image from, if not `releases.ubuntu.com`. The download is checked against a pinned checksum. |
+| `gatewayDepot.stick.bootOverHttp` | `true` | Build the small depot stick, which downloads the full stick at boot, and serve `/v1/boot/` on port 80 for it, even when `acs.secure` is `true`. |
 
 [Gateway Depot](../services/gateway-depot.md) explains the other Gateway Depot settings.
 

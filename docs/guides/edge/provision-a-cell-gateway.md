@@ -10,7 +10,7 @@ You need:
 
 - An ACS install with the Gateway Depot enabled. The depot is on by default (`gatewayDepot.enabled: true`), and its host `gateway-depot.acs.example.com` must resolve.
 - An Admin account with the Provision gateways permission. Administrators have this permission. It gives root on the gateways you set up and the edge clusters they join, so it is not for everyone who installs hardware.
-- A USB stick of at least 2 GB.
+- A USB stick of at least 256 MB.
 - A gateway PC, which is a small amd64 (x86_64) PC with a disk the install may erase and, usually, two wired network ports.
 
 The *northbound* port connects to the site network, and the *southbound* port connects to the machine's own network. The gateway never routes between the two ports.
@@ -35,6 +35,10 @@ ACS builds one depot stick that serves every gateway. The stick holds no setting
    If the button says **Building the depot stick** or **No depot stick yet**, or the menu item is greyed out with **The depot stick is being built** or **There is no depot stick yet**, the install's stick Job has not finished, so try again later.
 
 3. Write the downloaded image to the USB stick with an image writer such as balenaEtcher, or `dd` on Linux or macOS.
+
+The stick is small because the gateway downloads the rest of the installer from the depot when it boots, over plain HTTP on port 80. If the site network blocks that, use **Download full depot stick** in the **More actions** menu instead, which needs a USB stick of at least 2 GB.
+
+To start the stick on a PC that already runs Ubuntu, with nobody at the PC, run `stick/boot-from-disk.sh -u https://gateway-depot.acs.example.com` on it as root, from a checkout of this repository. The PC reboots into the depot stick once, and goes back to its own system if the download fails.
 
 Check: your image writer reports that it wrote and verified the image.
 

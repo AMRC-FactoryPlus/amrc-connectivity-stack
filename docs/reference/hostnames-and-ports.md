@@ -34,7 +34,7 @@ The "Present when" column gives the values key that creates the route, and wheth
 | `data-access.<baseUrl>` | The Data Access (datasets) API | `dataAccess.enabled` (on) | Yes |
 | `directory.<baseUrl>` | The Directory API, where every client starts | `directory.enabled` (on) | Yes |
 | `files.<baseUrl>` | The Files API | `files.enabled` (on) | Yes |
-| `gateway-depot.<baseUrl>` | The Gateway Depot API and depot stick download | `gatewayDepot.enabled` (on) | Yes |
+| `gateway-depot.<baseUrl>` | The Gateway Depot API and depot stick download. `/v1/boot/` is also served on port 80, for gateways starting the small stick | `gatewayDepot.enabled` (on) | Yes |
 | `git.<baseUrl>` | The Git server, which Flux on each edge cluster pulls from | `git.enabled` (on) | Yes |
 | `grafana.<baseUrl>` | Grafana | `grafana.enabled` (on) | Yes |
 | `i3x.<baseUrl>` | The i3X API | `i3x.enabled` (on) | Yes |

@@ -103,7 +103,7 @@ The routes for people need the **Provision gateways** permission with a wildcard
 | --- | --- | --- |
 | `GET` | `gateway` | Lists the gateways, newest first |
 | `GET` | `settings` | Returns `{ defaults: { admin_user, ntp_servers }, k3s_version }` |
-| `GET` | `stick` | Says whether the depot stick is built: `{ state }`, where `state` is `ready`, `building` or `none`. A ready stick also has `{ url, name, arch, size, ubuntu, built_at, building, current }`. `current` is false when the stick was built from another service address, scout, build script, CA certificate or Ubuntu version than the service has now |
+| `GET` | `stick` | Says whether the depot stick is built: `{ state }`, where `state` is `ready`, `building` or `none`. A ready stick also has `{ url, name, arch, size, ubuntu, built_at, building, current }`, and `{ boot_url, boot_name, boot_size }` for the small stick when the service builds boot files. `current` is false when the stick was built from another service address, scout, build script, CA certificate or Ubuntu version than the service has now |
 | `GET` | `cluster` | Lists edge clusters: `{ uuid, name, reported, hosts, gateway, control_planes, etcd }`. `gateway` is the id of the control plane gateway a new gateway joins through, for a cluster the depot built. It is the gateway that created the cluster if that one is in contact, or another control plane that is. `control_planes` is the number of control plane gateways. `etcd` is true when the cluster can take another |
 | `GET` | `cluster/:uuid/host` | Lists a cluster's hosts: `{ uuid, name, hosts }`. Each host is `{ hostname, reported, ready, control_plane, deployments, gateway, taken_by }`. A host is one the cluster reports or one a deployment is pinned to. `control_plane` is true when the cluster reports the host as a control plane, or when the host is a depot control plane gateway. `gateway` is the depot gateway that is this host, and `taken_by` is the gateway approved to take its place |
 | `POST` | `gateway/:id/approve` | Approves a gateway that is waiting. Returns `{ gateway, admin_user, password }`. This is the only time the password is available |
@@ -217,6 +217,9 @@ The routes for gateways need no Factory+ credentials, because the scout and the 
 | `GET` | `payload/gateway-:sha.tar.gz` | The setup scripts |
 | `GET` | `payload/k3s-:arch` | The K3s binary |
 | `GET` | `payload/depot-stick-amd64.iso` | The depot stick, for a browser to download. It holds no settings and no secrets |
+| `GET` | `boot/depot-boot-amd64.iso` | The small depot stick, about 120 MB. It boots the installer's kernel and an initrd that downloads `boot/depot-stick-amd64.iso`, checks it against the SHA-512 on its kernel command line and starts it |
+| `GET` | `boot/depot-stick-amd64.iso` | The depot stick, for the small stick and `stick/boot-from-disk.sh` to download at boot |
+| `GET` | `boot/vmlinuz-amd64`, `boot/initrd-amd64`, `boot/cmdline-amd64` | The small stick's kernel, initrd and kernel options, which `stick/boot-from-disk.sh` puts in a boot menu entry |
 | `GET` | `payload/ubuntu/:arch/...` | The package lists and pool of the Ubuntu Server image the stick is built from, laid out as a package mirror. The installer uses it to install Ubuntu's packages, which the stick leaves out. apt checks every file against the image's package lists, which Ubuntu signs |
 
 ## ConfigDB
@@ -267,6 +270,7 @@ Set these under `gatewayDepot` in the ACS Helm values.
 | `stick.storage` | `10Gi` | Space for the Ubuntu image and the stick. The service also serves Ubuntu's packages from the image, so it stays on the volume |
 | `stick.storageClass` | empty | The storage class for that volume. Empty means the default |
 | `stick.ubuntuIsoUrl` | empty | Where to download the Ubuntu Server image from, if not `releases.ubuntu.com` |
+| `stick.bootOverHttp` | `true` | Also build the small stick and the boot files, and serve `/v1/boot/` over plain HTTP on port 80, even when `acs.secure` is `true`. The installer's initramfs has no HTTPS client, so the small stick downloads the full stick over HTTP and checks it against a checksum it got over HTTPS. Turn this off if port 80 is closed or redirects to HTTPS |
 
 The locale, keyboard and timezone defaults suit the United Kingdom. Change them for sites elsewhere.
 

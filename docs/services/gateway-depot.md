@@ -59,7 +59,7 @@ The gateways keep time with systemd-timesyncd. `gateway.ntpServers` sets the tim
 
 The gateway writes its K3s settings once, when it installs K3s at onboarding, so running the setup scripts again never changes a node that is already in a cluster.
 
-* Every gateway's kubelet waits for pods to stop when the gateway shuts down: 5 minutes for all pods, of which the last 2 minutes are kept for critical pods (`/etc/rancher/k3s/kubelet.yaml`).
+* Every gateway's kubelet waits for pods to stop when the gateway shuts down: 5 minutes for all pods, of which the last 2 minutes are kept for critical pods (`/etc/rancher/k3s/kubelet.yaml`). The kubelet can only hold up a shutdown for as long as logind allows, and Ubuntu's unattended-upgrades package limits that to 30 seconds, so the gateway raises the limit to 5 minutes. A reboot during a package update therefore waits up to 5 minutes for the update to finish, where it used to give up after 30 seconds.
 * Every gateway registers its northbound address as its K3s node IP, never its southbound one. The northbound address can come from DHCP and change, so a systemd drop-in on the K3s service runs `sh/node-ip.sh` each time K3s starts, which looks up the address and writes it to `/etc/rancher/k3s/config.yaml.d/50-fplus-gw-node-ip.yaml`. A K3s server whose address changes still needs care, because etcd records the address, so give the northbound port a DHCP reservation.
 * A new cluster encrypts Kubernetes Secrets at rest (`secrets-encryption: true`).
 * A new cluster can take optional K3s settings at onboarding, under **K3s settings**. **Finished pods to keep** sets `terminated-pod-gc-threshold` for the controller manager. Empty keeps the K3s default of 12500.

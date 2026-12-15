@@ -27,7 +27,7 @@ The directory holds the service and the files it serves or builds:
 |---|---|
 | `bin/`, `lib/` | The service |
 | `gateway/` | What the service serves to a gateway: the scout and agent (`agent/agent.py`), the setup scripts (`start.sh` and `sh/`), the systemd units, and `versions.env`, which pins K3s and Ubuntu Server |
-| `stick/` | The scripts that build the depot stick: `fetch.sh` downloads and checks the Ubuntu image and K3s, `build-stick.sh` builds the stick, and `bake.sh` builds it in the cluster |
+| `stick/` | The scripts that build the depot stick: `fetch.sh` downloads and checks the Ubuntu image and K3s, `build-stick.sh` builds the stick, and `bake.sh` builds it in the cluster, and `boot-from-disk.sh` starts it on a machine that already runs Ubuntu, with no USB stick |
 
 The service code is in these files:
 
@@ -103,6 +103,8 @@ The service serves the setup scripts in `gateway/` while a gateway installs, so 
 cd acs-gateway-depot
 npm test
 ```
+
+To move a machine that already runs Ubuntu onto the depot without a visit, run `stick/boot-from-disk.sh -u <service address>` on it as root, over SSH. It downloads the stick, adds a boot entry that loads the whole stick into memory, sets that entry for the next boot only, and reboots. The machine then waits on the service's page like one booted from a USB stick. The stick must be under 2 GB, which the stick the service builds is. If the installer cannot start, the machine reboots into its old system after a minute. Once the machine is approved and the disk is erased, a failed install needs someone at the machine.
 
 `npm test` runs the Node.js test runner over `test/*.test.js`, which covers the gateway stages, edge cluster creation, the package mirror, the stick and the tar archive. No CI workflow runs these tests, so run them before you open a pull request.
 

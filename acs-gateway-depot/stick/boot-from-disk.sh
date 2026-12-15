@@ -4,28 +4,29 @@
 #
 # Starts the depot stick on a machine that already runs Ubuntu, with no
 # USB stick and nobody at the machine. Run it on the machine, as root.
-# It sets up a boot menu entry that starts the stick from memory, picks
-# that entry for the next boot only, and reboots. The machine then shows
-# on the Gateway Depot page like one booted from the stick, and installs
-# only once someone approves it there.
+# It sets up a boot menu entry that starts the stick, picks that entry
+# for the next boot only, and reboots. The machine then shows on the
+# Gateway Depot page like one booted from the stick, and installs only
+# once someone approves it there.
 #
 #   stick/boot-from-disk.sh -u https://gateway-depot.example.org
-#   stick/boot-from-disk.sh -f depot-stick-amd64.iso
 #
-#   -u URL    download the stick from this Gateway Depot service
-#   -f FILE   use a stick image that is already on the machine
+#   -u URL    the Gateway Depot service
 #   -n        set everything up but do not reboot
 #
-# The stick image goes into the boot files, and the machine loads all of
-# it into memory before the installer starts. So the installer needs no
-# network to start, and the disk it erases holds nothing it is using.
-# The machine needs free memory of at least twice the image's size.
+# The entry boots the installer's kernel and an initrd of about 80 MB,
+# which the service serves over HTTPS. At boot they download the full
+# stick from the service over plain HTTP into memory, check it against
+# the checksum they carry and start it. The service needs the chart's
+# gatewayDepot.stick.bootOverHttp. The machine needs about 4 GB of
+# memory, because the full stick, about 1.5 GB, sits in a filesystem
+# that may use half of it.
 #
-# The entry is for one boot. If the installer cannot start, the machine
-# reboots after a minute into the system it runs now. Once the scout has
-# reported, the machine waits in the installer until it is approved.
+# The entry is for one boot. If the download fails, the machine reboots
+# into the system it runs now, within about ten minutes. Once the scout
+# has reported, the machine waits in the installer until it is approved.
 #
-# Needs curl (with -u), cpio and update-grub, which Ubuntu Server has.
+# Needs curl and update-grub, which Ubuntu Server has.
 
 set -euo pipefail
 
@@ -34,79 +35,60 @@ usage () {
     exit "${1:-0}"
 }
 
-url= file= reboot=yes
-while getopts "u:f:nh" flag; do
+url= reboot=yes
+while getopts "u:nh" flag; do
     case "$flag" in
         u) url="${OPTARG%/}" ;;
-        f) file="$(readlink -f "$OPTARG")" ;;
         n) reboot=no ;;
         h) usage ;;
         *) usage 1 ;;
     esac
 done
-if [ -z "$url$file" ] || { [ -n "$url" ] && [ -n "$file" ]; }; then
-    echo "Give one of -u or -f." >&2
-    exit 1
-fi
+[[ "$url" =~ ^https?://[^/]+ ]] || { echo "Give the service address with -u." >&2; exit 1; }
 [ "$(id -u)" = 0 ] || { echo "Run this as root." >&2; exit 1; }
-for cmd in cpio update-grub grub-reboot ${url:+curl}; do
+for cmd in curl ip update-grub grub-reboot; do
     command -v "$cmd" >/dev/null || { echo "$cmd is not installed." >&2; exit 1; }
 done
 
 arch="$(dpkg --print-architecture)"
 dir=/var/lib/fplus-depot-boot
 title="Factory+ Gateway Depot stick"
-case "$file" in "$dir"/*) echo "Put the stick image somewhere other than $dir." >&2; exit 1 ;; esac
 rm -rf "$dir"
-mkdir -p "$dir/cpio" "$dir/iso"
-trap 'mountpoint -q "$dir/iso" && umount "$dir/iso"; rm -rf "$dir/cpio" "$dir/iso"' EXIT
+mkdir -p "$dir"
 
-iso="$dir/cpio/depot-stick.iso"
-if [ -n "$url" ]; then
-    echo "==> Downloading the depot stick from $url"
-    curl -fS --retry 5 --retry-delay 3 -o "$iso" "$url/v1/payload/depot-stick-$arch.iso"
-else
-    [ -f "$file" ] || { echo "No stick image at $file." >&2; exit 1; }
-    cp "$file" "$iso"
-fi
+echo "==> Downloading the boot files from $url"
+for file in vmlinuz initrd cmdline; do
+    if ! curl -fsS --retry 5 --retry-delay 3 -o "$dir/$file" "$url/v1/boot/$file-$arch"; then
+        echo "The service has no boot files. It needs the chart's gatewayDepot.stick.bootOverHttp." >&2
+        exit 1
+    fi
+done
+args="$(head -n 1 "$dir/cmdline")"
+case "$args" in
+    *fplus-stick=http://*fplus-stick-sha512=*) ;;
+    *) echo "The boot files do not say where to download the stick from." >&2; exit 1 ;;
+esac
 
-size=$(stat -c %s "$iso")
-# The kernel cannot unpack a file of 2 GiB or more from the boot files.
-# A stick built with build-stick.sh -l, as the service builds it, is
-# smaller than that.
-if [ "$size" -ge $(( 2 * 1024 * 1024 * 1024 )) ]; then
-    echo "The stick is $(( size >> 20 )) MB. This needs one under 2048 MB, built with build-stick.sh -l." >&2
+# The stick downloads over plain HTTP, so check now that it can.
+stick="$(printf '%s\n' "$args" | tr ' ' '\n' | sed -n 's/^fplus-stick=//p')"
+if ! curl -fsS -o /dev/null -I "$stick"; then
+    echo "Cannot download the stick from $stick. Is port 80 open to the service?" >&2
     exit 1
 fi
-need=$(( size * 2 + 1024 * 1024 * 1024 ))
+
+# The port that reaches the service is tried first at boot.
+host="${stick#http://}"; host="${host%%/*}"; host="${host%%:*}"
+addr="$(getent ahostsv4 "$host" | awk 'NR == 1 { print $1 }')"
+dev="$(ip -4 route get "$addr" 2>/dev/null | sed -n 's/.* dev \([^ ]*\).*/\1/p')"
+mac="$([ -n "$dev" ] && cat "/sys/class/net/$dev/address" 2>/dev/null || true)"
+[ -z "$mac" ] || args="$args fplus-stick-mac=$mac"
+
+need=$(( 3584 * 1024 * 1024 ))
 total=$(awk '/^MemTotal:/ { print $2 * 1024 }' /proc/meminfo)
 if [ "$total" -lt "$need" ]; then
-    echo "The machine has $(( total >> 20 )) MB of memory, and the stick needs $(( need >> 20 )) MB." >&2
+    echo "The machine has $(( total >> 20 )) MB of memory, and the installer needs $(( need >> 20 )) MB." >&2
     exit 1
 fi
-
-mount -o loop,ro "$iso" "$dir/iso"
-if [ ! -f "$dir/iso/fplus-gw/agent.py" ]; then
-    echo "This image is not a depot stick." >&2
-    exit 1
-fi
-cp "$dir/iso/casper/vmlinuz" "$dir/vmlinuz"
-cp "$dir/iso/casper/initrd" "$dir/initrd"
-# The stick's own boot options, so the entry boots it the way a USB
-# stick would. They keep the \; that GRUB needs.
-args="$(sed -n 's|^[[:space:]]*linux[[:space:]]\{1,\}/casper/vmlinuz[[:space:]]\{1,\}\(.*\)[[:space:]]\{1,\}---.*$|\1|p' \
-    "$dir/iso/boot/grub/grub.cfg" | head -n 1)"
-umount "$dir/iso"
-if [ -z "$args" ]; then
-    echo "Could not read the boot options from the stick." >&2
-    exit 1
-fi
-
-echo "==> Packing the stick into the boot files"
-# The kernel unpacks this archive into memory next to the installer's
-# own initrd, and live-media points the installer at the image there.
-(cd "$dir/cpio" && echo depot-stick.iso | cpio --quiet -o -H newc > "$dir/stick.cpio")
-rm -rf "$dir/cpio"
 
 cat > /etc/grub.d/42_fplus_depot_boot <<GRUB
 #!/bin/sh
@@ -115,16 +97,13 @@ cat > /etc/grub.d/42_fplus_depot_boot <<GRUB
 # "$title" boot menu entry.
 set -e
 . /usr/share/grub/grub-mkconfig_lib
-[ -f "$dir/stick.cpio" ] || exit 0
+[ -f "$dir/initrd" ] || exit 0
 device="\$(\${grub_probe} --target=device "$dir/vmlinuz")"
 path="\$(make_system_path_relative_to_its_root "$dir")"
 echo "menuentry '$title' {"
 prepare_grub_to_access_device "\$device" | sed 's/^/    /'
-# Without a root= option the kernel unpacks the boot files into a
-# filesystem capped at half the memory, which a full stick overflows.
-# With one it uses a filesystem with no cap. The installer ignores it.
-echo "    linux \$path/vmlinuz $args root=/dev/ram0 live-media=/depot-stick.iso panic=60 ---"
-echo "    initrd \$path/initrd \$path/stick.cpio"
+echo "    linux \$path/vmlinuz $args ---"
+echo "    initrd \$path/initrd"
 echo "}"
 GRUB
 chmod 755 /etc/grub.d/42_fplus_depot_boot

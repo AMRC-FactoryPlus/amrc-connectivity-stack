@@ -9,7 +9,7 @@ The Gateway Depot installs Ubuntu Server and K3s on the PC, sets up its network 
 You need:
 
 - An ACS install with the Gateway Depot enabled. The depot is on by default (`gatewayDepot.enabled: true`), and its host `gateway-depot.acs.example.com` must resolve.
-- An Admin account with the Provision gateways permission. Administrators have this permission.
+- An Admin account with the Provision gateways permission. Administrators have this permission. It gives root on the gateways you set up and the edge clusters they join, so it is not for everyone who installs hardware.
 - A USB stick of at least 2 GB.
 - A gateway PC, which is a small amd64 (x86_64) PC with a disk the install may erase and, usually, two wired network ports.
 

@@ -234,9 +234,15 @@ The service does not write what changes every few seconds to the ConfigDB: when 
 
 | Permission | UUID | Allows |
 | --- | --- | --- |
-| Provision gateways | `f8a2ad0a-6a2f-4b1a-b8fe-958e7b01fd94` | Using the Gateway Depot. Grant it with a wildcard target |
+| Provision gateways | `f8a2ad0a-6a2f-4b1a-b8fe-958e7b01fd94` | Using the Gateway Depot, which gives root on gateways and the edge clusters they join. Grant it with a wildcard target |
 
-Administrators hold Provision gateways by default. The service's own account, `sv1gatewaydepot`, may keep its records, create and name edge clusters, read which hosts edge deployments are pinned to, ask the Cluster Manager for enrolment tokens, and read who holds Provision gateways.
+Administrators hold Provision gateways by default. Grant it only to people you would trust with root on every edge cluster:
+
+* The person who approves a gateway sets its admin account's SSH keys and password. That account can use `sudo`, so the person has root on the gateway.
+* Root on a control plane reads every Secret in the cluster, which Sealed Secrets has already decrypted, and the sealing keys. Root on a worker reads the Secrets of the pods that run on it.
+* A holder can approve a machine of their own and join it to any cluster the depot built, or have it take the place of a host in a cluster the depot did not build. That gives them root on a node of that cluster, as a control plane if they choose.
+
+The service's own account, `sv1gatewaydepot`, may keep its records, create and name edge clusters, read which hosts edge deployments are pinned to, ask the Cluster Manager for enrolment tokens, and read who holds Provision gateways.
 
 ## Helm values
 

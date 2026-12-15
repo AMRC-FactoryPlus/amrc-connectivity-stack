@@ -58,10 +58,41 @@ title="Factory+ Gateway Depot stick"
 rm -rf "$dir"
 mkdir -p "$dir"
 
+# A machine network can hand out a second default route that leads
+# nowhere, and a connection that leaves that way hangs for two minutes. So
+# each call gives up after 10 seconds, and if the default route does not
+# reach the service, each port is tried in turn. $via holds the port that
+# answered, for every later call.
+via=
+fetch () {
+    curl -fsS --connect-timeout 10 ${via:+--interface "$via"} "$@"
+}
+ports () {
+    ip -4 -o addr show scope global | awk '{ print $2 }' | sort -u
+}
+reach () {
+    fetch -o /dev/null -I "$1" 2>/dev/null && return 0
+    for p in $(ports); do
+        via="$p"
+        fetch -o /dev/null -I "$1" 2>/dev/null && return 0
+    done
+    via=
+    return 1
+}
+
 echo "==> Downloading the boot files from $url"
+if ! reach "$url/v1/boot/cmdline-$arch"; then
+    code="$(curl -sS --connect-timeout 10 -o /dev/null -w '%{http_code}' "$url/v1/boot/cmdline-$arch" 2>/dev/null)"
+    case "$code" in
+        404) echo "The service has no boot files. It needs the chart's gatewayDepot.stick.bootOverHttp." >&2 ;;
+        *)   echo "Cannot reach $url from any port." >&2 ;;
+    esac
+    exit 1
+fi
+[ -z "$via" ] || echo "==> The default route does not reach the service, so using $via"
 for file in vmlinuz initrd cmdline; do
-    if ! curl -fsS --retry 5 --retry-delay 3 -o "$dir/$file" "$url/v1/boot/$file-$arch"; then
-        echo "The service has no boot files. It needs the chart's gatewayDepot.stick.bootOverHttp." >&2
+    if ! fetch --retry 5 --retry-delay 3 -o "$dir/$file" "$url/v1/boot/$file-$arch"; then
+        echo "Downloading $file-$arch from $url failed." >&2
         exit 1
     fi
 done
@@ -73,15 +104,16 @@ esac
 
 # The stick downloads over plain HTTP, so check now that it can.
 stick="$(printf '%s\n' "$args" | tr ' ' '\n' | sed -n 's/^fplus-stick=//p')"
-if ! curl -fsS -o /dev/null -I "$stick"; then
+if ! reach "$stick"; then
     echo "Cannot download the stick from $stick. Is port 80 open to the service?" >&2
     exit 1
 fi
 
-# The port that reaches the service is tried first at boot.
-host="${stick#http://}"; host="${host%%/*}"; host="${host%%:*}"
-addr="$(getent ahostsv4 "$host" | awk 'NR == 1 { print $1 }')"
-dev="$(ip -4 route get "$addr" 2>/dev/null | sed -n 's/.* dev \([^ ]*\).*/\1/p')"
+# The port the stick downloaded through is tried first at boot. It is the
+# port whose address the connection came from, which `ip route get` cannot
+# tell when there is more than one default route.
+local_ip="$(fetch -o /dev/null -I -w '%{local_ip}' "$stick" 2>/dev/null)"
+dev="$(ip -4 -o addr show | awk -v a="$local_ip" '{ split($4, c, "/") } c[1] == a { print $2; exit }')"
 mac="$([ -n "$dev" ] && cat "/sys/class/net/$dev/address" 2>/dev/null || true)"
 [ -z "$mac" ] || args="$args fplus-stick-mac=$mac"
 # The scout reports this, so the installer reboots into the new system

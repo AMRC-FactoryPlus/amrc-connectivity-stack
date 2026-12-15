@@ -26,7 +26,8 @@ function normalizeToNanos(ts: number | bigint): bigint {
 /* Convert a nanosecond BigInt to an unsigned Long for the Sparkplug
  * protobuf encoder, which uses Long for uint64 fields. */
 function ns_to_long(ns: bigint): Long {
-    return Long.fromString(ns.toString(), true);
+    const u = BigInt.asUintN(64, ns);
+    return Long.fromBits(Number(u & 0xffffffffn), Number(u >> 32n), true);
 }
 
 class InstanceBuilder {

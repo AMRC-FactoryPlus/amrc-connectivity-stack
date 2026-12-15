@@ -7,6 +7,18 @@ import { schemaMetric, sparkplugDataType, sparkplugMetric, sparkplugTemplate } f
 export function reHashConf(conf: any) {
     const interner = new PropInterner();
 
+    conf.deviceConnections?.forEach((devConn: any) => {
+        /* A device an administrator has disabled is left out, so the
+         * agent never reads it, births it or publishes its data. Its
+         * connection stays, as other devices or a scan may use it. */
+        if (Array.isArray(devConn.devices))
+            devConn.devices = devConn.devices.filter((dev: any) => {
+                if (dev?.enabled !== false) return true;
+                console.log(`Device ${dev.deviceId} is disabled and will not publish.`);
+                return false;
+            });
+    });
+
     conf.deviceConnections?.forEach((devConn: any, i: number) => {
         devConn.devices?.forEach((dev: any, j: number) => {
             dev.pollInt = devConn.pollInt;

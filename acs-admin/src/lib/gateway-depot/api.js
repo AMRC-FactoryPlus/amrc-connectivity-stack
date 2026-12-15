@@ -63,7 +63,7 @@ export async function list_gateways (client) {
     .map(g => (typeof g.id === 'string' ? g : { ...g, id: String(g.id) }))
 }
 
-/** { defaults: { admin_user }, k3s_version } */
+/** { defaults: { admin_user, ntp_servers }, k3s_version } */
 export const get_settings = client => depot_request(client, 'GET', 'v1/settings')
 
 /**

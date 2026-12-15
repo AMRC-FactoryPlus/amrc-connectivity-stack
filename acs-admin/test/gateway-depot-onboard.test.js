@@ -12,7 +12,7 @@ import { describe, it, expect } from 'vitest'
 
 import {
   MANUAL, can_join, cluster_key, cluster_name_taken, join_choices, join_options, needs_manual, new_onboard_form,
-  onboard_body, valid_cluster_url, validate_onboard,
+  onboard_body, valid_cluster_url, valid_pod_gc, validate_onboard,
 } from '../src/lib/gateway-depot/onboard.js'
 
 const NOW = 1795090000000
@@ -125,7 +125,7 @@ describe('the cluster name', () => {
   })
 
   it('starts from the gateway\'s hostname', () => {
-    expect(new_onboard_form(me)).toEqual({ mode: 'create', cluster: 'fpcgw-me', server: null, url: '', touchedCluster: false })
+    expect(new_onboard_form(me)).toEqual({ mode: 'create', cluster: 'fpcgw-me', server: null, url: '', podGc: '', touchedCluster: false })
   })
 })
 
@@ -139,6 +139,21 @@ describe('validating and sending', () => {
     expect(validate_onboard(form({ cluster: ' ' }), '', choices, false)).toEqual({ cluster: 'Enter a name for the cluster.' })
     expect(validate_onboard(form({ cluster: 'Cell01' }), '', choices, false)).toEqual({})
     expect(onboard_body(form({ cluster: ' Cell01 ' }), '', choices, false)).toEqual({ mode: 'create', cluster_name: 'Cell01' })
+  })
+
+  it('sends the finished pod limit for a new cluster only when it is set', () => {
+    expect(onboard_body(form({ cluster: 'Cell01', podGc: ' 500 ' }), '', choices, false))
+      .toEqual({ mode: 'create', cluster_name: 'Cell01', terminated_pod_gc_threshold: '500' })
+    expect(onboard_body(form({ podGc: '500' }), '', choices, true)).toEqual({ mode: 'create', terminated_pod_gc_threshold: '500' })
+    expect(onboard_body(form({ mode: 'join', server: 'c-a', podGc: '500' }), '', choices, false)).toEqual({ mode: 'join', server: 'a' })
+  })
+
+  it('checks the finished pod limit', () => {
+    for (const ok of ['', ' ', '1', '500', '9999999']) expect(valid_pod_gc(ok), ok).toBe(true)
+    for (const bad of ['0', '-1', '12.5', 'lots', '10000000']) expect(valid_pod_gc(bad), bad).toBe(false)
+    expect(validate_onboard(form({ cluster: 'Cell01', podGc: 'lots' }), '', choices, false))
+      .toEqual({ podGc: 'Enter a whole number from 1 to 9999999, or leave this empty.' })
+    expect(validate_onboard(form({ mode: 'join', server: 'c-a', podGc: 'lots' }), '', choices, false)).toEqual({})
   })
 
   it('a replacement gateway needs nothing but the button', () => {

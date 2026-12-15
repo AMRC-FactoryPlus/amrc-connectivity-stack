@@ -37,6 +37,10 @@
               <span v-else class="size-2.5 shrink-0 rounded-full" :class="contact.tone === 'ok' ? 'bg-green-500' : 'border-2 border-slate-400'"></span>
               <span class="break-words">{{ contact.text }}</span>
             </p>
+            <p v-if="routes" class="flex items-center gap-2 text-sm font-medium text-amber-700">
+              <i class="fa-solid fa-triangle-exclamation"></i>
+              <span class="break-words">{{ routes }}</span>
+            </p>
           </div>
           <Button v-if="kind !== 'installing' && kind !== 'onboarding'" variant="destructiveOutline" size="sm" :disabled="removing" @click="remove">
             {{ kind === 'pending' ? 'Reject' : 'Remove from list' }}
@@ -214,7 +218,7 @@ import { useDialog } from '@/composables/useDialog'
 import { useGatewayDepotStore } from '@store/useGatewayDepotStore.js'
 import {
   ago, clean, clock, cluster_name, contact_of, hardware_of, host_of, kind_of, label_for, name_of, note_of,
-  onboarded_text, relation_of, serial_of, settings_port, settings_rows, state_meta, steps_of, subline_of,
+  onboarded_text, relation_of, route_warning, serial_of, settings_port, settings_rows, state_meta, steps_of, subline_of,
 } from '@/lib/gateway-depot/model.js'
 
 const depot = useGatewayDepotStore()
@@ -230,6 +234,7 @@ const kind = computed(() => kind_of(gateway.value))
 const meta = computed(() => state_meta(gateway.value))
 const steps = computed(() => steps_of(gateway.value))
 const contact = computed(() => contact_of(gateway.value, now.value.getTime()))
+const routes = computed(() => route_warning(gateway.value))
 const relation = computed(() => relation_of(gateway.value, depot.gateways))
 const related = computed(() => (relation.value ? depot.byId.get(relation.value.id) ?? null : null))
 

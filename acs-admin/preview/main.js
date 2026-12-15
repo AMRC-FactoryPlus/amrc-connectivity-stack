@@ -165,6 +165,13 @@ const seed = () => {
     stub(useObjectStore(), navfx.objects)
     for (const store of [useNodeStore(), useDriverStore(), useDeploymentStore(), useHelmChartStore()])
       stub(store, [])
+    /* Root can read the device's configuration, so its page shows the
+     * sidebar switches. `disabled=1` shows the device disabled. */
+    if (acl === 'root') {
+      stub(useDeviceStore(), [navfx.device_config(query.get('disabled') === '1')])
+      stub(useSchemaStore(), [])
+      stub(useConnectionStore(), [])
+    }
 
     const online = useClusterOnlineStore()
     Object.assign(online, { start () {}, stop () {}, async track () {} })

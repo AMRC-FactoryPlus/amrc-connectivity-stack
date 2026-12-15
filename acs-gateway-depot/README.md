@@ -116,7 +116,7 @@ Two scripts test the gateway side in QEMU virtual machines that have a northboun
       test/e2e.sh amd64 cell-01
   ```
 
-`test/switch.py` is a small network switch that `test/vm.sh` uses to put two virtual machines on one network.
+`test/switch.py` is a small network switch that `test/vm.sh` uses to put several virtual machines on one network. `test/local-depot.js` runs this service on your machine with Factory+ replaced by fakes, so `test/vm.sh` gateways can be approved, installed and onboarded with `curl` and no ACS install.
 
 ## Related
 

@@ -17,7 +17,7 @@ Upgrades between major versions have their own guide as well:
 
    The `CHART` column shows `amrc-connectivity-stack-<version>`.
 
-2. Read the [release notes](../../reference/release-notes.md) for every version after yours, up to and including the one you are moving to. Look for entries headed "Upgrading" or "Before you upgrade". Those entries say what to do before, during and after the upgrade, and which changes are one way.
+2. Read the release notes for every version after yours, up to and including the one you are moving to. The notes for v7.21.0 and later are on the [GitHub releases page](https://github.com/AMRC-FactoryPlus/amrc-connectivity-stack/releases), and the notes for v7.20.0 and earlier are on the [release notes page](../../reference/release-notes.md). Look for entries headed "Upgrading" or "Before you upgrade". Those entries say what to do before, during and after the upgrade, and which changes are one way.
 
 3. Check DNS and your certificate. A new release can add a host name, which a wildcard DNS record and a wildcard certificate already cover. If you use separate records, or Let's Encrypt, add the record for the new name before you upgrade, because a name on the Let's Encrypt certificate that does not resolve stops the whole certificate from renewing.
 

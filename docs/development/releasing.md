@@ -43,41 +43,40 @@ Branch from `dev` and open the pull request against `dev`. Work that spans sever
 
 Replace `vX.Y.Z` with the version you are releasing.
 
-Before you publish, check that the `## Unreleased` section of the [release notes](../reference/release-notes.md) covers every user-visible change on `dev` since the last release, and that the section says what an operator must do before or after upgrading. If it does not, add the missing notes to `dev` in a pull request first, so the release candidate carries them.
+The release notes go on the GitHub release. Before you publish, write them in a Markdown file outside the repository, such as `notes.md`. Cover every user-visible change merged into `dev` since the last full release, with a `###` heading for each, and say what an operator must do before or after upgrading. The "Release notes" section of each pull request's description, which the pull request template asks for, is the starting point. Leave out changes users will not notice.
 
 ```sh
 git fetch origin
 sha=$(git rev-parse origin/dev)
-gh release create vX.Y.Z-rc.1 --target "$sha" --prerelease --generate-notes
+gh release create vX.Y.Z-rc.1 --target "$sha" --prerelease --notes-file notes.md --generate-notes
 ```
+
+GitHub puts the notes from the file above the list of pull requests it generates.
 
 Pass the commit rather than `--target dev`, so the release candidate is exactly the `dev` you checked, even if a pull request is merged while you are publishing.
 
-To fix something found in a release candidate, merge the fix into `dev` and publish the next release candidate (`vX.Y.Z-rc.2`) the same way.
+To fix something found in a release candidate, merge the fix into `dev` and publish the next release candidate (`vX.Y.Z-rc.2`) the same way. Its notes still cover everything since the last full release, so add the new changes to the same file.
 
 ## Promoting a release candidate to a release
 
 ```sh
 git fetch origin --tags
 sha=$(git rev-parse 'vX.Y.Z-rc.2^{commit}')
-gh release create vX.Y.Z --target "$sha" --generate-notes
+gh release create vX.Y.Z --target "$sha" --notes-file notes.md --generate-notes
 git push origin "$sha:refs/heads/main"
 ```
 
+Use the notes of the release candidate you are promoting. If you no longer have the file, copy the notes from the top of that candidate's GitHub release, without the generated list of pull requests.
+
 The push to `main` is always a fast-forward, because every release candidate is a commit on `dev` and `dev` is never rewound. If the push is rejected, something has been committed to `main` outside a release. Find out what before you go further, and do not force-push.
 
-Then update the documentation on `dev` for the new release, in one pull request:
+Then follow the [Getting started](../getting-started/README.md) pages against the new release, and correct on `dev`, in a pull request, any step whose Admin page, button or field name no longer matches what the release shows. The pull request does not change the release, because the release is the release candidate's commit. Readers get the updated pages from `dev`, which is the repository's default branch.
 
-1. In [`docs/reference/release-notes.md`](../reference/release-notes.md), rename the `## Unreleased` heading to the version, such as `## v7.14.0`, and delete the line under it that says the changes are not in a release yet.
-2. Add a row for the version at the top of the table under `## Versions on this page`, with a link to its heading (`[v7.14.0](#v7140)`) and the date you published it.
-3. Above the new version heading, start a fresh `## Unreleased` section that holds only the line "These changes are on the `dev` branch and are not in a release yet."
-4. Follow the [Getting started](../getting-started/README.md) pages against the new release, and correct any step whose Admin page, button or field name no longer matches what the release shows.
-
-The documentation pull request does not change the release, because the release is the release candidate's commit. Readers get the updated pages from `dev`, which is the repository's default branch.
+The notes for v7.20.0 and earlier releases are in [`docs/reference/release-notes.md`](../reference/release-notes.md). That page is not updated for new releases.
 
 ## Patch releases
 
-A patch release follows the same path: merge the fix into `dev`, publish `vX.Y.Z-rc.1` with the patch version from the head of `dev`, promote it, and update the documentation on `dev` as for any other release.
+A patch release follows the same path: merge the fix into `dev`, publish `vX.Y.Z-rc.1` with the patch version from the head of `dev`, with its release notes, and promote it as for any other release.
 
 The patch includes everything merged into `dev` since the last release, not only the fix. If those changes include new features, consider making a minor release instead.
 

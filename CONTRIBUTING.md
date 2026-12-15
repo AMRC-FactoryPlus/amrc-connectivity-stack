@@ -101,7 +101,7 @@ The documentation lives in `docs/`, and each component has a README in its own f
 - Follow the voice, sentence and heading rules in [Writing docs](docs/development/writing-docs.md). Give each page one top-level heading.
 - Use relative links between pages, so the links work on GitHub and in a clone.
 - Use example names such as `example.com`, `acs.example.com`, `ACS.EXAMPLE.COM`, `my-org` and `cell-01`, and documentation IP addresses such as `192.0.2.10`, never names or addresses from a real installation.
-- Describe how ACS works now. Changes between versions belong in the [release notes](docs/reference/release-notes.md).
+- Describe how ACS works now. Changes between versions belong in the release notes, which go on each GitHub release. Put yours in the "Release notes" section of your pull request.
 
 On pull requests that change Markdown, the `docs.yaml` workflow checks every link between files in the repository, and the anchors in those links, in every Markdown file. [Testing](docs/development/testing.md#documentation) shows how to run the same check locally.
 

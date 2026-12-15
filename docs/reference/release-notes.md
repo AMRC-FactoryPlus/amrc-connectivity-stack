@@ -1,5 +1,7 @@
 # Release notes
 
+This page holds the notes for ACS v7.20.0 and earlier releases. From v7.21.0, the notes for each release are on its entry on the [GitHub releases page](https://github.com/AMRC-FactoryPlus/amrc-connectivity-stack/releases), and this page is not updated.
+
 ACS releases are listed newest first, with the user-visible changes in each. Before you upgrade, read the notes for every version after the one you run, up to the one you are installing, because some of them ask you to act before or after the upgrade. To upgrade an installation, follow [Upgrade ACS](../guides/operate/upgrade.md).
 
 ## Versions on this page
@@ -10,6 +12,7 @@ Some entries for v6.12.0 to v6.18.0 were updated after their release, to use lat
 
 | Version | Released |
 |---|---|
+| [v7.20.0](#v7200) | 9 December 2026 |
 | [v7.19.1](#v7191) | 9 December 2026 |
 | [v7.16.0](#v7160) | 8 December 2026 |
 | [v7.13.0](#v7130) | 3 December 2026 |
@@ -51,9 +54,7 @@ Some entries for v6.12.0 to v6.18.0 were updated after their release, to use lat
 | [v3.1.0](#v310) | 3 July 2024 |
 | [v3.0.0](#v300) | 2 April 2024 |
 
-## Unreleased
-
-These changes are on the `dev` branch and are not in a release yet.
+## v7.20.0
 
 ### An upgrade restarts only the services it changes
 

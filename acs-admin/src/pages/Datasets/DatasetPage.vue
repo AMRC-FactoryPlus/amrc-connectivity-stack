@@ -59,9 +59,7 @@
           <Button v-if="recording && may.stop_record" size="sm" variant="destructive" @click="stopOpen = true">
             <i class="fa-solid fa-stop mr-2"></i>Stop recording
           </Button>
-          <Button size="sm" variant="outline" :disabled="downloading" @click="download">
-            <i :class="['fa-solid mr-2', downloading ? 'fa-circle-notch animate-spin' : 'fa-download']"></i>Download CSV
-          </Button>
+          <DownloadMenu :downloading="downloading" @download="download"/>
           <Button v-if="grafana" size="sm" variant="outline" as-child>
             <a :href="grafana" target="_blank" rel="noopener"><i class="fa-solid fa-arrow-up-right-from-square mr-2"></i>Grafana</a>
           </Button>
@@ -195,11 +193,12 @@ import { useServiceClientStore } from '@store/serviceClientStore.js'
 import { useDatasetsStore } from '@store/useDatasetsStore.js'
 import { STRUCTURE } from '@/lib/datasets/constants.js'
 import { display_name, fmt_window, fmt_time } from '@/lib/datasets/model.js'
-import { set_tags, set_void, download_csv, edit_shape, stop_recording } from '@/lib/datasets/api.js'
+import { set_tags, set_void, download_data, edit_shape, stop_recording } from '@/lib/datasets/api.js'
 import { grafana_link } from '@/lib/datasets/links.js'
 import KindBadge from '@/components/Datasets/KindBadge.vue'
 import StatusPill from '@/components/Datasets/StatusPill.vue'
 import TagChips from '@/components/Datasets/TagChips.vue'
+import DownloadMenu from '@/components/Datasets/DownloadMenu.vue'
 import DeleteDatasetDialog from '@/components/Datasets/DeleteDatasetDialog.vue'
 import OverviewTab from '@/components/Datasets/page/OverviewTab.vue'
 import DataTab from '@/components/Datasets/page/DataTab.vue'
@@ -343,15 +342,15 @@ async function restore () {
 }
 
 const downloading = ref(false)
-async function download () {
+async function download (format = 'csv') {
   if (downloading.value) return
   downloading.value = true
   try {
-    await download_csv(sc.client, rec.value.uuid, streamSaver)
+    await download_data(sc.client, rec.value.uuid, streamSaver, { format })
     toast.success('Download complete')
   }
   catch (err) {
-    console.error('CSV download failed', err)
+    console.error('Dataset download failed', err)
     toast.error('Download failed', { description: err?.message ?? 'The service did not return the data.' })
   }
   finally {

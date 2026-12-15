@@ -645,10 +645,30 @@ export async function delete_in_order (client, order, {
  * ------------------------------------------------------------------ */
 
 /**
- * The CSV response. `metrics` (full metric names) limits it to those
- * metrics; a Data Access without that filter answers 422.
+ * The formats a dataset downloads in, by name. Data Access picks one
+ * from the Accept header, and answers CSV to anything else.
  */
-async function data_response (client, uuid, { metrics = null, from = null, to = null } = {}) {
+export const DOWNLOAD_FORMATS = {
+    csv: {
+        label: 'CSV',
+        accept: 'text/csv',
+        ext: 'csv',
+        hint: 'One row per reading. Opens in Excel.',
+    },
+    parquet: {
+        label: 'Parquet',
+        accept: 'application/vnd.apache.parquet',
+        ext: 'parquet',
+        hint: 'Typed columns, much smaller. For pandas, Polars, Spark or DuckDB.',
+    },
+}
+
+/**
+ * The data response, in `format` (a DOWNLOAD_FORMATS key). `metrics`
+ * (full metric names) limits it to those metrics; a Data Access without
+ * that filter answers 422.
+ */
+async function data_response (client, uuid, { metrics = null, from = null, to = null, format = 'csv' } = {}) {
     const body = {
         ...(metrics ? { metrics } : {}),
         ...(from != null ? { from: to_iso(from) } : {}),
@@ -657,7 +677,7 @@ async function data_response (client, uuid, { metrics = null, from = null, to = 
     const [st, stream, , headers] = await client.DataAccess.fetch({
         url: `v1/data/${uuid}`,
         method: 'POST',
-        accept: 'text/csv',
+        accept: DOWNLOAD_FORMATS[format].accept,
         response_type: 'stream',
         body,
     })
@@ -691,15 +711,17 @@ export async function fetch_csv (client, uuid) {
 }
 
 /**
- * Download the dataset as a CSV file: all of it, or only `metrics`
- * (full metric names) when given. A dataset with no time window of its
- * own needs `from` and `to`; without them the service refuses, and the
- * error says why.
+ * Download the dataset as a file in `format` (a DOWNLOAD_FORMATS key,
+ * CSV by default): all of it, or only `metrics` (full metric names)
+ * when given. A dataset with no time window of its own needs `from`
+ * and `to`; without them the service refuses, and the error says why.
  */
-export async function download_csv (client, uuid, streamSaver, { metrics = null, from = null, to = null } = {}) {
-    const { stream, headers } = await data_response(client, uuid, { metrics, from, to })
+export async function download_data (client, uuid, streamSaver, { metrics = null, from = null, to = null, format = 'csv' } = {}) {
+    if (!DOWNLOAD_FORMATS[format]) throw new Error(`Unknown download format ${format}`)
+    const { stream, headers } = await data_response(client, uuid, { metrics, from, to, format })
     const disposition = headers?.get?.('Content-Disposition') ?? ''
-    const filename = /filename\*?=(?:UTF-8'')?("?)([^";]+)\1/i.exec(disposition)?.[2] ?? `${uuid}.csv`
+    const filename = /filename\*?=(?:UTF-8'')?("?)([^";]+)\1/i.exec(disposition)?.[2]
+        ?? `${uuid}.${DOWNLOAD_FORMATS[format].ext}`
     const out = streamSaver.createWriteStream(filename.replace(/[\/\\]/g, '_'))
     // Rejects with a message people can act on if the browser never takes the data.
     await pipe_with_stall_timeout(stream, out)

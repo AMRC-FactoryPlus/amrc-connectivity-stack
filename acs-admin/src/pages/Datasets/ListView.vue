@@ -71,10 +71,8 @@
           <i class="fa-solid fa-cube mr-1.5"></i>Save as part
         </Button>
       </span>
-      <Button size="sm" variant="outline" :disabled="downloading" @click="download">
-        <i :class="downloading ? 'fa-solid fa-circle-notch animate-spin' : 'fa-solid fa-download'" class="mr-1.5"></i>
-        {{ downloading ? `Downloading ${downloadAt} of ${ticked.length}` : 'Download' }}
-      </Button>
+      <DownloadMenu :downloading="downloading" align="start"
+                    :label="downloading ? `Downloading ${downloadAt} of ${ticked.length}` : 'Download'" @download="download"/>
       <Button size="sm" variant="ghost" @click="clearTicks">Clear</Button>
     </div>
 
@@ -178,7 +176,8 @@ import { useServiceClientStore } from '@store/serviceClientStore.js'
 import { useDatasetsStore } from '@store/useDatasetsStore.js'
 import { display_name, direct_sources, fmt_window, matches, dataset_devices } from '@/lib/datasets/model.js'
 import { is_other_kind } from '@/lib/datasets/constants.js'
-import { download_csv } from '@/lib/datasets/api.js'
+import { download_data } from '@/lib/datasets/api.js'
+import DownloadMenu from '@/components/Datasets/DownloadMenu.vue'
 import { comparable, compare_problem, group_problem } from '@/lib/datasets/compare.js'
 import { useAccessStore } from '@store/useAccessStore.js'
 import { dataset_access } from '@/lib/datasets/access.js'
@@ -345,7 +344,7 @@ function compare () {
 }
 
 // One file after another, so the browser does not block a burst of downloads.
-async function download () {
+async function download (format = 'csv') {
   downloading.value = true
   const list = [...ticked.value]
   let failed = 0
@@ -353,7 +352,7 @@ async function download () {
     for (let i = 0; i < list.length; i++) {
       downloadAt.value = i + 1
       try {
-        await download_csv(sc.client, list[i].uuid, streamSaver)
+        await download_data(sc.client, list[i].uuid, streamSaver, { format })
       }
       catch (err) {
         failed++

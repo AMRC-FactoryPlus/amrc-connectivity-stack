@@ -175,6 +175,13 @@ export function load_config (raw: any): LoadedConfig {
             continue;
         }
         ids.add(d.deviceId);
+        /* A device an administrator has disabled is left out, so the
+         * agent never reads it, births it or publishes its data. Its
+         * connections stay, as other devices or a scan may use them. */
+        if (d.enabled === false) {
+            console.log(`Device ${d.deviceId} is disabled and will not publish.`);
+            continue;
+        }
 
         const listed: string[] = [];
         for (const k of [d.connection, ...(Array.isArray(d.connections) ? d.connections : [])])

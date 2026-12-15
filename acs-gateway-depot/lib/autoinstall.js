@@ -33,6 +33,8 @@ export function gateway_conf (settings) {
         NORTH_IF:       settings.north_mac,
         SOUTH_IF:       settings.south_mac || "none",
         SOUTH_ADDR:     settings.south_addr || "",
+        SOUTH_DNS:      settings.south_dns ? "yes" : "no",
+        NTP_SERVERS:    (settings.ntp_servers ?? []).join(" "),
         /* Set when this gateway replaces another and keeps its name. */
         GW_HOSTNAME:    settings.hostname ?? "",
         REGISTRY_MIRROR: settings.registry_mirror ?? "",

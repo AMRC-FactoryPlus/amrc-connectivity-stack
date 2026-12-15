@@ -14,7 +14,7 @@ import { WebAPI }       from "@amrc-factoryplus/service-api";
 
 import { Clusters }         from "../lib/clusters.js";
 import { Service }          from "../lib/constants.js";
-import { Depot }            from "../lib/depot.js";
+import { Depot, server_list } from "../lib/depot.js";
 import { GIT_VERSION }      from "../lib/git-version.js";
 import { Mirror }           from "../lib/mirror.js";
 import { Payload }          from "../lib/payload.js";
@@ -68,6 +68,7 @@ const depot = new Depot({
         locale:                 env.GATEWAY_LOCALE || "en_GB.UTF-8",
         keyboard:               env.GATEWAY_KEYBOARD || "gb",
         timezone:               env.GATEWAY_TIMEZONE || "Europe/London",
+        ntp_servers:            server_list(env.NTP_SERVERS),
     },
 }).init();
 

@@ -180,6 +180,19 @@ def report(phase):
 
 # ---- agent ----
 
+def default_routes():
+    """How many IPv4 default routes the gateway has. It should have one,
+    through the northbound port. None if the routes cannot be read."""
+    try:
+        out = subprocess.run(["ip", "-4", "route", "show", "default"],
+                             capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if out.returncode != 0:
+        return None
+    return len([l for l in out.stdout.splitlines() if l.strip()])
+
+
 def gateway_report():
     ports = dict(line.split("=", 1) for line in read(f"{STATE}/ports").splitlines() if "=" in line)
     k3s = run(["/usr/local/bin/k3s", "--version"]).split()
@@ -188,6 +201,7 @@ def gateway_report():
         "nics": nics(),
         "north": ports.get("ENN", ""),
         "south": ports.get("ENS", ""),
+        "default_routes": default_routes(),
         "k3s": k3s[2] if len(k3s) > 2 else "",
     }
 
@@ -244,7 +258,9 @@ def onboard(job, svc):
         set_conf({"K3S_DEFER": "no", "K3S_MODE": "join",
                   "K3S_URL": job["k3s_url"], "K3S_TOKEN": job["k3s_token"]})
     else:
-        set_conf({"K3S_DEFER": "no", "K3S_MODE": "create"})
+        k3s = job.get("k3s") or {}
+        set_conf({"K3S_DEFER": "no", "K3S_MODE": "create",
+                  "K3S_POD_GC_THRESHOLD": k3s.get("terminated_pod_gc_threshold", "")})
 
     if run_quiet(["/bin/bash", f"{ROOT}/sh/configure.sh"]) != 0:
         return "Setting up K3s failed. See the log."

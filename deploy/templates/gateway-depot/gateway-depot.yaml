@@ -97,6 +97,8 @@ spec:
               value: {{ .Values.gatewayDepot.gateway.keyboard | quote }}
             - name: GATEWAY_TIMEZONE
               value: {{ .Values.gatewayDepot.gateway.timezone | quote }}
+            - name: NTP_SERVERS
+              value: {{ join " " (.Values.gatewayDepot.gateway.ntpServers | default list) | quote }}
             - name: GATEWAY_CA
               value: {{ or .Values.gatewayDepot.gateway.privateCA (not (empty .Values.gatewayDepot.gateway.privateCASecret)) | quote }}
             {{- if .Values.gatewayDepot.gateway.privateCASecret }}

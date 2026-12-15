@@ -234,6 +234,33 @@ test("approval puts the gateway on record and hands its settings to it once", as
     assert.equal(depot.list()[0].state, State.Installing);
 });
 
+test("the installer takes DHCP and routes on the northbound port only", async () => {
+    const { depot } = await setup();
+    const m = machine();
+    m.inventory.nics.push({ name: "enp3s0", mac: "00:00:00:00:00:03", link: true, ipv4: "172.31.2.200/16" });
+    depot.scout(m, "10.0.0.5");
+    await depot.approve(m.id, { ...SETTINGS, south_addr: "dhcp" }, "alice@R");
+    const { network } = depot.scout(m, "10.0.0.5").autoinstall.autoinstall;
+
+    assert.equal(network.version, 2);
+    const ports = Object.values(network.ethernets);
+    const north = ports.filter(p => p.dhcp4);
+    assert.deepEqual(north, [{ match: { macaddress: "00:00:00:00:00:01" }, dhcp4: true, dhcp6: false }]);
+
+    /* Every other port, the southbound one included, is down for the
+     * install, so it cannot add a route. */
+    const others = ports.filter(p => !p.dhcp4);
+    assert.deepEqual(others.map(p => p.match.macaddress).sort(),
+        ["00:00:00:00:00:02", "00:00:00:00:00:03"]);
+    for (const p of others) {
+        assert.equal(p.optional, true);
+        assert.equal(p.dhcp6, false);
+        assert.equal(p["accept-ra"], false);
+        assert.deepEqual(p["link-local"], []);
+        assert.equal(p.addresses, undefined);
+    }
+});
+
 test("the installer's progress reports show as the install step and log", async () => {
     const { cdb, depot } = await setup();
     const m = machine();

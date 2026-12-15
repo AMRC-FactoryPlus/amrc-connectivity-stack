@@ -102,6 +102,34 @@ function apt_config (mirror, arch, url, has_ca) {
     };
 }
 
+/* The installer's own network: DHCP on the northbound port only. Ubuntu's
+ * installer otherwise takes DHCP on every port, and a machine network's
+ * DHCP server can hand out a second default route, so half the
+ * installer's connections to the depot leave by the wrong port and time
+ * out. The installer applies this to itself before it installs. The
+ * gateway's first boot replaces it with the full configuration. */
+export function installer_network (box, settings) {
+    const north = settings.north_mac?.toLowerCase();
+    if (!north) return undefined;
+    const ethernets = {
+        north: { match: { macaddress: north }, dhcp4: true, dhcp6: false },
+    };
+    const others = (box.inventory.nics ?? [])
+        .map(n => n.mac?.toLowerCase())
+        .filter(mac => mac && mac != north);
+    others.forEach((mac, i) => {
+        ethernets[`other${i}`] = {
+            match:          { macaddress: mac },
+            optional:       true,
+            dhcp4:          false,
+            dhcp6:          false,
+            "accept-ra":    false,
+            "link-local":   [],
+        };
+    });
+    return { version: 2, ethernets };
+}
+
 export function build_autoinstall (opts) {
     const { box, settings, payload, public_url, progress_token, mirror } = opts;
     const arch = box.inventory.arch;
@@ -125,6 +153,7 @@ export function build_autoinstall (opts) {
                 "allow-pw":         true,
                 "authorized-keys":  settings.ssh_keys ?? [],
             },
+            ...(settings.north_mac ? { network: installer_network(box, settings) } : {}),
             storage:    { layout: { name: "direct", match: { path: settings.disk } } },
             apt:        apt_config(mirror, arch, `${public_url}/v1/payload/ubuntu/${arch}`,
                 settings.has_ca),

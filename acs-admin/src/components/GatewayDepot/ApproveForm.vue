@@ -97,6 +97,20 @@
             info="An address with a prefix length, or the word dhcp.">
           <Input :model-value="F.addr" placeholder="e.g. 192.168.1.200/24" input-class="text-base lg:text-sm" :v="v$.addr"
               @update:model-value="v => typed('addr', v)"/>
+          <template #after>
+            <label v-if="south_dns_possible(F)" class="flex min-h-9 cursor-pointer items-center gap-2 text-sm">
+              <Checkbox :model-value="F.southDns" @update:model-value="v => typed('southDns', !!v)"/>
+              Also use DNS from the southbound DHCP
+            </label>
+          </template>
+        </FormField>
+        <OptionList v-if="F.south" legend="K3s node address" :options="NODE_IP_OPTIONS" :model-value="F.nodeIp"
+            @update:model-value="v => typed('nodeIp', v)"/>
+        <FormField label="Northbound firewall" optional :error="message('fw')"
+            info="Extra ports to let in, one per line, such as udp 123 from 192.0.2.0/24.">
+          <textarea :value="F.fw" rows="2" placeholder="udp 123" autocomplete="off" autocapitalize="none" spellcheck="false"
+              class="flex min-h-16 w-full rounded-md border border-input bg-background px-3 py-2 font-mono text-base ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 lg:text-[0.8125rem]"
+              :class="v$.fw.$error ? 'border-red-500' : ''" @input="e => typed('fw', e.target.value)"></textarea>
         </FormField>
       </div>
       <div class="flex min-w-0 flex-col gap-5">
@@ -111,6 +125,11 @@
             info="This user is created on the gateway, and the password is shown once after you approve.">
           <Input :model-value="F.admin" input-class="text-base lg:text-sm" :v="v$.admin"
               @update:model-value="v => typed('admin', v)"/>
+        </FormField>
+        <FormField label="Time servers" optional :invalid="v$.ntp.$error"
+            info="Host names or IP addresses, separated by spaces.">
+          <Input :model-value="F.ntp" :placeholder="ntp_placeholder" input-class="text-base lg:text-sm" :v="v$.ntp"
+              @update:model-value="v => typed('ntp', v)"/>
         </FormField>
         <FormField label="Note" optional info="A few words to tell this gateway apart from the others.">
           <Input :model-value="F.note" placeholder="e.g. cell-01" input-class="text-base lg:text-sm"
@@ -172,7 +191,7 @@ import { useGatewayDepotStore } from '@store/useGatewayDepotStore.js'
 import { cluster_name, facts_of, label_for, replace_candidates, secret_name, serial_of } from '@/lib/gateway-depot/model.js'
 import {
   NEW_GATEWAY, TAKE_HOST, approve_body, host_options, approve_view, disk_line, erase_lines, keep_name_text, new_approve_form,
-  old_choices, south_after_north, validate_approve,
+  old_choices, south_after_north, south_dns_possible, validate_approve,
 } from '@/lib/gateway-depot/approve.js'
 import FormField from './FormField.vue'
 import OptionList from './OptionList.vue'
@@ -203,6 +222,11 @@ const old = computed(() => (F.replaces ? candidates.value.find(c => c.id === F.r
 const view = computed(() => approve_view(F, props.gateway, old.value))
 const chosen_disk = computed(() => view.value.disks.find(d => d.path === F.disk) ?? null)
 const lines = computed(() => erase_lines(F, props.gateway, old.value))
+const NODE_IP_OPTIONS = [
+  { value: 'north', title: 'Northbound port', detail: 'The usual choice.' },
+  { value: 'south', title: 'Southbound port' },
+]
+const ntp_placeholder = computed(() => depot.defaultNtpServers.join(' ') || 'Ubuntu default')
 
 /* The hosts of the cluster chosen to take a host from. They are asked
  * for when the cluster is chosen, as approvals change them. */
@@ -290,7 +314,7 @@ const rule = field => ({
 })
 const v$ = useVuelidate({
   north: rule('north'), south: rule('south'), addr: rule('addr'),
-  disk: rule('disk'), admin: rule('admin'), keys: rule('keys'),
+  ntp: rule('ntp'), fw: rule('fw'), disk: rule('disk'), admin: rule('admin'), keys: rule('keys'),
   takeCluster: rule('takeCluster'), takeHost: rule('takeHost'),
 }, F)
 const message = field => (v$.value[field].$error ? problems.value[field] ?? null : null)

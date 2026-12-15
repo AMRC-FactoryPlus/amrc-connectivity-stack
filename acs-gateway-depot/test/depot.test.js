@@ -12,7 +12,8 @@ import timers       from "node:timers/promises";
 
 import { gateway_conf } from "../lib/autoinstall.js";
 import { App, State }   from "../lib/constants.js";
-import { Depot }        from "../lib/depot.js";
+import { Depot, firewall_rules, k3s_options, server_list }
+    from "../lib/depot.js";
 import { DepotError }   from "../lib/errors.js";
 import { Store }        from "../lib/store.js";
 
@@ -81,6 +82,7 @@ const defaults = {
     registry_mirror: "", apt_mirror: "", apt_mirror_key: "", apt_mirror_key_sha256: "",
     apt_mirror_origin: "", admin_user: "fplus",
     locale: "en_GB.UTF-8", keyboard: "gb", timezone: "Europe/London",
+    ntp_servers: ["ntp.example.org"],
 };
 
 async function setup (cdb = new FakeConfigDB()) {
@@ -184,6 +186,14 @@ test("approval is validated before anything is written", async () => {
         { ...SETTINGS, disk: "/dev/nope" },
         { ...SETTINGS, admin_user: "Root User" },
         { ...SETTINGS, ssh_keys: "not a key" },
+        { ...SETTINGS, ntp_servers: "ntp.example.org; rm -rf /" },
+        { ...SETTINGS, south_mac: "", south_addr: "", node_ip_port: "south" },
+        { ...SETTINGS, firewall_rules: [{ proto: "icmp", port: "1" }] },
+        { ...SETTINGS, firewall_rules: [{ proto: "udp", port: "123; reboot" }] },
+        { ...SETTINGS, firewall_rules: [{ proto: "tcp", port: "9000-8000" }] },
+        { ...SETTINGS, firewall_rules: [{ proto: "udp", port: "123", source: "192.0.2.0/33" }] },
+        { ...SETTINGS, firewall_rules: "udp 123" },
+        { ...SETTINGS, ntp_servers: Array.from({ length: 9 }, (_, i) => `ntp${i}.example.org`) },
     ];
     for (const body of bad) {
         await assert.rejects(depot.approve(m.id, body, "alice@R"),
@@ -630,4 +640,124 @@ test("a control plane gateway sends its sealing keys for a person to keep", asyn
     /* A gateway that joined a cluster does not hold its keys. */
     await ready(depot, join);
     await assert.rejects(depot.sealing_key(join.id, "alice@R"), e => e.status == 409);
+});
+
+/* The gateway.conf an approved gateway collects with its settings. */
+function conf_of (depot, m) {
+    return depot.scout(m, "10.0.0.5").autoinstall.autoinstall["late-commands"]
+        .map(c => /^echo (\S+) \| base64 -d > \/target\/etc\/fplus-gw\/gateway\.conf/.exec(c)?.[1])
+        .filter(Boolean)
+        .map(b => Buffer.from(b, "base64").toString()).join("\n");
+}
+
+test("a DHCP southbound port can give DNS, and nothing else can", async () => {
+    const { depot } = await setup();
+    const cases = [
+        [{ south_addr: "dhcp" }, "no"],
+        [{ south_addr: "dhcp", south_dns: true }, "yes"],
+        [{ south_dns: true }, "no"],
+        [{ south_mac: "", south_addr: "", south_dns: true }, "no"],
+    ];
+    for (const [i, [extra, want]] of cases.entries()) {
+        const m = machine(`DNS${i}`);
+        depot.scout(m, "10.0.0.5");
+        const rv = await depot.approve(m.id, { ...SETTINGS, ...extra }, "alice@R");
+        assert.equal(rv.gateway.settings.south_dns, want == "yes");
+        assert.match(conf_of(depot, m), new RegExp(`^SOUTH_DNS='${want}'$`, "m"));
+    }
+});
+
+test("a gateway takes the depot's time servers unless it is given its own", async () => {
+    const { depot } = await setup();
+    assert.deepEqual(depot.settings().defaults.ntp_servers, ["ntp.example.org"]);
+
+    const a = machine("NTPA");
+    depot.scout(a, "10.0.0.5");
+    const rv = await depot.approve(a.id, SETTINGS, "alice@R");
+    assert.deepEqual(rv.gateway.settings.ntp_servers, ["ntp.example.org"]);
+    assert.match(conf_of(depot, a), /^NTP_SERVERS='ntp\.example\.org'$/m);
+
+    const b = machine("NTPB");
+    depot.scout(b, "10.0.0.5");
+    const own = await depot.approve(b.id,
+        { ...SETTINGS, ntp_servers: "192.0.2.10, time.example.net\n" }, "alice@R");
+    assert.deepEqual(own.gateway.settings.ntp_servers, ["192.0.2.10", "time.example.net"]);
+    assert.match(conf_of(depot, b), /^NTP_SERVERS='192\.0\.2\.10 time\.example\.net'$/m);
+});
+
+test("with no time servers anywhere, gateway.conf leaves Ubuntu's default", () => {
+    const conf = gateway_conf({ north_mac: "00:11:22:33:44:55" });
+    assert.match(conf, /^NTP_SERVERS=''$/m);
+    assert.match(conf, /^SOUTH_DNS='no'$/m);
+});
+
+test("time servers can be given as text or as a list", () => {
+    assert.deepEqual(server_list(" a.example  b.example,c.example\n"), ["a.example", "b.example", "c.example"]);
+    assert.deepEqual(server_list(["a.example", " "]), ["a.example"]);
+    assert.deepEqual(server_list(undefined), []);
+});
+
+test("a new cluster's K3s settings go to the gateway that creates it", async () => {
+    const { depot } = await setup();
+    const m = machine();
+    await ready(depot, m);
+
+    await assert.rejects(
+        depot.onboard(m.id, { mode: "create", cluster_name: "Cell01", terminated_pod_gc_threshold: "lots" }, "alice@R"),
+        e => e instanceof DepotError && e.status == 400);
+    assert.equal(depot.get(m.id).state, State.Ready);
+
+    await depot.onboard(m.id,
+        { mode: "create", cluster_name: "Cell01", terminated_pod_gc_threshold: "500" }, "alice@R");
+    let job;
+    await until(() => (job = collect(depot, m)));
+    assert.deepEqual(job.k3s, { terminated_pod_gc_threshold: 500 });
+    assert.deepEqual(depot.get(m.id).onboard.k3s, { terminated_pod_gc_threshold: 500 });
+});
+
+test("K3s settings left empty keep the K3s defaults", () => {
+    assert.deepEqual(k3s_options({}), {});
+    assert.deepEqual(k3s_options({ terminated_pod_gc_threshold: "" }), {});
+    assert.throws(() => k3s_options({ terminated_pod_gc_threshold: "0" }), e => e.status == 400);
+    assert.throws(() => k3s_options({ terminated_pod_gc_threshold: "12.5" }), e => e.status == 400);
+});
+
+test("the gateway's default route count reaches the Admin UI", async () => {
+    const { depot } = await setup();
+    const m = machine();
+    await ready(depot, m);
+    const r = report(m, "ready");
+    r.report.default_routes = 2;
+    depot.checkin(m.id, r, "10.0.0.9");
+    assert.equal(depot.list()[0].report.default_routes, 2);
+});
+
+test("K3s takes its node address from the northbound port unless the southbound one is chosen", async () => {
+    const { depot } = await setup();
+    const a = machine("NIPA");
+    depot.scout(a, "10.0.0.5");
+    const rv = await depot.approve(a.id, SETTINGS, "alice@R");
+    assert.equal(rv.gateway.settings.node_ip_port, "north");
+    assert.match(conf_of(depot, a), /^NODE_IP_PORT='north'$/m);
+
+    const b = machine("NIPB");
+    depot.scout(b, "10.0.0.5");
+    await depot.approve(b.id, { ...SETTINGS, node_ip_port: "south" }, "alice@R");
+    assert.match(conf_of(depot, b), /^NODE_IP_PORT='south'$/m);
+});
+
+test("extra firewall rules for the northbound port reach gateway.conf", async () => {
+    const { depot } = await setup();
+    const m = machine("FW");
+    depot.scout(m, "10.0.0.5");
+    const rv = await depot.approve(m.id, { ...SETTINGS, firewall_rules: [
+        { proto: "UDP", port: "123", source: "192.0.2.0/24" },
+        { proto: "tcp", port: " 8000-8010 " },
+    ] }, "alice@R");
+    assert.deepEqual(rv.gateway.settings.firewall_rules, [
+        { proto: "udp", port: "123", source: "192.0.2.0/24" },
+        { proto: "tcp", port: "8000-8010", source: "" },
+    ]);
+    assert.match(conf_of(depot, m), /^FIREWALL_RULES='udp:123:192\.0\.2\.0\/24 tcp:8000-8010'$/m);
+    assert.deepEqual(firewall_rules(undefined), []);
 });

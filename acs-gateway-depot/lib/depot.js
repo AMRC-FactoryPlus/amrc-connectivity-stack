@@ -19,6 +19,64 @@ const ONLINE = 90 * 1000;
 const LOG_LIMIT = 16000;
 const JOURNAL_LIMIT = 64000;
 const LOST_JOB = 45 * 1000;
+const MAX_NTP = 8;
+
+/* A list of time servers, from an array or from text with one or more
+ * servers separated by spaces, commas or new lines. */
+export function server_list (value) {
+    const items = Array.isArray(value) ? value : String(value ?? "").split(/[\s,]+/);
+    return items.map(v => String(v).trim()).filter(Boolean);
+}
+
+const MAX_RULES = 32;
+
+const valid_cidr = s => {
+    const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})\/(\d{1,2})$/.exec(s);
+    return !!m && m.slice(1, 5).every(o => Number(o) <= 255) && Number(m[5]) <= 32;
+};
+
+/* The extra inbound rules for the northbound port, from the approve
+ * form: [{ proto, port, source }], where port is a number or a range
+ * such as 8000-8010 and source is an optional IPv4 address with a
+ * prefix length. */
+export function firewall_rules (value) {
+    if (value == null || value === "") return [];
+    if (!Array.isArray(value))
+        throw new DepotError(400, "Give the firewall rules as a list.");
+    if (value.length > MAX_RULES)
+        throw new DepotError(400, `Give at most ${MAX_RULES} firewall rules.`);
+    return value.map(r => {
+        const rule = {
+            proto:  String(r?.proto ?? "").trim().toLowerCase(),
+            port:   String(r?.port ?? "").trim(),
+            source: String(r?.source ?? "").trim(),
+        };
+        const ports = /^(\d{1,5})(?:-(\d{1,5}))?$/.exec(rule.port);
+        const [lo, hi] = ports ? [Number(ports[1]), Number(ports[2] ?? ports[1])] : [0, 0];
+        if (!["tcp", "udp"].includes(rule.proto) || !ports
+            || lo < 1 || hi > 65535 || lo > hi
+            || (rule.source && !valid_cidr(rule.source)))
+            throw new DepotError(400,
+                "Give each firewall rule as tcp or udp, a port from 1 to 65535 or a range such as 8000-8010, and optionally a source such as 192.0.2.0/24.");
+        return rule;
+    });
+}
+
+const valid_server = s => s.length <= 253 && /^[A-Za-z0-9.:-]+$/.test(s);
+
+/* The optional K3s settings for a new cluster, from the onboard form.
+ * Empty fields keep the K3s default. */
+export function k3s_options (body) {
+    const opts = {};
+    const gc = String(body?.terminated_pod_gc_threshold ?? "").trim();
+    if (gc) {
+        if (!/^[1-9]\d{0,6}$/.test(gc))
+            throw new DepotError(400,
+                "The number of finished pods to keep must be a whole number from 1 to 9999999.");
+        opts.terminated_pod_gc_threshold = Number(gc);
+    }
+    return opts;
+}
 
 function sha256 (text) {
     return crypto.createHash("sha256").update(text).digest("hex");
@@ -64,7 +122,10 @@ export class Depot {
 
     settings () {
         return {
-            defaults:       { admin_user: this.defaults.admin_user },
+            defaults:       {
+                admin_user:     this.defaults.admin_user,
+                ntp_servers:    this.defaults.ntp_servers ?? [],
+            },
             k3s_version:    this.payload.versions.K3S_VERSION,
         };
     }
@@ -405,6 +466,15 @@ export class Depot {
         };
         /* The default admin user is a default, not an override. */
         if (body.admin_user) s.admin_user = String(body.admin_user).trim();
+        /* Only a DHCP southbound port has DNS servers to offer. */
+        s.south_dns = !!s.south_mac && s.south_addr == "dhcp" && body.south_dns === true;
+        /* Time servers for this gateway alone, or the depot's. */
+        const ntp = server_list(body.ntp_servers);
+        s.ntp_servers = ntp.length ? ntp : [...(this.defaults.ntp_servers ?? [])];
+        /* K3s registers the northbound address unless someone chose
+         * the southbound port. */
+        s.node_ip_port = body.node_ip_port == "south" ? "south" : "north";
+        s.firewall_rules = firewall_rules(body.firewall_rules);
 
         if (!nics.includes(s.north_mac))
             throw new DepotError(400, "Choose which port is northbound.");
@@ -425,6 +495,14 @@ export class Depot {
                 "The admin username must be lowercase letters, digits, - or _.");
         if (s.ssh_keys.some(k => !/^(ssh-|ecdsa-|sk-)\S+ \S+/.test(k)))
             throw new DepotError(400, "One of the SSH keys is not a public key.");
+        if (s.node_ip_port == "south" && !s.south_mac)
+            throw new DepotError(400,
+                "K3s can only take its node address from the southbound port if there is one.");
+        if (ntp.length > MAX_NTP)
+            throw new DepotError(400, `Give at most ${MAX_NTP} time servers.`);
+        if (!ntp.every(valid_server))
+            throw new DepotError(400,
+                "Give each time server as a host name or an IP address.");
 
         /* A replacement takes over the dead gateway's edge cluster. It
          * can take its hostname as well, which is what keeps the devices
@@ -493,6 +571,9 @@ export class Depot {
 
         const mode = body.mode == "join" ? "join" : "create";
         const ob = { mode, by: who, started: Date.now() };
+        /* The K3s settings only apply to the gateway that creates the
+         * cluster. */
+        const k3s = mode == "create" ? k3s_options(body) : {};
         let work;
 
         if (mode == "join" && body.server) {
@@ -565,7 +646,8 @@ export class Depot {
             }
             ob.cluster = cluster;
             ob.sealing_keys = keys.length;
-            work = () => this.create_and_bootstrap(box, cluster, keys);
+            ob.k3s = k3s;
+            work = () => this.create_and_bootstrap(box, cluster, keys, k3s);
         }
 
         box.onboard = { ...ob, step: "Starting" };
@@ -586,7 +668,7 @@ export class Depot {
         this.store.put(box);
     }
 
-    async create_and_bootstrap (box, cluster, keys = []) {
+    async create_and_bootstrap (box, cluster, keys = [], k3s = {}) {
         this.step(box, "Waiting for Factory+ to prepare the cluster");
         /* The token lets the gateway join without an administrator's
          * credentials. It is good for this cluster only and expires. */
@@ -595,7 +677,7 @@ export class Depot {
         this.step(box, "The gateway is creating its cluster and joining Factory+");
         try {
             await this.run_job(box,
-                { type: "onboard", mode: "create",
+                { type: "onboard", mode: "create", k3s,
                     bootstrap_url: bootstrap, token,
                     ...(keys.length ? { sealing_keys: keys } : {}) },
                 45 * 60 * 1000);

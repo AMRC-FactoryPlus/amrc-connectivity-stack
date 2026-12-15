@@ -16,8 +16,8 @@ export const TOKEN_COMMAND = 'sudo cat /var/lib/rancher/k3s/server/node-token'
 export function new_onboard_form (gw) {
   /* A gateway that takes the place of a worker joins that worker's cluster. */
   const t = gw && gw.takes_over
-  if (t && !t.control_plane) return { mode: 'join', cluster: '', server: clean(t.cluster && t.cluster.uuid) || null, url: '', touchedCluster: false }
-  return { mode: 'create', cluster: host_of(gw), server: null, url: '', touchedCluster: false }
+  if (t && !t.control_plane) return { mode: 'join', cluster: '', server: clean(t.cluster && t.cluster.uuid) || null, url: '', podGc: '', touchedCluster: false }
+  return { mode: 'create', cluster: host_of(gw), server: null, url: '', podGc: '', touchedCluster: false }
 }
 
 /**
@@ -159,9 +159,18 @@ export function join_options (choices, now = Date.now()) {
 
 export const valid_cluster_url = url => /^https:\/\/\S+$/.test(clean(url))
 
+/* What K3s keeps when the finished pod limit is left empty. */
+export const POD_GC_DEFAULT = 12500
+
+/** True for an empty finished pod limit, or a whole number from 1 to 9999999. */
+export const valid_pod_gc = n => !clean(n) || /^[1-9]\d{0,6}$/.test(clean(n))
+
+/* The K3s settings for a new cluster, leaving out those left empty. */
+const k3s_fields = form => (clean(form.podGc) ? { terminated_pod_gc_threshold: clean(form.podGc) } : {})
+
 /**
- * Check the form. Returns the problems by field: { cluster, server,
- * url, token }, each a message. An empty object means it can be sent.
+ * Check the form. Returns the problems by field: { cluster, podGc,
+ * server, url, token }, each a message. An empty object means it can be sent.
  *
  * @param form     the form state
  * @param token    the join token typed, which is never kept in the form
@@ -172,6 +181,7 @@ export function validate_onboard (form, token, choices, replacing) {
   const e = {}
   if (replacing || form.mode === 'create') {
     if (!replacing && !clean(form.cluster)) e.cluster = 'Enter a name for the cluster.'
+    if (!valid_pod_gc(form.podGc)) e.podGc = 'Enter a whole number from 1 to 9999999, or leave this empty.'
     return e
   }
   const p = (choices ?? []).find(c => c.key === form.server) || null
@@ -191,8 +201,8 @@ export function validate_onboard (form, token, choices, replacing) {
  *  over a cluster, or ''
  */
 export function onboard_body (form, token, choices, replacing, keys = '') {
-  if (replacing) return clean(keys) ? { mode: 'create', sealing_key: keys } : { mode: 'create' }
-  if (form.mode === 'create') return { mode: 'create', cluster_name: clean(form.cluster) }
+  if (replacing) return { mode: 'create', ...k3s_fields(form), ...(clean(keys) ? { sealing_key: keys } : {}) }
+  if (form.mode === 'create') return { mode: 'create', cluster_name: clean(form.cluster), ...k3s_fields(form) }
   const p = (choices ?? []).find(c => c.key === form.server) || null
   return p && p.gateway ? { mode: 'join', server: p.gateway.id }
     : { mode: 'join', k3s_url: clean(form.url), k3s_token: clean(token) }

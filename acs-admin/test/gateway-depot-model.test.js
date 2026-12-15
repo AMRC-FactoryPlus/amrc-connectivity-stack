@@ -14,7 +14,7 @@ import { describe, it, expect } from 'vitest'
 import {
   ago, can_be_replaced, depot_setup_of, clock, configured_ports, contact_of, disk_size, dur, group_gateways, is_lost, kind_of,
   label_for, link_key, mem_size, name_of, onboarded_text, real, relation_of, replace_candidates, row_of,
-  serial_of, service_cluster_text, settings_rows, state_meta, steps_of, subline_of, track_links,
+  route_warning, serial_of, service_cluster_text, settings_rows, state_meta, steps_of, subline_of, track_links,
 } from '../src/lib/gateway-depot/model.js'
 
 const NOW = 1795090000000
@@ -242,6 +242,34 @@ describe('ports', () => {
       ['Disk', '/dev/sda'],
       ['Admin user', 'fplus'],
     ])
+  })
+
+  it('says where DNS and time come from', () => {
+    const rows = settings_rows(gateway('installed', { settings: { ...SETTINGS, south_addr: 'dhcp', south_dns: true, ntp_servers: ['ntp.example.org', '192.0.2.10'] } }))
+    expect(rows).toContainEqual(['DNS from', 'Northbound and southbound DHCP'])
+    expect(rows).toContainEqual(['Time servers', 'ntp.example.org 192.0.2.10'])
+    const plain = settings_rows(gateway('installed', { settings: { ...SETTINGS, south_addr: 'dhcp', south_dns: false, ntp_servers: [] } }))
+    expect(plain).toContainEqual(['DNS from', 'Northbound DHCP'])
+    expect(plain).toContainEqual(['Time servers', 'Ubuntu default'])
+  })
+
+  it('lists the node address and the extra firewall rules', () => {
+    const rows = settings_rows(gateway('installed', { settings: { ...SETTINGS, node_ip_port: 'north', firewall_rules: [{ proto: 'udp', port: '123', source: '192.0.2.0/24' }, { proto: 'tcp', port: '8000-8010', source: '' }] } }))
+    expect(rows).toContainEqual(['K3s node address', 'Northbound port'])
+    expect(rows).toContainEqual(['Northbound firewall', 'udp 123 from 192.0.2.0/24, tcp 8000-8010'])
+    expect(settings_rows(gateway('installed', { settings: { ...SETTINGS, firewall_rules: [] } })).map(r => r[0])).not.toContain('Northbound firewall')
+  })
+
+  it('warns unless the gateway has exactly one default route', () => {
+    const with_routes = n => gateway('onboarded', { report: { default_routes: n } })
+    expect(route_warning(with_routes(1))).toBe('')
+    expect(route_warning(with_routes(2))).toBe('2 default routes. The gateway should have one, through the northbound port.')
+    expect(route_warning(with_routes(0))).toBe('No default route. The gateway should have one, through the northbound port.')
+    /* An older agent does not report its routes. */
+    expect(route_warning(gateway('onboarded', { report: {} }))).toBe('')
+    expect(route_warning(with_routes(null))).toBe('')
+    expect(route_warning(gateway('pending'))).toBe('')
+    expect(route_warning(null)).toBe('')
   })
 
   it('notices a cable being plugged in or pulled out', () => {

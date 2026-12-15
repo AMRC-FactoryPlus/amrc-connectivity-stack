@@ -14,6 +14,10 @@ K3S_MODE=create
 K3S_URL=
 K3S_TOKEN=
 
+# For a new cluster (create): how many finished pods K3s keeps before it
+# deletes the oldest. Empty keeps the K3s default of 12500.
+K3S_POD_GC_THRESHOLD=
+
 # yes: set everything up except K3s. The Gateway Depot uses this so the
 # cluster is only created once the gateway is at the edge.
 K3S_DEFER=no
@@ -37,6 +41,23 @@ SOUTH_IF=auto
 # 192.168.1.200/24. Use dhcp if the machine network hands out addresses.
 # Either way the southbound port never gets a default route.
 SOUTH_ADDR=
+
+# yes: with SOUTH_ADDR=dhcp, also use the DNS servers and search domains
+# the southbound DHCP hands out. no: DNS comes from the northbound port only.
+SOUTH_DNS=no
+
+# The port K3s registers its node IP from: north or south. Keep north
+# unless the cluster talks over the machine network.
+NODE_IP_PORT=north
+
+# Extra ports to let in on the northbound port, separated by spaces, as
+# proto:port, proto:first-last or either with :source/prefix after it.
+# For example: udp:123 tcp:8000-8010:192.0.2.0/24
+FIREWALL_RULES=
+
+# Time servers (NTP), separated by spaces. Empty keeps Ubuntu's default,
+# ntp.ubuntu.com plus any server the northbound DHCP hands out.
+NTP_SERVERS=
 
 # The hostname is HOSTNAME_PREFIX-<serial number>. Set GW_HOSTNAME to
 # override the whole name.

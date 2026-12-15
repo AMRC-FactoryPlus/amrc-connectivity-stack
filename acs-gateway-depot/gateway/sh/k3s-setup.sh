@@ -35,6 +35,31 @@ mirrors:
 REGISTRIES
 fi
 
+# The K3s settings, written only when K3s is installed, so running this
+# again never changes a node that is already in a cluster.
+write_k3s_config () {
+    mkdir -p /etc/rancher/k3s
+
+    render_kubelet > /etc/rancher/k3s/kubelet.yaml
+    # logind only takes this on a restart, and the kubelet checks it as
+    # it starts.
+    mkdir -p /etc/systemd/logind.conf.d
+    render_logind > /etc/systemd/logind.conf.d/unattended-upgrades-logind-maxdelay.conf
+    systemctl restart systemd-logind
+    render_k3s_config "$K3S_MODE" "$K3S_POD_GC_THRESHOLD" > /etc/rancher/k3s/config.yaml
+
+    # A gateway registers its northbound address and never its
+    # southbound one. The address can change, so it is looked up each
+    # time K3s starts.
+    if [ -n "${ENN:-}" ]; then
+        local unit=k3s
+        [ "$K3S_MODE" = join ] && unit=k3s-agent
+        mkdir -p "/etc/systemd/system/$unit.service.d"
+        render_node_ip_unit "$GW_ROOT" > "/etc/systemd/system/$unit.service.d/50-fplus-gw-node-ip.conf"
+        "$GW_ROOT/sh/node-ip.sh"
+    fi
+}
+
 installed="$(/usr/local/bin/k3s --version 2>/dev/null | awk 'NR==1 {print $3}' || true)"
 
 if [ -n "$installed" ] && [ "$installed" != "$K3S_VERSION" ]; then
@@ -61,16 +86,9 @@ else
     install -m 755 "$k3s_tmp" /usr/local/bin/k3s
     rm -f "$k3s_tmp"
 
+    write_k3s_config
     if [ "$K3S_MODE" = create ]; then
         log "Creating a K3s cluster"
-        cat > /etc/rancher/k3s/config.yaml <<'CONFIG'
-# Written by fplus-gw-configure.
-cluster-init: true
-disable:
-  - traefik
-flannel-backend: wireguard-native
-write-kubeconfig-mode: "0644"
-CONFIG
         INSTALL_K3S_SKIP_DOWNLOAD=true sh "$GW_ROOT/sh/k3s.sh" server
     else
         log "Joining the K3s cluster at $K3S_URL"

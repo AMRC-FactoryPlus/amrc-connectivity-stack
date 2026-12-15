@@ -86,7 +86,7 @@
           </p>
         </template>
       </FormField>
-      <template v-else>
+      <template v-else-if="!replacing">
         <OptionList legend="Which edge cluster is this gateway joining?"
             info="The cluster’s control plane gateway must be in service and in contact."
             :options="server_options" :model-value="F.server" :error="message('server')"
@@ -110,6 +110,17 @@
           </FormField>
         </template>
       </template>
+
+      <details v-if="replacing || F.mode === 'create'" :open="!!F.podGc || v$.podGc.$error">
+        <summary class="cursor-pointer py-1 text-sm font-medium">K3s settings</summary>
+        <div class="mt-2 flex flex-col gap-5">
+          <FormField label="Finished pods to keep" optional :invalid="v$.podGc.$error"
+              info="K3s deletes the oldest finished pods above this number.">
+            <Input :model-value="F.podGc" inputmode="numeric" :placeholder="String(POD_GC_DEFAULT)" input-class="text-base lg:text-sm" :v="v$.podGc"
+                @update:model-value="v => F.podGc = v"/>
+          </FormField>
+        </div>
+      </details>
 
       <Alert v-if="failure" variant="destructive">
         <AlertDescription class="break-words">{{ failure }}</AlertDescription>
@@ -137,7 +148,7 @@ import { useGatewayDepotStore } from '@store/useGatewayDepotStore.js'
 import { copy_text } from '@/lib/gateway-depot/copy.js'
 import { ago, clean, cluster_name, configured_ports, host_of, label_for, plural } from '@/lib/gateway-depot/model.js'
 import {
-  MANUAL, SEALING_KEY_COMMAND, TOKEN_COMMAND, cluster_name_taken, count_sealing_keys, join_choices, join_options,
+  MANUAL, POD_GC_DEFAULT, SEALING_KEY_COMMAND, TOKEN_COMMAND, cluster_name_taken, count_sealing_keys, join_choices, join_options,
   needs_manual, new_onboard_form, onboard_body, onboard_kind, validate_onboard,
 } from '@/lib/gateway-depot/onboard.js'
 import FormField from './FormField.vue'
@@ -227,8 +238,8 @@ const rule = field => ({
   valid: helpers.withMessage(() => problems.value[field] ?? '', () => !problems.value[field]),
 })
 const v$ = useVuelidate({
-  cluster: rule('cluster'), server: rule('server'), url: rule('url'), token: rule('token'),
-}, { cluster: toRef(F, 'cluster'), server: toRef(F, 'server'), url: toRef(F, 'url'), token })
+  cluster: rule('cluster'), podGc: rule('podGc'), server: rule('server'), url: rule('url'), token: rule('token'),
+}, { cluster: toRef(F, 'cluster'), podGc: toRef(F, 'podGc'), server: toRef(F, 'server'), url: toRef(F, 'url'), token })
 const message = field => (v$.value[field].$error ? problems.value[field] ?? null : null)
 
 async function submit () {

@@ -282,6 +282,18 @@ export function configured_ports (gw) {
   return { nics, role }
 }
 
+/**
+ * A warning when the gateway does not have exactly one default route,
+ * or '' when all is well or it has not said. Two routes mean traffic
+ * for the site network can leave by the southbound port.
+ */
+export function route_warning (gw) {
+  const n = gw?.report ? gw.report.default_routes : undefined
+  if (typeof n !== 'number' || n === 1) return ''
+  return n === 0 ? 'No default route. The gateway should have one, through the northbound port.'
+    : n + ' default routes. The gateway should have one, through the northbound port.'
+}
+
 /** A port chosen at approval, as "name<sep>mac", from its MAC address. */
 export function settings_port (gw, mac, sep = ' · ', prefix = '') {
   mac = clean(mac).toLowerCase()
@@ -298,6 +310,12 @@ export function settings_rows (gw) {
     ['Southbound port', settings_port(gw, s.south_mac) || 'None'],
   ]
   if (clean(s.south_mac)) rows.push(['Southbound address', clean(s.south_addr)])
+  if (clean(s.south_mac) && clean(s.south_addr) === 'dhcp') rows.push(['DNS from', s.south_dns ? 'Northbound and southbound DHCP' : 'Northbound DHCP'])
+  if (s.node_ip_port === 'north' || s.node_ip_port === 'south') rows.push(['K3s node address', s.node_ip_port === 'south' ? 'Southbound port' : 'Northbound port'])
+  if (Array.isArray(s.firewall_rules) && s.firewall_rules.length) {
+    rows.push(['Northbound firewall', s.firewall_rules.map(r => clean(r.proto) + ' ' + clean(r.port) + (clean(r.source) ? ' from ' + clean(r.source) : '')).join(', ')])
+  }
+  if (Array.isArray(s.ntp_servers)) rows.push(['Time servers', s.ntp_servers.map(clean).filter(Boolean).join(' ') || 'Ubuntu default'])
   rows.push(['Disk', clean(s.disk)], ['Admin user', clean(s.admin_user)])
   if (clean(s.label)) rows.push(['Note', clean(s.label)])
   return rows

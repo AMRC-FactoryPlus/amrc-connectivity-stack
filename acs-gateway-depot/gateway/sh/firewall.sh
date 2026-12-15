@@ -9,7 +9,8 @@
 # tables, so the two do not touch each other. A packet has to pass both.
 #
 #   Northbound port, inbound: SSH and the Kubernetes API only (plus the
-#     ports cluster nodes use to reach each other, for a multi-node cluster).
+#     ports cluster nodes use to reach each other, for a multi-node cluster,
+#     and the extra rules in FIREWALL_RULES).
 #   Southbound port, inbound: open, so drivers can receive from machines.
 #   Between the two ports: nothing is forwarded, in either direction. Pods
 #     still reach machines, because that traffic comes from the pod network
@@ -29,6 +30,11 @@ if [ "$K3S_MODE" = join ] || [ "$MULTI_NODE" = yes ]; then
     node_ports='tcp dport 10250 accept
         udp dport { 51820, 51821 } accept'
 fi
+
+# Extra ports a site opens on the northbound port, for example for a
+# service in the cluster that uses the host network.
+extra_rules="$(render_fw_rules "$FIREWALL_RULES")"
+[ -z "$FIREWALL_RULES" ] || log "Also letting in on the northbound port: $FIREWALL_RULES"
 
 forward_rules=
 if [ -n "$ENS" ]; then
@@ -60,6 +66,7 @@ table inet fplus_gw {
         udp dport 68 accept
         tcp dport { 22, 6443 } accept
         $node_ports
+$extra_rules
         drop
     }
 

@@ -791,6 +791,11 @@ gatewayDepot:
     keyboard: gb
     # -- The timezone of the gateways
     timezone: Europe/London
+    # -- The time servers (NTP) the gateways use, as a list of host
+    # names or addresses. A gateway can be given its own when it is
+    # approved. Empty keeps Ubuntu's default, ntp.ubuntu.com plus any
+    # server the northbound DHCP hands out.
+    ntpServers: []
     # -- Set true if the depot stick was built with a CA certificate
     # (stick/build-stick.sh -C) because ACS uses a private CA.
     privateCA: false

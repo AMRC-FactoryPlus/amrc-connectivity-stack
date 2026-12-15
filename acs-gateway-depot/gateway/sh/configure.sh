@@ -20,6 +20,7 @@ log "Factory+ gateway configuration started $(date -Is) (ROLE=$ROLE, K3S_MODE=$K
 if [ "$ROLE" = gateway ]; then
     . "$GW_ROOT/sh/password.sh"
     . "$GW_ROOT/sh/network.sh"
+    . "$GW_ROOT/sh/ntp.sh"
     . "$GW_ROOT/sh/firewall.sh"
 fi
 

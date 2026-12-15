@@ -20,7 +20,7 @@ export const TAKE_HOST = 'host'
  * the live ports for those fields.
  */
 export function new_approve_form (admin_user = '') {
-  return { north: null, south: null, disk: null, addr: '', admin: clean(admin_user), note: '', keys: '', replaces: '', takeCluster: '', takeHost: '', keepName: true, touched: {} }
+  return { north: null, south: null, disk: null, addr: '', southDns: false, ntp: '', nodeIp: 'north', fw: '', admin: clean(admin_user), note: '', keys: '', replaces: '', takeCluster: '', takeHost: '', keepName: true, touched: {} }
 }
 
 /** The northbound guess: the port with an address, or the only port. */
@@ -124,6 +124,9 @@ export function old_choices (form, old) {
   const touched = form.touched || {}
   const out = {}
   if (!touched.addr && clean(os.south_addr)) out.addr = clean(os.south_addr)
+  if (!touched.southDns && typeof os.south_dns === 'boolean') out.southDns = os.south_dns
+  if (!touched.nodeIp && (os.node_ip_port === 'north' || os.node_ip_port === 'south')) out.nodeIp = os.node_ip_port
+  if (!touched.fw && Array.isArray(os.firewall_rules) && os.firewall_rules.length) out.fw = os.firewall_rules.map(rule_text).join('\n')
   if (!touched.admin && clean(os.admin_user)) out.admin = clean(os.admin_user)
   if (!touched.note && clean(os.label)) out.note = clean(os.label)
   return out
@@ -131,7 +134,50 @@ export function old_choices (form, old) {
 
 /* ---------- validation ---------- */
 
-const is_dhcp = addr => /^dhcp$/i.test(clean(addr))
+export const is_dhcp = addr => /^dhcp$/i.test(clean(addr))
+
+/* The service takes at most this many time servers. */
+export const MAX_NTP = 8
+
+/** The time servers typed, separated by spaces, commas or new lines. */
+export const ntp_list = text => String(text ?? '').split(/[\s,]+/).map(s => s.trim()).filter(Boolean)
+
+/** True when every time server is a host name or an IP address. */
+export function valid_ntp (text) {
+  const list = ntp_list(text)
+  return list.length <= MAX_NTP && list.every(s => s.length <= 253 && /^[A-Za-z0-9.:-]+$/.test(s))
+}
+
+/* The service takes at most this many firewall rules. */
+export const MAX_RULES = 32
+
+const valid_cidr = s => {
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})\/(\d{1,2})$/.exec(s)
+  return !!m && m.slice(1, 5).every(o => Number(o) <= 255) && Number(m[5]) <= 32
+}
+
+/**
+ * The extra northbound firewall rules typed, one per line, as
+ * "udp 123", "tcp 8000-8010" or either followed by "from 192.0.2.0/24".
+ *
+ * @returns { rules: [{ proto, port, source }], bad: [line] }
+ */
+export function parse_fw_rules (text) {
+  const rules = [], bad = []
+  for (const line of String(text ?? '').split('\n').map(l => l.trim()).filter(Boolean)) {
+    const m = /^(tcp|udp)\s+(\d{1,5})(?:-(\d{1,5}))?(?:\s+from\s+(\S+))?$/i.exec(line)
+    const lo = m ? Number(m[2]) : 0, hi = m ? Number(m[3] ?? m[2]) : 0
+    if (!m || lo < 1 || hi > 65535 || lo > hi || (m[4] && !valid_cidr(m[4]))) bad.push(line)
+    else rules.push({ proto: m[1].toLowerCase(), port: m[3] ? lo + '-' + hi : String(lo), source: m[4] || '' })
+  }
+  return { rules, bad }
+}
+
+/** A firewall rule as a person types it. */
+export const rule_text = r => r.proto + ' ' + r.port + (r.source ? ' from ' + r.source : '')
+
+/** True when the southbound port can give DNS: it takes its address from DHCP. */
+export const south_dns_possible = form => !!form.south && is_dhcp(form.addr)
 
 /** True for an IPv4 address with a prefix length, or the word dhcp. */
 export function valid_south_addr (addr) {
@@ -153,7 +199,7 @@ export function valid_ssh_keys (keys) {
 
 /**
  * Check the form. Returns the problems by field, in the order the form
- * shows the fields: { north, south, addr, disk, admin, keys }, each a
+ * shows the fields: { north, south, addr, ntp, fw, disk, admin, keys }, each a
  * message. An empty object means the form can be sent.
  */
 export function validate_approve (form) {
@@ -161,6 +207,10 @@ export function validate_approve (form) {
   if (!form.north) e.north = 'Choose which port is northbound.'
   if (form.south === null || form.south === undefined) e.south = 'Choose the southbound port, or choose No southbound port.'
   if (form.south && !valid_south_addr(form.addr)) e.addr = 'Enter an address with a prefix length, such as 192.168.1.200/24, or the word dhcp.'
+  if (!valid_ntp(form.ntp)) e.ntp = 'Enter up to ' + MAX_NTP + ' host names or IP addresses, separated by spaces.'
+  const fw = parse_fw_rules(form.fw)
+  if (fw.bad.length) e.fw = 'Write each rule as tcp or udp, a port or a range, and optionally from an address with a prefix length, such as udp 123 from 192.0.2.0/24. Check: ' + fw.bad[0]
+  else if (fw.rules.length > MAX_RULES) e.fw = 'Enter at most ' + MAX_RULES + ' rules.'
   if (!form.disk) e.disk = 'Choose the disk to install on.'
   if (!valid_admin_user(form.admin)) e.admin = 'Start with a lowercase letter, then use lowercase letters, digits, - or _. At most 31 characters.'
   if (!valid_ssh_keys(form.keys)) e.keys = 'One of these lines is not an SSH public key. A public key starts with ssh-, ecdsa- or sk-.'
@@ -177,6 +227,10 @@ export function approve_body (form, old = null) {
     north_mac: form.north,
     south_mac: form.south || '',
     south_addr: form.south ? south_addr_value(form.addr) : '',
+    south_dns: south_dns_possible(form) && !!form.southDns,
+    ntp_servers: ntp_list(form.ntp).join(' '),
+    node_ip_port: form.south && form.nodeIp === 'south' ? 'south' : 'north',
+    firewall_rules: parse_fw_rules(form.fw).rules,
     disk: form.disk,
     admin_user: clean(form.admin),
     label: clean(form.note),
@@ -233,7 +287,9 @@ export function erase_lines (form, gw, old = null) {
     { text: 'Gateway: ' + (serial_of(gw) ? 'serial ' + serial_of(gw) : hardware_of(gw) || 'no serial number') },
     { text: 'Disk to erase: ' + disk_line(d), strong: true },
     { text: 'Northbound: ' + pn(form.north) },
-    { text: 'Southbound: ' + (form.south ? pn(form.south) + ', address ' + south_addr_value(form.addr) : 'none') },
+    { text: 'Southbound: ' + (form.south ? pn(form.south) + ', address ' + south_addr_value(form.addr) + (south_dns_possible(form) && form.southDns ? ', with its DNS' : '') : 'none') },
+    { text: 'K3s node address: ' + (form.south && form.nodeIp === 'south' ? 'southbound port' : 'northbound port') },
+    parse_fw_rules(form.fw).rules.length ? { text: 'Also let in on the northbound port: ' + parse_fw_rules(form.fw).rules.map(rule_text).join(', ') } : null,
     old ? { text: 'Replaces: ' + label_for(old) + (form.keepName ? ', keeping its hostname' : ', with a new hostname') } : null,
     !old && form.replaces === TAKE_HOST && clean(form.takeHost)
       ? { text: 'Takes the place of: ' + clean(form.takeHost) + (form.keepName ? ', keeping its hostname' : ', with a new hostname') } : null,

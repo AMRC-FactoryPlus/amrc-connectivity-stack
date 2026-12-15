@@ -49,6 +49,25 @@ The agent only ever calls out, and nothing connects in to the gateway.
 
 `acs-gateway-depot/gateway/versions.env` sets the K3s and Ubuntu versions: K3s `v1.34.13+k3s1` and Ubuntu Server `24.04.5`.
 
+### Network, time and K3s settings
+
+The southbound port never carries a default route, whether it has a fixed address or takes one from DHCP. A DHCP southbound port also gives no DNS and no time servers by default, so the gateway resolves names and keeps time through the northbound port alone. When the machine network has names of its own, tick **Also use DNS from the southbound DHCP** at approval. The gateway then uses the DNS servers and search domains from both ports, and still takes no route from the southbound DHCP (`gateway/sh/render.sh`, `render_netplan`).
+
+The agent reports how many IPv4 default routes the gateway has, and the Admin shows a warning on the gateway's page when the count is not 1. Two default routes mean traffic for the site network can leave by the southbound port.
+
+The gateways keep time with systemd-timesyncd. `gateway.ntpServers` sets the time servers for every gateway, and the person approving a gateway can give that gateway its own. With neither, the gateway keeps Ubuntu's default, which is `ntp.ubuntu.com` plus any server the northbound DHCP hands out. The setting goes in `/etc/systemd/timesyncd.conf.d/fplus-gw.conf`.
+
+The gateway writes its K3s settings once, when it installs K3s at onboarding, so running the setup scripts again never changes a node that is already in a cluster.
+
+* Every gateway's kubelet waits for pods to stop when the gateway shuts down: 5 minutes for all pods, of which the last 2 minutes are kept for critical pods (`/etc/rancher/k3s/kubelet.yaml`). The kubelet can only hold up a shutdown for as long as logind allows, and Ubuntu's unattended-upgrades package limits that to 30 seconds, so the gateway raises the limit to 5 minutes. A reboot during a package update therefore waits up to 5 minutes for the update to finish, where it used to give up after 30 seconds.
+* Every gateway registers its northbound address as its K3s node IP, unless the person approving it chose **Southbound port** under **K3s node address**. The address can come from DHCP and change, so a systemd drop-in on the K3s service runs `sh/node-ip.sh` each time K3s starts, which looks up the chosen port's address and writes it to `/etc/rancher/k3s/config.yaml.d/50-fplus-gw-node-ip.yaml`. A K3s server whose address changes still needs care, because etcd records the address, so give the northbound port a DHCP reservation.
+* A new cluster encrypts Kubernetes Secrets at rest (`secrets-encryption: true`).
+* A new cluster can take optional K3s settings at onboarding, under **K3s settings**. **Finished pods to keep** sets `terminated-pod-gc-threshold` for the controller manager. Empty keeps the K3s default of 12500.
+
+### Northbound firewall rules
+
+The firewall lets only SSH and the Kubernetes API in on the northbound port, plus the ports cluster nodes use between themselves in a multi-node cluster (`gateway/sh/firewall.sh`). Some sites need more, for example a time server in the cluster on the host network that other machines poll on UDP 123. The person approving a gateway can list extra rules under **Northbound firewall**, one per line, as `udp 123`, `tcp 8000-8010`, or either followed by `from 192.0.2.0/24` to accept only that source. The gateway adds each rule to the `fplus_gw` input chain, before the final drop. The southbound port lets everything in already, so it needs no rules.
+
 ### Package updates
 
 Each gateway installs Ubuntu updates by itself every night. The gateway downloads updates at 03:30, installs them at 04:00 and reboots if an update needs a reboot. Gateways take both security fixes and bug fixes, which Ubuntu publishes as the `-security` and `-updates` suites.
@@ -78,7 +97,7 @@ The routes for people need the **Provision gateways** permission with a wildcard
 | Method | Path | Does |
 | --- | --- | --- |
 | `GET` | `gateway` | Lists the gateways, newest first |
-| `GET` | `settings` | Returns `{ defaults: { admin_user }, k3s_version }` |
+| `GET` | `settings` | Returns `{ defaults: { admin_user, ntp_servers }, k3s_version }` |
 | `GET` | `stick` | Says whether the depot stick is built: `{ state }`, where `state` is `ready`, `building` or `none`. A ready stick also has `{ url, name, arch, size, ubuntu, built_at, building, current }`. `current` is false when the stick was built from another service address, scout, build script, CA certificate or Ubuntu version than the service has now |
 | `GET` | `cluster` | Lists edge clusters: `{ uuid, name, reported, hosts, gateway }`, where `gateway` is the id of the cluster's first gateway if the depot built it |
 | `GET` | `cluster/:uuid/host` | Lists a cluster's hosts: `{ uuid, name, hosts }`. Each host is `{ hostname, reported, ready, control_plane, deployments, gateway, taken_by }`. A host is one the cluster reports or one a deployment is pinned to. `gateway` is the depot gateway that is this host, and `taken_by` is the gateway approved to take its place |
@@ -94,6 +113,10 @@ The routes for people need the **Provision gateways** permission with a wildcard
   "north_mac": "02:00:00:00:00:01",
   "south_mac": "02:00:00:00:00:02",
   "south_addr": "192.168.1.200/24",
+  "south_dns": false,
+  "ntp_servers": "ntp1.example.org 192.0.2.10",
+  "node_ip_port": "north",
+  "firewall_rules": [ { "proto": "udp", "port": "123", "source": "192.0.2.0/24" } ],
   "disk": "/dev/nvme0n1",
   "admin_user": "fplusadmin",
   "label": "line-1",
@@ -104,17 +127,17 @@ The routes for people need the **Provision gateways** permission with a wildcard
 }
 ```
 
-`south_mac` may be empty for a gateway with one network. `south_addr` is an address with a prefix length, or `dhcp`. `replaces`, `takes_over` and `keep_hostname` are optional, and a gateway has `replaces` or `takes_over`, not both.
+`south_mac` may be empty for a gateway with one network. `south_addr` is an address with a prefix length, or `dhcp`. `south_dns` takes the DNS servers and search domains from the southbound DHCP as well, and the service ignores it unless `south_addr` is `dhcp`. `ntp_servers` is up to 8 host names or addresses, separated by spaces, commas or new lines, and empty means the depot's `gateway.ntpServers`. `node_ip_port` is `north` (the default) or `south`, and `south` needs a southbound port. `firewall_rules` is a list of up to 32 rules, each with `proto` (`tcp` or `udp`), `port` (a port from 1 to 65535, or a range such as `8000-8010`) and an optional `source` (an IPv4 address with a prefix length). `south_dns`, `ntp_servers`, `node_ip_port`, `firewall_rules`, `replaces`, `takes_over` and `keep_hostname` are optional, and a gateway has `replaces` or `takes_over`, not both.
 
 `onboard` takes one of these bodies.
 
 ```json
-{ "mode": "create", "cluster_name": "Line 1" }
+{ "mode": "create", "cluster_name": "Line 1", "terminated_pod_gc_threshold": 500 }
 { "mode": "join", "server": "id of the first gateway of the cluster" }
 { "mode": "join", "k3s_url": "https://host:6443", "k3s_token": "..." }
 ```
 
-A replacement gateway, or one that takes the place of a cluster's control plane, takes `{ "mode": "create" }` with no cluster name, because it takes over an existing cluster. It may add `"sealing_key"`, the text of the cluster's sealing keys as `kubectl ... -o json` prints them. A gateway that takes the place of a worker must join a gateway of that cluster.
+A replacement gateway, or one that takes the place of a cluster's control plane, takes `{ "mode": "create" }` with no cluster name, because it takes over an existing cluster. It may add `"sealing_key"`, the text of the cluster's sealing keys as `kubectl ... -o json` prints them. A gateway that takes the place of a worker must join a gateway of that cluster. `terminated_pod_gc_threshold` is optional, a whole number from 1 to 9999999, and only applies to a gateway that creates a cluster.
 
 A gateway record looks like this, with fields appearing as the gateway progresses. All the values are examples.
 
@@ -145,10 +168,11 @@ A gateway record looks like this, with fields appearing as the gateway progresse
     "nics": [ { "name": "enp1s0", "mac": "02:00:00:00:00:01", "link": true, "speed": "1000", "driver": "igc", "ipv4": "192.0.2.10/24" } ],
     "disks": [ { "path": "/dev/nvme0n1", "size": 256060514304, "model": "Example NVMe", "serial": "S0000", "transport": "nvme" } ]
   },
-  "settings": { "north_mac": "...", "south_mac": "...", "south_addr": "...", "disk": "...", "admin_user": "fplusadmin", "label": "line-1", "hostname": "only for a replacement that keeps a hostname" },
-  "report": { "hostname": "fpcgw-abc12345", "north": "enp1s0", "south": "enp2s0", "k3s": "v1.34.13+k3s1", "nics": [] },
+  "settings": { "north_mac": "...", "south_mac": "...", "south_addr": "...", "south_dns": false, "ntp_servers": ["ntp1.example.org"], "node_ip_port": "north", "firewall_rules": [], "disk": "...", "admin_user": "fplusadmin", "label": "line-1", "hostname": "only for a replacement that keeps a hostname" },
+  "report": { "hostname": "fpcgw-abc12345", "north": "enp1s0", "south": "enp2s0", "default_routes": 1, "k3s": "v1.34.13+k3s1", "nics": [] },
   "onboard": {
     "mode": "create", "by": "alice@ACS.EXAMPLE.COM", "started": 1795084865618,
+    "k3s": { "terminated_pod_gc_threshold": 500 },
     "step": "The gateway is creating its cluster and joining Factory+",
     "error": "only when state is failed",
     "server": "id, when it joined another gateway's cluster",
@@ -224,6 +248,7 @@ Set these under `gatewayDepot` in the ACS Helm values.
 | `gateway.locale` | `en_GB.UTF-8` | The gateway's locale |
 | `gateway.keyboard` | `gb` | The gateway's keyboard layout |
 | `gateway.timezone` | `Europe/London` | The gateway's timezone |
+| `gateway.ntpServers` | `[]` | The time servers for the gateways, as a list of host names or addresses. A gateway can be given its own at approval. Empty means Ubuntu's default |
 | `gateway.privateCA` | `false` | Set `true` if you built the depot stick by hand with a CA certificate (`stick/build-stick.sh -C`) because ACS uses a private CA |
 | `gateway.privateCASecret` | empty | A Secret in the release namespace whose `ca.crt` is the CA certificate, if ACS uses a private CA. The depot stick the chart builds then carries it, and `privateCA` is taken as `true` |
 | `stick.enabled` | `true` | Build the depot stick in the cluster, for download from the Admin |

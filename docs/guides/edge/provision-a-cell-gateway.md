@@ -23,7 +23,7 @@ The northbound network needs:
 
 The gateway only makes outbound connections, so nothing needs to reach it from outside.
 
-The gateway's locale, keyboard and timezone come from the `gatewayDepot.gateway` Helm values, which default to United Kingdom settings. Change them in your ACS values before you provision gateways at a site elsewhere.
+The gateway's locale, keyboard and timezone come from the `gatewayDepot.gateway` Helm values, which default to United Kingdom settings. Change them in your ACS values before you provision gateways at a site elsewhere. If your site runs its own time servers, list them in `gatewayDepot.gateway.ntpServers`, because otherwise the gateways use Ubuntu's default, `ntp.ubuntu.com`.
 
 ## Step 1: Make the depot stick
 
@@ -58,11 +58,19 @@ Approving a gateway tells it how to install itself and erases the disk you choos
 5. In **Northbound port**, choose the port connected to the site network.
 6. In **Southbound port**, choose the port for the machine network, or **No southbound port** if the gateway reads only devices on the site network.
 7. In **Southbound address**, type the gateway's address on the machine network with its prefix length, such as `192.168.1.200/24`, or type `dhcp`.
+
+   With `dhcp`, the gateway takes only an address from the machine network, so it looks up names through the northbound port alone. If the machine network's DHCP server also hands out DNS servers for names of its own, tick **Also use DNS from the southbound DHCP**. The gateway never takes a route from the southbound port.
+
+   Under **K3s node address**, keep **Northbound port** unless the cluster's nodes reach each other over the machine network.
+
+   Under **Northbound firewall**, list any extra ports other machines must reach on the gateway's site-network address, one per line, such as `udp 123 from 192.0.2.0/24`. Most gateways need none.
+
 8. In **Disk to install on**, choose the disk. The install erases everything on it.
 9. In **Admin username**, keep `fplusadmin` or type another name for the login to the gateway's console and SSH.
-10. Optionally, type a **Note** to tell this gateway apart from others, such as its location, and paste **SSH public keys** for the admin user, one per line.
-11. Select **Erase disk and install**, then confirm with **Erase disk and install** in **Erase this disk and install?**.
-12. The Admin shows **Admin login for this gateway** with a username and password. The dialog says **This password will not be shown again once you hide it**, so copy the password to your password manager now, then select **I have recorded it**.
+10. Optionally, type **Time servers** for this gateway alone, separated by spaces. Leave it empty to use the depot's time servers, which the field shows in grey.
+11. Optionally, type a **Note** to tell this gateway apart from others, such as its location, and paste **SSH public keys** for the admin user, one per line.
+12. Select **Erase disk and install**, then confirm with **Erase disk and install** in **Erase this disk and install?**.
+13. The Admin shows **Admin login for this gateway** with a username and password. The dialog says **This password will not be shown again once you hide it**, so copy the password to your password manager now, then select **I have recorded it**.
 
 Check: the gateway moves to **Working...** in the state **Installing**, and its page says that it powers off when the install finishes. You can follow the install in **Log from the installer**.
 
@@ -84,7 +92,8 @@ Onboard the gateway only once it is in its final place, because its edge cluster
 1. Select the gateway on the **Gateway Depot** page.
 2. Under **How to onboard**, choose **Create a new edge cluster**.
 3. In **Cluster name**, keep the gateway's hostname, which is made from its serial number, or type a name such as `Cell 01`. If the Admin says **Factory+ already has a cluster with this name**, choose another name, unless you mean to use that cluster.
-4. Select **Start onboarding**.
+4. Optionally, open **K3s settings** and set **Finished pods to keep**, which is how many finished pods K3s keeps before it deletes the oldest. Leave it empty for the K3s default of 12500.
+5. Select **Start onboarding**.
 
 Check: the gateway moves to **Working...** in the state **Onboarding**, then to **In service**. Its page says **Listed as a host of its cluster** and shows the K3s version.
 
@@ -177,6 +186,7 @@ sudo k3s kubectl -n kube-system delete secret <hostname>.node-password.k3s
 | **This gateway is not in contact, so it cannot be onboarded yet.** | Check that the gateway is powered on and its northbound cable is plugged in |
 | **Onboarding failed.** | Read **Log from the gateway**, correct the details and select **Try again** |
 | An in-service gateway is not in contact | If the hardware has failed, [replace it](#replace-a-gateway-that-has-died) |
+| The gateway's page warns about its default routes | The gateway should have one default route, through the northbound port. Log in to the gateway, run `ip route show default` and find which port has the extra route or why there is none. Check that the cables are in the right ports |
 
 ### If the install fails
 

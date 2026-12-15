@@ -21,6 +21,9 @@ export interface DeviceMetric {
     derived?: unknown,
     value?: unknown,
     connection?: string | null,
+    /* A read metric's preferred source, as one string, if it has one:
+     * its connection, address and path. */
+    preferred?: string,
 }
 
 /* One of the device's connections, by UUID. */
@@ -44,7 +47,8 @@ export interface DeviceCheck {
 
 /* The Edge Agent's own metrics, and the connection alert metrics,
  * which are not in the origin map and can't be inputs (section 5.2). */
-const RESERVED = ["Device Control/", "Alerts/Connection/"];
+const RESERVED = ["Device Control/", "Alerts/Connection/", "Alerts/Preferred_Source/",
+    "Preferred_Source/"];
 
 function kind_of (m: DeviceMetric): "derived" | "static" | "read" {
     if (m.derived !== undefined && m.derived !== null) return "derived";
@@ -52,12 +56,14 @@ function kind_of (m: DeviceMetric): "derived" | "static" | "read" {
     return "read";
 }
 
-function source_of (spec: DeviceSpec, conn: string | null | undefined): Source | null {
+function source_of (spec: DeviceSpec, conn: string | null | undefined, preferred?: string): Source | null {
     const uuid = conn ?? spec.first_connection;
     if (!uuid) return null;
     const c = spec.connections?.[uuid];
     if (!c) return null;
-    return { connection: uuid, polled: !!c.polled, poll_interval: c.poll_interval, name: c.name };
+    const src: Source = { connection: uuid, polled: !!c.polled, poll_interval: c.poll_interval, name: c.name };
+    if (preferred) src.preferred = preferred;
+    return src;
 }
 
 interface Resolved {
@@ -106,7 +112,7 @@ function resolve (spec: DeviceSpec): Resolved {
                         ctx.value = tm.value;
                     }
                     else {
-                        const src = source_of(spec, tm.connection);
+                        const src = source_of(spec, tm.connection, tm.preferred);
                         if (src) {
                             ctx.source = src;
                             sources[target] = src;

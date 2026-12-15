@@ -165,3 +165,37 @@ describe("engine_options", () => {
         assert.deepEqual(engine.end_batch().map(r => [r.metric, r.value]), [["X", 3]]);
     });
 });
+
+describe("an input with a preferred source", () => {
+    const X = D({ Kind: "Scale", Inputs: { x: { Metric: "Speed" } }, Scale: 2 });
+    const rev = (preferred?: string) => {
+        const spec = device({ X });
+        if (preferred) spec.metrics.Speed = { ...spec.metrics.Speed, preferred };
+        const clock = new SimClock();
+        return new Engine({ ...engine_options(spec), clock, timers: clock }).revision("X");
+    };
+
+    test("changes the rule's revision when it is added or changed", () => {
+        const none = rev();
+        const one = rev(`${OPC}\n\n$.q[0]`);
+        const other = rev(`${OPC}\n\n$.q[1]`);
+        assert.equal(new Set([none, one, other]).size, 3);
+        assert.equal(rev(`${OPC}\n\n$.q[0]`), one);
+    });
+
+    test("leaves the source the engine is told as the ordinary source", () => {
+        const spec = device({ X });
+        spec.metrics.Speed = { ...spec.metrics.Speed, preferred: `${OPC}\n\n$.q[0]` };
+        const src = engine_options(spec).sources.Speed;
+        assert.equal(src.connection, PLC);
+        assert.equal(src.polled, true);
+    });
+
+    test("can't be read from the Edge Agent's own preferred source metrics", () => {
+        const spec = device({
+            Y: D({ Kind: "Scale", Inputs: { x: { Metric: "Preferred_Source/stream/In_Use" } }, Scale: 2 }),
+        });
+        spec.metrics["Preferred_Source/stream/In_Use"] = { type: "Boolean" };
+        assert.match(issues(validate_device(spec).problems).join(), /Edge Agent's own metrics/);
+    });
+});

@@ -489,7 +489,7 @@ export class Depot {
         if (!is_control_plane(old) || !old.onboard?.cluster?.uuid
             || ![State.Onboarded, State.Failed].includes(old.state))
             throw new DepotError(409,
-                "You can only replace a gateway that runs its edge cluster's control plane.");
+                "Only a control plane gateway can be replaced.");
         if (old.replaced_by)
             throw new DepotError(409, "Another gateway already replaced that one.");
         return old;
@@ -688,7 +688,7 @@ export class Depot {
              * datastore in etcd, so only workers join it. */
             if (role == "control-plane")
                 throw new DepotError(409,
-                    "A gateway can only join as a control plane a cluster that the Gateway Depot created, because only those are sure to keep their datastore in etcd.");
+                    "Only a cluster the Gateway Depot created can take a gateway as a control plane.");
             if (!/^https:\/\/\S+$/.test(body.k3s_url ?? "") || !body.k3s_token)
                 throw new DepotError(400,
                     "Choose the gateway to join, or give the cluster's address (https://host:6443) and its join token.");
@@ -717,7 +717,7 @@ export class Depot {
                  * a control plane. Its sealing keys are still in it. */
                 if (keys.length)
                     throw new DepotError(400,
-                        `This gateway rejoins the cluster through ${via.report?.hostname ?? "another control plane"}, which still has the sealing keys. Leave the sealing key file out.`);
+                        `This gateway rejoins its cluster through ${via.report?.hostname ?? "another control plane"}. The cluster still has its sealing keys. Leave the sealing key file out.`);
                 const old = this.get(box.replaces);
                 const k3s_url = this.k3s_url(via);
                 ob.mode = "join";

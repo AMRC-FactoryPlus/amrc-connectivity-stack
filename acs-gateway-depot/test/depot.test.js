@@ -914,7 +914,7 @@ test("a replacement for one of three control planes rejoins the cluster through 
 
     /* The sealing keys are still in the cluster. */
     await assert.rejects(depot.onboard(fresh.id, { mode: "create", sealing_key: sealing_key_json() }, "bob@R"),
-        e => e.status == 400 && /still has the sealing keys/.test(e.message));
+        e => e.status == 400 && /still has its sealing keys/.test(e.message));
 
     await depot.onboard(fresh.id, { mode: "create" }, "bob@R");
     const remove = await job_for(depot, lead, "remove-node");

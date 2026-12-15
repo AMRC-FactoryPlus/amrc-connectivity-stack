@@ -988,7 +988,10 @@ export class Engine {
                     : undefined;
                 if (id != undefined && this.sources[id]) ctx.source = this.sources[id];
                 inputs[name] = ctx;
-                conns[name] = ctx.source?.connection ?? "";
+                /* An input's preferred source changes the revision, so
+                 * adding or changing one shows as a new rule. */
+                conns[name] = (ctx.source?.connection ?? "")
+                    + (ctx.source?.preferred ? `\n${ctx.source.preferred}` : "");
             }
             const rev = rule_revision(spec.rule, conns);
             const res = compile_rule(spec.rule, { type: spec.type, inputs });

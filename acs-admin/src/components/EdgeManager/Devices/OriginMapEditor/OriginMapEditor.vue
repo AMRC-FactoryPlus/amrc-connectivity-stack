@@ -314,7 +314,7 @@ import _ from 'lodash'
 import NewObjectOverlayForm from './NewObjectOverlayForm.vue'
 import { saveDeviceInformation, saveErrorText } from '@/utils/edgeAgentConfigUpdater.js'
 import { metricCounts, moveMetrics, originMapPatch, resolveCsvConnections } from '@/lib/device-connections.js'
-import { connectionRecords } from '@/lib/edge-agent-save.js'
+import { connectionRecords, preferredWarnings } from '@/lib/edge-agent-save.js'
 import {
   deviceSpec, hasRule, isDirectRead, ruleOf, ruleText, rulesUsing, rulesUsingUnder,
 } from '@/lib/derived-rules.js'
@@ -342,7 +342,7 @@ import { useNodeStore } from '@store/useNodeStore.js'
 import { useDriverStore } from '@store/useDriverStore.js'
 import { useDeviceStore } from '@store/useDeviceStore.js'
 import { apply_item, ensure_metric, schema_chain, set_at, value_at } from '@/lib/scout/ensure-metric.js'
-import { bulk_rows, is_split_driver, metric_connection_of, metric_status, proposal_for_item, when_text } from '@/lib/scout/model.js'
+import { bulk_rows, has_source, is_split_driver, metric_connection_of, metric_status, preferred_fields, proposal_for_item, when_text } from '@/lib/scout/model.js'
 import { apply_proposal, ui_version, validate_proposal } from '@/lib/driver-ui/contract.js'
 import { EdgeSim } from '@/lib/edge-sim-uuids.js'
 import { computed, ref } from 'vue'
@@ -599,6 +599,12 @@ export default {
       return typeof v === 'string' ? v : (v?.value ?? 'unknown')
     },
 
+    /* Whether the node's Edge Agent takes preferred sources. */
+    agentPreferredNow () {
+      const v = this.agentPreferred
+      return typeof v === 'string' ? v : (v?.value ?? 'unknown')
+    },
+
     /* The derived metrics whose rules take the selected metric. */
     selectedRuleUsers () {
       return this.selectedMetric ? rulesUsing(this.model, this.selectedMetric.path) : []
@@ -720,6 +726,7 @@ export default {
       immediate: true,
       handler (node) {
         this.agentRules = node ? useEdgeAgentFormat().rules(node) : null
+        this.agentPreferred = node ? useEdgeAgentFormat().preferred(node) : null
       },
     },
 
@@ -1361,7 +1368,7 @@ export default {
     applyMove () {
       const { moved, keys, rules } = moveMetrics(this.model, this.connectionInfoNow, this.moveFrom, this.moveTo)
       const now = this.device.deviceInformation ?? {}
-      const changed = ['connection', 'connections', 'requiredConnections']
+      const changed = ['connection', 'connections', 'requiredConnections', 'preferredPaused']
         .some(k => JSON.stringify(keys[k] ?? null) !== JSON.stringify(now[k] ?? null))
       this.pendingKeys = changed ? keys : null
       this.moveOpen = false
@@ -1408,16 +1415,42 @@ export default {
      * no SparkplugMetric to emit input, so this marks the form dirty and
      * re-renders itself. Nothing is saved until Save.
      */
-    applyScoutItem (item, chain, { replace = false } = {}) {
+    applyScoutItem (item, chain, { replace = false, source = null } = {}) {
       /* A derived metric asks before its rule is replaced. */
       const target = value_at(this.model, [...chain].reverse().map(e => e.key))
+      /* A metric that reads already asks whether the address replaces
+       * its own or becomes its preferred source. */
+      if (has_source(target) && !source) {
+        toast.info('Use this address', {
+          description: `${[...chain].reverse().map(e => e.key).join(' / ')} reads ${target.Address || target.Path}.`,
+          duration: 10000,
+          closeButton: true,
+          pauseOnHover: true,
+          action: { label: 'Replace address', onClick: () => this.applyScoutItem(item, chain, { replace, source: 'replace' }) },
+          cancel: { label: 'Set as preferred source', onClick: () => this.applyScoutItem(item, chain, { replace, source: 'preferred' }) },
+        })
+        return
+      }
+      if (source === 'preferred') {
+        Object.assign(target, preferred_fields(item, this.scoutConnection))
+        if (!target.Preferred_Path) delete target.Preferred_Path
+        this.rememberConnection(this.scoutConnection)
+        this.markDirty('Preferred source from scan')
+        this.rerenderTrigger = +new Date()
+        this.groupRerenderTrigger = +new Date()
+        toast.success(`${[...chain].reverse().map(e => e.key).join(' / ')} prefers ${item.address}`, {
+          description: 'Save to keep it.',
+          pauseOnHover: true,
+        })
+        return
+      }
       if (hasRule(target) && !replace) {
         toast.warning('Replace rule?', {
           description: `${[...chain].reverse().map(e => e.key).join(' / ')} is derived.`,
           duration: 8000,
           closeButton: true,
           pauseOnHover: true,
-          action: { label: 'Replace', onClick: () => this.applyScoutItem(item, chain, { replace: true }) },
+          action: { label: 'Replace', onClick: () => this.applyScoutItem(item, chain, { replace: true, source }) },
         })
         return
       }
@@ -1463,7 +1496,21 @@ export default {
 
     /* Bulk mapping goes through the CSV import path, which creates
      * metrics and pattern objects and stamps their markers. */
-    applyScoutMap (choices, { replace = false } = {}) {
+    applyScoutMap (choices, { replace = false, source = null } = {}) {
+      /* Metrics that read already: their addresses are replaced, or the
+       * scan's addresses become their preferred sources. */
+      const reading = choices.filter(c => has_source(value_at(this.model, c.path)))
+      if (reading.length && !source) {
+        toast.info(`${reading.length} metric${reading.length === 1 ? '' : 's'} already read${reading.length === 1 ? 's' : ''} an address`, {
+          description: reading.slice(0, 5).map(c => c.path.join(' / ')).join(', ') + (reading.length > 5 ? ', ...' : ''),
+          duration: 10000,
+          closeButton: true,
+          pauseOnHover: true,
+          action: { label: 'Replace address', onClick: () => this.applyScoutMap(choices, { replace, source: 'replace' }) },
+          cancel: { label: 'Set as preferred source', onClick: () => this.applyScoutMap(choices, { replace, source: 'preferred' }) },
+        })
+        return
+      }
       /* Derived metrics ask before their rules are replaced. */
       const derived = choices.filter(c => hasRule(value_at(this.model, c.path)))
       if (derived.length && !replace) {
@@ -1472,7 +1519,7 @@ export default {
           duration: 10000,
           closeButton: true,
           pauseOnHover: true,
-          action: { label: 'Replace', onClick: () => this.applyScoutMap(choices, { replace: true }) },
+          action: { label: 'Replace', onClick: () => this.applyScoutMap(choices, { replace: true, source }) },
         })
         return
       }
@@ -1480,6 +1527,7 @@ export default {
         resolve_unit: this.units.ready ? this.units.resolve : undefined,
         connection: this.scoutConnection,
         first: this.firstConnection,
+        preferred: source === 'preferred',
       })
       /* An empty cell removes a key, as in a CSV import. */
       for (const r of rows)
@@ -1967,6 +2015,9 @@ export default {
         this.loading = false
         this.isDirty = false
         toast.success('Origin Map updated successfully', { pauseOnHover: true })
+        const warnings = preferredWarnings(info, this.conn.data, this.agentPreferredNow)
+        if (warnings.length)
+          toast.warning('Preferred sources', { description: `${warnings.join('. ')}.`, duration: 10000, pauseOnHover: true })
       }
       catch (err) {
         this.loading = false
@@ -1991,6 +2042,7 @@ export default {
       scoutPickInput: null,
       /* Whether the node's Edge Agent runs rules, as a computed ref. */
       agentRules: null,
+      agentPreferred: null,
       groupRerenderTrigger: +new Date(),
       rerenderTrigger: +new Date(),
       model: {},

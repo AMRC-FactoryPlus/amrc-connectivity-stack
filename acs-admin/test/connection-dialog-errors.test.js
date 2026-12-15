@@ -20,7 +20,11 @@ const DRIVERS = [
 
 /* The service client's index pulls in GSSAPI, which the browser build
  * stubs out. The dialog only needs UUIDs to save. */
-vi.mock('@amrc-factoryplus/service-client', () => ({ UUIDs: { App: {}, Class: {}, Service: {} } }))
+vi.mock('@amrc-factoryplus/service-client', () => ({
+  UUIDs: { App: {}, Class: {}, Service: {} },
+  PREFERRED_TIMEOUT: { default: 1000, min: 100, max: 60000 },
+  check_preferred_timeout: () => null,
+}))
 vi.mock('@store/serviceClientStore.js', () => ({ useServiceClientStore: () => ({ client: {} }) }))
 vi.mock('@store/useDriverStore.js', () => ({ useDriverStore: () => ({ data: DRIVERS, ready: true }) }))
 vi.mock('@store/useEdgeClusterStore.js', () => ({ useEdgeClusterStore: () => ({ data: [] }) }))

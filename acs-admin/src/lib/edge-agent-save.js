@@ -25,7 +25,7 @@
  */
 
 import {
-  UUIDs, apply_connection, apply_device, check_device, config_form,
+  UUIDs, apply_connection, apply_device, check_device, config_form, preferred_warnings,
   connection_entries, device_connection_list, driver_id, driver_values,
   prune_connections, to_form_2,
 } from '@amrc-factoryplus/service-client'
@@ -56,6 +56,28 @@ export function saveErrorText (err) {
   if (err?.name === 'SaveRefused') return err.message
   if (err?.status) return `${err.message ?? 'The save failed'} (${err.status})`
   return err?.message ?? String(err)
+}
+
+/**
+ * The warnings of section 5.4 of the preferred source design for a
+ * device about to be saved, as text. None refuses the save.
+ *
+ * @param {object} info Device Information as it is about to be saved.
+ * @param {object[]} connections Connection store entries.
+ * @param {string} agent Whether the node's Edge Agent takes preferred
+ *   sources: `yes`, `no` or `unknown`.
+ * @returns {string[]}
+ */
+export function preferredWarnings (info, connections, agent = 'unknown') {
+  const known = (connections ?? []).map(c => ({
+    uuid: c.uuid,
+    name: c.name,
+    pollInt: c.configuration?.pollInt,
+    preferredTimeout: c.configuration?.preferredTimeout,
+    payloadFormat: c.configuration?.source?.payloadFormat,
+  }))
+  return preferred_warnings(info, { connections: known },
+    agent === 'no' ? { capable: false } : {}).map(w => w.message)
 }
 
 /** A new, empty Edge Agent config in form 2. */

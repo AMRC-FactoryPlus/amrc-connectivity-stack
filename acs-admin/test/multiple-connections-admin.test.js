@@ -459,7 +459,7 @@ describe('CSV with a Connection column', () => {
   it('exports Address and Path for every driver, and the connection by name', () => {
     const csv = generateCsv(model, SCHEMA, 'Test', DEVICE_CONNECTIONS)
     const lines = csv.split(/\r?\n/)
-    expect(lines[0]).toBe('Tag_Path,Sparkplug_Type,Allowed_Sparkplug_Types,Connection,Address,Path,Value,Derived,Eng_Unit,Eng_Low,Eng_High,Deadband,Record_To_Historian,Schema_Type')
+    expect(lines[0]).toBe('Tag_Path,Sparkplug_Type,Allowed_Sparkplug_Types,Connection,Address,Path,Preferred_Connection,Preferred_Address,Preferred_Path,Value,Derived,Eng_Unit,Eng_Low,Eng_High,Deadband,Record_To_Historian,Schema_Type')
     expect(lines[1]).toMatch(/^Speed,Double,Double,,40001,/)
     expect(lines[2]).toMatch(/^Door,Boolean,Boolean,opc,ns=3;s=Door,/)
   })
@@ -590,8 +590,8 @@ describe('deleting a connection', () => {
     ]
     const users = connectionUsers(C2, devices)
     expect(users).toEqual([
-      { uuid: D1, name: 'Robot_1', metrics: 2 },
-      { uuid: D2, name: 'Robot_2', metrics: 0 },
+      { uuid: D1, name: 'Robot_1', metrics: 2, preferred: 0 },
+      { uuid: D2, name: 'Robot_2', metrics: 0, preferred: 0 },
     ])
     expect(connectionUsersText(users)).toContain('Robot_1 (2 metrics), Robot_2 (0 metrics)')
     expect(connectionUsers(C3, devices)).toEqual([])

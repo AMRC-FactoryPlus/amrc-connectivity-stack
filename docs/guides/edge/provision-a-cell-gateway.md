@@ -61,6 +61,10 @@ Approving a gateway tells it how to install itself and erases the disk you choos
 
    With `dhcp`, the gateway takes only an address from the machine network, so it looks up names through the northbound port alone. If the machine network's DHCP server also hands out DNS servers for names of its own, tick **Also use DNS from the southbound DHCP**. The gateway never takes a route from the southbound port.
 
+   Under **K3s node address**, keep **Northbound port** unless the cluster's nodes reach each other over the machine network.
+
+   Under **Northbound firewall**, list any extra ports other machines must reach on the gateway's site-network address, one per line, such as `udp 123 from 192.0.2.0/24`. Most gateways need none.
+
 8. In **Disk to install on**, choose the disk. The install erases everything on it.
 9. In **Admin username**, keep `fplusadmin` or type another name for the login to the gateway's console and SSH.
 10. Optionally, type **Time servers** for this gateway alone, separated by spaces. Leave it empty to use the depot's time servers, which the field shows in grey.

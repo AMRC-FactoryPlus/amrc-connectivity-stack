@@ -60,9 +60,13 @@ The gateways keep time with systemd-timesyncd. `gateway.ntpServers` sets the tim
 The gateway writes its K3s settings once, when it installs K3s at onboarding, so running the setup scripts again never changes a node that is already in a cluster.
 
 * Every gateway's kubelet waits for pods to stop when the gateway shuts down: 5 minutes for all pods, of which the last 2 minutes are kept for critical pods (`/etc/rancher/k3s/kubelet.yaml`). The kubelet can only hold up a shutdown for as long as logind allows, and Ubuntu's unattended-upgrades package limits that to 30 seconds, so the gateway raises the limit to 5 minutes. A reboot during a package update therefore waits up to 5 minutes for the update to finish, where it used to give up after 30 seconds.
-* Every gateway registers its northbound address as its K3s node IP, never its southbound one. The northbound address can come from DHCP and change, so a systemd drop-in on the K3s service runs `sh/node-ip.sh` each time K3s starts, which looks up the address and writes it to `/etc/rancher/k3s/config.yaml.d/50-fplus-gw-node-ip.yaml`. A K3s server whose address changes still needs care, because etcd records the address, so give the northbound port a DHCP reservation.
+* Every gateway registers its northbound address as its K3s node IP, unless the person approving it chose **Southbound port** under **K3s node address**. The address can come from DHCP and change, so a systemd drop-in on the K3s service runs `sh/node-ip.sh` each time K3s starts, which looks up the chosen port's address and writes it to `/etc/rancher/k3s/config.yaml.d/50-fplus-gw-node-ip.yaml`. A K3s server whose address changes still needs care, because etcd records the address, so give the northbound port a DHCP reservation.
 * A new cluster encrypts Kubernetes Secrets at rest (`secrets-encryption: true`).
 * A new cluster can take optional K3s settings at onboarding, under **K3s settings**. **Finished pods to keep** sets `terminated-pod-gc-threshold` for the controller manager. Empty keeps the K3s default of 12500.
+
+### Northbound firewall rules
+
+The firewall lets only SSH and the Kubernetes API in on the northbound port, plus the ports cluster nodes use between themselves in a multi-node cluster (`gateway/sh/firewall.sh`). Some sites need more, for example a time server in the cluster on the host network that other machines poll on UDP 123. The person approving a gateway can list extra rules under **Northbound firewall**, one per line, as `udp 123`, `tcp 8000-8010`, or either followed by `from 192.0.2.0/24` to accept only that source. The gateway adds each rule to the `fplus_gw` input chain, before the final drop. The southbound port lets everything in already, so it needs no rules.
 
 ### Package updates
 
@@ -111,6 +115,8 @@ The routes for people need the **Provision gateways** permission with a wildcard
   "south_addr": "192.168.1.200/24",
   "south_dns": false,
   "ntp_servers": "ntp1.example.org 192.0.2.10",
+  "node_ip_port": "north",
+  "firewall_rules": [ { "proto": "udp", "port": "123", "source": "192.0.2.0/24" } ],
   "disk": "/dev/nvme0n1",
   "admin_user": "fplusadmin",
   "label": "line-1",
@@ -121,7 +127,7 @@ The routes for people need the **Provision gateways** permission with a wildcard
 }
 ```
 
-`south_mac` may be empty for a gateway with one network. `south_addr` is an address with a prefix length, or `dhcp`. `south_dns` takes the DNS servers and search domains from the southbound DHCP as well, and the service ignores it unless `south_addr` is `dhcp`. `ntp_servers` is up to 8 host names or addresses, separated by spaces, commas or new lines, and empty means the depot's `gateway.ntpServers`. `south_dns`, `ntp_servers`, `replaces`, `takes_over` and `keep_hostname` are optional, and a gateway has `replaces` or `takes_over`, not both.
+`south_mac` may be empty for a gateway with one network. `south_addr` is an address with a prefix length, or `dhcp`. `south_dns` takes the DNS servers and search domains from the southbound DHCP as well, and the service ignores it unless `south_addr` is `dhcp`. `ntp_servers` is up to 8 host names or addresses, separated by spaces, commas or new lines, and empty means the depot's `gateway.ntpServers`. `node_ip_port` is `north` (the default) or `south`, and `south` needs a southbound port. `firewall_rules` is a list of up to 32 rules, each with `proto` (`tcp` or `udp`), `port` (a port from 1 to 65535, or a range such as `8000-8010`) and an optional `source` (an IPv4 address with a prefix length). `south_dns`, `ntp_servers`, `node_ip_port`, `firewall_rules`, `replaces`, `takes_over` and `keep_hostname` are optional, and a gateway has `replaces` or `takes_over`, not both.
 
 `onboard` takes one of these bodies.
 
@@ -162,7 +168,7 @@ A gateway record looks like this, with fields appearing as the gateway progresse
     "nics": [ { "name": "enp1s0", "mac": "02:00:00:00:00:01", "link": true, "speed": "1000", "driver": "igc", "ipv4": "192.0.2.10/24" } ],
     "disks": [ { "path": "/dev/nvme0n1", "size": 256060514304, "model": "Example NVMe", "serial": "S0000", "transport": "nvme" } ]
   },
-  "settings": { "north_mac": "...", "south_mac": "...", "south_addr": "...", "south_dns": false, "ntp_servers": ["ntp1.example.org"], "disk": "...", "admin_user": "fplusadmin", "label": "line-1", "hostname": "only for a replacement that keeps a hostname" },
+  "settings": { "north_mac": "...", "south_mac": "...", "south_addr": "...", "south_dns": false, "ntp_servers": ["ntp1.example.org"], "node_ip_port": "north", "firewall_rules": [], "disk": "...", "admin_user": "fplusadmin", "label": "line-1", "hostname": "only for a replacement that keeps a hostname" },
   "report": { "hostname": "fpcgw-abc12345", "north": "enp1s0", "south": "enp2s0", "default_routes": 1, "k3s": "v1.34.13+k3s1", "nics": [] },
   "onboard": {
     "mode": "create", "by": "alice@ACS.EXAMPLE.COM", "started": 1795084865618,

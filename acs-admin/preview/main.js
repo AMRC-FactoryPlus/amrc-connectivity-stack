@@ -88,6 +88,9 @@ const router = createRouter({
       component: Preview,
     },
     { path: '/edge-clusters/:clusteruuid', component: Preview },
+    /* One dataset's page, with &page=datasets. The UUID pattern keeps
+     * new, compare and add-ons on the Datasets views. */
+    { path: '/data-explorer/datasets/:uuid([0-9a-f-]{36})/:tab?', component: Preview },
     /* The nav surface's links go nowhere. */
     { path: '/:any(.*)*', component: Preview },
   ],

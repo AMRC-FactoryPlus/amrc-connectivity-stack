@@ -44,6 +44,7 @@
         <PageGate v-else :section="page.key">
           <Visualiser v-if="page.key === 'visualiser'"/>
           <Activity v-else-if="page.key === 'activity'"/>
+          <DatasetPage v-else-if="page.key === 'datasets' && $route.params.uuid"/>
           <Datasets v-else-if="page.key === 'datasets'"/>
           <div v-else class="p-10 text-sm text-gray-500">The {{ page.title }} page shows here.</div>
         </PageGate>
@@ -63,6 +64,7 @@ import Home from '@pages/Home.vue'
 import Visualiser from '@pages/Visualiser.vue'
 import Activity from '@pages/Activity.vue'
 import Datasets from '@pages/Datasets/Datasets.vue'
+import DatasetPage from '@pages/Datasets/DatasetPage.vue'
 import HierarchySearch from '@components/Search/HierarchySearch.vue'
 import { useEventListener } from '@vueuse/core'
 import { is_search_shortcut } from '@/lib/explorer-search.js'
@@ -78,7 +80,7 @@ export default {
   name: 'NavPreview',
 
   components: {
-    NavRail, NavPanel, PageGate, Device, Home, Visualiser, Activity, Datasets, HierarchySearch,
+    NavRail, NavPanel, PageGate, Device, Home, Visualiser, Activity, Datasets, DatasetPage, HierarchySearch,
     Badge, Button, SidebarInset, SidebarProvider,
   },
 

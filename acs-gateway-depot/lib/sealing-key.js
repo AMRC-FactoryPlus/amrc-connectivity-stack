@@ -64,19 +64,3 @@ export function parse_sealing_keys (text) {
         return { name, crt, key };
     });
 }
-
-/* The same keys as a kubectl List, which is what a person downloads
- * and uploads again. */
-export function sealing_key_list (keys) {
-    return {
-        apiVersion: "v1",
-        kind:       "List",
-        items:      keys.map(k => ({
-            apiVersion: "v1",
-            kind:       "Secret",
-            type:       "kubernetes.io/tls",
-            metadata:   { name: k.name, labels: { [KEY_LABEL]: "active" } },
-            data:       { "tls.crt": k.crt, "tls.key": k.key },
-        })),
-    };
-}

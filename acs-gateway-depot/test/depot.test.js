@@ -612,36 +612,6 @@ test("sealing keys are checked, and only go to a gateway that takes over a clust
     assert.equal(depot.get(lead.id).state, State.Ready);
 });
 
-test("a control plane gateway sends its sealing keys for a person to keep", async () => {
-    const { clusters, depot } = await setup();
-    const lead = machine("LEAD"), join = machine("JOIN");
-    await ready(depot, lead);
-    await depot.onboard(lead.id, { mode: "create", cluster_name: "Cell" }, "alice@R");
-    let job;
-    await until(() => (job = collect(depot, lead)));
-    clusters.hosts.set("cluster-Cell", ["fpcgw-lead"]);
-    const done = report(lead, "onboarded", { job_done: { id: job.id, ok: true } });
-    depot.checkin(lead.id, done, "198.51.100.7");
-    await until(() => depot.get(lead.id).onboard.reported);
-
-    const asked = depot.sealing_key(lead.id, "alice@R");
-    let key_job;
-    await until(() => (key_job = depot.checkin(lead.id, done, "198.51.100.7").job));
-    assert.equal(key_job.type, "sealing-key");
-    depot.checkin(lead.id, { ...done, job_done: { id: key_job.id, ok: true,
-        result: { list: JSON.parse(sealing_key_json()) } } }, "198.51.100.7");
-    const list = await asked;
-    assert.equal(list.kind, "List");
-    assert.equal(list.items[0].metadata.labels["sealedsecrets.bitnami.com/sealed-secrets-key"], "active");
-    /* What it gives back can be uploaded again. */
-    const { parse_sealing_keys } = await import("../lib/sealing-key.js");
-    assert.equal(parse_sealing_keys(JSON.stringify(list)).length, 1);
-
-    /* A gateway that joined a cluster does not hold its keys. */
-    await ready(depot, join);
-    await assert.rejects(depot.sealing_key(join.id, "alice@R"), e => e.status == 409);
-});
-
 /* The gateway.conf an approved gateway collects with its settings. */
 function conf_of (depot, m) {
     return depot.scout(m, "10.0.0.5").autoinstall.autoinstall["late-commands"]
@@ -844,12 +814,11 @@ test("a gateway joins as a worker unless asked otherwise, through any control pl
     assert.equal(depot.get(w.id).onboard.role, "worker");
     assert.equal(depot.get(w.id).onboard.cluster.uuid, "cluster-Cell");
 
-    /* A worker makes no join tokens and holds no sealing keys. */
+    /* A worker makes no join tokens. */
     const late = machine("LATE");
     await ready(depot, late);
     await assert.rejects(depot.onboard(late.id, { mode: "join", server: w.id }, "alice@R"),
         e => e.status == 409 && /control plane/.test(e.message));
-    await assert.rejects(depot.sealing_key(w.id, "alice@R"), e => e.status == 409);
     const [cell] = await depot.list_clusters();
     assert.equal(cell.control_planes, 2);
 });
@@ -878,19 +847,6 @@ test("a new gateway is sent to a control plane that is in contact", async () => 
     depot.get(lead.id).last_seen = 0;
     const [cell] = await depot.list_clusters();
     assert.equal(cell.gateway, cp2.id);
-});
-
-test("any control plane sends the sealing keys", async () => {
-    const { clusters, depot } = await setup();
-    const lead = machine("LEAD"), cp2 = machine("CP2");
-    await create_cluster(depot, clusters, lead);
-    await ready(depot, cp2);
-    await join(depot, cp2, lead, { role: "control-plane" });
-
-    const asked = depot.sealing_key(cp2.id, "alice@R");
-    const key_job = await job_for(depot, cp2, "sealing-key");
-    answer(depot, cp2, key_job, { list: JSON.parse(sealing_key_json()) });
-    assert.equal((await asked).items.length, 1);
 });
 
 test("a replacement for one of three control planes rejoins the cluster through another", async () => {

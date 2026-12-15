@@ -43,12 +43,6 @@
       <PortTiles :gateway-id="gateway.id" :nics="ports.nics" :role="ports.role" copy/>
     </div>
 
-    <div v-if="leader">
-      <Button type="button" variant="outline" size="sm" class="gap-2" :disabled="saving || !gateway.online" @click="save_keys">
-        <i class="fa-solid" :class="saving ? 'fa-circle-notch animate-spin' : 'fa-key'"></i>Download sealing keys
-      </Button>
-    </div>
-
     <details v-if="gateway.log">
       <summary class="cursor-pointer py-1 text-sm font-medium">Log from onboarding</summary>
       <GatewayLog class="mt-2" :text="gateway.log"/>
@@ -57,11 +51,9 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import { useNow } from '@vueuse/core'
-import { toast } from 'vue-sonner'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
-import { Button } from '@/components/ui/button'
 import { useGatewayDepotStore } from '@store/useGatewayDepotStore.js'
 import { ago, can_be_replaced, clean, configured_ports, is_control_plane, label_for, service_cluster_text } from '@/lib/gateway-depot/model.js'
 import GatewayLog from './GatewayLog.vue'
@@ -79,30 +71,6 @@ const reported = computed(() => !!(props.gateway.onboard && props.gateway.onboar
 const k3s = computed(() => clean(props.gateway.report && props.gateway.report.k3s))
 const ports = computed(() => configured_ports(props.gateway))
 const replaceable = computed(() => can_be_replaced(props.gateway, null))
-/* Every control plane gateway can send the cluster's keys, which live in the cluster. */
-const leader = computed(() => props.gateway.state === 'onboarded' && is_control_plane(props.gateway))
-const saving = ref(false)
-
-async function save_keys () {
-  if (saving.value) return
-  saving.value = true
-  try {
-    const list = await depot.sealingKey(props.gateway.id)
-    const name = (clean(props.gateway.onboard?.cluster?.name) || 'cluster') + '-sealing-keys.json'
-    const url = URL.createObjectURL(new Blob([JSON.stringify(list, null, 2)], { type: 'application/json' }))
-    const a = document.createElement('a')
-    a.href = url
-    a.download = name
-    a.click()
-    URL.revokeObjectURL(url)
-  }
-  catch (err) {
-    toast.error(err.message)
-  }
-  finally {
-    saving.value = false
-  }
-}
 
 const redo = computed(() => {
   const from = props.gateway.takes_over ? null : depot.byId.get(props.gateway.replaces)

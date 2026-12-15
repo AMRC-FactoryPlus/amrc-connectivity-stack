@@ -13,9 +13,8 @@
 #   report  Runs at the end of the install to say it finished.
 #   agent   Runs on the installed gateway. Checks in with the service and
 #           runs the jobs it hands over: onboarding, making a join token
-#           so another gateway can join this one's cluster, sending the
-#           cluster's sealing keys, and removing a dead gateway's node so
-#           its replacement can take its place.
+#           so another gateway can join this one's cluster, and removing
+#           a dead gateway's node so its replacement can take its place.
 #
 # Standard library only, because it has to run in the installer.
 
@@ -333,45 +332,6 @@ def restore_sealing_keys(keys, wait=30 * 60):
     return None
 
 
-def sealing_keys():
-    """This cluster's sealing keys, for a person to keep before this
-    gateway is re-imaged or replaced."""
-    out = kubectl(["-n", SEALED_NS, "get", "secret", "-l", KEY_LABEL, "-o", "json"])
-    if out.returncode != 0:
-        raise RuntimeError(f"Could not read the sealing keys: {out.stderr.strip()[:200]}")
-    items = [{"kind": "Secret",
-              "metadata": {"name": s["metadata"]["name"]},
-              "data": {k: s.get("data", {}).get(k, "") for k in ("tls.crt", "tls.key")}}
-             for s in json.loads(out.stdout).get("items", [])]
-    if not items:
-        raise RuntimeError("This cluster has no sealing keys.")
-    gw_log(f"Sent {len(items)} sealing keys to the Gateway Depot")
-    return {"list": {"kind": "List", "items": items}}
-
-
-NODE_NAME = re.compile(r"^[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?$")
-
-
-def remove_node(node):
-    """Remove a dead gateway's node from this cluster, so a replacement
-    can join under the same hostname. On a control plane, K3s takes the
-    node out of etcd as well. K3s keeps a password for each node name,
-    and would refuse the replacement without its removal."""
-    if not isinstance(node, str) or not NODE_NAME.match(node):
-        raise RuntimeError("That is not a node name.")
-    if node == os.uname().nodename:
-        raise RuntimeError("A gateway cannot remove itself from its cluster.")
-    out = kubectl(["delete", "node", node, "--ignore-not-found", "--wait=true"])
-    if out.returncode != 0:
-        raise RuntimeError(f"Could not remove {node}: {out.stderr.strip()[:200]}")
-    out = kubectl(["-n", "kube-system", "delete", "secret", f"{node}.node-password.k3s",
-                   "--ignore-not-found"])
-    if out.returncode != 0:
-        raise RuntimeError(f"Could not remove the node password of {node}: {out.stderr.strip()[:200]}")
-    gw_log(f"Removed {node} from the cluster for its replacement")
-    return {}
-
-
 SERVER_TOKEN = "/var/lib/rancher/k3s/server/token"
 
 
@@ -425,8 +385,6 @@ class Job(threading.Thread):
             elif self.job["type"] == "remove-node":
                 done["result"] = remove_node(self.job.get("node"))
                 error = None
-            elif self.job["type"] == "sealing-key":
-                done["result"] = sealing_keys()
                 error = None
             else:
                 error = f"This gateway does not know the job type {self.job['type']}."

@@ -11,8 +11,7 @@ import { State }        from "./constants.js";
 import { DepotError }   from "./errors.js";
 import { build_autoinstall, hash_password, random_password }
     from "./autoinstall.js";
-import { parse_sealing_keys, sealing_key_list }
-    from "./sealing-key.js";
+import { parse_sealing_keys } from "./sealing-key.js";
 
 const PENDING_EXPIRY = 15 * 60 * 1000;
 const ONLINE = 90 * 1000;
@@ -875,27 +874,6 @@ export class Depot {
                 return;
             }
         }
-    }
-
-    /* Fetch an edge cluster's sealing keys from a gateway that runs its
-     * control plane (the keys live in the cluster, so any of them will
-     * do), for a person to keep before that gateway is
-     * re-imaged or replaced. The keys open every secret sealed for the
-     * cluster, so the service passes them through and keeps nothing. */
-    async sealing_key (id, who) {
-        const box = this.get(id);
-        if (box.state != State.Onboarded || !is_control_plane(box))
-            throw new DepotError(409,
-                "Only a gateway that runs its cluster's control plane has the sealing keys.");
-        if (Date.now() - (box.last_seen ?? 0) > ONLINE)
-            throw new DepotError(409,
-                "This gateway is not in contact, so it cannot send the sealing keys.");
-
-        const result = await this.run_job(box, { type: "sealing-key" }, 2 * 60 * 1000);
-        const keys = parse_sealing_keys(JSON.stringify(result?.list ?? null));
-        this.log("%s downloaded the sealing keys of %s from gateway %s",
-            who, box.onboard.cluster?.name, box.id);
-        return sealing_key_list(keys);
     }
 
     async forget (id, who) {

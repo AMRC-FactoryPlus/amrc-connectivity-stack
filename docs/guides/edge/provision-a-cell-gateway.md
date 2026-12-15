@@ -170,22 +170,21 @@ Check: the new gateway reaches **In service**, and the old one moves to **Out of
 
 A cluster with several control planes keeps running when one dies. If another control plane is in contact, the replacement rejoins the cluster as a control plane. The onboarding form names the gateway it joins through. It asks for no sealing keys, because the keys are still in the cluster. Before the join, that gateway removes the dead gateway from the cluster and from etcd, which frees the hostname. If two of three control planes have died, the cluster has stopped. Replace one of them with the sealing keys, then add the others again.
 
-When the dead gateway was the cluster's only control plane, passwords and other secrets that were saved in connections are sealed with keys that only the cluster's control plane holds. To carry them across, [save the sealing keys](#save-a-clusters-sealing-keys) while the old gateway is in service, and choose the file under **Sealing keys** when you onboard the new gateway. Without the keys, the new gateway's page says **Enter the connection secrets again**, so open each connection on the cluster's nodes and type its passwords again.
+When the dead gateway was the cluster's only control plane, passwords and other secrets that were saved in connections are sealed with keys that only the cluster's control plane holds. If you [saved the sealing keys](#save-a-clusters-sealing-keys) earlier, choose the file under **Sealing keys** when you onboard the new gateway. Without the keys, the new gateway's page says **Enter the connection secrets again**, so open each connection on the cluster's nodes and type its passwords again.
+
+To re-image or retire a control plane gateway that still works, [add another gateway as a control plane](#make-a-cluster-that-survives-losing-a-gateway) first. The sealing keys stay in the cluster, so nobody has to copy them.
 
 ## Save a cluster's sealing keys
 
-A cluster's sealing keys open the passwords and other secrets saved for it. The keys live in the cluster, and any of its control plane gateways can send them. A gateway that takes over a cluster with one control plane needs them. Save them before you re-image or replace that gateway, and keep the file as safe as a password.
+A cluster's sealing keys open the passwords and other secrets saved for it. Anyone with the keys can read every secret sealed for the cluster, so keep the file in a password manager or vault, not on a shared drive. A gateway that takes over a cluster with one control plane needs the keys. A cluster with several control planes keeps them when one dies, so it does not.
 
-1. Open the page of one of the cluster's control plane gateways. It must be in service and in contact.
-2. Select **Download sealing keys**.
-
-Check: the file has one Secret for each key. Sealed Secrets adds a key every 30 days, so an older cluster has several.
-
-For a cluster that the Gateway Depot did not build, run this on the cluster's control plane host instead:
+The Admin has no button for the keys. Run this on one of the cluster's control plane hosts, over SSH:
 
 ```sh
 sudo k3s kubectl -n sealed-secrets get secret -l sealedsecrets.bitnami.com/sealed-secrets-key -o json > sealing-keys.json
 ```
+
+Check: the file has one Secret for each key. Sealed Secrets adds a key every 30 days, so an older cluster has several.
 
 ## Move an edge cluster onto Gateway Depot gateways
 

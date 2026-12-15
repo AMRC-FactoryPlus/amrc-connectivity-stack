@@ -94,7 +94,6 @@ export class APIv1 {
         api.get("/stick", this.person(this.stick_status));
         api.post("/gateway/:id/approve", this.person(this.approve));
         api.post("/gateway/:id/onboard", this.person(this.onboard));
-        api.post("/gateway/:id/sealing-key", this.person(this.sealing_key));
         api.delete("/gateway/:id", this.person(this.forget));
     }
 
@@ -168,14 +167,6 @@ export class APIv1 {
 
     cluster_hosts (req) {
         return this.depot.cluster_hosts(req.params.uuid);
-    }
-
-    /* The keys open every secret sealed for the cluster: nothing may
-     * keep a copy on the way. */
-    async sealing_key (req, res) {
-        const list = await this.depot.sealing_key(req.params.id, req.auth);
-        res.set("Cache-Control", "no-store");
-        return list;
     }
 
     approve (req) {

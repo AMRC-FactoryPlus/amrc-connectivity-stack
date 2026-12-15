@@ -33,7 +33,7 @@ If another control plane of the cluster is in contact, the cluster is still runn
 
 A new gateway can also *take the place of a host* in an edge cluster that the depot did not build, which is how a cluster set up by hand moves onto depot gateways. A gateway that takes the place of the control plane takes over the cluster, and one that takes the place of a worker joins the cluster's control plane gateway. Both keep the host's hostname by default.
 
-A gateway that takes over a cluster starts its Kubernetes cluster again, so it needs the cluster's *sealing keys* to open the secrets sealed for the cluster. A person uploads them when onboarding the gateway. The depot holds them in memory with the onboarding job, and the gateway loads them once Sealed Secrets is running and restarts its controller. The keys come from **Download sealing keys** on the control plane gateway's page, or from `kubectl` on a cluster the depot did not build.
+A gateway that takes over a cluster starts its Kubernetes cluster again, so it needs the cluster's *sealing keys* to open the secrets sealed for the cluster. A person uploads them when onboarding the gateway. The depot holds them in memory with the onboarding job, and the gateway loads them once Sealed Secrets is running and restarts its controller. A person takes the keys from a control plane host with `kubectl` over SSH. The service has no way to fetch them from a gateway.
 
 The gateway's hostname is `fpcgw-` followed by its serial number in lower case, with anything other than letters and digits removed. Some boards report a placeholder instead of a serial number, and on those boards the gateway uses its northbound MAC address instead (`acs-gateway-depot/gateway/sh/network.sh`).
 
@@ -89,7 +89,7 @@ A gateway proves who it is with a secret that the gateway makes up when its scou
 
 The installer settings contain the hash of the gateway's admin password, and the service only gives the settings to the gateway that was approved. The approve call returns the password itself once, to the person who approved the gateway, and the service does not store it.
 
-An onboarding job carries an enrolment token, and for a gateway that takes over a cluster it may carry the cluster's sealing keys. The service holds jobs in memory and hands each one over once, and never writes the keys to the ConfigDB or to a log. The keys open every secret sealed for their cluster, so **Download sealing keys** needs the same Provision gateways permission as onboarding, and the service logs who downloaded them.
+An onboarding job carries an enrolment token, and for a gateway that takes over a cluster it may carry the cluster's sealing keys. The service holds jobs in memory and hands each one over once, and never writes the keys to the ConfigDB or to a log. The keys open every secret sealed for their cluster. The service never asks a gateway for them, and has no endpoint that returns them. A person who approves a gateway sets its admin account, so that person can still read the keys on the gateway over SSH.
 
 ## HTTP API
 
@@ -108,7 +108,6 @@ The routes for people need the **Provision gateways** permission with a wildcard
 | `GET` | `cluster/:uuid/host` | Lists a cluster's hosts: `{ uuid, name, hosts }`. Each host is `{ hostname, reported, ready, control_plane, deployments, gateway, taken_by }`. A host is one the cluster reports or one a deployment is pinned to. `control_plane` is true when the cluster reports the host as a control plane, or when the host is a depot control plane gateway. `gateway` is the depot gateway that is this host, and `taken_by` is the gateway approved to take its place |
 | `POST` | `gateway/:id/approve` | Approves a gateway that is waiting. Returns `{ gateway, admin_user, password }`. This is the only time the password is available |
 | `POST` | `gateway/:id/onboard` | Starts onboarding. Returns `{ gateway }` at once, and progress follows in the gateway's state |
-| `POST` | `gateway/:id/sealing-key` | Fetches the sealing keys of the cluster whose control plane this gateway runs, from any of its control planes, as a `kubectl` List of Secrets. The gateway must be in service and in contact. The response is not cached |
 | `DELETE` | `gateway/:id` | Removes the record. Does not change the gateway |
 
 `approve` takes a body like this.

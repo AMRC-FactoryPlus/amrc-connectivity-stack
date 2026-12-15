@@ -3,7 +3,7 @@ entries:
   amrc-connectivity-stack:
   - apiVersion: v2
     appVersion: 8.0.0-dev.2
-    created: "2026-12-15T14:23:46.64822489Z"
+    created: "2026-12-15T14:27:40.53564339Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -55,7 +55,7 @@ entries:
     version: 8.0.0-dev.2
   - apiVersion: v2
     appVersion: 7.23.1
-    created: "2026-12-15T14:23:46.020928628Z"
+    created: "2026-12-15T14:27:39.96468653Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -106,8 +106,60 @@ entries:
     - https://amrc-factoryplus.github.io/amrc-connectivity-stack/build/amrc-connectivity-stack-7.23.1.tgz
     version: 7.23.1
   - apiVersion: v2
+    appVersion: 7.23.1-rc.1
+    created: "2026-12-15T14:27:39.935995401Z"
+    dependencies:
+    - condition: traefik.enabled
+      name: traefik
+      repository: https://helm.traefik.io/traefik
+      version: 23.1.0
+    - condition: grafana.enabled
+      name: grafana
+      repository: https://grafana.github.io/helm-charts
+      version: 6.52.4
+    - condition: influxdb2.enabled
+      name: influxdb2
+      repository: https://helm.influxdata.com/
+      version: 2.1.1
+    - condition: acs.letsEncrypt.enabled
+      name: cert-manager
+      repository: https://charts.jetstack.io
+      version: v1.14.4
+    - condition: openmetadata.enabled
+      name: openmetadata
+      repository: https://helm.open-metadata.org/
+      version: 2.0.6
+    - condition: openmetadata-dependencies.enabled
+      name: openmetadata-dependencies
+      repository: https://helm.open-metadata.org/
+      version: 2.0.6
+    - condition: csi-driver-smb.enabled,openmetadataSmb.enabled
+      name: csi-driver-smb
+      repository: https://raw.githubusercontent.com/kubernetes-csi/csi-driver-smb/master/charts
+      version: 1.20.4
+    description: The AMRC Connectivity Stack (ACS) is a collection of open-source
+      services developed by the AMRC that enables an end-to-end implementation of
+      the Factory+ framework.
+    digest: d0bc5359481b5c7990d88707671cfdc1a5e9508549bb3844e9595fd2da47056f
+    home: factoryplus.app.amrc.co.uk
+    icon: https://www.sheffield.ac.uk/themes/custom/uos/favicon.svg
+    keywords:
+    - factoryplus
+    - sheffield
+    - mqtt
+    - sparkplug
+    - iiot
+    maintainers:
+    - email: alex.godbehere@amrc.co.uk
+      name: Alex Godbehere
+    name: amrc-connectivity-stack
+    type: application
+    urls:
+    - https://amrc-factoryplus.github.io/amrc-connectivity-stack/build/amrc-connectivity-stack-7.23.1-rc.1.tgz
+    version: 7.23.1-rc.1
+  - apiVersion: v2
     appVersion: 7.23.0
-    created: "2026-12-15T14:23:45.989399021Z"
+    created: "2026-12-15T14:27:39.907429993Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -159,7 +211,7 @@ entries:
     version: 7.23.0
   - apiVersion: v2
     appVersion: 7.23.0-rc.1
-    created: "2026-12-15T14:23:45.957604065Z"
+    created: "2026-12-15T14:27:39.879749497Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -211,7 +263,7 @@ entries:
     version: 7.23.0-rc.1
   - apiVersion: v2
     appVersion: 7.22.0
-    created: "2026-12-15T14:23:45.927213404Z"
+    created: "2026-12-15T14:27:39.850168745Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -263,7 +315,7 @@ entries:
     version: 7.22.0
   - apiVersion: v2
     appVersion: 7.22.0-rc.1
-    created: "2026-12-15T14:23:45.89568606Z"
+    created: "2026-12-15T14:27:39.8220968Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -315,7 +367,7 @@ entries:
     version: 7.22.0-rc.1
   - apiVersion: v2
     appVersion: 7.21.0
-    created: "2026-12-15T14:23:45.864420932Z"
+    created: "2026-12-15T14:27:39.79347764Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -367,7 +419,7 @@ entries:
     version: 7.21.0
   - apiVersion: v2
     appVersion: 7.21.0-rc.1
-    created: "2026-12-15T14:23:45.834804928Z"
+    created: "2026-12-15T14:27:39.764733169Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -419,7 +471,7 @@ entries:
     version: 7.21.0-rc.1
   - apiVersion: v2
     appVersion: 7.20.0
-    created: "2026-12-15T14:23:45.803690487Z"
+    created: "2026-12-15T14:27:39.736009337Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -471,7 +523,7 @@ entries:
     version: 7.20.0
   - apiVersion: v2
     appVersion: 7.20.0-rc.1
-    created: "2026-12-15T14:23:45.771416198Z"
+    created: "2026-12-15T14:27:39.706847063Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -523,7 +575,7 @@ entries:
     version: 7.20.0-rc.1
   - apiVersion: v2
     appVersion: 7.19.1
-    created: "2026-12-15T14:23:45.646907075Z"
+    created: "2026-12-15T14:27:39.594557566Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -575,7 +627,7 @@ entries:
     version: 7.19.1
   - apiVersion: v2
     appVersion: 7.19.1-rc.1
-    created: "2026-12-15T14:23:45.614560958Z"
+    created: "2026-12-15T14:27:39.565885969Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -627,7 +679,7 @@ entries:
     version: 7.19.1-rc.1
   - apiVersion: v2
     appVersion: 7.19.0
-    created: "2026-12-15T14:23:45.583411875Z"
+    created: "2026-12-15T14:27:39.537021287Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -679,7 +731,7 @@ entries:
     version: 7.19.0
   - apiVersion: v2
     appVersion: 7.19.0-rc.1
-    created: "2026-12-15T14:23:45.551049563Z"
+    created: "2026-12-15T14:27:39.507891653Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -731,7 +783,7 @@ entries:
     version: 7.19.0-rc.1
   - apiVersion: v2
     appVersion: 7.18.0
-    created: "2026-12-15T14:23:45.520447414Z"
+    created: "2026-12-15T14:27:39.479449602Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -783,7 +835,7 @@ entries:
     version: 7.18.0
   - apiVersion: v2
     appVersion: 7.18.0-rc.1
-    created: "2026-12-15T14:23:45.489859496Z"
+    created: "2026-12-15T14:27:39.450183797Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -835,7 +887,7 @@ entries:
     version: 7.18.0-rc.1
   - apiVersion: v2
     appVersion: 7.17.0
-    created: "2026-12-15T14:23:45.46012304Z"
+    created: "2026-12-15T14:27:39.422086936Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -887,7 +939,7 @@ entries:
     version: 7.17.0
   - apiVersion: v2
     appVersion: 7.17.0-rc.1
-    created: "2026-12-15T14:23:45.42841838Z"
+    created: "2026-12-15T14:27:39.392949857Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -939,7 +991,7 @@ entries:
     version: 7.17.0-rc.1
   - apiVersion: v2
     appVersion: 7.16.0
-    created: "2026-12-15T14:23:45.396878878Z"
+    created: "2026-12-15T14:27:39.363901773Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -991,7 +1043,7 @@ entries:
     version: 7.16.0
   - apiVersion: v2
     appVersion: 7.16.0-rc.1
-    created: "2026-12-15T14:23:45.366761048Z"
+    created: "2026-12-15T14:27:39.335803415Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -1043,7 +1095,7 @@ entries:
     version: 7.16.0-rc.1
   - apiVersion: v2
     appVersion: 7.15.0
-    created: "2026-12-15T14:23:45.335120645Z"
+    created: "2026-12-15T14:27:39.306538427Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -1095,7 +1147,7 @@ entries:
     version: 7.15.0
   - apiVersion: v2
     appVersion: 7.14.0
-    created: "2026-12-15T14:23:45.303722586Z"
+    created: "2026-12-15T14:27:39.277725446Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -1147,7 +1199,7 @@ entries:
     version: 7.14.0
   - apiVersion: v2
     appVersion: 7.13.0
-    created: "2026-12-15T14:23:45.268195786Z"
+    created: "2026-12-15T14:27:39.248998231Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -1199,7 +1251,7 @@ entries:
     version: 7.13.0
   - apiVersion: v2
     appVersion: 7.12.0
-    created: "2026-12-15T14:23:45.237063298Z"
+    created: "2026-12-15T14:27:39.220308057Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -1251,7 +1303,7 @@ entries:
     version: 7.12.0
   - apiVersion: v2
     appVersion: 7.12.0-rc.1
-    created: "2026-12-15T14:23:45.206972188Z"
+    created: "2026-12-15T14:27:39.190711744Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -1303,7 +1355,7 @@ entries:
     version: 7.12.0-rc.1
   - apiVersion: v2
     appVersion: 7.11.0
-    created: "2026-12-15T14:23:45.176019731Z"
+    created: "2026-12-15T14:27:39.161486417Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -1355,7 +1407,7 @@ entries:
     version: 7.11.0
   - apiVersion: v2
     appVersion: 7.11.0-rc.1
-    created: "2026-12-15T14:23:45.144654752Z"
+    created: "2026-12-15T14:27:39.133279045Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -1407,7 +1459,7 @@ entries:
     version: 7.11.0-rc.1
   - apiVersion: v2
     appVersion: 7.10.0
-    created: "2026-12-15T14:23:45.112512202Z"
+    created: "2026-12-15T14:27:39.105126393Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -1459,7 +1511,7 @@ entries:
     version: 7.10.0
   - apiVersion: v2
     appVersion: 7.10.0-rc.2
-    created: "2026-12-15T14:23:45.081166692Z"
+    created: "2026-12-15T14:27:39.075932503Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -1511,7 +1563,7 @@ entries:
     version: 7.10.0-rc.2
   - apiVersion: v2
     appVersion: 7.10.0-rc.1
-    created: "2026-12-15T14:23:45.050102797Z"
+    created: "2026-12-15T14:27:39.046768875Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -1563,7 +1615,7 @@ entries:
     version: 7.10.0-rc.1
   - apiVersion: v2
     appVersion: 7.9.0
-    created: "2026-12-15T14:23:46.617840869Z"
+    created: "2026-12-15T14:27:40.505927753Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -1615,7 +1667,7 @@ entries:
     version: 7.9.0
   - apiVersion: v2
     appVersion: 7.9.0-rc.1
-    created: "2026-12-15T14:23:46.586317542Z"
+    created: "2026-12-15T14:27:40.477544269Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -1667,7 +1719,7 @@ entries:
     version: 7.9.0-rc.1
   - apiVersion: v2
     appVersion: 7.8.0
-    created: "2026-12-15T14:23:46.554594884Z"
+    created: "2026-12-15T14:27:40.449215687Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -1719,7 +1771,7 @@ entries:
     version: 7.8.0
   - apiVersion: v2
     appVersion: 7.8.0-rc.1
-    created: "2026-12-15T14:23:46.523366301Z"
+    created: "2026-12-15T14:27:40.420427008Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -1771,7 +1823,7 @@ entries:
     version: 7.8.0-rc.1
   - apiVersion: v2
     appVersion: 7.7.1
-    created: "2026-12-15T14:23:46.491875262Z"
+    created: "2026-12-15T14:27:40.392588283Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -1823,7 +1875,7 @@ entries:
     version: 7.7.1
   - apiVersion: v2
     appVersion: 7.7.1-rc.1
-    created: "2026-12-15T14:23:46.460107737Z"
+    created: "2026-12-15T14:27:40.363803656Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -1875,7 +1927,7 @@ entries:
     version: 7.7.1-rc.1
   - apiVersion: v2
     appVersion: 7.7.0
-    created: "2026-12-15T14:23:46.428679582Z"
+    created: "2026-12-15T14:27:40.335586976Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -1927,7 +1979,7 @@ entries:
     version: 7.7.0
   - apiVersion: v2
     appVersion: 7.7.0-rc.1
-    created: "2026-12-15T14:23:46.398184615Z"
+    created: "2026-12-15T14:27:40.307645675Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -1979,7 +2031,7 @@ entries:
     version: 7.7.0-rc.1
   - apiVersion: v2
     appVersion: 7.6.0
-    created: "2026-12-15T14:23:46.366637872Z"
+    created: "2026-12-15T14:27:40.279150453Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -2031,7 +2083,7 @@ entries:
     version: 7.6.0
   - apiVersion: v2
     appVersion: 7.6.0-rc.4
-    created: "2026-12-15T14:23:46.335342638Z"
+    created: "2026-12-15T14:27:40.250060898Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -2083,7 +2135,7 @@ entries:
     version: 7.6.0-rc.4
   - apiVersion: v2
     appVersion: 7.6.0-rc.3
-    created: "2026-12-15T14:23:46.303200128Z"
+    created: "2026-12-15T14:27:40.221991156Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -2135,7 +2187,7 @@ entries:
     version: 7.6.0-rc.3
   - apiVersion: v2
     appVersion: 7.6.0-rc.2
-    created: "2026-12-15T14:23:46.270283661Z"
+    created: "2026-12-15T14:27:40.192905032Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -2187,7 +2239,7 @@ entries:
     version: 7.6.0-rc.2
   - apiVersion: v2
     appVersion: 7.6.0-rc.1
-    created: "2026-12-15T14:23:46.238053699Z"
+    created: "2026-12-15T14:27:40.165117734Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -2239,7 +2291,7 @@ entries:
     version: 7.6.0-rc.1
   - apiVersion: v2
     appVersion: 7.5.0
-    created: "2026-12-15T14:23:46.20730567Z"
+    created: "2026-12-15T14:27:40.136319317Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -2291,7 +2343,7 @@ entries:
     version: 7.5.0
   - apiVersion: v2
     appVersion: 7.5.0-rc.1
-    created: "2026-12-15T14:23:46.176414154Z"
+    created: "2026-12-15T14:27:40.107474625Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -2343,7 +2395,7 @@ entries:
     version: 7.5.0-rc.1
   - apiVersion: v2
     appVersion: 7.4.0
-    created: "2026-12-15T14:23:46.144979571Z"
+    created: "2026-12-15T14:27:40.078940822Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -2395,7 +2447,7 @@ entries:
     version: 7.4.0
   - apiVersion: v2
     appVersion: 7.4.0-rc.1
-    created: "2026-12-15T14:23:46.114245102Z"
+    created: "2026-12-15T14:27:40.049955878Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -2447,7 +2499,7 @@ entries:
     version: 7.4.0-rc.1
   - apiVersion: v2
     appVersion: 7.3.0
-    created: "2026-12-15T14:23:46.082779972Z"
+    created: "2026-12-15T14:27:40.021573115Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -2499,7 +2551,7 @@ entries:
     version: 7.3.0
   - apiVersion: v2
     appVersion: 7.3.0-rc.1
-    created: "2026-12-15T14:23:46.052582062Z"
+    created: "2026-12-15T14:27:39.992937854Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -2551,7 +2603,7 @@ entries:
     version: 7.3.0-rc.1
   - apiVersion: v2
     appVersion: 7.2.1-dev.1
-    created: "2026-12-15T14:23:45.740126282Z"
+    created: "2026-12-15T14:27:39.677958797Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -2599,7 +2651,7 @@ entries:
     version: 7.2.1-dev.1
   - apiVersion: v2
     appVersion: 7.2.0
-    created: "2026-12-15T14:23:45.709485845Z"
+    created: "2026-12-15T14:27:39.650625697Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -2647,7 +2699,7 @@ entries:
     version: 7.2.0
   - apiVersion: v2
     appVersion: 7.2.0-rc.1
-    created: "2026-12-15T14:23:45.677909858Z"
+    created: "2026-12-15T14:27:39.622975566Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -2695,7 +2747,7 @@ entries:
     version: 7.2.0-rc.1
   - apiVersion: v2
     appVersion: 7.1.0
-    created: "2026-12-15T14:23:45.018065235Z"
+    created: "2026-12-15T14:27:39.018481367Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -2743,7 +2795,7 @@ entries:
     version: 7.1.0
   - apiVersion: v2
     appVersion: 7.1.0-rc.1
-    created: "2026-12-15T14:23:44.987114971Z"
+    created: "2026-12-15T14:27:38.990431871Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -2791,7 +2843,7 @@ entries:
     version: 7.1.0-rc.1
   - apiVersion: v2
     appVersion: 7.0.2
-    created: "2026-12-15T14:23:44.956503447Z"
+    created: "2026-12-15T14:27:38.962177687Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -2839,7 +2891,7 @@ entries:
     version: 7.0.2
   - apiVersion: v2
     appVersion: 7.0.2-rc.1
-    created: "2026-12-15T14:23:44.926211595Z"
+    created: "2026-12-15T14:27:38.933873836Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -2887,7 +2939,7 @@ entries:
     version: 7.0.2-rc.1
   - apiVersion: v2
     appVersion: 7.0.1
-    created: "2026-12-15T14:23:44.895205487Z"
+    created: "2026-12-15T14:27:38.905323611Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -2935,7 +2987,7 @@ entries:
     version: 7.0.1
   - apiVersion: v2
     appVersion: 7.0.1-rc.1
-    created: "2026-12-15T14:23:44.864517278Z"
+    created: "2026-12-15T14:27:38.87735985Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -2983,7 +3035,7 @@ entries:
     version: 7.0.1-rc.1
   - apiVersion: v2
     appVersion: 7.0.1-dev.2
-    created: "2026-12-15T14:23:44.831594212Z"
+    created: "2026-12-15T14:27:38.849994183Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -3031,7 +3083,7 @@ entries:
     version: 7.0.1-dev.2
   - apiVersion: v2
     appVersion: 7.0.1-dev.1
-    created: "2026-12-15T14:23:44.801906019Z"
+    created: "2026-12-15T14:27:38.821611766Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -3079,7 +3131,7 @@ entries:
     version: 7.0.1-dev.1
   - apiVersion: v2
     appVersion: 7.0.0
-    created: "2026-12-15T14:23:44.77176221Z"
+    created: "2026-12-15T14:27:38.793595898Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -3127,7 +3179,7 @@ entries:
     version: 7.0.0
   - apiVersion: v2
     appVersion: 7.0.0-rc.1
-    created: "2026-12-15T14:23:44.739630947Z"
+    created: "2026-12-15T14:27:38.765253038Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -3175,7 +3227,7 @@ entries:
     version: 7.0.0-rc.1
   - apiVersion: v2
     appVersion: 7.0.0-dev.6
-    created: "2026-12-15T14:23:44.709915443Z"
+    created: "2026-12-15T14:27:38.737526883Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -3223,7 +3275,7 @@ entries:
     version: 7.0.0-dev.6
   - apiVersion: v2
     appVersion: 7.0.0-dev.5
-    created: "2026-12-15T14:23:44.680123174Z"
+    created: "2026-12-15T14:27:38.709283334Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -3271,7 +3323,7 @@ entries:
     version: 7.0.0-dev.5
   - apiVersion: v2
     appVersion: 7.0.0-dev.4
-    created: "2026-12-15T14:23:44.650349143Z"
+    created: "2026-12-15T14:27:38.682037063Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -3319,7 +3371,7 @@ entries:
     version: 7.0.0-dev.4
   - apiVersion: v2
     appVersion: 7.0.0-dev.3
-    created: "2026-12-15T14:23:44.620191423Z"
+    created: "2026-12-15T14:27:38.654003927Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -3367,7 +3419,7 @@ entries:
     version: 7.0.0-dev.3
   - apiVersion: v2
     appVersion: 7.0.0-dev.2
-    created: "2026-12-15T14:23:44.591592241Z"
+    created: "2026-12-15T14:27:38.626723949Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -3415,7 +3467,7 @@ entries:
     version: 7.0.0-dev.2
   - apiVersion: v2
     appVersion: 7.0.0-dev.1
-    created: "2026-12-15T14:23:44.561407671Z"
+    created: "2026-12-15T14:27:38.599042054Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -3463,7 +3515,7 @@ entries:
     version: 7.0.0-dev.1
   - apiVersion: v2
     appVersion: 6.25.0-dev.1
-    created: "2026-12-15T14:23:44.286725366Z"
+    created: "2026-12-15T14:27:38.34264894Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -3511,7 +3563,7 @@ entries:
     version: 6.25.0-dev.1
   - apiVersion: v2
     appVersion: 6.24.2
-    created: "2026-12-15T14:23:44.256421877Z"
+    created: "2026-12-15T14:27:38.315144831Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -3559,7 +3611,7 @@ entries:
     version: 6.24.2
   - apiVersion: v2
     appVersion: 6.24.2-rc.1
-    created: "2026-12-15T14:23:44.226507474Z"
+    created: "2026-12-15T14:27:38.28699729Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -3607,7 +3659,7 @@ entries:
     version: 6.24.2-rc.1
   - apiVersion: v2
     appVersion: 6.24.1
-    created: "2026-12-15T14:23:44.19614125Z"
+    created: "2026-12-15T14:27:38.259069896Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -3655,7 +3707,7 @@ entries:
     version: 6.24.1
   - apiVersion: v2
     appVersion: 6.24.1-rc.1
-    created: "2026-12-15T14:23:44.166451104Z"
+    created: "2026-12-15T14:27:38.231947282Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -3703,7 +3755,7 @@ entries:
     version: 6.24.1-rc.1
   - apiVersion: v2
     appVersion: 6.24.0
-    created: "2026-12-15T14:23:44.13541442Z"
+    created: "2026-12-15T14:27:38.204223844Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -3751,7 +3803,7 @@ entries:
     version: 6.24.0
   - apiVersion: v2
     appVersion: 6.24.0-rc.2
-    created: "2026-12-15T14:23:44.104820723Z"
+    created: "2026-12-15T14:27:38.176922226Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -3799,7 +3851,7 @@ entries:
     version: 6.24.0-rc.2
   - apiVersion: v2
     appVersion: 6.23.0
-    created: "2026-12-15T14:23:44.075213994Z"
+    created: "2026-12-15T14:27:38.148584494Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -3847,7 +3899,7 @@ entries:
     version: 6.23.0
   - apiVersion: v2
     appVersion: 6.23.0-rc.1
-    created: "2026-12-15T14:23:44.045155413Z"
+    created: "2026-12-15T14:27:38.12045679Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -3895,7 +3947,7 @@ entries:
     version: 6.23.0-rc.1
   - apiVersion: v2
     appVersion: 6.22.0
-    created: "2026-12-15T14:23:44.015309163Z"
+    created: "2026-12-15T14:27:38.093385611Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -3943,7 +3995,7 @@ entries:
     version: 6.22.0
   - apiVersion: v2
     appVersion: 6.22.0-rc.1
-    created: "2026-12-15T14:23:43.984995158Z"
+    created: "2026-12-15T14:27:38.065813706Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -3991,7 +4043,7 @@ entries:
     version: 6.22.0-rc.1
   - apiVersion: v2
     appVersion: 6.22.0-dev.2
-    created: "2026-12-15T14:23:43.954765129Z"
+    created: "2026-12-15T14:27:38.037721362Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -4039,7 +4091,7 @@ entries:
     version: 6.22.0-dev.2
   - apiVersion: v2
     appVersion: 6.22.0-dev.1
-    created: "2026-12-15T14:23:43.925388075Z"
+    created: "2026-12-15T14:27:38.009811109Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -4087,7 +4139,7 @@ entries:
     version: 6.22.0-dev.1
   - apiVersion: v2
     appVersion: 6.21.0
-    created: "2026-12-15T14:23:43.896239967Z"
+    created: "2026-12-15T14:27:37.982037611Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -4135,7 +4187,7 @@ entries:
     version: 6.21.0
   - apiVersion: v2
     appVersion: 6.21.0-rc.1
-    created: "2026-12-15T14:23:43.867474515Z"
+    created: "2026-12-15T14:27:37.954758261Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -4183,7 +4235,7 @@ entries:
     version: 6.21.0-rc.1
   - apiVersion: v2
     appVersion: 6.21.0-dev.1
-    created: "2026-12-15T14:23:43.837090895Z"
+    created: "2026-12-15T14:27:37.926891232Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -4231,7 +4283,7 @@ entries:
     version: 6.21.0-dev.1
   - apiVersion: v2
     appVersion: 6.20.0
-    created: "2026-12-15T14:23:43.807469643Z"
+    created: "2026-12-15T14:27:37.898939653Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -4279,7 +4331,7 @@ entries:
     version: 6.20.0
   - apiVersion: v2
     appVersion: 6.20.0-rc.9
-    created: "2026-12-15T14:23:43.776277104Z"
+    created: "2026-12-15T14:27:37.871037252Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -4327,7 +4379,7 @@ entries:
     version: 6.20.0-rc.9
   - apiVersion: v2
     appVersion: 6.20.0-rc.8
-    created: "2026-12-15T14:23:43.745600282Z"
+    created: "2026-12-15T14:27:37.843903068Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -4375,7 +4427,7 @@ entries:
     version: 6.20.0-rc.8
   - apiVersion: v2
     appVersion: 6.20.0-rc.7
-    created: "2026-12-15T14:23:43.716933409Z"
+    created: "2026-12-15T14:27:37.817549903Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -4423,7 +4475,7 @@ entries:
     version: 6.20.0-rc.7
   - apiVersion: v2
     appVersion: 6.20.0-rc.6
-    created: "2026-12-15T14:23:43.687007688Z"
+    created: "2026-12-15T14:27:37.789639711Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -4471,7 +4523,7 @@ entries:
     version: 6.20.0-rc.6
   - apiVersion: v2
     appVersion: 6.20.0-rc.5
-    created: "2026-12-15T14:23:43.658050738Z"
+    created: "2026-12-15T14:27:37.762256118Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -4519,7 +4571,7 @@ entries:
     version: 6.20.0-rc.5
   - apiVersion: v2
     appVersion: 6.20.0-rc.4
-    created: "2026-12-15T14:23:43.628274142Z"
+    created: "2026-12-15T14:27:37.735642655Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -4567,7 +4619,7 @@ entries:
     version: 6.20.0-rc.4
   - apiVersion: v2
     appVersion: 6.20.0-rc.3
-    created: "2026-12-15T14:23:43.59725868Z"
+    created: "2026-12-15T14:27:37.708035394Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -4615,7 +4667,7 @@ entries:
     version: 6.20.0-rc.3
   - apiVersion: v2
     appVersion: 6.20.0-rc.2
-    created: "2026-12-15T14:23:43.5659126Z"
+    created: "2026-12-15T14:27:37.679944457Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -4663,7 +4715,7 @@ entries:
     version: 6.20.0-rc.2
   - apiVersion: v2
     appVersion: 6.20.0-rc.1
-    created: "2026-12-15T14:23:43.536021802Z"
+    created: "2026-12-15T14:27:37.652229761Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -4711,7 +4763,7 @@ entries:
     version: 6.20.0-rc.1
   - apiVersion: v2
     appVersion: 6.20.0-dev.3
-    created: "2026-12-15T14:23:43.50508591Z"
+    created: "2026-12-15T14:27:37.62428635Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -4759,7 +4811,7 @@ entries:
     version: 6.20.0-dev.3
   - apiVersion: v2
     appVersion: 6.20.0-dev.2
-    created: "2026-12-15T14:23:43.475181882Z"
+    created: "2026-12-15T14:27:37.596532486Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -4807,7 +4859,7 @@ entries:
     version: 6.20.0-dev.2
   - apiVersion: v2
     appVersion: 6.20.0-dev.1
-    created: "2026-12-15T14:23:43.445465447Z"
+    created: "2026-12-15T14:27:37.568950615Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -4855,7 +4907,7 @@ entries:
     version: 6.20.0-dev.1
   - apiVersion: v2
     appVersion: 6.19.0
-    created: "2026-12-15T14:23:43.402332177Z"
+    created: "2026-12-15T14:27:37.531222849Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -4903,7 +4955,7 @@ entries:
     version: 6.19.0
   - apiVersion: v2
     appVersion: 6.19.0-dev.2
-    created: "2026-12-15T14:23:43.37180459Z"
+    created: "2026-12-15T14:27:37.503383769Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -4951,7 +5003,7 @@ entries:
     version: 6.19.0-dev.2
   - apiVersion: v2
     appVersion: 6.18.1
-    created: "2026-12-15T14:23:43.341583484Z"
+    created: "2026-12-15T14:27:37.475468975Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -4999,7 +5051,7 @@ entries:
     version: 6.18.1
   - apiVersion: v2
     appVersion: 6.18.0
-    created: "2026-12-15T14:23:43.311052081Z"
+    created: "2026-12-15T14:27:37.446868278Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -5047,7 +5099,7 @@ entries:
     version: 6.18.0
   - apiVersion: v2
     appVersion: 6.17.0
-    created: "2026-12-15T14:23:43.280531134Z"
+    created: "2026-12-15T14:27:37.418895509Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -5095,7 +5147,7 @@ entries:
     version: 6.17.0
   - apiVersion: v2
     appVersion: 6.17.0-rc.1
-    created: "2026-12-15T14:23:43.250002305Z"
+    created: "2026-12-15T14:27:37.39169358Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -5143,7 +5195,7 @@ entries:
     version: 6.17.0-rc.1
   - apiVersion: v2
     appVersion: 6.17.0-dev.5
-    created: "2026-12-15T14:23:43.219753358Z"
+    created: "2026-12-15T14:27:37.364276099Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -5191,7 +5243,7 @@ entries:
     version: 6.17.0-dev.5
   - apiVersion: v2
     appVersion: 6.17.0-dev.4
-    created: "2026-12-15T14:23:43.189783241Z"
+    created: "2026-12-15T14:27:37.337390906Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -5239,7 +5291,7 @@ entries:
     version: 6.17.0-dev.4
   - apiVersion: v2
     appVersion: 6.17.0-dev.3
-    created: "2026-12-15T14:23:43.159775707Z"
+    created: "2026-12-15T14:27:37.30964042Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -5287,7 +5339,7 @@ entries:
     version: 6.17.0-dev.3
   - apiVersion: v2
     appVersion: 6.17.0-dev.2
-    created: "2026-12-15T14:23:43.107773043Z"
+    created: "2026-12-15T14:27:37.281849062Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -5335,7 +5387,7 @@ entries:
     version: 6.17.0-dev.2
   - apiVersion: v2
     appVersion: 6.17.0-dev.1
-    created: "2026-12-15T14:23:43.059807441Z"
+    created: "2026-12-15T14:27:37.253220576Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -5383,7 +5435,7 @@ entries:
     version: 6.17.0-dev.1
   - apiVersion: v2
     appVersion: 6.16.0
-    created: "2026-12-15T14:23:43.028273528Z"
+    created: "2026-12-15T14:27:37.226277475Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -5431,7 +5483,7 @@ entries:
     version: 6.16.0
   - apiVersion: v2
     appVersion: 6.16.0-rc.1
-    created: "2026-12-15T14:23:42.998430112Z"
+    created: "2026-12-15T14:27:37.198254658Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -5479,7 +5531,7 @@ entries:
     version: 6.16.0-rc.1
   - apiVersion: v2
     appVersion: 6.15.0
-    created: "2026-12-15T14:23:42.969260931Z"
+    created: "2026-12-15T14:27:37.170482203Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -5527,7 +5579,7 @@ entries:
     version: 6.15.0
   - apiVersion: v2
     appVersion: 6.15.0-rc.2
-    created: "2026-12-15T14:23:42.937899448Z"
+    created: "2026-12-15T14:27:37.143376514Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -5575,7 +5627,7 @@ entries:
     version: 6.15.0-rc.2
   - apiVersion: v2
     appVersion: 6.15.0-rc.1
-    created: "2026-12-15T14:23:42.90753102Z"
+    created: "2026-12-15T14:27:37.116352325Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -5623,7 +5675,7 @@ entries:
     version: 6.15.0-rc.1
   - apiVersion: v2
     appVersion: 6.14.0
-    created: "2026-12-15T14:23:42.876769952Z"
+    created: "2026-12-15T14:27:37.088636291Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -5671,7 +5723,7 @@ entries:
     version: 6.14.0
   - apiVersion: v2
     appVersion: 6.14.0-rc.1
-    created: "2026-12-15T14:23:42.84707597Z"
+    created: "2026-12-15T14:27:37.061150776Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -5719,7 +5771,7 @@ entries:
     version: 6.14.0-rc.1
   - apiVersion: v2
     appVersion: 6.14.0-dev.2
-    created: "2026-12-15T14:23:42.817101587Z"
+    created: "2026-12-15T14:27:37.032804201Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -5767,7 +5819,7 @@ entries:
     version: 6.14.0-dev.2
   - apiVersion: v2
     appVersion: 6.14.0-dev.1
-    created: "2026-12-15T14:23:42.786886501Z"
+    created: "2026-12-15T14:27:37.005942326Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -5815,7 +5867,7 @@ entries:
     version: 6.14.0-dev.1
   - apiVersion: v2
     appVersion: 6.13.1
-    created: "2026-12-15T14:23:42.756339144Z"
+    created: "2026-12-15T14:27:36.977591733Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -5863,7 +5915,7 @@ entries:
     version: 6.13.1
   - apiVersion: v2
     appVersion: 6.13.1-rc.1
-    created: "2026-12-15T14:23:42.726480364Z"
+    created: "2026-12-15T14:27:36.950273852Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -5911,7 +5963,7 @@ entries:
     version: 6.13.1-rc.1
   - apiVersion: v2
     appVersion: 6.13.0
-    created: "2026-12-15T14:23:42.695105511Z"
+    created: "2026-12-15T14:27:36.922712535Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -5959,7 +6011,7 @@ entries:
     version: 6.13.0
   - apiVersion: v2
     appVersion: 6.13.0-rc.4
-    created: "2026-12-15T14:23:42.665555827Z"
+    created: "2026-12-15T14:27:36.893826197Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -6007,7 +6059,7 @@ entries:
     version: 6.13.0-rc.4
   - apiVersion: v2
     appVersion: 6.13.0-rc.3
-    created: "2026-12-15T14:23:42.635756257Z"
+    created: "2026-12-15T14:27:36.866847289Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -6055,7 +6107,7 @@ entries:
     version: 6.13.0-rc.3
   - apiVersion: v2
     appVersion: 6.13.0-rc.2
-    created: "2026-12-15T14:23:42.606093873Z"
+    created: "2026-12-15T14:27:36.839016766Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -6103,7 +6155,7 @@ entries:
     version: 6.13.0-rc.2
   - apiVersion: v2
     appVersion: 6.13.0-rc.1
-    created: "2026-12-15T14:23:42.57617286Z"
+    created: "2026-12-15T14:27:36.8112077Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -6151,7 +6203,7 @@ entries:
     version: 6.13.0-rc.1
   - apiVersion: v2
     appVersion: 6.12.0
-    created: "2026-12-15T14:23:42.545591372Z"
+    created: "2026-12-15T14:27:36.783615923Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -6199,7 +6251,7 @@ entries:
     version: 6.12.0
   - apiVersion: v2
     appVersion: 6.12.0-dev.3
-    created: "2026-12-15T14:23:42.516436493Z"
+    created: "2026-12-15T14:27:36.755294613Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -6247,7 +6299,7 @@ entries:
     version: 6.12.0-dev.3
   - apiVersion: v2
     appVersion: 6.12.0-dev.2
-    created: "2026-12-15T14:23:42.485083532Z"
+    created: "2026-12-15T14:27:36.72875711Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -6295,7 +6347,7 @@ entries:
     version: 6.12.0-dev.2
   - apiVersion: v2
     appVersion: 6.11.2
-    created: "2026-12-15T14:23:42.456832666Z"
+    created: "2026-12-15T14:27:36.701154262Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -6343,7 +6395,7 @@ entries:
     version: 6.11.2
   - apiVersion: v2
     appVersion: 6.11.1
-    created: "2026-12-15T14:23:42.427185054Z"
+    created: "2026-12-15T14:27:36.673376977Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -6391,7 +6443,7 @@ entries:
     version: 6.11.1
   - apiVersion: v2
     appVersion: 6.11.0
-    created: "2026-12-15T14:23:42.397118001Z"
+    created: "2026-12-15T14:27:36.645914434Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -6439,7 +6491,7 @@ entries:
     version: 6.11.0
   - apiVersion: v2
     appVersion: 6.11.0-rc.8
-    created: "2026-12-15T14:23:42.367806697Z"
+    created: "2026-12-15T14:27:36.619742397Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -6487,7 +6539,7 @@ entries:
     version: 6.11.0-rc.8
   - apiVersion: v2
     appVersion: 6.11.0-rc.7
-    created: "2026-12-15T14:23:42.338445016Z"
+    created: "2026-12-15T14:27:36.59247886Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -6535,7 +6587,7 @@ entries:
     version: 6.11.0-rc.7
   - apiVersion: v2
     appVersion: 6.11.0-rc.6
-    created: "2026-12-15T14:23:42.309192871Z"
+    created: "2026-12-15T14:27:36.564664281Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -6583,7 +6635,7 @@ entries:
     version: 6.11.0-rc.6
   - apiVersion: v2
     appVersion: 6.11.0-rc.5
-    created: "2026-12-15T14:23:42.279707074Z"
+    created: "2026-12-15T14:27:36.537456942Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -6631,7 +6683,7 @@ entries:
     version: 6.11.0-rc.5
   - apiVersion: v2
     appVersion: 6.11.0-rc.4
-    created: "2026-12-15T14:23:42.250768811Z"
+    created: "2026-12-15T14:27:36.510594827Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -6679,7 +6731,7 @@ entries:
     version: 6.11.0-rc.4
   - apiVersion: v2
     appVersion: 6.11.0-rc.3
-    created: "2026-12-15T14:23:42.221361372Z"
+    created: "2026-12-15T14:27:36.484435594Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -6727,7 +6779,7 @@ entries:
     version: 6.11.0-rc.3
   - apiVersion: v2
     appVersion: 6.11.0-rc.2
-    created: "2026-12-15T14:23:42.192133153Z"
+    created: "2026-12-15T14:27:36.457054207Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -6775,7 +6827,7 @@ entries:
     version: 6.11.0-rc.2
   - apiVersion: v2
     appVersion: 6.11.0-rc.1
-    created: "2026-12-15T14:23:42.163961275Z"
+    created: "2026-12-15T14:27:36.429530793Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -6823,7 +6875,7 @@ entries:
     version: 6.11.0-rc.1
   - apiVersion: v2
     appVersion: 6.10.2
-    created: "2026-12-15T14:23:42.135012987Z"
+    created: "2026-12-15T14:27:36.402481372Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -6871,7 +6923,7 @@ entries:
     version: 6.10.2
   - apiVersion: v2
     appVersion: 6.10.2-rc.2
-    created: "2026-12-15T14:23:42.10619723Z"
+    created: "2026-12-15T14:27:36.375585081Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -6919,7 +6971,7 @@ entries:
     version: 6.10.2-rc.2
   - apiVersion: v2
     appVersion: 6.10.2-rc.1
-    created: "2026-12-15T14:23:42.077351787Z"
+    created: "2026-12-15T14:27:36.348218596Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -6967,7 +7019,7 @@ entries:
     version: 6.10.2-rc.1
   - apiVersion: v2
     appVersion: 6.10.1
-    created: "2026-12-15T14:23:42.048139321Z"
+    created: "2026-12-15T14:27:36.321882664Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -7015,7 +7067,7 @@ entries:
     version: 6.10.1
   - apiVersion: v2
     appVersion: 6.10.1-rc.1
-    created: "2026-12-15T14:23:42.019519238Z"
+    created: "2026-12-15T14:27:36.293467751Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -7063,7 +7115,7 @@ entries:
     version: 6.10.1-rc.1
   - apiVersion: v2
     appVersion: 6.10.0
-    created: "2026-12-15T14:23:41.989146985Z"
+    created: "2026-12-15T14:27:36.266803066Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -7111,7 +7163,7 @@ entries:
     version: 6.10.0
   - apiVersion: v2
     appVersion: 6.9.3
-    created: "2026-12-15T14:23:44.530366861Z"
+    created: "2026-12-15T14:27:38.571079397Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -7151,7 +7203,7 @@ entries:
     version: 6.9.3
   - apiVersion: v2
     appVersion: 6.9.2
-    created: "2026-12-15T14:23:44.520281505Z"
+    created: "2026-12-15T14:27:38.561179163Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -7191,7 +7243,7 @@ entries:
     version: 6.9.2
   - apiVersion: v2
     appVersion: 6.9.0-rc.3
-    created: "2026-12-15T14:23:44.509826782Z"
+    created: "2026-12-15T14:27:38.550392578Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -7231,7 +7283,7 @@ entries:
     version: 6.9.0-rc.3
   - apiVersion: v2
     appVersion: 6.9.0-rc.2
-    created: "2026-12-15T14:23:44.498834399Z"
+    created: "2026-12-15T14:27:38.540772485Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -7271,7 +7323,7 @@ entries:
     version: 6.9.0-rc.2
   - apiVersion: v2
     appVersion: 6.8.1
-    created: "2026-12-15T14:23:44.488982796Z"
+    created: "2026-12-15T14:27:38.531205508Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -7311,7 +7363,7 @@ entries:
     version: 6.8.1
   - apiVersion: v2
     appVersion: 6.8.0
-    created: "2026-12-15T14:23:44.478958662Z"
+    created: "2026-12-15T14:27:38.521547158Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -7351,7 +7403,7 @@ entries:
     version: 6.8.0
   - apiVersion: v2
     appVersion: 6.8.0-ago.6
-    created: "2026-12-15T14:23:44.468086841Z"
+    created: "2026-12-15T14:27:38.51091034Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -7391,7 +7443,7 @@ entries:
     version: 6.8.0-ago.6
   - apiVersion: v2
     appVersion: 6.8.0-ago.5
-    created: "2026-12-15T14:23:44.457377024Z"
+    created: "2026-12-15T14:27:38.501336177Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -7431,7 +7483,7 @@ entries:
     version: 6.8.0-ago.5
   - apiVersion: v2
     appVersion: 6.8.0-ago.3
-    created: "2026-12-15T14:23:44.447161492Z"
+    created: "2026-12-15T14:27:38.491865515Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -7471,7 +7523,7 @@ entries:
     version: 6.8.0-ago.3
   - apiVersion: v2
     appVersion: 6.8.0-ago.2
-    created: "2026-12-15T14:23:44.436292966Z"
+    created: "2026-12-15T14:27:38.48168428Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -7511,7 +7563,7 @@ entries:
     version: 6.8.0-ago.2
   - apiVersion: v2
     appVersion: 6.8.0-ago.1
-    created: "2026-12-15T14:23:44.425202375Z"
+    created: "2026-12-15T14:27:38.471169217Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -7551,7 +7603,7 @@ entries:
     version: 6.8.0-ago.1
   - apiVersion: v2
     appVersion: 6.7.6
-    created: "2026-12-15T14:23:44.415215598Z"
+    created: "2026-12-15T14:27:38.461820502Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -7591,7 +7643,7 @@ entries:
     version: 6.7.6
   - apiVersion: v2
     appVersion: 6.7.5
-    created: "2026-12-15T14:23:44.404829689Z"
+    created: "2026-12-15T14:27:38.45230611Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -7631,7 +7683,7 @@ entries:
     version: 6.7.5
   - apiVersion: v2
     appVersion: 6.7.4
-    created: "2026-12-15T14:23:44.39373386Z"
+    created: "2026-12-15T14:27:38.442615652Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -7671,7 +7723,7 @@ entries:
     version: 6.7.4
   - apiVersion: v2
     appVersion: 6.7.2
-    created: "2026-12-15T14:23:44.383283745Z"
+    created: "2026-12-15T14:27:38.432908241Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -7711,7 +7763,7 @@ entries:
     version: 6.7.2
   - apiVersion: v2
     appVersion: 6.7.1
-    created: "2026-12-15T14:23:44.37219049Z"
+    created: "2026-12-15T14:27:38.422289571Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -7751,7 +7803,7 @@ entries:
     version: 6.7.1
   - apiVersion: v2
     appVersion: 6.7.0
-    created: "2026-12-15T14:23:44.362064222Z"
+    created: "2026-12-15T14:27:38.41211648Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -7791,7 +7843,7 @@ entries:
     version: 6.7.0
   - apiVersion: v2
     appVersion: 6.6.0
-    created: "2026-12-15T14:23:44.35180851Z"
+    created: "2026-12-15T14:27:38.402408509Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -7831,7 +7883,7 @@ entries:
     version: 6.6.0
   - apiVersion: v2
     appVersion: 6.6.0-rc.1
-    created: "2026-12-15T14:23:44.340753543Z"
+    created: "2026-12-15T14:27:38.39215588Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -7871,7 +7923,7 @@ entries:
     version: 6.6.0-rc.1
   - apiVersion: v2
     appVersion: 6.5.0
-    created: "2026-12-15T14:23:44.330659554Z"
+    created: "2026-12-15T14:27:38.382545288Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -7911,7 +7963,7 @@ entries:
     version: 6.5.0
   - apiVersion: v2
     appVersion: 6.4.1
-    created: "2026-12-15T14:23:44.319897118Z"
+    created: "2026-12-15T14:27:38.372794187Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -7951,7 +8003,7 @@ entries:
     version: 6.4.1
   - apiVersion: v2
     appVersion: 6.4.0
-    created: "2026-12-15T14:23:44.309176134Z"
+    created: "2026-12-15T14:27:38.363176372Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -7991,7 +8043,7 @@ entries:
     version: 6.4.0
   - apiVersion: v2
     appVersion: 6.3.0
-    created: "2026-12-15T14:23:44.297740093Z"
+    created: "2026-12-15T14:27:38.353347337Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -8031,7 +8083,7 @@ entries:
     version: 6.3.0
   - apiVersion: v2
     appVersion: 6.2.1
-    created: "2026-12-15T14:23:43.413689699Z"
+    created: "2026-12-15T14:27:37.541956644Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -8071,7 +8123,7 @@ entries:
     version: 6.2.1
   - apiVersion: v2
     appVersion: 6.1.4
-    created: "2026-12-15T14:23:41.958775263Z"
+    created: "2026-12-15T14:27:36.239112746Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -8111,7 +8163,7 @@ entries:
     version: 6.1.4
   - apiVersion: v2
     appVersion: 6.1.3
-    created: "2026-12-15T14:23:41.947660216Z"
+    created: "2026-12-15T14:27:36.229636769Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -8151,7 +8203,7 @@ entries:
     version: 6.1.3
   - apiVersion: v2
     appVersion: 6.1.2
-    created: "2026-12-15T14:23:41.937816414Z"
+    created: "2026-12-15T14:27:36.219824778Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -8191,7 +8243,7 @@ entries:
     version: 6.1.2
   - apiVersion: v2
     appVersion: 6.1.1
-    created: "2026-12-15T14:23:41.927572769Z"
+    created: "2026-12-15T14:27:36.209761016Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -8231,7 +8283,7 @@ entries:
     version: 6.1.1
   - apiVersion: v2
     appVersion: 6.1.0
-    created: "2026-12-15T14:23:41.917769769Z"
+    created: "2026-12-15T14:27:36.200225085Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -8271,7 +8323,7 @@ entries:
     version: 6.1.0
   - apiVersion: v2
     appVersion: 6.1.0-ago.3
-    created: "2026-12-15T14:23:41.90713868Z"
+    created: "2026-12-15T14:27:36.190758483Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -8311,7 +8363,7 @@ entries:
     version: 6.1.0-ago.3
   - apiVersion: v2
     appVersion: 6.1.0-ago.2
-    created: "2026-12-15T14:23:41.896234751Z"
+    created: "2026-12-15T14:27:36.180231512Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -8351,7 +8403,7 @@ entries:
     version: 6.1.0-ago.2
   - apiVersion: v2
     appVersion: 6.1.0-ago.1
-    created: "2026-12-15T14:23:41.885708801Z"
+    created: "2026-12-15T14:27:36.170727499Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -8391,7 +8443,7 @@ entries:
     version: 6.1.0-ago.1
   - apiVersion: v2
     appVersion: 6.0.1
-    created: "2026-12-15T14:23:41.874957181Z"
+    created: "2026-12-15T14:27:36.161121553Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -8431,7 +8483,7 @@ entries:
     version: 6.0.1
   - apiVersion: v2
     appVersion: 6.0.0
-    created: "2026-12-15T14:23:41.864611092Z"
+    created: "2026-12-15T14:27:36.150857549Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -8471,7 +8523,7 @@ entries:
     version: 6.0.0
   - apiVersion: v2
     appVersion: 6.0.0-rc.9
-    created: "2026-12-15T14:23:41.854782924Z"
+    created: "2026-12-15T14:27:36.141698465Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -8511,7 +8563,7 @@ entries:
     version: 6.0.0-rc.9
   - apiVersion: v2
     appVersion: 6.0.0-rc.7
-    created: "2026-12-15T14:23:41.843885584Z"
+    created: "2026-12-15T14:27:36.132204252Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -8551,7 +8603,7 @@ entries:
     version: 6.0.0-rc.7
   - apiVersion: v2
     appVersion: 6.0.0-rc.6
-    created: "2026-12-15T14:23:41.832917979Z"
+    created: "2026-12-15T14:27:36.12255309Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -8591,7 +8643,7 @@ entries:
     version: 6.0.0-rc.6
   - apiVersion: v2
     appVersion: 6.0.0-rc.5
-    created: "2026-12-15T14:23:41.822550848Z"
+    created: "2026-12-15T14:27:36.112344923Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -8631,7 +8683,7 @@ entries:
     version: 6.0.0-rc.5
   - apiVersion: v2
     appVersion: 6.0.0-rc.4
-    created: "2026-12-15T14:23:41.811697606Z"
+    created: "2026-12-15T14:27:36.102996687Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -8671,7 +8723,7 @@ entries:
     version: 6.0.0-rc.4
   - apiVersion: v2
     appVersion: 6.0.0-rc.3
-    created: "2026-12-15T14:23:41.801363074Z"
+    created: "2026-12-15T14:27:36.093449764Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -8711,7 +8763,7 @@ entries:
     version: 6.0.0-rc.3
   - apiVersion: v2
     appVersion: 6.0.0-rc.1
-    created: "2026-12-15T14:23:41.790604884Z"
+    created: "2026-12-15T14:27:36.083062677Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -8751,7 +8803,7 @@ entries:
     version: 6.0.0-rc.1
   - apiVersion: v2
     appVersion: 5.2.0-rc.1
-    created: "2026-12-15T14:23:41.780639098Z"
+    created: "2026-12-15T14:27:36.073994984Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -8791,7 +8843,7 @@ entries:
     version: 5.2.0-rc.1
   - apiVersion: v2
     appVersion: 5.2.0-oauth.1
-    created: "2026-12-15T14:23:41.770894846Z"
+    created: "2026-12-15T14:27:36.064327468Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -8831,7 +8883,7 @@ entries:
     version: 5.2.0-oauth.1
   - apiVersion: v2
     appVersion: 5.2.0-i3x.9
-    created: "2026-12-15T14:23:41.761138246Z"
+    created: "2026-12-15T14:27:36.054523222Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -8871,7 +8923,7 @@ entries:
     version: 5.2.0-i3x.9
   - apiVersion: v2
     appVersion: 5.2.0-i3x.8
-    created: "2026-12-15T14:23:41.751087021Z"
+    created: "2026-12-15T14:27:36.045289733Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -8911,7 +8963,7 @@ entries:
     version: 5.2.0-i3x.8
   - apiVersion: v2
     appVersion: 5.2.0-i3x.7
-    created: "2026-12-15T14:23:41.740065935Z"
+    created: "2026-12-15T14:27:36.036077204Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -8951,7 +9003,7 @@ entries:
     version: 5.2.0-i3x.7
   - apiVersion: v2
     appVersion: 5.2.0-i3x.6
-    created: "2026-12-15T14:23:41.729626295Z"
+    created: "2026-12-15T14:27:36.026223925Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -8991,7 +9043,7 @@ entries:
     version: 5.2.0-i3x.6
   - apiVersion: v2
     appVersion: 5.2.0-i3x.5
-    created: "2026-12-15T14:23:41.7189907Z"
+    created: "2026-12-15T14:27:36.016161948Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -9031,7 +9083,7 @@ entries:
     version: 5.2.0-i3x.5
   - apiVersion: v2
     appVersion: 5.2.0-i3x.4
-    created: "2026-12-15T14:23:41.708409998Z"
+    created: "2026-12-15T14:27:36.006747076Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -9071,7 +9123,7 @@ entries:
     version: 5.2.0-i3x.4
   - apiVersion: v2
     appVersion: 5.2.0-i3x.3
-    created: "2026-12-15T14:23:41.698518484Z"
+    created: "2026-12-15T14:27:35.996778149Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -9111,7 +9163,7 @@ entries:
     version: 5.2.0-i3x.3
   - apiVersion: v2
     appVersion: 5.2.0-bmz.9
-    created: "2026-12-15T14:23:41.688128128Z"
+    created: "2026-12-15T14:27:35.987573163Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -9151,7 +9203,7 @@ entries:
     version: 5.2.0-bmz.9
   - apiVersion: v2
     appVersion: 5.2.0-ago.20
-    created: "2026-12-15T14:23:41.646073765Z"
+    created: "2026-12-15T14:27:35.94916884Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -9191,7 +9243,7 @@ entries:
     version: 5.2.0-ago.20
   - apiVersion: v2
     appVersion: 5.2.0-ago.19
-    created: "2026-12-15T14:23:41.625637655Z"
+    created: "2026-12-15T14:27:35.929854813Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -9231,7 +9283,7 @@ entries:
     version: 5.2.0-ago.19
   - apiVersion: v2
     appVersion: 5.2.0-ago.18
-    created: "2026-12-15T14:23:41.615215433Z"
+    created: "2026-12-15T14:27:35.920469145Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -9271,7 +9323,7 @@ entries:
     version: 5.2.0-ago.18
   - apiVersion: v2
     appVersion: 5.2.0-ago.16
-    created: "2026-12-15T14:23:41.605297901Z"
+    created: "2026-12-15T14:27:35.910562248Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -9311,7 +9363,7 @@ entries:
     version: 5.2.0-ago.16
   - apiVersion: v2
     appVersion: 5.2.0-ago.14
-    created: "2026-12-15T14:23:41.59471786Z"
+    created: "2026-12-15T14:27:35.901159659Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -9351,7 +9403,7 @@ entries:
     version: 5.2.0-ago.14
   - apiVersion: v2
     appVersion: 5.2.0-ago.12
-    created: "2026-12-15T14:23:41.584492965Z"
+    created: "2026-12-15T14:27:35.891729173Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -9391,7 +9443,7 @@ entries:
     version: 5.2.0-ago.12
   - apiVersion: v2
     appVersion: 5.2.0-ago.11
-    created: "2026-12-15T14:23:41.574028639Z"
+    created: "2026-12-15T14:27:35.881583996Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -9431,7 +9483,7 @@ entries:
     version: 5.2.0-ago.11
   - apiVersion: v2
     appVersion: 5.2.0-ago.9
-    created: "2026-12-15T14:23:41.677315377Z"
+    created: "2026-12-15T14:27:35.978329396Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -9471,7 +9523,7 @@ entries:
     version: 5.2.0-ago.9
   - apiVersion: v2
     appVersion: 5.2.0-ago.7
-    created: "2026-12-15T14:23:41.667392535Z"
+    created: "2026-12-15T14:27:35.968133725Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -9511,7 +9563,7 @@ entries:
     version: 5.2.0-ago.7
   - apiVersion: v2
     appVersion: 5.2.0-ago.6
-    created: "2026-12-15T14:23:41.656847747Z"
+    created: "2026-12-15T14:27:35.95888358Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -9551,7 +9603,7 @@ entries:
     version: 5.2.0-ago.6
   - apiVersion: v2
     appVersion: 5.2.0-ago.2
-    created: "2026-12-15T14:23:41.636100429Z"
+    created: "2026-12-15T14:27:35.939084843Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -9591,7 +9643,7 @@ entries:
     version: 5.2.0-ago.2
   - apiVersion: v2
     appVersion: 5.2.0-ago.1
-    created: "2026-12-15T14:23:41.564201073Z"
+    created: "2026-12-15T14:27:35.872367309Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -9631,7 +9683,7 @@ entries:
     version: 5.2.0-ago.1
   - apiVersion: v2
     appVersion: 5.1.0
-    created: "2026-12-15T14:23:41.554325174Z"
+    created: "2026-12-15T14:27:35.862268087Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -9671,7 +9723,7 @@ entries:
     version: 5.1.0
   - apiVersion: v2
     appVersion: 5.1.0-rc.1
-    created: "2026-12-15T14:23:41.54436689Z"
+    created: "2026-12-15T14:27:35.853438428Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -9711,7 +9763,7 @@ entries:
     version: 5.1.0-rc.1
   - apiVersion: v2
     appVersion: 5.0.5-rc.1
-    created: "2026-12-15T14:23:41.533808713Z"
+    created: "2026-12-15T14:27:35.84455155Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -9751,7 +9803,7 @@ entries:
     version: 5.0.5-rc.1
   - apiVersion: v2
     appVersion: 5.0.5-dev.3
-    created: "2026-12-15T14:23:41.523969128Z"
+    created: "2026-12-15T14:27:35.835411582Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -9791,7 +9843,7 @@ entries:
     version: 5.0.5-dev.3
   - apiVersion: v2
     appVersion: 5.0.5-dev.2
-    created: "2026-12-15T14:23:41.513544763Z"
+    created: "2026-12-15T14:27:35.825615662Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -9831,7 +9883,7 @@ entries:
     version: 5.0.5-dev.2
   - apiVersion: v2
     appVersion: 5.0.5-dev.1
-    created: "2026-12-15T14:23:41.504075676Z"
+    created: "2026-12-15T14:27:35.816487891Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -9871,7 +9923,7 @@ entries:
     version: 5.0.5-dev.1
   - apiVersion: v2
     appVersion: 5.0.4
-    created: "2026-12-15T14:23:41.494274369Z"
+    created: "2026-12-15T14:27:35.807103796Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -9911,7 +9963,7 @@ entries:
     version: 5.0.4
   - apiVersion: v2
     appVersion: 5.0.4-rc.1
-    created: "2026-12-15T14:23:41.484047802Z"
+    created: "2026-12-15T14:27:35.798067239Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -9951,7 +10003,7 @@ entries:
     version: 5.0.4-rc.1
   - apiVersion: v2
     appVersion: 5.0.3
-    created: "2026-12-15T14:23:41.474409901Z"
+    created: "2026-12-15T14:27:35.788981688Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -9991,7 +10043,7 @@ entries:
     version: 5.0.3
   - apiVersion: v2
     appVersion: 5.0.2
-    created: "2026-12-15T14:23:41.46426121Z"
+    created: "2026-12-15T14:27:35.77915786Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -10031,7 +10083,7 @@ entries:
     version: 5.0.2
   - apiVersion: v2
     appVersion: 5.0.1
-    created: "2026-12-15T14:23:41.453925458Z"
+    created: "2026-12-15T14:27:35.770410963Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -10079,7 +10131,7 @@ entries:
     version: 5.0.1
   - apiVersion: v2
     appVersion: 5.0.0
-    created: "2026-12-15T14:23:41.443324777Z"
+    created: "2026-12-15T14:27:35.760149273Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -10127,7 +10179,7 @@ entries:
     version: 5.0.0
   - apiVersion: v2
     appVersion: 5.0.0-rc.1
-    created: "2026-12-15T14:23:41.43213635Z"
+    created: "2026-12-15T14:27:35.749315355Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -10175,7 +10227,7 @@ entries:
     version: 5.0.0-rc.1
   - apiVersion: v2
     appVersion: 4.5.0
-    created: "2026-12-15T14:23:41.420437795Z"
+    created: "2026-12-15T14:27:35.739344207Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -10223,7 +10275,7 @@ entries:
     version: 4.5.0
   - apiVersion: v2
     appVersion: 4.5.0-rc.5
-    created: "2026-12-15T14:23:41.408811148Z"
+    created: "2026-12-15T14:27:35.728755995Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -10271,7 +10323,7 @@ entries:
     version: 4.5.0-rc.5
   - apiVersion: v2
     appVersion: 4.5.0-rc.2
-    created: "2026-12-15T14:23:41.398508485Z"
+    created: "2026-12-15T14:27:35.718643573Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -10319,7 +10371,7 @@ entries:
     version: 4.5.0-rc.2
   - apiVersion: v2
     appVersion: 4.5.0-rc.1
-    created: "2026-12-15T14:23:41.387466079Z"
+    created: "2026-12-15T14:27:35.708132144Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -10367,7 +10419,7 @@ entries:
     version: 4.5.0-rc.1
   - apiVersion: v2
     appVersion: 4.5.0-dev.5
-    created: "2026-12-15T14:23:41.375792511Z"
+    created: "2026-12-15T14:27:35.69796903Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -10415,7 +10467,7 @@ entries:
     version: 4.5.0-dev.5
   - apiVersion: v2
     appVersion: 4.5.0-dev.4
-    created: "2026-12-15T14:23:41.363746652Z"
+    created: "2026-12-15T14:27:35.687290799Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -10463,7 +10515,7 @@ entries:
     version: 4.5.0-dev.4
   - apiVersion: v2
     appVersion: 4.5.0-dev.3
-    created: "2026-12-15T14:23:41.352730835Z"
+    created: "2026-12-15T14:27:35.677372916Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -10511,7 +10563,7 @@ entries:
     version: 4.5.0-dev.3
   - apiVersion: v2
     appVersion: 4.5.0-dev.1
-    created: "2026-12-15T14:23:41.34102556Z"
+    created: "2026-12-15T14:27:35.666429808Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -10559,7 +10611,7 @@ entries:
     version: 4.5.0-dev.1
   - apiVersion: v2
     appVersion: 4.5.0-bmz.1
-    created: "2026-12-15T14:23:41.32966888Z"
+    created: "2026-12-15T14:27:35.656337275Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -10607,7 +10659,7 @@ entries:
     version: 4.5.0-bmz.1
   - apiVersion: v2
     appVersion: 4.5.0-arm.2
-    created: "2026-12-15T14:23:41.319300218Z"
+    created: "2026-12-15T14:27:35.646272642Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -10655,7 +10707,7 @@ entries:
     version: 4.5.0-arm.2
   - apiVersion: v2
     appVersion: 4.5.0-ago-opc.10
-    created: "2026-12-15T14:23:41.196586353Z"
+    created: "2026-12-15T14:27:35.532601928Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -10703,7 +10755,7 @@ entries:
     version: 4.5.0-ago-opc.10
   - apiVersion: v2
     appVersion: 4.5.0-ago-opc.9
-    created: "2026-12-15T14:23:41.241118146Z"
+    created: "2026-12-15T14:27:35.573083946Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -10751,7 +10803,7 @@ entries:
     version: 4.5.0-ago-opc.9
   - apiVersion: v2
     appVersion: 4.5.0-ago-opc.8
-    created: "2026-12-15T14:23:41.230196912Z"
+    created: "2026-12-15T14:27:35.563322042Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -10799,7 +10851,7 @@ entries:
     version: 4.5.0-ago-opc.8
   - apiVersion: v2
     appVersion: 4.5.0-ago-opc.7
-    created: "2026-12-15T14:23:41.218424015Z"
+    created: "2026-12-15T14:27:35.553094731Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -10847,7 +10899,7 @@ entries:
     version: 4.5.0-ago-opc.7
   - apiVersion: v2
     appVersion: 4.5.0-ago-opc.4
-    created: "2026-12-15T14:23:41.208056174Z"
+    created: "2026-12-15T14:27:35.542274231Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -10895,7 +10947,7 @@ entries:
     version: 4.5.0-ago-opc.4
   - apiVersion: v2
     appVersion: 4.5.0-ago.7
-    created: "2026-12-15T14:23:41.30873529Z"
+    created: "2026-12-15T14:27:35.635416114Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -10943,7 +10995,7 @@ entries:
     version: 4.5.0-ago.7
   - apiVersion: v2
     appVersion: 4.5.0-ago.6
-    created: "2026-12-15T14:23:41.297747215Z"
+    created: "2026-12-15T14:27:35.625495134Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -10991,7 +11043,7 @@ entries:
     version: 4.5.0-ago.6
   - apiVersion: v2
     appVersion: 4.5.0-ago.5
-    created: "2026-12-15T14:23:41.285672443Z"
+    created: "2026-12-15T14:27:35.615042826Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -11039,7 +11091,7 @@ entries:
     version: 4.5.0-ago.5
   - apiVersion: v2
     appVersion: 4.5.0-ago.3
-    created: "2026-12-15T14:23:41.274119677Z"
+    created: "2026-12-15T14:27:35.604409848Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -11087,7 +11139,7 @@ entries:
     version: 4.5.0-ago.3
   - apiVersion: v2
     appVersion: 4.5.0-ago.2
-    created: "2026-12-15T14:23:41.263253496Z"
+    created: "2026-12-15T14:27:35.594011778Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -11135,7 +11187,7 @@ entries:
     version: 4.5.0-ago.2
   - apiVersion: v2
     appVersion: 4.5.0-ago.1
-    created: "2026-12-15T14:23:41.25177332Z"
+    created: "2026-12-15T14:27:35.584087282Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -11183,7 +11235,7 @@ entries:
     version: 4.5.0-ago.1
   - apiVersion: v2
     appVersion: 4.4.1-rc.1
-    created: "2026-12-15T14:23:41.184394765Z"
+    created: "2026-12-15T14:27:35.522267174Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -11231,7 +11283,7 @@ entries:
     version: 4.4.1-rc.1
   - apiVersion: v2
     appVersion: 4.4.0
-    created: "2026-12-15T14:23:41.173188181Z"
+    created: "2026-12-15T14:27:35.511432967Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -11279,7 +11331,7 @@ entries:
     version: 4.4.0
   - apiVersion: v2
     appVersion: 4.4.0-rc.3
-    created: "2026-12-15T14:23:41.162758768Z"
+    created: "2026-12-15T14:27:35.501570902Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -11327,7 +11379,7 @@ entries:
     version: 4.4.0-rc.3
   - apiVersion: v2
     appVersion: 4.4.0-rc.2
-    created: "2026-12-15T14:23:41.151755941Z"
+    created: "2026-12-15T14:27:35.491122116Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -11375,7 +11427,7 @@ entries:
     version: 4.4.0-rc.2
   - apiVersion: v2
     appVersion: 4.3.3
-    created: "2026-12-15T14:23:41.140255173Z"
+    created: "2026-12-15T14:27:35.480328693Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -11423,7 +11475,7 @@ entries:
     version: 4.3.3
   - apiVersion: v2
     appVersion: 4.3.2
-    created: "2026-12-15T14:23:41.129597216Z"
+    created: "2026-12-15T14:27:35.470518051Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -11471,7 +11523,7 @@ entries:
     version: 4.3.2
   - apiVersion: v2
     appVersion: 4.3.1
-    created: "2026-12-15T14:23:41.117937959Z"
+    created: "2026-12-15T14:27:35.45990388Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -11519,7 +11571,7 @@ entries:
     version: 4.3.1
   - apiVersion: v2
     appVersion: 4.3.1-dev.3
-    created: "2026-12-15T14:23:41.106695381Z"
+    created: "2026-12-15T14:27:35.449011359Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -11567,7 +11619,7 @@ entries:
     version: 4.3.1-dev.3
   - apiVersion: v2
     appVersion: 4.3.1-dev.2
-    created: "2026-12-15T14:23:41.095559543Z"
+    created: "2026-12-15T14:27:35.438437343Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -11615,7 +11667,7 @@ entries:
     version: 4.3.1-dev.2
   - apiVersion: v2
     appVersion: 4.3.0
-    created: "2026-12-15T14:23:41.084177735Z"
+    created: "2026-12-15T14:27:35.428789804Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -11663,7 +11715,7 @@ entries:
     version: 4.3.0
   - apiVersion: v2
     appVersion: 4.2.5
-    created: "2026-12-15T14:23:41.073190582Z"
+    created: "2026-12-15T14:27:35.418584627Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -11711,7 +11763,7 @@ entries:
     version: 4.2.5
   - apiVersion: v2
     appVersion: 4.2.4
-    created: "2026-12-15T14:23:41.06189247Z"
+    created: "2026-12-15T14:27:35.407643469Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -11759,7 +11811,7 @@ entries:
     version: 4.2.4
   - apiVersion: v2
     appVersion: 4.2.3
-    created: "2026-12-15T14:23:41.050880609Z"
+    created: "2026-12-15T14:27:35.397725928Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -11807,7 +11859,7 @@ entries:
     version: 4.2.3
   - apiVersion: v2
     appVersion: 4.2.3-dev.1
-    created: "2026-12-15T14:23:41.039311378Z"
+    created: "2026-12-15T14:27:35.386852065Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -11855,7 +11907,7 @@ entries:
     version: 4.2.3-dev.1
   - apiVersion: v2
     appVersion: 4.2.2
-    created: "2026-12-15T14:23:41.028649324Z"
+    created: "2026-12-15T14:27:35.376612723Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -11903,7 +11955,7 @@ entries:
     version: 4.2.2
   - apiVersion: v2
     appVersion: 4.2.1
-    created: "2026-12-15T14:23:41.017205142Z"
+    created: "2026-12-15T14:27:35.36578525Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -11951,7 +12003,7 @@ entries:
     version: 4.2.1
   - apiVersion: v2
     appVersion: 4.2.1-dev.3
-    created: "2026-12-15T14:23:41.005799308Z"
+    created: "2026-12-15T14:27:35.355791647Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -11999,7 +12051,7 @@ entries:
     version: 4.2.1-dev.3
   - apiVersion: v2
     appVersion: 4.2.0
-    created: "2026-12-15T14:23:40.994492803Z"
+    created: "2026-12-15T14:27:35.344952943Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -12047,7 +12099,7 @@ entries:
     version: 4.2.0
   - apiVersion: v2
     appVersion: 4.2.0-dev.1
-    created: "2026-12-15T14:23:40.982452773Z"
+    created: "2026-12-15T14:27:35.335074759Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -12095,7 +12147,7 @@ entries:
     version: 4.2.0-dev.1
   - apiVersion: v2
     appVersion: 4.1.1
-    created: "2026-12-15T14:23:40.971468324Z"
+    created: "2026-12-15T14:27:35.324673078Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -12143,7 +12195,7 @@ entries:
     version: 4.1.1
   - apiVersion: v2
     appVersion: 4.1.0
-    created: "2026-12-15T14:23:40.96004973Z"
+    created: "2026-12-15T14:27:35.313917221Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -12191,7 +12243,7 @@ entries:
     version: 4.1.0
   - apiVersion: v2
     appVersion: 4.1.0-rc.2
-    created: "2026-12-15T14:23:40.949362098Z"
+    created: "2026-12-15T14:27:35.304026561Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -12239,7 +12291,7 @@ entries:
     version: 4.1.0-rc.2
   - apiVersion: v2
     appVersion: 4.1.0-rc.1
-    created: "2026-12-15T14:23:40.937981081Z"
+    created: "2026-12-15T14:27:35.293228475Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -12287,7 +12339,7 @@ entries:
     version: 4.1.0-rc.1
   - apiVersion: v2
     appVersion: 4.0.2
-    created: "2026-12-15T14:23:40.927610366Z"
+    created: "2026-12-15T14:27:35.283391599Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -12335,7 +12387,7 @@ entries:
     version: 4.0.2
   - apiVersion: v2
     appVersion: 4.0.1
-    created: "2026-12-15T14:23:40.916411864Z"
+    created: "2026-12-15T14:27:35.273103869Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -12383,7 +12435,7 @@ entries:
     version: 4.0.1
   - apiVersion: v2
     appVersion: 4.0.0
-    created: "2026-12-15T14:23:40.904883786Z"
+    created: "2026-12-15T14:27:35.262229655Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -12431,7 +12483,7 @@ entries:
     version: 4.0.0
   - apiVersion: v2
     appVersion: 4.0.0-rc.7
-    created: "2026-12-15T14:23:40.894302513Z"
+    created: "2026-12-15T14:27:35.252151548Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -12479,7 +12531,7 @@ entries:
     version: 4.0.0-rc.7
   - apiVersion: v2
     appVersion: 4.0.0-rc.6
-    created: "2026-12-15T14:23:40.882985613Z"
+    created: "2026-12-15T14:27:35.241370727Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -12527,7 +12579,7 @@ entries:
     version: 4.0.0-rc.6
   - apiVersion: v2
     appVersion: 4.0.0-rc.5
-    created: "2026-12-15T14:23:40.872002426Z"
+    created: "2026-12-15T14:27:35.231521811Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -12575,7 +12627,7 @@ entries:
     version: 4.0.0-rc.5
   - apiVersion: v2
     appVersion: 4.0.0-rc.4
-    created: "2026-12-15T14:23:40.860652275Z"
+    created: "2026-12-15T14:27:35.221006135Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -12623,7 +12675,7 @@ entries:
     version: 4.0.0-rc.4
   - apiVersion: v2
     appVersion: 4.0.0-rc.3
-    created: "2026-12-15T14:23:40.849468916Z"
+    created: "2026-12-15T14:27:35.20993378Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -12671,7 +12723,7 @@ entries:
     version: 4.0.0-rc.3
   - apiVersion: v2
     appVersion: 4.0.0-rc.2
-    created: "2026-12-15T14:23:40.837475015Z"
+    created: "2026-12-15T14:27:35.199369953Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -12719,7 +12771,7 @@ entries:
     version: 4.0.0-rc.2
   - apiVersion: v2
     appVersion: 4.0.0-rc.1
-    created: "2026-12-15T14:23:40.826250885Z"
+    created: "2026-12-15T14:27:35.188432386Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -12767,7 +12819,7 @@ entries:
     version: 4.0.0-rc.1
   - apiVersion: v2
     appVersion: 4.0.0-dn.1
-    created: "2026-12-15T14:23:40.815159945Z"
+    created: "2026-12-15T14:27:35.178514502Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -12815,7 +12867,7 @@ entries:
     version: 4.0.0-dn.1
   - apiVersion: v2
     appVersion: 4.0.0-dev.5
-    created: "2026-12-15T14:23:40.804241725Z"
+    created: "2026-12-15T14:27:35.168043644Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -12863,7 +12915,7 @@ entries:
     version: 4.0.0-dev.5
   - apiVersion: v2
     appVersion: 4.0.0-dev.4
-    created: "2026-12-15T14:23:40.792707768Z"
+    created: "2026-12-15T14:27:35.157117887Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -12911,7 +12963,7 @@ entries:
     version: 4.0.0-dev.4
   - apiVersion: v2
     appVersion: 4.0.0-dev.3
-    created: "2026-12-15T14:23:40.781415985Z"
+    created: "2026-12-15T14:27:35.146087767Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -12959,7 +13011,7 @@ entries:
     version: 4.0.0-dev.3
   - apiVersion: v2
     appVersion: 4.0.0-bmz.1
-    created: "2026-12-15T14:23:40.769861377Z"
+    created: "2026-12-15T14:27:35.13573967Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -13007,7 +13059,7 @@ entries:
     version: 4.0.0-bmz.1
   - apiVersion: v2
     appVersion: 4.0.0-ago.1
-    created: "2026-12-15T14:23:40.756877645Z"
+    created: "2026-12-15T14:27:35.124068351Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -13055,7 +13107,7 @@ entries:
     version: 4.0.0-ago.1
   - apiVersion: v2
     appVersion: 3.6.4
-    created: "2026-12-15T14:23:40.74569011Z"
+    created: "2026-12-15T14:27:35.113911888Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -13103,7 +13155,7 @@ entries:
     version: 3.6.4
   - apiVersion: v2
     appVersion: 3.6.3
-    created: "2026-12-15T14:23:40.734132837Z"
+    created: "2026-12-15T14:27:35.103019851Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -13151,7 +13203,7 @@ entries:
     version: 3.6.3
   - apiVersion: v2
     appVersion: 3.6.2
-    created: "2026-12-15T14:23:40.722682285Z"
+    created: "2026-12-15T14:27:35.092760652Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -13199,7 +13251,7 @@ entries:
     version: 3.6.2
   - apiVersion: v2
     appVersion: 3.6.1
-    created: "2026-12-15T14:23:40.711518816Z"
+    created: "2026-12-15T14:27:35.081698308Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -13247,7 +13299,7 @@ entries:
     version: 3.6.1
   - apiVersion: v2
     appVersion: 3.6.0
-    created: "2026-12-15T14:23:40.700049015Z"
+    created: "2026-12-15T14:27:35.070642836Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -13295,7 +13347,7 @@ entries:
     version: 3.6.0
   - apiVersion: v2
     appVersion: 3.5.2
-    created: "2026-12-15T14:23:40.688313013Z"
+    created: "2026-12-15T14:27:35.060543481Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -13343,7 +13395,7 @@ entries:
     version: 3.5.2
   - apiVersion: v2
     appVersion: 3.5.2-rc.3
-    created: "2026-12-15T14:23:40.677009864Z"
+    created: "2026-12-15T14:27:35.049701876Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -13391,7 +13443,7 @@ entries:
     version: 3.5.2-rc.3
   - apiVersion: v2
     appVersion: 3.5.1
-    created: "2026-12-15T14:23:40.665603348Z"
+    created: "2026-12-15T14:27:35.039616929Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -13439,7 +13491,7 @@ entries:
     version: 3.5.1
   - apiVersion: v2
     appVersion: 3.5.0
-    created: "2026-12-15T14:23:40.653997222Z"
+    created: "2026-12-15T14:27:35.028813897Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -13487,7 +13539,7 @@ entries:
     version: 3.5.0
   - apiVersion: v2
     appVersion: 3.5.0-rc.2
-    created: "2026-12-15T14:23:40.642215822Z"
+    created: "2026-12-15T14:27:35.01886237Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -13535,7 +13587,7 @@ entries:
     version: 3.5.0-rc.2
   - apiVersion: v2
     appVersion: 3.5.0-rc.1
-    created: "2026-12-15T14:23:40.631295399Z"
+    created: "2026-12-15T14:27:35.008690251Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -13583,7 +13635,7 @@ entries:
     version: 3.5.0-rc.1
   - apiVersion: v2
     appVersion: 3.4.5-rc.1
-    created: "2026-12-15T14:23:40.619596343Z"
+    created: "2026-12-15T14:27:34.997810924Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -13631,7 +13683,7 @@ entries:
     version: 3.4.5-rc.1
   - apiVersion: v2
     appVersion: 3.4.5-dn.2
-    created: "2026-12-15T14:23:40.609001811Z"
+    created: "2026-12-15T14:27:34.987453002Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -13679,7 +13731,7 @@ entries:
     version: 3.4.5-dn.2
   - apiVersion: v2
     appVersion: 3.4.4
-    created: "2026-12-15T14:23:40.597937291Z"
+    created: "2026-12-15T14:27:34.976388762Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -13727,7 +13779,7 @@ entries:
     version: 3.4.4
   - apiVersion: v2
     appVersion: 3.4.4-bmz.1
-    created: "2026-12-15T14:23:40.586253197Z"
+    created: "2026-12-15T14:27:34.965770832Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -13775,7 +13827,7 @@ entries:
     version: 3.4.4-bmz.1
   - apiVersion: v2
     appVersion: 3.4.3
-    created: "2026-12-15T14:23:40.575703683Z"
+    created: "2026-12-15T14:27:34.955713184Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -13823,7 +13875,7 @@ entries:
     version: 3.4.3
   - apiVersion: v2
     appVersion: 3.4.2
-    created: "2026-12-15T14:23:40.563843514Z"
+    created: "2026-12-15T14:27:34.944783986Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -13871,7 +13923,7 @@ entries:
     version: 3.4.2
   - apiVersion: v2
     appVersion: 3.4.2-rc.2
-    created: "2026-12-15T14:23:40.552443438Z"
+    created: "2026-12-15T14:27:34.934328504Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -13919,7 +13971,7 @@ entries:
     version: 3.4.2-rc.2
   - apiVersion: v2
     appVersion: 3.4.2-rc.1
-    created: "2026-12-15T14:23:40.541861635Z"
+    created: "2026-12-15T14:27:34.924055274Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -13967,7 +14019,7 @@ entries:
     version: 3.4.2-rc.1
   - apiVersion: v2
     appVersion: 3.4.2-bmz.6
-    created: "2026-12-15T14:23:40.529919493Z"
+    created: "2026-12-15T14:27:34.912923542Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -14015,7 +14067,7 @@ entries:
     version: 3.4.2-bmz.6
   - apiVersion: v2
     appVersion: 3.4.2-bmz.5
-    created: "2026-12-15T14:23:40.518380328Z"
+    created: "2026-12-15T14:27:34.90228036Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -14063,7 +14115,7 @@ entries:
     version: 3.4.2-bmz.5
   - apiVersion: v2
     appVersion: 3.4.1
-    created: "2026-12-15T14:23:40.507335087Z"
+    created: "2026-12-15T14:27:34.892158826Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -14111,7 +14163,7 @@ entries:
     version: 3.4.1
   - apiVersion: v2
     appVersion: 3.4.0
-    created: "2026-12-15T14:23:40.49562229Z"
+    created: "2026-12-15T14:27:34.881476787Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -14159,7 +14211,7 @@ entries:
     version: 3.4.0
   - apiVersion: v2
     appVersion: 3.4.0-dn.1
-    created: "2026-12-15T14:23:40.483938046Z"
+    created: "2026-12-15T14:27:34.870520709Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -14207,7 +14259,7 @@ entries:
     version: 3.4.0-dn.1
   - apiVersion: v2
     appVersion: 3.3.4
-    created: "2026-12-15T14:23:40.472511851Z"
+    created: "2026-12-15T14:27:34.860495098Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -14255,7 +14307,7 @@ entries:
     version: 3.3.4
   - apiVersion: v2
     appVersion: 3.3.4-dn.7
-    created: "2026-12-15T14:23:40.461922367Z"
+    created: "2026-12-15T14:27:34.850036267Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -14303,7 +14355,7 @@ entries:
     version: 3.3.4-dn.7
   - apiVersion: v2
     appVersion: 3.3.4-dn.6
-    created: "2026-12-15T14:23:40.44995067Z"
+    created: "2026-12-15T14:27:34.838843439Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -14351,7 +14403,7 @@ entries:
     version: 3.3.4-dn.6
   - apiVersion: v2
     appVersion: 3.3.4-dn.5
-    created: "2026-12-15T14:23:40.438022468Z"
+    created: "2026-12-15T14:27:34.828004204Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -14399,7 +14451,7 @@ entries:
     version: 3.3.4-dn.5
   - apiVersion: v2
     appVersion: 3.3.4-dn.4
-    created: "2026-12-15T14:23:40.427525774Z"
+    created: "2026-12-15T14:27:34.818051003Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -14447,7 +14499,7 @@ entries:
     version: 3.3.4-dn.4
   - apiVersion: v2
     appVersion: 3.3.4-dn.3
-    created: "2026-12-15T14:23:40.41616693Z"
+    created: "2026-12-15T14:27:34.807685049Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -14495,7 +14547,7 @@ entries:
     version: 3.3.4-dn.3
   - apiVersion: v2
     appVersion: 3.3.4-dn.2
-    created: "2026-12-15T14:23:40.403688179Z"
+    created: "2026-12-15T14:27:34.796515849Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -14543,7 +14595,7 @@ entries:
     version: 3.3.4-dn.2
   - apiVersion: v2
     appVersion: 3.3.4-dn.1
-    created: "2026-12-15T14:23:40.389909991Z"
+    created: "2026-12-15T14:27:34.786057659Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -14591,7 +14643,7 @@ entries:
     version: 3.3.4-dn.1
   - apiVersion: v2
     appVersion: 3.3.4-bmz.2
-    created: "2026-12-15T14:23:40.37871246Z"
+    created: "2026-12-15T14:27:34.775039225Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -14639,7 +14691,7 @@ entries:
     version: 3.3.4-bmz.2
   - apiVersion: v2
     appVersion: 3.3.3
-    created: "2026-12-15T14:23:40.367073524Z"
+    created: "2026-12-15T14:27:34.764626614Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -14687,7 +14739,7 @@ entries:
     version: 3.3.3
   - apiVersion: v2
     appVersion: 3.3.2
-    created: "2026-12-15T14:23:40.35632466Z"
+    created: "2026-12-15T14:27:34.753524406Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -14735,7 +14787,7 @@ entries:
     version: 3.3.2
   - apiVersion: v2
     appVersion: 3.3.1
-    created: "2026-12-15T14:23:40.344665975Z"
+    created: "2026-12-15T14:27:34.743093783Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -14783,7 +14835,7 @@ entries:
     version: 3.3.1
   - apiVersion: v2
     appVersion: 3.3.1-agtls.2
-    created: "2026-12-15T14:23:40.332995882Z"
+    created: "2026-12-15T14:27:34.732900253Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -14831,7 +14883,7 @@ entries:
     version: 3.3.1-agtls.2
   - apiVersion: v2
     appVersion: 3.3.1-agtls.1
-    created: "2026-12-15T14:23:40.321602036Z"
+    created: "2026-12-15T14:27:34.722284262Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -14879,7 +14931,7 @@ entries:
     version: 3.3.1-agtls.1
   - apiVersion: v2
     appVersion: 3.3.0
-    created: "2026-12-15T14:23:40.310147528Z"
+    created: "2026-12-15T14:27:34.711589157Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -14927,7 +14979,7 @@ entries:
     version: 3.3.0
   - apiVersion: v2
     appVersion: 3.3.0-dev.4
-    created: "2026-12-15T14:23:40.298563315Z"
+    created: "2026-12-15T14:27:34.701634741Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -14975,7 +15027,7 @@ entries:
     version: 3.3.0-dev.4
   - apiVersion: v2
     appVersion: 3.3.0-dev.2
-    created: "2026-12-15T14:23:40.286496354Z"
+    created: "2026-12-15T14:27:34.691128848Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -15023,7 +15075,7 @@ entries:
     version: 3.3.0-dev.2
   - apiVersion: v2
     appVersion: 3.3.0-dev.1
-    created: "2026-12-15T14:23:40.274694949Z"
+    created: "2026-12-15T14:27:34.680466012Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -15071,7 +15123,7 @@ entries:
     version: 3.3.0-dev.1
   - apiVersion: v2
     appVersion: 3.2.1
-    created: "2026-12-15T14:23:40.263817369Z"
+    created: "2026-12-15T14:27:34.670270403Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -15119,7 +15171,7 @@ entries:
     version: 3.2.1
   - apiVersion: v2
     appVersion: 3.2.1-dn.4
-    created: "2026-12-15T14:23:40.252380953Z"
+    created: "2026-12-15T14:27:34.659467986Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -15167,7 +15219,7 @@ entries:
     version: 3.2.1-dn.4
   - apiVersion: v2
     appVersion: 3.2.1-dn.1
-    created: "2026-12-15T14:23:40.241497223Z"
+    created: "2026-12-15T14:27:34.649161895Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -15215,7 +15267,7 @@ entries:
     version: 3.2.1-dn.1
   - apiVersion: v2
     appVersion: 3.2.1-dev.4
-    created: "2026-12-15T14:23:40.230216732Z"
+    created: "2026-12-15T14:27:34.638411827Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -15263,7 +15315,7 @@ entries:
     version: 3.2.1-dev.4
   - apiVersion: v2
     appVersion: 3.2.1-dev.3
-    created: "2026-12-15T14:23:40.219091206Z"
+    created: "2026-12-15T14:27:34.628286408Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -15311,7 +15363,7 @@ entries:
     version: 3.2.1-dev.3
   - apiVersion: v2
     appVersion: 3.2.1-dev.2
-    created: "2026-12-15T14:23:40.20708628Z"
+    created: "2026-12-15T14:27:34.617443312Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -15359,7 +15411,7 @@ entries:
     version: 3.2.1-dev.2
   - apiVersion: v2
     appVersion: 3.2.1-dev.1
-    created: "2026-12-15T14:23:40.195615128Z"
+    created: "2026-12-15T14:27:34.607076114Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -15407,7 +15459,7 @@ entries:
     version: 3.2.1-dev.1
   - apiVersion: v2
     appVersion: 3.2.0
-    created: "2026-12-15T14:23:40.184410252Z"
+    created: "2026-12-15T14:27:34.596274275Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -15455,7 +15507,7 @@ entries:
     version: 3.2.0
   - apiVersion: v2
     appVersion: 3.2.0-rc.3
-    created: "2026-12-15T14:23:40.172813905Z"
+    created: "2026-12-15T14:27:34.586111532Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -15503,7 +15555,7 @@ entries:
     version: 3.2.0-rc.3
   - apiVersion: v2
     appVersion: 3.2.0-rc.2
-    created: "2026-12-15T14:23:40.162125874Z"
+    created: "2026-12-15T14:27:34.575328305Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -15551,7 +15603,7 @@ entries:
     version: 3.2.0-rc.2
   - apiVersion: v2
     appVersion: 3.2.0-rc.1
-    created: "2026-12-15T14:23:40.150262599Z"
+    created: "2026-12-15T14:27:34.565030038Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -15599,7 +15651,7 @@ entries:
     version: 3.2.0-rc.1
   - apiVersion: v2
     appVersion: 3.1.2
-    created: "2026-12-15T14:23:40.139399572Z"
+    created: "2026-12-15T14:27:34.554020936Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -15643,7 +15695,7 @@ entries:
     version: 3.1.2
   - apiVersion: v2
     appVersion: 3.1.1
-    created: "2026-12-15T14:23:40.131212243Z"
+    created: "2026-12-15T14:27:34.546314027Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -15687,7 +15739,7 @@ entries:
     version: 3.1.1
   - apiVersion: v2
     appVersion: 3.1.1-rc.2
-    created: "2026-12-15T14:23:40.122451726Z"
+    created: "2026-12-15T14:27:34.538627972Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -15731,7 +15783,7 @@ entries:
     version: 3.1.1-rc.2
   - apiVersion: v2
     appVersion: 3.1.1-rc.1
-    created: "2026-12-15T14:23:40.113874078Z"
+    created: "2026-12-15T14:27:34.53024334Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -15775,7 +15827,7 @@ entries:
     version: 3.1.1-rc.1
   - apiVersion: v2
     appVersion: 3.1.0
-    created: "2026-12-15T14:23:40.105764596Z"
+    created: "2026-12-15T14:27:34.521637405Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -15819,7 +15871,7 @@ entries:
     version: 3.1.0
   - apiVersion: v2
     appVersion: 3.1.0-rc.4
-    created: "2026-12-15T14:23:40.097232613Z"
+    created: "2026-12-15T14:27:34.513885732Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -15863,7 +15915,7 @@ entries:
     version: 3.1.0-rc.4
   - apiVersion: v2
     appVersion: 3.1.0-rc.3
-    created: "2026-12-15T14:23:40.088339439Z"
+    created: "2026-12-15T14:27:34.506116912Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -15907,7 +15959,7 @@ entries:
     version: 3.1.0-rc.3
   - apiVersion: v2
     appVersion: 3.1.0-rc.2
-    created: "2026-12-15T14:23:40.080010969Z"
+    created: "2026-12-15T14:27:34.498013018Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -15951,7 +16003,7 @@ entries:
     version: 3.1.0-rc.2
   - apiVersion: v2
     appVersion: 3.1.0-rc.1
-    created: "2026-12-15T14:23:40.071191245Z"
+    created: "2026-12-15T14:27:34.489231086Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -15995,7 +16047,7 @@ entries:
     version: 3.1.0-rc.1
   - apiVersion: v2
     appVersion: 3.1.0-dev.10
-    created: "2026-12-15T14:23:40.002280549Z"
+    created: "2026-12-15T14:27:34.425447577Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -16039,7 +16091,7 @@ entries:
     version: 3.1.0-dev.10
   - apiVersion: v2
     appVersion: 3.1.0-dev.9
-    created: "2026-12-15T14:23:40.061881018Z"
+    created: "2026-12-15T14:27:34.481146826Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -16083,7 +16135,7 @@ entries:
     version: 3.1.0-dev.9
   - apiVersion: v2
     appVersion: 3.1.0-dev.8
-    created: "2026-12-15T14:23:40.053597742Z"
+    created: "2026-12-15T14:27:34.473474682Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -16127,7 +16179,7 @@ entries:
     version: 3.1.0-dev.8
   - apiVersion: v2
     appVersion: 3.1.0-dev.7
-    created: "2026-12-15T14:23:40.045099495Z"
+    created: "2026-12-15T14:27:34.465556915Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -16171,7 +16223,7 @@ entries:
     version: 3.1.0-dev.7
   - apiVersion: v2
     appVersion: 3.1.0-dev.4
-    created: "2026-12-15T14:23:40.036052769Z"
+    created: "2026-12-15T14:27:34.457046233Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -16219,7 +16271,7 @@ entries:
     version: 3.1.0-dev.4
   - apiVersion: v2
     appVersion: 3.1.0-dev.3
-    created: "2026-12-15T14:23:40.024807025Z"
+    created: "2026-12-15T14:27:34.446762643Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -16267,7 +16319,7 @@ entries:
     version: 3.1.0-dev.3
   - apiVersion: v2
     appVersion: 3.1.0-dev.2
-    created: "2026-12-15T14:23:40.013574512Z"
+    created: "2026-12-15T14:27:34.436170801Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -16315,7 +16367,7 @@ entries:
     version: 3.1.0-dev.2
   - apiVersion: v2
     appVersion: 3.0.1-rc.4
-    created: "2026-12-15T14:23:39.993113006Z"
+    created: "2026-12-15T14:27:34.417639474Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -16359,7 +16411,7 @@ entries:
     version: 3.0.1-rc.4
   - apiVersion: v2
     appVersion: 3.0.1-rc.3
-    created: "2026-12-15T14:23:39.985090627Z"
+    created: "2026-12-15T14:27:34.410150698Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -16403,7 +16455,7 @@ entries:
     version: 3.0.1-rc.3
   - apiVersion: v2
     appVersion: 3.0.0
-    created: "2026-12-15T14:23:39.977002841Z"
+    created: "2026-12-15T14:27:34.401802665Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -16447,7 +16499,7 @@ entries:
     version: 3.0.0
   - apiVersion: v2
     appVersion: 3.0.0-rc.12
-    created: "2026-12-15T14:23:39.901142391Z"
+    created: "2026-12-15T14:27:34.329379845Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -16491,7 +16543,7 @@ entries:
     version: 3.0.0-rc.12
   - apiVersion: v2
     appVersion: 3.0.0-rc.11
-    created: "2026-12-15T14:23:39.892882994Z"
+    created: "2026-12-15T14:27:34.321613782Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -16535,7 +16587,7 @@ entries:
     version: 3.0.0-rc.11
   - apiVersion: v2
     appVersion: 3.0.0-rc.10
-    created: "2026-12-15T14:23:39.884523724Z"
+    created: "2026-12-15T14:27:34.313842608Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -16579,7 +16631,7 @@ entries:
     version: 3.0.0-rc.10
   - apiVersion: v2
     appVersion: 3.0.0-rc.9
-    created: "2026-12-15T14:23:39.968784301Z"
+    created: "2026-12-15T14:27:34.393268318Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -16623,7 +16675,7 @@ entries:
     version: 3.0.0-rc.9
   - apiVersion: v2
     appVersion: 3.0.0-rc.8
-    created: "2026-12-15T14:23:39.960318987Z"
+    created: "2026-12-15T14:27:34.385592465Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -16667,7 +16719,7 @@ entries:
     version: 3.0.0-rc.8
   - apiVersion: v2
     appVersion: 3.0.0-rc.7
-    created: "2026-12-15T14:23:39.951482425Z"
+    created: "2026-12-15T14:27:34.377922266Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -16711,7 +16763,7 @@ entries:
     version: 3.0.0-rc.7
   - apiVersion: v2
     appVersion: 3.0.0-rc.6
-    created: "2026-12-15T14:23:39.943273421Z"
+    created: "2026-12-15T14:27:34.369901738Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -16755,7 +16807,7 @@ entries:
     version: 3.0.0-rc.6
   - apiVersion: v2
     appVersion: 3.0.0-rc.5
-    created: "2026-12-15T14:23:39.935237349Z"
+    created: "2026-12-15T14:27:34.361183352Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -16799,7 +16851,7 @@ entries:
     version: 3.0.0-rc.5
   - apiVersion: v2
     appVersion: 3.0.0-rc.4
-    created: "2026-12-15T14:23:39.926961125Z"
+    created: "2026-12-15T14:27:34.353555756Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -16843,7 +16895,7 @@ entries:
     version: 3.0.0-rc.4
   - apiVersion: v2
     appVersion: 3.0.0-rc.3
-    created: "2026-12-15T14:23:39.918293209Z"
+    created: "2026-12-15T14:27:34.345577391Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -16887,7 +16939,7 @@ entries:
     version: 3.0.0-rc.3
   - apiVersion: v2
     appVersion: 3.0.0-rc.2
-    created: "2026-12-15T14:23:39.909310689Z"
+    created: "2026-12-15T14:27:34.33695397Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -16931,7 +16983,7 @@ entries:
     version: 3.0.0-rc.2
   - apiVersion: v2
     appVersion: 3.0.0-rc.1
-    created: "2026-12-15T14:23:39.876387659Z"
+    created: "2026-12-15T14:27:34.304971689Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -16975,7 +17027,7 @@ entries:
     version: 3.0.0-rc.1
   - apiVersion: v2
     appVersion: 3.0.0-dev.14
-    created: "2026-12-15T14:23:39.697115521Z"
+    created: "2026-12-15T14:27:34.141204042Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -17031,7 +17083,7 @@ entries:
     version: 3.0.0-dev.14
   - apiVersion: v2
     appVersion: 3.0.0-dev.13
-    created: "2026-12-15T14:23:39.677373902Z"
+    created: "2026-12-15T14:27:34.121580247Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -17087,7 +17139,7 @@ entries:
     version: 3.0.0-dev.13
   - apiVersion: v2
     appVersion: 3.0.0-dev.12
-    created: "2026-12-15T14:23:39.65662125Z"
+    created: "2026-12-15T14:27:34.102781528Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -17143,7 +17195,7 @@ entries:
     version: 3.0.0-dev.12
   - apiVersion: v2
     appVersion: 3.0.0-dev.11
-    created: "2026-12-15T14:23:39.635925189Z"
+    created: "2026-12-15T14:27:34.083374879Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -17199,7 +17251,7 @@ entries:
     version: 3.0.0-dev.11
   - apiVersion: v2
     appVersion: 3.0.0-dev.10
-    created: "2026-12-15T14:23:39.614958787Z"
+    created: "2026-12-15T14:27:34.0638016Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -17255,7 +17307,7 @@ entries:
     version: 3.0.0-dev.10
   - apiVersion: v2
     appVersion: 3.0.0-dev.9
-    created: "2026-12-15T14:23:39.867791471Z"
+    created: "2026-12-15T14:27:34.296271729Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -17311,7 +17363,7 @@ entries:
     version: 3.0.0-dev.9
   - apiVersion: v2
     appVersion: 3.0.0-dev.8
-    created: "2026-12-15T14:23:39.847513465Z"
+    created: "2026-12-15T14:27:34.27689762Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -17367,7 +17419,7 @@ entries:
     version: 3.0.0-dev.8
   - apiVersion: v2
     appVersion: 3.0.0-dev.7
-    created: "2026-12-15T14:23:39.826159668Z"
+    created: "2026-12-15T14:27:34.256466042Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -17423,7 +17475,7 @@ entries:
     version: 3.0.0-dev.7
   - apiVersion: v2
     appVersion: 3.0.0-dev.6
-    created: "2026-12-15T14:23:39.806400591Z"
+    created: "2026-12-15T14:27:34.237816396Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -17479,7 +17531,7 @@ entries:
     version: 3.0.0-dev.6
   - apiVersion: v2
     appVersion: 3.0.0-dev.5
-    created: "2026-12-15T14:23:39.785213157Z"
+    created: "2026-12-15T14:27:34.218211391Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -17535,7 +17587,7 @@ entries:
     version: 3.0.0-dev.5
   - apiVersion: v2
     appVersion: 3.0.0-dev.4
-    created: "2026-12-15T14:23:39.759219497Z"
+    created: "2026-12-15T14:27:34.198516828Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -17591,7 +17643,7 @@ entries:
     version: 3.0.0-dev.4
   - apiVersion: v2
     appVersion: 3.0.0-dev.3
-    created: "2026-12-15T14:23:39.737717788Z"
+    created: "2026-12-15T14:27:34.17934364Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -17647,7 +17699,7 @@ entries:
     version: 3.0.0-dev.3
   - apiVersion: v2
     appVersion: 3.0.0-dev.2
-    created: "2026-12-15T14:23:39.717468559Z"
+    created: "2026-12-15T14:27:34.160765601Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -17703,7 +17755,7 @@ entries:
     version: 3.0.0-dev.2
   - apiVersion: v2
     appVersion: 3.0.0-dev.1
-    created: "2026-12-15T14:23:39.594725905Z"
+    created: "2026-12-15T14:27:34.044410551Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -17759,7 +17811,7 @@ entries:
     version: 3.0.0-dev.1
   - apiVersion: v2
     appVersion: 3.0.0-alpha.8
-    created: "2026-12-15T14:23:39.574180431Z"
+    created: "2026-12-15T14:27:34.02401799Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -17803,7 +17855,7 @@ entries:
     version: 3.0.0-alpha.8
   - apiVersion: v2
     appVersion: 2.5.1
-    created: "2026-12-15T14:23:39.564512879Z"
+    created: "2026-12-15T14:27:34.016261126Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -17859,7 +17911,7 @@ entries:
     version: 2.5.1
   - apiVersion: v2
     appVersion: 2.5.0
-    created: "2026-12-15T14:23:39.544820742Z"
+    created: "2026-12-15T14:27:33.997985463Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -17915,7 +17967,7 @@ entries:
     version: 2.5.0
   - apiVersion: v2
     appVersion: 2.5.0-rc.1
-    created: "2026-12-15T14:23:39.525023814Z"
+    created: "2026-12-15T14:27:33.979220828Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -17971,7 +18023,7 @@ entries:
     version: 2.5.0-rc.1
   - apiVersion: v2
     appVersion: 2.4.7
-    created: "2026-12-15T14:23:39.501647597Z"
+    created: "2026-12-15T14:27:33.960740259Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -18027,7 +18079,7 @@ entries:
     version: 2.4.7
   - apiVersion: v2
     appVersion: 2.4.7-dev.8
-    created: "2026-12-15T14:23:39.481231756Z"
+    created: "2026-12-15T14:27:33.941793443Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -18083,7 +18135,7 @@ entries:
     version: 2.4.7-dev.8
   - apiVersion: v2
     appVersion: 2.4.7-dev.7
-    created: "2026-12-15T14:23:39.461250595Z"
+    created: "2026-12-15T14:27:33.92293415Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -18139,7 +18191,7 @@ entries:
     version: 2.4.7-dev.7
   - apiVersion: v2
     appVersion: 2.4.7-dev.6
-    created: "2026-12-15T14:23:39.440921736Z"
+    created: "2026-12-15T14:27:33.904914443Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -18195,7 +18247,7 @@ entries:
     version: 2.4.7-dev.6
   - apiVersion: v2
     appVersion: 2.4.7-dev.5
-    created: "2026-12-15T14:23:39.420255625Z"
+    created: "2026-12-15T14:27:33.88558107Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -18251,7 +18303,7 @@ entries:
     version: 2.4.7-dev.5
   - apiVersion: v2
     appVersion: 2.4.7-dev.4
-    created: "2026-12-15T14:23:39.400238706Z"
+    created: "2026-12-15T14:27:33.867176994Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -18307,7 +18359,7 @@ entries:
     version: 2.4.7-dev.4
   - apiVersion: v2
     appVersion: 2.4.7-dev.3
-    created: "2026-12-15T14:23:39.380732844Z"
+    created: "2026-12-15T14:27:33.848083801Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -18363,7 +18415,7 @@ entries:
     version: 2.4.7-dev.3
   - apiVersion: v2
     appVersion: 2.4.7-dev.2
-    created: "2026-12-15T14:23:39.359867426Z"
+    created: "2026-12-15T14:27:33.82901924Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -18419,7 +18471,7 @@ entries:
     version: 2.4.7-dev.2
   - apiVersion: v2
     appVersion: 2.4.7-dev.1
-    created: "2026-12-15T14:23:39.33873359Z"
+    created: "2026-12-15T14:27:33.810410966Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -18475,7 +18527,7 @@ entries:
     version: 2.4.7-dev.1
   - apiVersion: v2
     appVersion: 2.4.6
-    created: "2026-12-15T14:23:39.319069298Z"
+    created: "2026-12-15T14:27:33.792423834Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -18531,7 +18583,7 @@ entries:
     version: 2.4.6
   - apiVersion: v2
     appVersion: 2.4.6-rc.1
-    created: "2026-12-15T14:23:39.298415958Z"
+    created: "2026-12-15T14:27:33.773653491Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -18587,7 +18639,7 @@ entries:
     version: 2.4.6-rc.1
   - apiVersion: v2
     appVersion: 2.4.5
-    created: "2026-12-15T14:23:39.277925336Z"
+    created: "2026-12-15T14:27:33.75510444Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -18643,7 +18695,7 @@ entries:
     version: 2.4.5
   - apiVersion: v2
     appVersion: 2.4.5-rc.2
-    created: "2026-12-15T14:23:39.256377238Z"
+    created: "2026-12-15T14:27:33.736580429Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -18699,7 +18751,7 @@ entries:
     version: 2.4.5-rc.2
   - apiVersion: v2
     appVersion: 2.4.5-rc.1
-    created: "2026-12-15T14:23:39.236304985Z"
+    created: "2026-12-15T14:27:33.717981144Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -18755,7 +18807,7 @@ entries:
     version: 2.4.5-rc.1
   - apiVersion: v2
     appVersion: 2.4.4
-    created: "2026-12-15T14:23:39.214663366Z"
+    created: "2026-12-15T14:27:33.69805912Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -18811,7 +18863,7 @@ entries:
     version: 2.4.4
   - apiVersion: v2
     appVersion: 2.4.3
-    created: "2026-12-15T14:23:39.195222915Z"
+    created: "2026-12-15T14:27:33.679631336Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -18867,7 +18919,7 @@ entries:
     version: 2.4.3
   - apiVersion: v2
     appVersion: 2.4.2
-    created: "2026-12-15T14:23:39.174993574Z"
+    created: "2026-12-15T14:27:33.661245967Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -18923,7 +18975,7 @@ entries:
     version: 2.4.2
   - apiVersion: v2
     appVersion: 2.4.1
-    created: "2026-12-15T14:23:39.155018297Z"
+    created: "2026-12-15T14:27:33.642577741Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -18979,7 +19031,7 @@ entries:
     version: 2.4.1
   - apiVersion: v2
     appVersion: 2.4.0
-    created: "2026-12-15T14:23:39.133798604Z"
+    created: "2026-12-15T14:27:33.623537317Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -19035,7 +19087,7 @@ entries:
     version: 2.4.0
   - apiVersion: v2
     appVersion: 2.3.0
-    created: "2026-12-15T14:23:39.11405746Z"
+    created: "2026-12-15T14:27:33.604802286Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -19091,7 +19143,7 @@ entries:
     version: 2.3.0
   - apiVersion: v2
     appVersion: 2.2.0
-    created: "2026-12-15T14:23:39.094443046Z"
+    created: "2026-12-15T14:27:33.585614895Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -19147,7 +19199,7 @@ entries:
     version: 2.2.0
   - apiVersion: v2
     appVersion: 2.2.0-rc.3
-    created: "2026-12-15T14:23:39.074195768Z"
+    created: "2026-12-15T14:27:33.567021359Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -19203,7 +19255,7 @@ entries:
     version: 2.2.0-rc.3
   - apiVersion: v2
     appVersion: 2.2.0-rc.2
-    created: "2026-12-15T14:23:39.047839206Z"
+    created: "2026-12-15T14:27:33.548206811Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -19259,7 +19311,7 @@ entries:
     version: 2.2.0-rc.2
   - apiVersion: v2
     appVersion: 2.2.0-rc.1
-    created: "2026-12-15T14:23:39.028265484Z"
+    created: "2026-12-15T14:27:33.529668382Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -19315,7 +19367,7 @@ entries:
     version: 2.2.0-rc.1
   - apiVersion: v2
     appVersion: 2.1.0
-    created: "2026-12-15T14:23:39.008485631Z"
+    created: "2026-12-15T14:27:33.510074831Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -19371,7 +19423,7 @@ entries:
     version: 2.1.0
   - apiVersion: v2
     appVersion: 2.0.2
-    created: "2026-12-15T14:23:38.988912319Z"
+    created: "2026-12-15T14:27:33.491595189Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -19423,7 +19475,7 @@ entries:
     version: 2.0.2
   - apiVersion: v2
     appVersion: 2.0.2-rc9
-    created: "2026-12-15T14:23:38.973189058Z"
+    created: "2026-12-15T14:27:33.476818149Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -19479,7 +19531,7 @@ entries:
     version: 2.0.2-rc9
   - apiVersion: v2
     appVersion: 2.0.2-rc8
-    created: "2026-12-15T14:23:38.956149964Z"
+    created: "2026-12-15T14:27:33.46146773Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -19535,7 +19587,7 @@ entries:
     version: 2.0.2-rc8
   - apiVersion: v2
     appVersion: 2.0.2-rc7
-    created: "2026-12-15T14:23:38.939179684Z"
+    created: "2026-12-15T14:27:33.44587746Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -19591,7 +19643,7 @@ entries:
     version: 2.0.2-rc7
   - apiVersion: v2
     appVersion: 2.0.2-rc6
-    created: "2026-12-15T14:23:38.922993266Z"
+    created: "2026-12-15T14:27:33.430190905Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -19647,7 +19699,7 @@ entries:
     version: 2.0.2-rc6
   - apiVersion: v2
     appVersion: 2.0.2-rc5
-    created: "2026-12-15T14:23:38.907009633Z"
+    created: "2026-12-15T14:27:33.415024335Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -19703,7 +19755,7 @@ entries:
     version: 2.0.2-rc5
   - apiVersion: v2
     appVersion: 2.0.2-rc4
-    created: "2026-12-15T14:23:38.890306025Z"
+    created: "2026-12-15T14:27:33.399658725Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -19759,7 +19811,7 @@ entries:
     version: 2.0.2-rc4
   - apiVersion: v2
     appVersion: 2.0.2-rc3
-    created: "2026-12-15T14:23:38.872985397Z"
+    created: "2026-12-15T14:27:33.384675818Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -19815,7 +19867,7 @@ entries:
     version: 2.0.2-rc3
   - apiVersion: v2
     appVersion: 2.0.2-rc2
-    created: "2026-12-15T14:23:38.856417724Z"
+    created: "2026-12-15T14:27:33.369660578Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -19871,7 +19923,7 @@ entries:
     version: 2.0.2-rc2
   - apiVersion: v2
     appVersion: 2.0.2-rc12
-    created: "2026-12-15T14:23:38.839529818Z"
+    created: "2026-12-15T14:27:33.354124377Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -19923,7 +19975,7 @@ entries:
     version: 2.0.2-rc12
   - apiVersion: v2
     appVersion: 2.0.2-rc11
-    created: "2026-12-15T14:23:38.823168256Z"
+    created: "2026-12-15T14:27:33.338290997Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -19979,7 +20031,7 @@ entries:
     version: 2.0.2-rc11
   - apiVersion: v2
     appVersion: 2.0.2-rc10
-    created: "2026-12-15T14:23:38.806938151Z"
+    created: "2026-12-15T14:27:33.322779819Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -20035,7 +20087,7 @@ entries:
     version: 2.0.2-rc10
   - apiVersion: v2
     appVersion: 2.0.2-rc1
-    created: "2026-12-15T14:23:38.790142264Z"
+    created: "2026-12-15T14:27:33.307260533Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -20091,7 +20143,7 @@ entries:
     version: 2.0.2-rc1
   - apiVersion: v2
     appVersion: 2.0.1
-    created: "2026-12-15T14:23:38.772606372Z"
+    created: "2026-12-15T14:27:33.289668439Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -20147,7 +20199,7 @@ entries:
     version: 2.0.1
   - apiVersion: v2
     appVersion: 2.0.0
-    created: "2026-12-15T14:23:38.756745684Z"
+    created: "2026-12-15T14:27:33.273108487Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -20203,7 +20255,7 @@ entries:
     version: 2.0.0
   - apiVersion: v2
     appVersion: 2.0.0-rc.3
-    created: "2026-12-15T14:23:38.740567989Z"
+    created: "2026-12-15T14:27:33.253841344Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -20259,7 +20311,7 @@ entries:
     version: 2.0.0-rc.3
   - apiVersion: v2
     appVersion: v2.0.0-rc.2
-    created: "2026-12-15T14:23:46.719746584Z"
+    created: "2026-12-15T14:27:40.59518403Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -20315,7 +20367,7 @@ entries:
     version: v2.0.0-rc.2
   - apiVersion: v2
     appVersion: v2.0.0-rc.1
-    created: "2026-12-15T14:23:46.702073746Z"
+    created: "2026-12-15T14:27:40.579382712Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -20371,7 +20423,7 @@ entries:
     version: v2.0.0-rc.1
   - apiVersion: v2
     appVersion: v1.0.4-dev.4
-    created: "2026-12-15T14:23:46.684263771Z"
+    created: "2026-12-15T14:27:40.56336611Z"
     dependencies:
     - condition: traefik.enabled
       name: traefik
@@ -20427,7 +20479,7 @@ entries:
     version: v1.0.4-dev.4
   - apiVersion: v2
     appVersion: v1.0.3
-    created: "2026-12-15T14:23:46.665743015Z"
+    created: "2026-12-15T14:27:40.549400409Z"
     dependencies:
     - name: traefik
       repository: https://helm.traefik.io/traefik
@@ -20473,4 +20525,4 @@ entries:
     urls:
     - https://amrc-factoryplus.github.io/amrc-connectivity-stack/build/amrc-connectivity-stack-v1.0.3.tgz
     version: v1.0.3
-generated: "2026-12-15T14:23:38.72278853Z"
+generated: "2026-12-15T14:27:33.237481689Z"

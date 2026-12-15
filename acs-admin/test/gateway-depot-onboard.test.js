@@ -11,8 +11,8 @@
 import { describe, it, expect } from 'vitest'
 
 import {
-  MANUAL, can_join, cluster_key, cluster_name_taken, join_choices, join_options, needs_manual, new_onboard_form,
-  onboard_body, valid_cluster_url, valid_pod_gc, validate_onboard,
+  MANUAL, can_join, cluster_key, cluster_name_taken, even_control_planes, join_choices, join_options, needs_manual, new_onboard_form,
+  onboard_body, takes_control_plane, valid_cluster_url, valid_pod_gc, validate_onboard,
 } from '../src/lib/gateway-depot/onboard.js'
 
 const NOW = 1795090000000
@@ -32,7 +32,7 @@ describe('cluster join candidates', () => {
   it('matches each cluster to the gateway the service names', () => {
     const a = first('a', 'c-a')
     const choices = join_choices([cluster('c-a', 'Cell01', 'a', ['h1', 'h2'])], [a, me], me)
-    expect(choices).toEqual([{ key: 'c-a', name: 'Cell01', gateway: a, not_ready: false, hosts: 2 }])
+    expect(choices).toEqual([{ key: 'c-a', name: 'Cell01', gateway: a, not_ready: false, hosts: 2, control_planes: 1, etcd: true }])
     expect(can_join(choices[0])).toBe(true)
   })
 
@@ -125,7 +125,7 @@ describe('the cluster name', () => {
   })
 
   it('starts from the gateway\'s hostname', () => {
-    expect(new_onboard_form(me)).toEqual({ mode: 'create', cluster: 'fpcgw-me', server: null, url: '', podGc: '', touchedCluster: false })
+    expect(new_onboard_form(me)).toEqual({ mode: 'create', cluster: 'fpcgw-me', server: null, role: 'worker', url: '', podGc: '', touchedCluster: false })
   })
 })
 
@@ -145,7 +145,7 @@ describe('validating and sending', () => {
     expect(onboard_body(form({ cluster: 'Cell01', podGc: ' 500 ' }), '', choices, false))
       .toEqual({ mode: 'create', cluster_name: 'Cell01', terminated_pod_gc_threshold: '500' })
     expect(onboard_body(form({ podGc: '500' }), '', choices, true)).toEqual({ mode: 'create', terminated_pod_gc_threshold: '500' })
-    expect(onboard_body(form({ mode: 'join', server: 'c-a', podGc: '500' }), '', choices, false)).toEqual({ mode: 'join', server: 'a' })
+    expect(onboard_body(form({ mode: 'join', server: 'c-a', podGc: '500' }), '', choices, false)).toEqual({ mode: 'join', server: 'a', role: 'worker' })
   })
 
   it('checks the finished pod limit', () => {
@@ -174,7 +174,7 @@ describe('validating and sending', () => {
 
   it('joining a cluster the depot built sends its first gateway', () => {
     expect(validate_onboard(form({ mode: 'join', server: 'c-a' }), '', choices, false)).toEqual({})
-    expect(onboard_body(form({ mode: 'join', server: 'c-a' }), '', choices, false)).toEqual({ mode: 'join', server: 'a' })
+    expect(onboard_body(form({ mode: 'join', server: 'c-a' }), '', choices, false)).toEqual({ mode: 'join', server: 'a', role: 'worker' })
   })
 
   it('joining needs a cluster to be chosen, and one that can make a token', () => {
@@ -202,5 +202,55 @@ describe('validating and sending', () => {
     expect(valid_cluster_url('https://host:6443')).toBe(true)
     for (const bad of ['', 'host:6443', 'http://host:6443', 'https://', 'https://ho st'])
       expect(valid_cluster_url(bad), bad).toBe(false)
+  })
+})
+
+describe('joining as a control plane', () => {
+  const a = first('a', 'c-a')
+  const choices = join_choices([
+    cluster('c-a', 'Cell01', 'a'),
+    { ...cluster('c-3', 'Three', 'a'), control_planes: 3, etcd: true },
+    cluster('c-x', 'Legacy'),
+  ], [a, me], me)
+  const pick = key => choices.find(c => c.key === key)
+  const form = over => ({ ...new_onboard_form(me), mode: 'join', ...over })
+
+  it('is offered only for a cluster the depot created', () => {
+    expect(takes_control_plane(pick('c-a'))).toBe(true)
+    expect(takes_control_plane(pick('c-x'))).toBe(false)
+    expect(takes_control_plane(null)).toBe(false)
+    expect(validate_onboard(form({ server: MANUAL, role: 'control-plane', url: 'https://h:6443' }), 't', choices, false))
+      .toEqual({ role: 'Only a cluster the Gateway Depot created can take another control plane.' })
+  })
+
+  it('sends the role with the control plane gateway to join through', () => {
+    expect(validate_onboard(form({ server: 'c-a', role: 'control-plane' }), '', choices, false)).toEqual({})
+    expect(onboard_body(form({ server: 'c-a', role: 'control-plane' }), '', choices, false))
+      .toEqual({ mode: 'join', server: 'a', role: 'control-plane' })
+    /* A manual join is always a worker. */
+    expect(onboard_body(form({ server: MANUAL, role: 'control-plane', url: 'https://h:6443' }), 't', choices, false))
+      .toEqual({ mode: 'join', k3s_url: 'https://h:6443', k3s_token: 't' })
+  })
+
+  it('warns when the cluster would have an even number of control planes', () => {
+    expect(even_control_planes(form({ role: 'control-plane' }), pick('c-a'))).toBe(2)
+    expect(even_control_planes(form({ role: 'control-plane' }), pick('c-3'))).toBe(4)
+    expect(even_control_planes(form({ role: 'worker' }), pick('c-a'))).toBe(0)
+    const two = { ...pick('c-a'), control_planes: 2 }
+    expect(even_control_planes(form({ role: 'control-plane' }), two)).toBe(0)
+  })
+
+  it('counts control planes from the gateways when the cluster list has not answered', () => {
+    const b = first('b', 'c-a', { onboard: { mode: 'join', role: 'control-plane', cluster: { uuid: 'c-a', name: 'c-a' } } })
+    const w = first('w', 'c-a', { onboard: { mode: 'join', role: 'worker', cluster: { uuid: 'c-a', name: 'c-a' } } })
+    const [ch] = join_choices(null, [{ ...a, online: false }, b, w, me], me)
+    expect(ch.control_planes).toBe(2)
+    expect(ch.etcd).toBe(true)
+    /* Through the control plane that is in contact. */
+    expect(ch.gateway.id).toBe('b')
+  })
+
+  it('a replacement that rejoins through another control plane sends nothing else', () => {
+    expect(onboard_body(form({ podGc: '500' }), '', choices, true, 'keys', true)).toEqual({ mode: 'create' })
   })
 })

@@ -612,36 +612,6 @@ test("sealing keys are checked, and only go to a gateway that takes over a clust
     assert.equal(depot.get(lead.id).state, State.Ready);
 });
 
-test("a control plane gateway sends its sealing keys for a person to keep", async () => {
-    const { clusters, depot } = await setup();
-    const lead = machine("LEAD"), join = machine("JOIN");
-    await ready(depot, lead);
-    await depot.onboard(lead.id, { mode: "create", cluster_name: "Cell" }, "alice@R");
-    let job;
-    await until(() => (job = collect(depot, lead)));
-    clusters.hosts.set("cluster-Cell", ["fpcgw-lead"]);
-    const done = report(lead, "onboarded", { job_done: { id: job.id, ok: true } });
-    depot.checkin(lead.id, done, "198.51.100.7");
-    await until(() => depot.get(lead.id).onboard.reported);
-
-    const asked = depot.sealing_key(lead.id, "alice@R");
-    let key_job;
-    await until(() => (key_job = depot.checkin(lead.id, done, "198.51.100.7").job));
-    assert.equal(key_job.type, "sealing-key");
-    depot.checkin(lead.id, { ...done, job_done: { id: key_job.id, ok: true,
-        result: { list: JSON.parse(sealing_key_json()) } } }, "198.51.100.7");
-    const list = await asked;
-    assert.equal(list.kind, "List");
-    assert.equal(list.items[0].metadata.labels["sealedsecrets.bitnami.com/sealed-secrets-key"], "active");
-    /* What it gives back can be uploaded again. */
-    const { parse_sealing_keys } = await import("../lib/sealing-key.js");
-    assert.equal(parse_sealing_keys(JSON.stringify(list)).length, 1);
-
-    /* A gateway that joined a cluster does not hold its keys. */
-    await ready(depot, join);
-    await assert.rejects(depot.sealing_key(join.id, "alice@R"), e => e.status == 409);
-});
-
 /* The gateway.conf an approved gateway collects with its settings. */
 function conf_of (depot, m) {
     return depot.scout(m, "10.0.0.5").autoinstall.autoinstall["late-commands"]
@@ -760,4 +730,229 @@ test("extra firewall rules for the northbound port reach gateway.conf", async ()
     ]);
     assert.match(conf_of(depot, m), /^FIREWALL_RULES='udp:123:192\.0\.2\.0\/24 tcp:8000-8010'$/m);
     assert.deepEqual(firewall_rules(undefined), []);
+});
+
+/* ---- clusters with more than one control plane ---- */
+
+/* Onboard a gateway that creates a cluster, as far as Factory+ seeing it. */
+async function create_cluster (depot, clusters, m, name = "Cell", extra = {}) {
+    await ready(depot, m);
+    await depot.onboard(m.id, { mode: "create", cluster_name: name, ...extra }, "alice@R");
+    let job;
+    await until(() => (job = collect(depot, m)));
+    clusters.hosts.set(`cluster-${name}`, [`fpcgw-${m.inventory.serial.toLowerCase()}`]);
+    depot.checkin(m.id, report(m, "onboarded", { job_done: { id: job.id, ok: true } }), "198.51.100.7");
+    await until(() => depot.get(m.id).onboard.reported);
+    return job;
+}
+
+/* Answer the jobs a gateway in service is given, until it is given one
+ * of this type, and return it unanswered. */
+async function job_for (depot, m, type) {
+    let job;
+    await until(() => (job = depot.checkin(m.id, report(m, "onboarded"), "198.51.100.7").job));
+    assert.equal(job.type, type);
+    return job;
+}
+
+function answer (depot, m, job, result = {}) {
+    depot.checkin(m.id, report(m, "onboarded",
+        { job_done: { id: job.id, ok: true, result } }), "198.51.100.7");
+}
+
+/* Join a ready gateway to a cluster through one of its control planes,
+ * answering both gateways' jobs. Returns the joiner's onboard job. */
+async function join (depot, m, server, body = {}) {
+    await depot.onboard(m.id, { mode: "join", server: server.id, ...body }, "alice@R");
+    const token_job = await job_for(depot, server, "join-token");
+    answer(depot, server, token_job, { token: "K10::join" });
+    let job;
+    await until(() => (job = collect(depot, m)));
+    depot.checkin(m.id, report(m, "onboarded", { job_done: { id: job.id, ok: true } }), "198.51.100.7");
+    await until(() => depot.get(m.id).state == State.Onboarded);
+    return { job, token_job };
+}
+
+test("a gateway joins as a control plane with the K3s settings the cluster was created with", async () => {
+    const { clusters, depot } = await setup();
+    const lead = machine("LEAD"), cp2 = machine("CP2");
+    await create_cluster(depot, clusters, lead, "Cell", { terminated_pod_gc_threshold: "500" });
+
+    let [cell] = await depot.list_clusters();
+    assert.equal(cell.gateway, lead.id);
+    assert.equal(cell.control_planes, 1);
+    assert.equal(cell.etcd, true);
+
+    await ready(depot, cp2);
+    const { job, token_job } = await join(depot, cp2, lead, { role: "control-plane" });
+    assert.equal(token_job.role, "control-plane");
+    assert.equal(job.mode, "join");
+    assert.equal(job.role, "control-plane");
+    assert.equal(job.k3s_url, "https://198.51.100.7:6443");
+    assert.deepEqual(job.k3s, { terminated_pod_gc_threshold: 500 });
+    assert.equal(depot.get(cp2.id).onboard.role, "control-plane");
+    assert.deepEqual(depot.get(cp2.id).onboard.k3s, { terminated_pod_gc_threshold: 500 });
+
+    [cell] = await depot.list_clusters();
+    assert.equal(cell.control_planes, 2);
+    /* Joining needs no enrolment token. */
+    assert.equal(clusters.calls.filter(c => c[0] == "enrol").length, 1);
+});
+
+test("a gateway joins as a worker unless asked otherwise, through any control plane", async () => {
+    const { clusters, depot } = await setup();
+    const lead = machine("LEAD"), cp2 = machine("CP2"), w = machine("W1");
+    await create_cluster(depot, clusters, lead);
+    await ready(depot, cp2);
+    await join(depot, cp2, lead, { role: "control-plane" });
+
+    await ready(depot, w);
+    const { job, token_job } = await join(depot, w, cp2);
+    assert.equal(token_job.role, "worker");
+    assert.equal(job.role, "worker");
+    assert.equal(job.k3s, undefined);
+    assert.equal(depot.get(w.id).onboard.role, "worker");
+    assert.equal(depot.get(w.id).onboard.cluster.uuid, "cluster-Cell");
+
+    /* A worker makes no join tokens. */
+    const late = machine("LATE");
+    await ready(depot, late);
+    await assert.rejects(depot.onboard(late.id, { mode: "join", server: w.id }, "alice@R"),
+        e => e.status == 409 && /control plane/.test(e.message));
+    const [cell] = await depot.list_clusters();
+    assert.equal(cell.control_planes, 2);
+});
+
+test("only a cluster the depot created takes a gateway as a control plane", async () => {
+    const { clusters, depot } = await setup();
+    const lead = machine("LEAD"), m = machine("M");
+    await create_cluster(depot, clusters, lead);
+    await ready(depot, m);
+
+    await assert.rejects(depot.onboard(m.id, { mode: "join", role: "control-plane",
+        k3s_url: "https://203.0.113.9:6443", k3s_token: "K10::x" }, "alice@R"),
+        e => e.status == 409 && /Gateway Depot created/.test(e.message));
+    await assert.rejects(depot.onboard(m.id, { mode: "join", server: lead.id, role: "boss" }, "alice@R"),
+        e => e.status == 400);
+    assert.equal(depot.get(m.id).state, State.Ready);
+});
+
+test("a new gateway is sent to a control plane that is in contact", async () => {
+    const { clusters, depot } = await setup();
+    const lead = machine("LEAD"), cp2 = machine("CP2");
+    await create_cluster(depot, clusters, lead);
+    await ready(depot, cp2);
+    await join(depot, cp2, lead, { role: "control-plane" });
+
+    depot.get(lead.id).last_seen = 0;
+    const [cell] = await depot.list_clusters();
+    assert.equal(cell.gateway, cp2.id);
+});
+
+test("a replacement for one of three control planes rejoins the cluster through another", async () => {
+    const { clusters, depot } = await setup();
+    const lead = machine("LEAD"), cp2 = machine("CP2"), cp3 = machine("CP3"), fresh = machine("NEW");
+    await create_cluster(depot, clusters, lead, "Cell", { terminated_pod_gc_threshold: "500" });
+    for (const m of [cp2, cp3]) {
+        await ready(depot, m);
+        await join(depot, m, lead, { role: "control-plane" });
+    }
+    /* cp3's disk dies. */
+    depot.get(cp3.id).last_seen = 0;
+
+    depot.scout(fresh, "10.0.0.5");
+    const approved = await depot.approve(fresh.id, { ...SETTINGS, replaces: cp3.id }, "bob@R");
+    assert.equal(approved.gateway.settings.hostname, "fpcgw-cp3");
+    depot.checkin(fresh.id, { secret: fresh.secret, phase: "installed" }, "10.0.0.5");
+    depot.checkin(fresh.id, report(fresh, "ready"), "198.51.100.8");
+    const view = depot.list().find(b => b.id == fresh.id);
+    assert.equal(view.rejoin_via, "fpcgw-lead");
+
+    /* The sealing keys are still in the cluster. */
+    await assert.rejects(depot.onboard(fresh.id, { mode: "create", sealing_key: sealing_key_json() }, "bob@R"),
+        e => e.status == 400 && /still has its sealing keys/.test(e.message));
+
+    await depot.onboard(fresh.id, { mode: "create" }, "bob@R");
+    const remove = await job_for(depot, lead, "remove-node");
+    assert.equal(remove.node, "fpcgw-cp3");
+    /* Not until the old node is gone. */
+    assert.equal(collect(depot, fresh), undefined);
+    answer(depot, lead, remove);
+    const token_job = await job_for(depot, lead, "join-token");
+    assert.equal(token_job.role, "control-plane");
+    answer(depot, lead, token_job, { token: "K10::join" });
+    let job;
+    await until(() => (job = collect(depot, fresh)));
+    assert.equal(job.mode, "join");
+    assert.equal(job.role, "control-plane");
+    assert.deepEqual(job.k3s, { terminated_pod_gc_threshold: 500 });
+    depot.checkin(fresh.id, report(fresh, "onboarded", { job_done: { id: job.id, ok: true } }), "198.51.100.8");
+    await until(() => depot.get(cp3.id).state == State.Replaced);
+
+    assert.equal(depot.get(cp3.id).replaced_by, fresh.id);
+    assert.equal(depot.get(fresh.id).onboard.role, "control-plane");
+    assert.equal(depot.get(fresh.id).onboard.cluster.uuid, "cluster-Cell");
+    /* No new cluster and no new enrolment. */
+    assert.equal(clusters.calls.filter(c => c[0] == "create").length, 1);
+    assert.equal(clusters.calls.filter(c => c[0] == "enrol").length, 1);
+    const [cell] = await depot.list_clusters();
+    assert.equal(cell.control_planes, 3);
+});
+
+test("a replacement creates the cluster again when no other control plane is in contact", async () => {
+    const { clusters, depot } = await setup();
+    const lead = machine("LEAD"), cp2 = machine("CP2"), fresh = machine("NEW");
+    await create_cluster(depot, clusters, lead);
+    await ready(depot, cp2);
+    await join(depot, cp2, lead, { role: "control-plane" });
+    depot.get(lead.id).last_seen = 0;
+    depot.get(cp2.id).last_seen = 0;
+
+    depot.scout(fresh, "10.0.0.5");
+    await depot.approve(fresh.id, { ...SETTINGS, replaces: cp2.id }, "bob@R");
+    depot.checkin(fresh.id, { secret: fresh.secret, phase: "installed" }, "10.0.0.5");
+    depot.checkin(fresh.id, report(fresh, "ready"), "198.51.100.8");
+    assert.equal(depot.list().find(b => b.id == fresh.id).rejoin_via, undefined);
+
+    await depot.onboard(fresh.id, { mode: "create" }, "bob@R");
+    let job;
+    await until(() => (job = collect(depot, fresh)));
+    assert.equal(job.mode, "create");
+    assert.equal(job.token, "token-for-cluster-Cell");
+});
+
+test("a worker cannot be chosen as the gateway a new one replaces", async () => {
+    const { clusters, depot } = await setup();
+    const lead = machine("LEAD"), w = machine("W1"), fresh = machine("NEW");
+    await create_cluster(depot, clusters, lead);
+    await ready(depot, w);
+    await join(depot, w, lead);
+    depot.scout(fresh, "10.0.0.5");
+    await assert.rejects(depot.approve(fresh.id, { ...SETTINGS, replaces: w.id }, "bob@R"),
+        e => e.status == 409 && /control plane/.test(e.message));
+});
+
+test("the cluster's host list marks a gateway that joined as a control plane", async () => {
+    const { clusters, depot } = await setup();
+    clusters.add_external("ext-cell", "Cell_7", [
+        { hostname: "fpcgw-lead", control_plane: true },
+        /* Not reporting as a control plane yet. */
+        { hostname: "fpcgw-cp2" },
+        { hostname: "fpcgw-w1" },
+    ]);
+    const lead = machine("LEAD"), cp2 = machine("CP2"), w1 = machine("W1");
+    await ready(depot, lead, { takes_over: { cluster: "ext-cell", host: "fpcgw-lead" } });
+    await depot.onboard(lead.id, { mode: "create" }, "alice@R");
+    let job;
+    await until(() => (job = collect(depot, lead)));
+    depot.checkin(lead.id, report(lead, "onboarded", { job_done: { id: job.id, ok: true } }), "198.51.100.7");
+    await until(() => depot.get(lead.id).onboard.reported);
+    await ready(depot, cp2);
+    await join(depot, cp2, lead, { role: "control-plane" });
+    await ready(depot, w1);
+    await join(depot, w1, lead);
+
+    const { hosts } = await depot.cluster_hosts("ext-cell");
+    const role = Object.fromEntries(hosts.map(h => [h.hostname, h.control_plane]));
+    assert.deepEqual(role, { "fpcgw-lead": true, "fpcgw-cp2": true, "fpcgw-w1": false });
 });

@@ -16,7 +16,7 @@
       </AlertDescription>
     </Alert>
 
-    <div v-if="(gateway.replaces || gateway.takes_over?.control_plane) && !gateway.onboard?.sealing_keys" class="flex flex-col gap-2 rounded-lg bg-slate-100 p-4 text-sm">
+    <div v-if="(gateway.replaces || gateway.takes_over?.control_plane) && !gateway.onboard?.sealing_keys && gateway.onboard?.mode !== 'join'" class="flex flex-col gap-2 rounded-lg bg-slate-100 p-4 text-sm">
       <h3 class="font-semibold">Enter the connection secrets again</h3>
       <p>{{ redo }}</p>
     </div>
@@ -26,6 +26,8 @@
         <dt class="text-slate-500">Cluster</dt>
         <dd class="break-words">{{ cluster }}</dd>
       </template>
+      <dt class="text-slate-500">Role</dt>
+      <dd>{{ is_control_plane(gateway) ? 'Control plane' : 'Worker' }}</dd>
       <dt class="text-slate-500">Factory+</dt>
       <dd class="font-medium" :class="reported ? 'text-green-700' : 'text-amber-700'">
         {{ reported ? 'Listed as a host of its cluster' : 'Waiting to be listed as a host of its cluster' }}
@@ -41,12 +43,6 @@
       <PortTiles :gateway-id="gateway.id" :nics="ports.nics" :role="ports.role" copy/>
     </div>
 
-    <div v-if="leader">
-      <Button type="button" variant="outline" size="sm" class="gap-2" :disabled="saving || !gateway.online" @click="save_keys">
-        <i class="fa-solid" :class="saving ? 'fa-circle-notch animate-spin' : 'fa-key'"></i>Download sealing keys
-      </Button>
-    </div>
-
     <details v-if="gateway.log">
       <summary class="cursor-pointer py-1 text-sm font-medium">Log from onboarding</summary>
       <GatewayLog class="mt-2" :text="gateway.log"/>
@@ -55,13 +51,11 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import { useNow } from '@vueuse/core'
-import { toast } from 'vue-sonner'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
-import { Button } from '@/components/ui/button'
 import { useGatewayDepotStore } from '@store/useGatewayDepotStore.js'
-import { ago, can_be_replaced, clean, configured_ports, label_for, service_cluster_text } from '@/lib/gateway-depot/model.js'
+import { ago, can_be_replaced, clean, configured_ports, is_control_plane, label_for, service_cluster_text } from '@/lib/gateway-depot/model.js'
 import GatewayLog from './GatewayLog.vue'
 import PortTiles from './PortTiles.vue'
 
@@ -77,30 +71,6 @@ const reported = computed(() => !!(props.gateway.onboard && props.gateway.onboar
 const k3s = computed(() => clean(props.gateway.report && props.gateway.report.k3s))
 const ports = computed(() => configured_ports(props.gateway))
 const replaceable = computed(() => can_be_replaced(props.gateway, null))
-/* The gateway that runs its cluster's control plane holds the cluster's keys. */
-const leader = computed(() => props.gateway.state === 'onboarded' && props.gateway.onboard?.mode === 'create')
-const saving = ref(false)
-
-async function save_keys () {
-  if (saving.value) return
-  saving.value = true
-  try {
-    const list = await depot.sealingKey(props.gateway.id)
-    const name = (clean(props.gateway.onboard?.cluster?.name) || 'cluster') + '-sealing-keys.json'
-    const url = URL.createObjectURL(new Blob([JSON.stringify(list, null, 2)], { type: 'application/json' }))
-    const a = document.createElement('a')
-    a.href = url
-    a.download = name
-    a.click()
-    URL.revokeObjectURL(url)
-  }
-  catch (err) {
-    toast.error(err.message)
-  }
-  finally {
-    saving.value = false
-  }
-}
 
 const redo = computed(() => {
   const from = props.gateway.takes_over ? null : depot.byId.get(props.gateway.replaces)

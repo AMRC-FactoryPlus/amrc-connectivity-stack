@@ -23,13 +23,17 @@ A gateway goes through these stages.
 4. **First boot.** Someone installs the gateway at the edge and powers it on. On first boot the gateway sets its hostname, network and firewall, and an *agent* starts calling the service. K3s is not set up yet, because a cluster records the address it was created on.
 5. **Onboard.** Someone onboards the gateway from the Admin. The service creates an edge cluster, asks the Cluster Manager for an [enrolment token](../guides/edge/add-an-edge-cluster.md#enrolment-tokens), and hands the gateway a job. The gateway installs K3s and runs the bootstrap script with the token.
 
-A further gateway can *join* the cluster of a gateway that is already onboarded. The first gateway makes a short-lived K3s join token when the service asks for one.
+A further gateway can *join* the cluster of a gateway that is already onboarded. It joins as a worker, or as one more *control plane* (a K3s server). Every cluster the depot creates keeps its datastore in embedded etcd (`cluster-init: true`) and can take more control planes. Etcd keeps working while more than half of the control planes run, so 3 survive one failure, 5 survive two and 7 survive three. The Admin UI warns on an even number, which survives no more failures than the odd number below it. A cluster the depot did not create takes only workers, because the depot cannot tell whether it uses etcd.
 
-A new gateway can *replace* one whose hardware has died. The new gateway takes over the old gateway's edge cluster, and by default its hostname, so the deployments pinned to that hostname start on the new machine.
+When the service asks, a control plane gateway of the cluster gives a K3s join token. A worker gets a bootstrap token that lasts an hour. A new control plane gets the cluster's server token, because K3s refuses bootstrap tokens to servers. The token travels in the join job and is not saved on any record. The service asks the control plane that created the cluster if it is in contact, and another control plane if not.
+
+A new gateway can *replace* a control plane gateway whose hardware has died. The new gateway takes over the old gateway's edge cluster, and by default its hostname, so the deployments pinned to that hostname start on the new machine.
+
+If another control plane of the cluster is in contact, the cluster is still running and the new gateway *rejoins* it. First the surviving control plane removes the old node. That takes the node out of etcd and deletes its K3s node password, which frees the hostname. Then the new gateway joins through the survivor as a control plane. With no control plane in contact, the new gateway creates the cluster again from the sealing keys a person uploads.
 
 A new gateway can also *take the place of a host* in an edge cluster that the depot did not build, which is how a cluster set up by hand moves onto depot gateways. A gateway that takes the place of the control plane takes over the cluster, and one that takes the place of a worker joins the cluster's control plane gateway. Both keep the host's hostname by default.
 
-A gateway that takes over a cluster starts its Kubernetes cluster again, so it needs the cluster's *sealing keys* to open the secrets sealed for the cluster. A person uploads them when onboarding the gateway. The depot holds them in memory with the onboarding job, and the gateway loads them once Sealed Secrets is running and restarts its controller. The keys come from **Download sealing keys** on the control plane gateway's page, or from `kubectl` on a cluster the depot did not build.
+A gateway that takes over a cluster starts its Kubernetes cluster again, so it needs the cluster's *sealing keys* to open the secrets sealed for the cluster. A person uploads them when onboarding the gateway. The depot holds them in memory with the onboarding job, and the gateway loads them once Sealed Secrets is running and restarts its controller. A person takes the keys from a control plane host with `kubectl` over SSH. The service has no way to fetch them from a gateway.
 
 The gateway's hostname is `fpcgw-` followed by its serial number in lower case, with anything other than letters and digits removed. Some boards report a placeholder instead of a serial number, and on those boards the gateway uses its northbound MAC address instead (`acs-gateway-depot/gateway/sh/network.sh`).
 
@@ -62,11 +66,12 @@ The gateway writes its K3s settings once, when it installs K3s at onboarding, so
 * Every gateway's kubelet waits for pods to stop when the gateway shuts down: 5 minutes for all pods, of which the last 2 minutes are kept for critical pods (`/etc/rancher/k3s/kubelet.yaml`). The kubelet can only hold up a shutdown for as long as logind allows, and Ubuntu's unattended-upgrades package limits that to 30 seconds, so the gateway raises the limit to 5 minutes. A reboot during a package update therefore waits up to 5 minutes for the update to finish, where it used to give up after 30 seconds.
 * Every gateway registers its northbound address as its K3s node IP, unless the person approving it chose **Southbound port** under **K3s node address**. The address can come from DHCP and change, so a systemd drop-in on the K3s service runs `sh/node-ip.sh` each time K3s starts, which looks up the chosen port's address and writes it to `/etc/rancher/k3s/config.yaml.d/50-fplus-gw-node-ip.yaml`. A K3s server whose address changes still needs care, because etcd records the address, so give the northbound port a DHCP reservation.
 * A new cluster encrypts Kubernetes Secrets at rest (`secrets-encryption: true`).
+* A gateway that joins as a control plane gets the settings the cluster was created with: `flannel-backend`, the disabled Traefik, `secrets-encryption` and the controller manager settings. It does not get `cluster-init`. K3s refuses a server whose critical settings differ from the cluster's. The service keeps the creation settings on each control plane's record and sends them with the join job. `K3S_ROLE=server` in `gateway.conf` selects this, and `render_k3s_config` in `gateway/sh/render.sh` writes the file.
 * A new cluster can take optional K3s settings at onboarding, under **K3s settings**. **Finished pods to keep** sets `terminated-pod-gc-threshold` for the controller manager. Empty keeps the K3s default of 12500.
 
 ### Northbound firewall rules
 
-The firewall lets only SSH and the Kubernetes API in on the northbound port, plus the ports cluster nodes use between themselves in a multi-node cluster (`gateway/sh/firewall.sh`). Some sites need more, for example a time server in the cluster on the host network that other machines poll on UDP 123. The person approving a gateway can list extra rules under **Northbound firewall**, one per line, as `udp 123`, `tcp 8000-8010`, or either followed by `from 192.0.2.0/24` to accept only that source. The gateway adds each rule to the `fplus_gw` input chain, before the final drop. The southbound port lets everything in already, so it needs no rules.
+The firewall lets only SSH and the Kubernetes API in on the northbound port, plus the ports cluster nodes use between themselves in a multi-node cluster (`gateway/sh/firewall.sh`). Every node opens the kubelet port (TCP 10250) and flannel's WireGuard ports (UDP 51820 and 51821). A control plane in a cluster with more than one node also opens etcd's client and peer ports, TCP 2379 and 2380 (`render_node_ports` in `gateway/sh/render.sh`). Some sites need more, for example a time server in the cluster on the host network that other machines poll on UDP 123. The person approving a gateway can list extra rules under **Northbound firewall**, one per line, as `udp 123`, `tcp 8000-8010`, or either followed by `from 192.0.2.0/24` to accept only that source. The gateway adds each rule to the `fplus_gw` input chain, before the final drop. The southbound port lets everything in already, so it needs no rules.
 
 ### Package updates
 
@@ -84,7 +89,7 @@ A gateway proves who it is with a secret that the gateway makes up when its scou
 
 The installer settings contain the hash of the gateway's admin password, and the service only gives the settings to the gateway that was approved. The approve call returns the password itself once, to the person who approved the gateway, and the service does not store it.
 
-An onboarding job carries an enrolment token, and for a gateway that takes over a cluster it may carry the cluster's sealing keys. The service holds jobs in memory and hands each one over once, and never writes the keys to the ConfigDB or to a log. The keys open every secret sealed for their cluster, so **Download sealing keys** needs the same Provision gateways permission as onboarding, and the service logs who downloaded them.
+An onboarding job carries an enrolment token, and for a gateway that takes over a cluster it may carry the cluster's sealing keys. The service holds jobs in memory and hands each one over once, and never writes the keys to the ConfigDB or to a log. The keys open every secret sealed for their cluster. The service never asks a gateway for them, and has no endpoint that returns them. A person who approves a gateway sets its admin account, so that person can still read the keys on the gateway over SSH.
 
 ## HTTP API
 
@@ -99,11 +104,10 @@ The routes for people need the **Provision gateways** permission with a wildcard
 | `GET` | `gateway` | Lists the gateways, newest first |
 | `GET` | `settings` | Returns `{ defaults: { admin_user, ntp_servers }, k3s_version }` |
 | `GET` | `stick` | Says whether the depot stick is built: `{ state }`, where `state` is `ready`, `building` or `none`. A ready stick also has `{ url, name, arch, size, ubuntu, built_at, building, current }`. `current` is false when the stick was built from another service address, scout, build script, CA certificate or Ubuntu version than the service has now |
-| `GET` | `cluster` | Lists edge clusters: `{ uuid, name, reported, hosts, gateway }`, where `gateway` is the id of the cluster's first gateway if the depot built it |
-| `GET` | `cluster/:uuid/host` | Lists a cluster's hosts: `{ uuid, name, hosts }`. Each host is `{ hostname, reported, ready, control_plane, deployments, gateway, taken_by }`. A host is one the cluster reports or one a deployment is pinned to. `gateway` is the depot gateway that is this host, and `taken_by` is the gateway approved to take its place |
+| `GET` | `cluster` | Lists edge clusters: `{ uuid, name, reported, hosts, gateway, control_planes, etcd }`. `gateway` is the id of the control plane gateway a new gateway joins through, for a cluster the depot built. It is the gateway that created the cluster if that one is in contact, or another control plane that is. `control_planes` is the number of control plane gateways. `etcd` is true when the cluster can take another |
+| `GET` | `cluster/:uuid/host` | Lists a cluster's hosts: `{ uuid, name, hosts }`. Each host is `{ hostname, reported, ready, control_plane, deployments, gateway, taken_by }`. A host is one the cluster reports or one a deployment is pinned to. `control_plane` is true when the cluster reports the host as a control plane, or when the host is a depot control plane gateway. `gateway` is the depot gateway that is this host, and `taken_by` is the gateway approved to take its place |
 | `POST` | `gateway/:id/approve` | Approves a gateway that is waiting. Returns `{ gateway, admin_user, password }`. This is the only time the password is available |
 | `POST` | `gateway/:id/onboard` | Starts onboarding. Returns `{ gateway }` at once, and progress follows in the gateway's state |
-| `POST` | `gateway/:id/sealing-key` | Fetches the sealing keys of the cluster whose control plane this gateway runs, as a `kubectl` List of Secrets. The gateway must be in service and in contact. The response is not cached |
 | `DELETE` | `gateway/:id` | Removes the record. Does not change the gateway |
 
 `approve` takes a body like this.
@@ -133,11 +137,11 @@ The routes for people need the **Provision gateways** permission with a wildcard
 
 ```json
 { "mode": "create", "cluster_name": "Line 1", "terminated_pod_gc_threshold": 500 }
-{ "mode": "join", "server": "id of the first gateway of the cluster" }
+{ "mode": "join", "server": "id of a control plane gateway of the cluster", "role": "worker" }
 { "mode": "join", "k3s_url": "https://host:6443", "k3s_token": "..." }
 ```
 
-A replacement gateway, or one that takes the place of a cluster's control plane, takes `{ "mode": "create" }` with no cluster name, because it takes over an existing cluster. It may add `"sealing_key"`, the text of the cluster's sealing keys as `kubectl ... -o json` prints them. A gateway that takes the place of a worker must join a gateway of that cluster. `terminated_pod_gc_threshold` is optional, a whole number from 1 to 9999999, and only applies to a gateway that creates a cluster.
+`role` is `worker` (the default) or `control-plane`. Only a join through a depot gateway can be `control-plane`. A replacement gateway, or one that takes the place of a cluster's control plane, takes `{ "mode": "create" }` with no cluster name, because it takes over an existing cluster. Such a gateway may add `"sealing_key"`, the text of the cluster's sealing keys as `kubectl ... -o json` prints them. A gateway that takes the place of a worker must join a gateway of that cluster. A replacement that rejoins through another control plane (named in `rejoin_via` on its record) sends the same `{ "mode": "create" }`. The service joins it to the cluster, and refuses sealing keys, which the cluster still has. `terminated_pod_gc_threshold` is optional, a whole number from 1 to 9999999, and only applies to a gateway that creates a cluster.
 
 A gateway record looks like this, with fields appearing as the gateway progresses. All the values are examples.
 
@@ -171,7 +175,7 @@ A gateway record looks like this, with fields appearing as the gateway progresse
   "settings": { "north_mac": "...", "south_mac": "...", "south_addr": "...", "south_dns": false, "ntp_servers": ["ntp1.example.org"], "node_ip_port": "north", "firewall_rules": [], "disk": "...", "admin_user": "fplusadmin", "label": "line-1", "hostname": "only for a replacement that keeps a hostname" },
   "report": { "hostname": "fpcgw-abc12345", "north": "enp1s0", "south": "enp2s0", "default_routes": 1, "k3s": "v1.34.13+k3s1", "nics": [] },
   "onboard": {
-    "mode": "create", "by": "alice@ACS.EXAMPLE.COM", "started": 1795084865618,
+    "mode": "create", "role": "control-plane", "by": "alice@ACS.EXAMPLE.COM", "started": 1795084865618,
     "k3s": { "terminated_pod_gc_threshold": 500 },
     "step": "The gateway is creating its cluster and joining Factory+",
     "error": "only when state is failed",
@@ -183,6 +187,8 @@ A gateway record looks like this, with fields appearing as the gateway progresse
   "log": "the last 16000 characters of the gateway's setup log"
 }
 ```
+
+`onboard.role` is `control-plane` for a gateway that created its cluster or joined it as a control plane, and `worker` otherwise. Records from before roles existed have no `role`. A record with `mode` `create` is a control plane. `rejoin_via` is on a replacement that is ready to onboard, and holds the hostname of the control plane it joins through.
 
 `id` is the gateway's own identifier and is what the API paths use. `uuid` is its ConfigDB object and is absent until the gateway is approved. `online` means the gateway called in within the last 90 seconds.
 
@@ -228,9 +234,15 @@ The service does not write what changes every few seconds to the ConfigDB: when 
 
 | Permission | UUID | Allows |
 | --- | --- | --- |
-| Provision gateways | `f8a2ad0a-6a2f-4b1a-b8fe-958e7b01fd94` | Using the Gateway Depot. Grant it with a wildcard target |
+| Provision gateways | `f8a2ad0a-6a2f-4b1a-b8fe-958e7b01fd94` | Using the Gateway Depot, which gives root on gateways and the edge clusters they join. Grant it with a wildcard target |
 
-Administrators hold Provision gateways by default. The service's own account, `sv1gatewaydepot`, may keep its records, create and name edge clusters, read which hosts edge deployments are pinned to, ask the Cluster Manager for enrolment tokens, and read who holds Provision gateways.
+Administrators hold Provision gateways by default. Grant it only to people you would trust with root on every edge cluster:
+
+* The person who approves a gateway sets its admin account's SSH keys and password. That account can use `sudo`, so the person has root on the gateway.
+* Root on a control plane reads every Secret in the cluster, which Sealed Secrets has already decrypted, and the sealing keys. Root on a worker reads the Secrets of the pods that run on it.
+* A holder can approve a machine of their own and join it to any cluster the depot built, or have it take the place of a host in a cluster the depot did not build. That gives them root on a node of that cluster, as a control plane if they choose.
+
+The service's own account, `sv1gatewaydepot`, may keep its records, create and name edge clusters, read which hosts edge deployments are pinned to, ask the Cluster Manager for enrolment tokens, and read who holds Provision gateways.
 
 ## Helm values
 
@@ -280,7 +292,7 @@ Add `-C ca.pem` if the service's certificate comes from a private CA, and set `g
 
 ## Testing
 
-`acs-gateway-depot/test/vm.sh` runs a depot stick in a QEMU virtual machine with a northbound and a southbound port. The comment at the top of the script says how to use it.
+`acs-gateway-depot/test/vm.sh` runs a depot stick in a QEMU virtual machine with a northbound and a southbound port. With `VM_NET=shared`, any number of named VMs share one northbound network and can form a cluster. `acs-gateway-depot/test/local-depot.js` runs the depot service on the same machine with Factory+ faked. VMs can then be approved and onboarded with no ACS install. The comment at the top of each script says how to use it.
 
 ## Related
 

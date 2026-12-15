@@ -86,12 +86,6 @@ export async function list_clusters (client) {
 export const cluster_hosts = (client, uuid) =>
   depot_request(client, 'GET', 'v1/cluster/' + encodeURIComponent(uuid) + '/host')
 
-/**
- * The sealing keys of the cluster whose control plane this gateway
- * runs, as a kubectl List to save to a file.
- */
-export const download_sealing_key = (client, id) => depot_request(client, 'POST', path(id) + '/sealing-key')
-
 /** Approve a waiting gateway. Resolves with { gateway, admin_user, password }. */
 export const approve_gateway = (client, id, body) => depot_request(client, 'POST', path(id) + '/approve', body)
 

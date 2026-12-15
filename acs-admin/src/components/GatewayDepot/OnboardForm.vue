@@ -57,7 +57,7 @@
       <OptionList v-if="kind === 'new'" legend="How to onboard" :options="MODES" :model-value="F.mode"
           @update:model-value="v => F.mode = v"/>
 
-      <FormField v-if="replacing" label="Sealing keys" optional
+      <FormField v-if="replacing && !rejoin" label="Sealing keys" optional
           info="Without them, the cluster’s saved secrets must be entered again.">
         <div class="flex flex-wrap items-center gap-3">
           <input ref="keyInput" type="file" accept=".json,application/json" class="hidden" @change="pick_keys"/>
@@ -77,7 +77,7 @@
           </div>
         </template>
       </FormField>
-      <FormField v-else-if="F.mode === 'create'" label="Cluster name" :invalid="v$.cluster.$error">
+      <FormField v-else-if="!replacing && F.mode === 'create'" label="Cluster name" :invalid="v$.cluster.$error">
         <Input :model-value="F.cluster" input-class="text-base lg:text-sm" :v="v$.cluster"
             @update:model-value="v => { F.cluster = v; F.touchedCluster = true }"/>
         <template #after>
@@ -91,6 +91,13 @@
             info="The cluster’s control plane gateway must be in service and in contact."
             :options="server_options" :model-value="F.server" :error="message('server')"
             @update:model-value="v => F.server = v"/>
+        <template v-if="takes_control_plane(picked)">
+          <OptionList legend="Join as" :options="ROLES" :model-value="F.role" :error="message('role')"
+              @update:model-value="v => F.role = v"/>
+          <p v-if="even" class="-mt-3 text-xs font-medium text-amber-700">
+            This makes {{ even }} control planes, which survive no more failures than {{ even - 1 }} would.
+          </p>
+        </template>
         <template v-if="manual">
           <FormField label="Address of the cluster" :invalid="v$.url.$error">
             <Input :model-value="F.url" type="url" placeholder="https://host:6443" input-class="text-base lg:text-sm" :v="v$.url"
@@ -111,7 +118,7 @@
         </template>
       </template>
 
-      <details v-if="replacing || F.mode === 'create'" :open="!!F.podGc || v$.podGc.$error">
+      <details v-if="(replacing && !rejoin) || (!replacing && F.mode === 'create')" :open="!!F.podGc || v$.podGc.$error">
         <summary class="cursor-pointer py-1 text-sm font-medium">K3s settings</summary>
         <div class="mt-2 flex flex-col gap-5">
           <FormField label="Finished pods to keep" optional :invalid="v$.podGc.$error"
@@ -148,8 +155,8 @@ import { useGatewayDepotStore } from '@store/useGatewayDepotStore.js'
 import { copy_text } from '@/lib/gateway-depot/copy.js'
 import { ago, clean, cluster_name, configured_ports, host_of, label_for, plural } from '@/lib/gateway-depot/model.js'
 import {
-  MANUAL, POD_GC_DEFAULT, SEALING_KEY_COMMAND, TOKEN_COMMAND, cluster_name_taken, count_sealing_keys, join_choices, join_options,
-  needs_manual, new_onboard_form, onboard_body, onboard_kind, validate_onboard,
+  MANUAL, POD_GC_DEFAULT, ROLES, SEALING_KEY_COMMAND, TOKEN_COMMAND, cluster_name_taken, count_sealing_keys, even_control_planes,
+  join_choices, join_options, needs_manual, new_onboard_form, onboard_body, onboard_kind, takes_control_plane, validate_onboard,
 } from '@/lib/gateway-depot/onboard.js'
 import FormField from './FormField.vue'
 import GatewayLog from './GatewayLog.vue'
@@ -164,8 +171,8 @@ const props = defineProps({
 })
 
 const MODES = [
-  { value: 'create', title: 'Create a new edge cluster', detail: 'The usual choice.' },
-  { value: 'join', title: 'Join an existing edge cluster', detail: 'Rare.' },
+  { value: 'create', title: 'Create a new edge cluster' },
+  { value: 'join', title: 'Join an existing edge cluster' },
 ]
 
 const depot = useGatewayDepotStore()
@@ -180,6 +187,8 @@ const kind = onboard_kind(props.gateway)
 const taken = props.gateway.takes_over ?? {}
 /* It takes over a cluster rather than creating or joining one. */
 const replacing = kind === 'replace' || kind === 'leader'
+/* A replacement for one of several control planes joins one that is left. */
+const rejoin = computed(() => kind === 'replace' && !!props.gateway.rejoin_via)
 
 /* The sealing keys are a secret like the join token: held here only. */
 const keyInput = ref(null)
@@ -209,8 +218,10 @@ const reason = computed(() => clean(props.gateway.onboard && props.gateway.onboa
 const ports = computed(() => configured_ports(props.gateway))
 const takeover = computed(() => {
   const from = depot.byId.get(props.gateway.replaces)
-  return 'The gateway takes over the edge cluster ' + (from && cluster_name(from) ? cluster_name(from) + ' ' : '')
-    + 'from ' + (from ? label_for(from) : 'the gateway it replaces') + '.'
+  const old = from ? label_for(from) : 'the gateway it replaces'
+  const name = from && cluster_name(from) ? cluster_name(from) + ' ' : ''
+  if (rejoin.value) return 'The gateway takes the place of ' + old + ' as a control plane of the edge cluster ' + name + 'and joins it through ' + props.gateway.rejoin_via + '.'
+  return 'The gateway takes over the edge cluster ' + name + 'from ' + old + '.'
 })
 
 /* A gateway that takes the place of a worker joins that worker's cluster only. */
@@ -219,6 +230,7 @@ const choices = computed(() => join_choices(depot.clusters, depot.gateways, prop
 const server_options = computed(() => join_options(choices.value, now.value.getTime()))
 const picked = computed(() => choices.value.find(c => c.key === F.server) ?? null)
 const manual = computed(() => needs_manual(F.server, picked.value))
+const even = computed(() => even_control_planes(F, picked.value))
 const name_taken = computed(() => !replacing && cluster_name_taken(F.cluster, depot.clusters, props.gateway))
 
 /* The cluster list is short-lived, so ask again as the gateway reports. */
@@ -238,8 +250,8 @@ const rule = field => ({
   valid: helpers.withMessage(() => problems.value[field] ?? '', () => !problems.value[field]),
 })
 const v$ = useVuelidate({
-  cluster: rule('cluster'), podGc: rule('podGc'), server: rule('server'), url: rule('url'), token: rule('token'),
-}, { cluster: toRef(F, 'cluster'), podGc: toRef(F, 'podGc'), server: toRef(F, 'server'), url: toRef(F, 'url'), token })
+  cluster: rule('cluster'), podGc: rule('podGc'), server: rule('server'), role: rule('role'), url: rule('url'), token: rule('token'),
+}, { cluster: toRef(F, 'cluster'), podGc: toRef(F, 'podGc'), server: toRef(F, 'server'), role: toRef(F, 'role'), url: toRef(F, 'url'), token })
 const message = field => (v$.value[field].$error ? problems.value[field] ?? null : null)
 
 async function submit () {
@@ -252,7 +264,7 @@ async function submit () {
     first?.querySelector('input:not(:disabled)')?.focus({ preventScroll: true })
     return
   }
-  const body = onboard_body(F, token.value, choices.value, replacing, keyText.value)
+  const body = onboard_body(F, token.value, choices.value, replacing, keyText.value, rejoin.value)
   busy.value = true
   try {
     await depot.onboard(props.gateway.id, body)

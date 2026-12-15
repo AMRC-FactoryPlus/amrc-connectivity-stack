@@ -11,8 +11,7 @@ import { State }        from "./constants.js";
 import { DepotError }   from "./errors.js";
 import { build_autoinstall, hash_password, random_password }
     from "./autoinstall.js";
-import { parse_sealing_keys, sealing_key_list }
-    from "./sealing-key.js";
+import { parse_sealing_keys } from "./sealing-key.js";
 
 const PENDING_EXPIRY = 15 * 60 * 1000;
 const ONLINE = 90 * 1000;
@@ -86,6 +85,19 @@ function same (a, b) {
     const x = Buffer.from(a), y = Buffer.from(b);
     return x.length == y.length && crypto.timingSafeEqual(x, y);
 }
+
+/* A gateway that runs its cluster's control plane: the one that created
+ * the cluster, or one that joined it as a control plane. Every cluster
+ * the depot creates keeps its datastore in embedded etcd, so it can
+ * have more than one. */
+export const is_control_plane = box =>
+    box?.onboard?.mode == "create" || box?.onboard?.role == "control-plane";
+
+/* The role a person chose for a gateway that joins a cluster. */
+const ROLES = ["worker", "control-plane"];
+
+/* A hostname K3s would accept as a node name. */
+const NODE_NAME = /^[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?$/;
 
 export class Depot {
     constructor (opts) {
@@ -344,7 +356,63 @@ export class Depot {
     view (box) {
         // eslint-disable-next-line no-unused-vars
         const { secret_hash, password_hash, progress_hash, ...rest } = box;
-        return { ...rest, online: Date.now() - (box.last_seen ?? 0) < ONLINE };
+        const view = { ...rest, online: this.online(box) };
+        /* A replacement for one of several control planes joins one
+         * that is left, instead of starting the cluster again. */
+        if (box.replaces && [State.Ready, State.Failed].includes(box.state)) {
+            const via = this.rejoin_via(box);
+            if (via) view.rejoin_via = via.report?.hostname ?? via.id;
+        }
+        return view;
+    }
+
+    online (box) {
+        return Date.now() - (box?.last_seen ?? 0) < ONLINE;
+    }
+
+    /* The onboarded control plane gateways of a cluster. */
+    control_planes (uuid, boxes = this.store.list()) {
+        return boxes.filter(b => b.state == State.Onboarded
+            && is_control_plane(b) && b.onboard?.cluster?.uuid == uuid);
+    }
+
+    /* The control plane gateway a new gateway should ask to join a
+     * cluster: the one in contact that created it, or else any other
+     * in contact, or else the one that created it. */
+    join_server (uuid, boxes = this.store.list()) {
+        const cps = this.control_planes(uuid, boxes);
+        const live = cps.filter(b => this.online(b));
+        const first = b => b.onboard.mode == "create";
+        return live.find(first) ?? live[0] ?? cps.find(first) ?? cps[0];
+    }
+
+    /* For a gateway that replaces a control plane: another control
+     * plane of the same cluster that is in contact, which it can join
+     * instead of creating the cluster again. */
+    rejoin_via (box) {
+        const old = this.store.get(box.replaces);
+        const uuid = old?.onboard?.cluster?.uuid;
+        if (!uuid) return undefined;
+        return this.control_planes(uuid)
+            .find(b => b.id != old.id && b.id != box.id && this.online(b));
+    }
+
+    /* The K3s settings a cluster was created with, which a gateway that
+     * joins it as a control plane must match. */
+    cluster_k3s (uuid, boxes = this.store.list()) {
+        return this.control_planes(uuid, boxes)
+            .map(b => b.onboard.k3s).find(Boolean) ?? {};
+    }
+
+    /* The northbound address of a gateway, for K3s to reach. */
+    k3s_url (server) {
+        const north = server.report?.nics
+            ?.find(n => n.name == server.report.north);
+        const address = north?.ipv4?.split("/")[0];
+        if (!address)
+            throw new DepotError(409,
+                `${server.report?.hostname ?? "That gateway"} has not reported its northbound address.`);
+        return `https://${address}:6443`;
     }
 
     list () {
@@ -361,16 +429,21 @@ export class Depot {
     }
 
     /* The edge clusters in Factory+. Each says which gateway on the
-     * list, if any, is its first gateway: the one another gateway would
-     * join. */
+     * list, if any, another gateway would join (one of its control
+     * planes, preferring one in contact), and how many control plane
+     * gateways it has. A cluster with a depot control plane was created
+     * with embedded etcd, so it can take more control planes. */
     async list_clusters () {
         const boxes = this.store.list();
-        return (await this.clusters.list()).map(cluster => ({
-            ...cluster,
-            gateway: boxes.find(b => b.state == State.Onboarded
-                && b.onboard?.mode == "create"
-                && b.onboard?.cluster?.uuid == cluster.uuid)?.id,
-        }));
+        return (await this.clusters.list()).map(cluster => {
+            const cps = this.control_planes(cluster.uuid, boxes);
+            return {
+                ...cluster,
+                gateway:        this.join_server(cluster.uuid, boxes)?.id,
+                control_planes: cps.length,
+                etcd:           cps.length > 0,
+            };
+        });
     }
 
     /* The hosts of an edge cluster, for a person choosing which one a
@@ -382,9 +455,13 @@ export class Depot {
         if (!cluster) throw new DepotError(404, "No such edge cluster.");
         const boxes = this.store.list();
         for (const h of cluster.hosts) {
-            h.gateway = boxes.find(b => b.state != State.Replaced
+            const gw = boxes.find(b => b.state != State.Replaced
                 && b.onboard?.cluster?.uuid == uuid
-                && b.report?.hostname == h.hostname)?.id;
+                && b.report?.hostname == h.hostname);
+            h.gateway = gw?.id;
+            /* A gateway that is not reporting yet still has its role. */
+            if (gw?.state == State.Onboarded && is_control_plane(gw))
+                h.control_plane = true;
             h.taken_by = this.taker(uuid, h.hostname, boxes)?.id;
         }
         return cluster;
@@ -408,10 +485,10 @@ export class Depot {
      * allowed. */
     replaceable (id) {
         const old = this.get(id);
-        if (old.onboard?.mode != "create" || !old.onboard?.cluster?.uuid
+        if (!is_control_plane(old) || !old.onboard?.cluster?.uuid
             || ![State.Onboarded, State.Failed].includes(old.state))
             throw new DepotError(409,
-                "You can only replace a gateway that was onboarded as the first gateway of its own edge cluster.");
+                "Only a control plane gateway can be replaced.");
         if (old.replaced_by)
             throw new DepotError(409, "Another gateway already replaced that one.");
         return old;
@@ -570,7 +647,11 @@ export class Depot {
                 "This gateway is not in contact. Power it on and wait until it is in contact.");
 
         const mode = body.mode == "join" ? "join" : "create";
-        const ob = { mode, by: who, started: Date.now() };
+        const role = mode == "create" ? "control-plane"
+            : String(body.role ?? "worker");
+        if (!ROLES.includes(role))
+            throw new DepotError(400, "Choose to join as a worker or as a control plane.");
+        const ob = { mode, role, by: who, started: Date.now() };
         /* The K3s settings only apply to the gateway that creates the
          * cluster. */
         const k3s = mode == "create" ? k3s_options(body) : {};
@@ -581,10 +662,9 @@ export class Depot {
              * gateway makes a join token when asked, so nobody has to
              * copy one by hand. */
             const server = this.get(String(body.server));
-            if (server.state != State.Onboarded
-                || server.onboard?.mode != "create")
+            if (server.state != State.Onboarded || !is_control_plane(server))
                 throw new DepotError(409,
-                    "Choose a gateway that is onboarded as the first gateway of its cluster.");
+                    "Choose a gateway that runs its cluster's control plane.");
             const want = box.takes_over?.cluster;
             if (want && server.onboard.cluster?.uuid != want.uuid)
                 throw new DepotError(409,
@@ -593,19 +673,21 @@ export class Depot {
             if (Date.now() - server.last_seen > ONLINE)
                 throw new DepotError(409,
                     `${name} is not in contact, so it cannot make a join token.`);
-            const north = server.report?.nics
-                ?.find(n => n.name == server.report.north);
-            const address = north?.ipv4?.split("/")[0];
-            if (!address)
-                throw new DepotError(409,
-                    "That gateway has not reported its northbound address.");
+            const k3s_url = this.k3s_url(server);
+            const uuid = server.onboard.cluster?.uuid;
             ob.server = server.id;
             ob.cluster = server.onboard.cluster;
-            work = () => this.join_with_server(box, server,
-                `https://${address}:6443`);
+            /* A control plane must match the settings the cluster was
+             * created with. */
+            if (role == "control-plane") ob.k3s = this.cluster_k3s(uuid);
+            work = () => this.join_with_server(box, server, k3s_url, role, ob.k3s);
         }
         else if (mode == "join") {
-            /* A cluster this service did not build. */
+            /* A cluster this service did not build. It may not keep its
+             * datastore in etcd, so only workers join it. */
+            if (role == "control-plane")
+                throw new DepotError(409,
+                    "Only a cluster the Gateway Depot created can take a gateway as a control plane.");
             if (!/^https:\/\/\S+$/.test(body.k3s_url ?? "") || !body.k3s_token)
                 throw new DepotError(400,
                     "Choose the gateway to join, or give the cluster's address (https://host:6443) and its join token.");
@@ -627,6 +709,32 @@ export class Depot {
                     "Sealing keys are only for a gateway that takes over an existing cluster.");
 
             let cluster;
+            const via = box.replaces && this.rejoin_via(box);
+            if (via) {
+                /* The cluster has other control planes and one is in
+                 * contact, so the cluster is still running: join it as
+                 * a control plane. Its sealing keys are still in it. */
+                if (keys.length)
+                    throw new DepotError(400,
+                        `This gateway rejoins its cluster through ${via.report?.hostname ?? "another control plane"}. The cluster still has its sealing keys. Leave the sealing key file out.`);
+                const old = this.get(box.replaces);
+                const k3s_url = this.k3s_url(via);
+                ob.mode = "join";
+                ob.role = "control-plane";
+                ob.server = via.id;
+                ob.cluster = old.onboard.cluster;
+                ob.k3s = this.cluster_k3s(ob.cluster.uuid);
+                box.onboard = { ...ob, step: "Starting" };
+                box.state = State.Onboarding;
+                this.store.put(box);
+                this.rejoin(box, old, via, k3s_url, ob.k3s).catch(err => {
+                    this.log("Onboarding %s failed: %s", box.id, err.message);
+                    box.state = State.Failed;
+                    box.onboard = { ...box.onboard, error: err.message };
+                    this.store.put(box);
+                });
+                return { gateway: this.view(box) };
+            }
             if (box.replaces) {
                 cluster = this.get(box.replaces).onboard.cluster;
             }
@@ -687,35 +795,56 @@ export class Depot {
         }
         this.finish_onboard(box, false);
 
-        if (box.replaces) {
-            const old = this.store.get(box.replaces);
-            if (old) {
-                old.state = State.Replaced;
-                old.replaced_by = box.id;
-                old.replaced_at = Date.now();
-                this.store.put(old);
-            }
-        }
+        this.mark_replaced(box);
 
         /* The proof it worked: the edge cluster reports this gateway to
          * Factory+ as one of its hosts. */
         await this.wait_for_host(box, cluster.uuid);
     }
 
-    async join_with_server (box, server, k3s_url) {
+    mark_replaced (box) {
+        const old = box.replaces && this.store.get(box.replaces);
+        if (!old) return;
+        old.state = State.Replaced;
+        old.replaced_by = box.id;
+        old.replaced_at = Date.now();
+        this.store.put(old);
+    }
+
+    async join_with_server (box, server, k3s_url, role = "worker", k3s = {}) {
         const name = server.report?.hostname ?? "the first gateway";
         this.step(box, `Asking ${name} for a join token`);
         const { token } = await this.run_job(server,
-            { type: "join-token" }, 5 * 60 * 1000);
+            { type: "join-token", role }, 5 * 60 * 1000);
         if (!token)
             throw new DepotError(502, `${name} did not return a join token.`);
 
-        this.step(box, `The gateway is joining the cluster of ${name}`);
+        this.step(box, role == "control-plane"
+            ? `The gateway is joining the cluster of ${name} as a control plane`
+            : `The gateway is joining the cluster of ${name}`);
         await this.run_job(box,
-            { type: "onboard", mode: "join", k3s_url, k3s_token: token },
+            { type: "onboard", mode: "join", role, k3s_url, k3s_token: token,
+                ...(role == "control-plane" ? { k3s } : {}) },
             30 * 60 * 1000);
         this.finish_onboard(box, false);
+        this.mark_replaced(box);
         await this.wait_for_host(box, server.onboard.cluster.uuid);
+    }
+
+    /* Replace a dead control plane of a cluster that has others. The
+     * cluster still runs, so the new gateway joins it as a control
+     * plane. First a control plane that is left removes the old node,
+     * which takes it out of etcd as well and frees its hostname for the
+     * new gateway. */
+    async rejoin (box, old, via, k3s_url, k3s) {
+        const host = old.report?.hostname;
+        const name = via.report?.hostname ?? "another control plane";
+        if (host && NODE_NAME.test(host)) {
+            this.step(box, `Asking ${name} to remove ${host} from the cluster`);
+            await this.run_job(via, { type: "remove-node", node: host },
+                5 * 60 * 1000);
+        }
+        await this.join_with_server(box, via, k3s_url, "control-plane", k3s);
     }
 
     finish_onboard (box, reported) {
@@ -745,26 +874,6 @@ export class Depot {
                 return;
             }
         }
-    }
-
-    /* Fetch an edge cluster's sealing keys from the gateway that runs
-     * its control plane, for a person to keep before that gateway is
-     * re-imaged or replaced. The keys open every secret sealed for the
-     * cluster, so the service passes them through and keeps nothing. */
-    async sealing_key (id, who) {
-        const box = this.get(id);
-        if (box.state != State.Onboarded || box.onboard?.mode != "create")
-            throw new DepotError(409,
-                "Only a gateway that runs its cluster's control plane has the sealing keys.");
-        if (Date.now() - (box.last_seen ?? 0) > ONLINE)
-            throw new DepotError(409,
-                "This gateway is not in contact, so it cannot send the sealing keys.");
-
-        const result = await this.run_job(box, { type: "sealing-key" }, 2 * 60 * 1000);
-        const keys = parse_sealing_keys(JSON.stringify(result?.list ?? null));
-        this.log("%s downloaded the sealing keys of %s from gateway %s",
-            who, box.onboard.cluster?.name, box.id);
-        return sealing_key_list(keys);
     }
 
     async forget (id, who) {

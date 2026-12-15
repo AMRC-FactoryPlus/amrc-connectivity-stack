@@ -12,13 +12,15 @@
 #           chose and exits, and the installer carries on with them.
 #   report  Runs at the end of the install to say it finished.
 #   agent   Runs on the installed gateway. Checks in with the service and
-#           runs the jobs it hands over: onboarding, and making a join
-#           token so another gateway can join this one's cluster.
+#           runs the jobs it hands over: onboarding, making a join token
+#           so another gateway can join this one's cluster, and removing
+#           a dead gateway's node so its replacement can take its place.
 #
 # Standard library only, because it has to run in the installer.
 
 import json
 import os
+import re
 import secrets
 import ssl
 import subprocess
@@ -254,13 +256,18 @@ def run_bootstrap(url, token, ctx):
 
 
 def onboard(job, svc):
+    k3s = job.get("k3s") or {}
+    gc = k3s.get("terminated_pod_gc_threshold", "")
     if job["mode"] == "join":
-        set_conf({"K3S_DEFER": "no", "K3S_MODE": "join",
+        # A control plane joins as a K3s server, with the settings the
+        # cluster was created with.
+        role = "server" if job.get("role") == "control-plane" else "agent"
+        set_conf({"K3S_DEFER": "no", "K3S_MODE": "join", "K3S_ROLE": role,
+                  "K3S_POD_GC_THRESHOLD": gc if role == "server" else "",
                   "K3S_URL": job["k3s_url"], "K3S_TOKEN": job["k3s_token"]})
     else:
-        k3s = job.get("k3s") or {}
         set_conf({"K3S_DEFER": "no", "K3S_MODE": "create",
-                  "K3S_POD_GC_THRESHOLD": k3s.get("terminated_pod_gc_threshold", "")})
+                  "K3S_POD_GC_THRESHOLD": gc})
 
     if run_quiet(["/bin/bash", f"{ROOT}/sh/configure.sh"]) != 0:
         return "Setting up K3s failed. See the log."
@@ -325,28 +332,26 @@ def restore_sealing_keys(keys, wait=30 * 60):
     return None
 
 
-def sealing_keys():
-    """This cluster's sealing keys, for a person to keep before this
-    gateway is re-imaged or replaced."""
-    out = kubectl(["-n", SEALED_NS, "get", "secret", "-l", KEY_LABEL, "-o", "json"])
-    if out.returncode != 0:
-        raise RuntimeError(f"Could not read the sealing keys: {out.stderr.strip()[:200]}")
-    items = [{"kind": "Secret",
-              "metadata": {"name": s["metadata"]["name"]},
-              "data": {k: s.get("data", {}).get(k, "") for k in ("tls.crt", "tls.key")}}
-             for s in json.loads(out.stdout).get("items", [])]
-    if not items:
-        raise RuntimeError("This cluster has no sealing keys.")
-    gw_log(f"Sent {len(items)} sealing keys to the Gateway Depot")
-    return {"list": {"kind": "List", "items": items}}
+SERVER_TOKEN = "/var/lib/rancher/k3s/server/token"
 
 
-def join_token():
-    """Make a short-lived token that lets one more gateway join this
-    cluster, and open the firewall for cluster traffic."""
+def join_token(role="worker"):
+    """Give a token that lets one more gateway join this cluster, and
+    open the firewall for cluster traffic. A worker gets a short-lived
+    bootstrap token. K3s refuses those to a server, which has to read
+    the cluster's datastore, so a control plane gets the server token."""
     set_conf({"MULTI_NODE": "yes"})
     if run_quiet(["/bin/bash", f"{ROOT}/sh/configure.sh"]) != 0:
         raise RuntimeError("Could not open the firewall for another gateway. See the log.")
+    if role == "control-plane":
+        try:
+            with open(SERVER_TOKEN) as f:
+                token = f.read().strip()
+        except OSError as e:
+            raise RuntimeError(f"Could not read the K3s server token: {e}") from e
+        if not token:
+            raise RuntimeError("The K3s server token is empty.")
+        return {"token": token}
     out = subprocess.run(
         ["/usr/local/bin/k3s", "token", "create", "--ttl", "1h",
          "--description", "Gateway Depot join"],
@@ -375,10 +380,11 @@ class Job(threading.Thread):
                 if error is None:
                     open(f"{STATE}/onboarded", "w").close()
             elif self.job["type"] == "join-token":
-                done["result"] = join_token()
+                done["result"] = join_token(self.job.get("role", "worker"))
                 error = None
-            elif self.job["type"] == "sealing-key":
-                done["result"] = sealing_keys()
+            elif self.job["type"] == "remove-node":
+                done["result"] = remove_node(self.job.get("node"))
+                error = None
                 error = None
             else:
                 error = f"This gateway does not know the job type {self.job['type']}."

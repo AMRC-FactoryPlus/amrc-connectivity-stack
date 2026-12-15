@@ -318,6 +318,10 @@ describe('replacing', () => {
   it('does not offer the gateway itself, a joiner, a failed install or one already replaced', () => {
     expect(can_be_replaced(made('a'), 'a')).toBe(false)
     expect(can_be_replaced(made('a', { onboard: { mode: 'join', server: 'x' } }), 'new')).toBe(false)
+    /* A control plane that joined the cluster can be replaced; a worker cannot. */
+    const joined = role => made('a', { onboard: { mode: 'join', role, server: 'x', cluster: { uuid: 'c', name: 'c' } } })
+    expect(can_be_replaced(joined('control-plane'), 'new')).toBe(true)
+    expect(can_be_replaced(joined('worker'), 'new')).toBe(false)
     expect(can_be_replaced(made('a', { state: 'failed', install_failed: true }), 'new')).toBe(false)
     expect(can_be_replaced(made('a', { replaced_by: 'z' }), 'new')).toBe(false)
     expect(can_be_replaced(gateway('ready'), 'new')).toBe(false)

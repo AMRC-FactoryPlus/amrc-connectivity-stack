@@ -9,7 +9,7 @@ The Gateway Depot installs Ubuntu Server and K3s on the PC, sets up its network 
 You need:
 
 - An ACS install with the Gateway Depot enabled. The depot is on by default (`gatewayDepot.enabled: true`), and its host `gateway-depot.acs.example.com` must resolve.
-- An Admin account with the Provision gateways permission. Administrators have this permission.
+- An Admin account with the Provision gateways permission. Administrators have this permission. It gives root on the gateways you set up and the edge clusters they join, so it is not for everyone who installs hardware.
 - A USB stick of at least 2 GB.
 - A gateway PC, which is a small amd64 (x86_64) PC with a disk the install may erase and, usually, two wired network ports.
 
@@ -105,11 +105,12 @@ The gateway is now an ordinary edge cluster, so carry on with [Connect a device]
 
 ## Add a gateway to an existing cluster
 
-A second gateway can join the cluster of one that is already in service, for example to share the load in one cell. Most sites give each gateway its own cluster, which is why the Admin calls joining **Rare**.
+A gateway can join the cluster of a gateway that is already in service, as a worker or as a control plane. An edge cluster usually has several gateways, so most gateways after a cluster's first join it.
 
 1. Provision the new gateway with Steps 1 to 4.
 2. In Step 5, choose **Join an existing edge cluster**.
-3. Under **Which edge cluster is this gateway joining?**, choose the cluster. Its control plane gateway must be in service and in contact.
+3. Under **Which edge cluster is this gateway joining?**, choose the cluster. One of its control plane gateways must be in service and in contact.
+4. Under **Join as**, choose **Worker**. Choose **Control plane** only to give the cluster more control planes, as in [Make a cluster that survives losing a gateway](#make-a-cluster-that-survives-losing-a-gateway). **Join as** appears only for a cluster that the Gateway Depot created.
 
    For a cluster that the Gateway Depot did not make, choose **A cluster that is not listed**, type the Kubernetes API address in **Address of the cluster** (such as `https://192.0.2.10:6443`), and paste the **Join token**. To get the token, run this on the cluster's control plane host:
 
@@ -117,13 +118,47 @@ A second gateway can join the cluster of one that is already in service, for exa
    sudo cat /var/lib/rancher/k3s/server/node-token
    ```
 
-4. Select **Start onboarding**.
+   A gateway always joins a cluster that is not listed as a worker.
 
-Check: the gateway reaches **In service**, and the cluster's hosts tab lists both gateways.
+5. Select **Start onboarding**.
+
+Check: the gateway reaches **In service**, and the cluster's hosts tab lists both gateways. The gateway's page shows its **Role**.
+
+## Make a cluster that survives losing a gateway
+
+A cluster's *control plane* runs Kubernetes and keeps the cluster's datastore. The datastore holds every deployment, secret and sealing key. The gateway that creates a cluster is its only control plane, and other gateways join as workers. If that gateway's disk dies, the datastore is lost. Its replacement then starts the cluster again from the sealing keys you saved.
+
+A cluster with several control plane gateways keeps running when some of them die. The Gateway Depot creates every cluster with embedded etcd. Etcd keeps a copy of the datastore on each control plane, and it keeps working while more than half of the control planes are running. If half or more stop, the control plane stops.
+
+| Control planes | Can lose |
+| --- | --- |
+| 1 | 0 |
+| 2 | 0 |
+| 3 | 1 |
+| 4 | 1 |
+| 5 | 2 |
+| 6 | 2 |
+| 7 | 3 |
+
+Use an odd number. An even number survives no more failures than the odd number below it, and gives one more gateway to fail. For a cluster of 5 or more gateways, 5 control planes is a good default. For a smaller cluster, use 3.
+
+Each control plane uses roughly 0.5 to 1 GB more memory than a worker. Every write to the datastore goes to every control plane, so writes get slightly slower as the number grows. Etcd advises against more than 7. Make the other gateways workers.
+
+To give a cluster more control planes:
+
+1. Onboard the first gateway with **Create a new edge cluster**, as in Step 5.
+2. Provision another gateway and [add it to the cluster](#add-a-gateway-to-an-existing-cluster), choosing **Control plane** under **Join as**. The form warns when the result is an even number. Carry on to the next gateway.
+3. Repeat step 2 until the cluster has the number of control planes you chose.
+
+Check: each of these gateways reaches **In service**, its page shows **Role: Control plane**, and the cluster's hosts tab lists it as a control plane.
+
+The control planes talk to each other over the northbound network. Put them on the same site network. Each control plane opens the etcd ports, TCP 2379 and 2380, on its northbound port, beside the Kubernetes API on 6443. Etcd records each control plane's address, so give each northbound port a DHCP reservation.
+
+New gateways join through any control plane that is in contact. The cluster still takes new gateways while a control plane is down.
 
 ## Replace a gateway that has died
 
-A replacement takes over the dead gateway's edge cluster. By default it also takes the old gateway's hostname, so the deployments pinned to that host start on the new machine without being moved. This example replaces `gateway-old` with a new PC.
+A replacement takes over the dead gateway's edge cluster. Only a control plane gateway can be replaced. For a dead worker, add a new gateway to the cluster instead. By default the replacement also takes the old gateway's hostname, so the deployments pinned to that host start on the new machine without being moved. This example replaces `gateway-old` with a new PC.
 
 1. Boot the new PC from the depot stick, as in Step 2.
 2. When you approve it, under **Does this gateway take the place of another?**, choose `gateway-old`. The form now starts from the old gateway's settings, so check the ports before you continue.
@@ -133,22 +168,23 @@ A replacement takes over the dead gateway's edge cluster. By default it also tak
 
 Check: the new gateway reaches **In service**, and the old one moves to **Out of service** in the state **Replaced**.
 
-Passwords and other secrets that were saved in connections are sealed with keys that only the cluster's control plane holds. To carry them across, [save the sealing keys](#save-a-clusters-sealing-keys) while the old gateway is in service, and choose the file under **Sealing keys** when you onboard the new gateway. Without the keys, the new gateway's page says **Enter the connection secrets again**, so open each connection on the cluster's nodes and type its passwords again.
+A cluster with several control planes keeps running when one dies. If another control plane is in contact, the replacement rejoins the cluster as a control plane. The onboarding form names the gateway it joins through. It asks for no sealing keys, because the keys are still in the cluster. Before the join, that gateway removes the dead gateway from the cluster and from etcd, which frees the hostname. If two of three control planes have died, the cluster has stopped. Replace one of them with the sealing keys, then add the others again.
+
+When the dead gateway was the cluster's only control plane, passwords and other secrets that were saved in connections are sealed with keys that only the cluster's control plane holds. If you [saved the sealing keys](#save-a-clusters-sealing-keys) earlier, choose the file under **Sealing keys** when you onboard the new gateway. Without the keys, the new gateway's page says **Enter the connection secrets again**, so open each connection on the cluster's nodes and type its passwords again.
+
+To re-image or retire a control plane gateway that still works, [add another gateway as a control plane](#make-a-cluster-that-survives-losing-a-gateway) first. The sealing keys stay in the cluster, so nobody has to copy them.
 
 ## Save a cluster's sealing keys
 
-A cluster's sealing keys open the passwords and other secrets saved for it. The gateway that runs the cluster's control plane holds them, and a gateway that takes its place needs them. Save them before you re-image or replace that gateway, and keep the file as safe as a password.
+A cluster's sealing keys open the passwords and other secrets saved for it. Anyone with the keys can read every secret sealed for the cluster, so keep the file in a password manager or vault, not on a shared drive. A gateway that takes over a cluster with one control plane needs the keys. A cluster with several control planes keeps them when one dies, so it does not.
 
-1. Open the control plane gateway's page. It must be in service and in contact.
-2. Select **Download sealing keys**.
-
-Check: the file has one Secret for each key. Sealed Secrets adds a key every 30 days, so an older cluster has several.
-
-For a cluster that the Gateway Depot did not build, run this on the cluster's control plane host instead:
+The Admin has no button for the keys. Run this on one of the cluster's control plane hosts, over SSH:
 
 ```sh
 sudo k3s kubectl -n sealed-secrets get secret -l sealedsecrets.bitnami.com/sealed-secrets-key -o json > sealing-keys.json
 ```
+
+Check: the file has one Secret for each key. Sealed Secrets adds a key every 30 days, so an older cluster has several.
 
 ## Move an edge cluster onto Gateway Depot gateways
 

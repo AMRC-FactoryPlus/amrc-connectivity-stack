@@ -28,6 +28,7 @@ load_config () {
     K3S_DEFER=no
     K3S_URL=
     K3S_TOKEN=
+    K3S_ROLE=agent
     MULTI_NODE=no
     NORTH_IF=auto
     NORTH_PROBE_URL=
@@ -59,6 +60,7 @@ load_config () {
     for rule in $FIREWALL_RULES; do
         valid_fw_rule "$rule" || die "FIREWALL_RULES has '$rule', which is not proto:port[-port][:source/prefix]."
     done
+    case "$K3S_ROLE" in agent|server) ;; *) die "K3S_ROLE must be agent or server, not '$K3S_ROLE'." ;; esac
     case "$SOUTH_DNS" in yes|no) ;; *) die "SOUTH_DNS must be yes or no, not '$SOUTH_DNS'." ;; esac
     if [ -n "$K3S_POD_GC_THRESHOLD" ] && ! [[ "$K3S_POD_GC_THRESHOLD" =~ ^[1-9][0-9]{0,6}$ ]]; then
         die "K3S_POD_GC_THRESHOLD must be a whole number, not '$K3S_POD_GC_THRESHOLD'."

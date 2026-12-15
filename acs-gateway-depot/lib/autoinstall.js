@@ -134,7 +134,7 @@ export function build_autoinstall (opts) {
     const { box, settings, payload, public_url, progress_token, mirror } = opts;
     const arch = box.inventory.arch;
     const k3s = payload.k3s_for(arch);
-    const curl = "curl -fsS --retry 5 --retry-delay 3"
+    const curl = "curl -fsS --retry 5 --retry-delay 3 --connect-timeout 10"
         + (settings.has_ca ? " --cacert /cdrom/fplus-gw/ca.pem" : "");
 
     return {

@@ -16,8 +16,9 @@ K3S_TOKEN=
 
 # For join: agent joins as a worker. server joins as one more control
 # plane, which needs a cluster created with embedded etcd (every cluster
-# these scripts create has it). Use three control planes, not two: etcd
-# needs more than half of them running, so two stop when either does.
+# these scripts create has it). Use an odd number of control planes:
+# etcd needs more than half of them running, so an even number survives
+# no more failures than the odd number below it.
 K3S_ROLE=agent
 
 # For a new cluster (create): how many finished pods K3s keeps before it

@@ -128,29 +128,33 @@ Check: the gateway reaches **In service**, and the cluster's hosts tab lists bot
 
 A cluster's *control plane* runs Kubernetes and keeps the cluster's datastore. The datastore holds every deployment, secret and sealing key. The gateway that creates a cluster is its only control plane, and other gateways join as workers. If that gateway's disk dies, the datastore is lost. Its replacement then starts the cluster again from the sealing keys you saved.
 
-A cluster with three control plane gateways keeps running when any one of them dies. The Gateway Depot creates every cluster with embedded etcd. Etcd keeps a copy of the datastore on each control plane, and it keeps working while more than half of the control planes are running.
+A cluster with several control plane gateways keeps running when some of them die. The Gateway Depot creates every cluster with embedded etcd. Etcd keeps a copy of the datastore on each control plane, and it keeps working while more than half of the control planes are running. If half or more stop, the control plane stops.
 
-| Control planes | Can lose | Notes |
-| --- | --- | --- |
-| 1 | 0 | The usual single gateway |
-| 2 | 0 | Worse than one: the cluster stops when either gateway stops |
-| 3 | 1 | The recommended number |
-| 4 | 1 | No better than three, and one more gateway to fail |
-| 5 | 2 | Only for a cluster that must survive two failures at once |
+| Control planes | Can lose |
+| --- | --- |
+| 1 | 0 |
+| 2 | 0 |
+| 3 | 1 |
+| 4 | 1 |
+| 5 | 2 |
+| 6 | 2 |
+| 7 | 3 |
 
-Every write to the datastore goes to every control plane. Beyond three, add workers rather than control planes.
+Use an odd number. An even number survives no more failures than the odd number below it, and gives one more gateway to fail. For a cluster of 5 or more gateways, 5 control planes is a good default. For a smaller cluster, use 3.
 
-To give a cluster three control planes:
+Each control plane uses roughly 0.5 to 1 GB more memory than a worker. Every write to the datastore goes to every control plane, so writes get slightly slower as the number grows. Etcd advises against more than 7. Make the other gateways workers.
+
+To give a cluster more control planes:
 
 1. Onboard the first gateway with **Create a new edge cluster**, as in Step 5.
-2. Provision a second gateway and [add it to the cluster](#add-a-gateway-to-an-existing-cluster), choosing **Control plane** under **Join as**. The form warns that two is an even number. Carry on to the third gateway.
-3. Add a third gateway in the same way, choosing **Control plane**.
+2. Provision another gateway and [add it to the cluster](#add-a-gateway-to-an-existing-cluster), choosing **Control plane** under **Join as**. The form warns when the result is an even number. Carry on to the next gateway.
+3. Repeat step 2 until the cluster has the number of control planes you chose.
 
-Check: all three gateways reach **In service**, each gateway's page shows **Role: Control plane**, and the cluster's hosts tab lists the three of them as control planes.
+Check: each of these gateways reaches **In service**, its page shows **Role: Control plane**, and the cluster's hosts tab lists it as a control plane.
 
 The control planes talk to each other over the northbound network. Put them on the same site network. Each control plane opens the etcd ports, TCP 2379 and 2380, on its northbound port, beside the Kubernetes API on 6443. Etcd records each control plane's address, so give each northbound port a DHCP reservation.
 
-New gateways join through any control plane that is in contact. The cluster still takes new gateways while one control plane is down.
+New gateways join through any control plane that is in contact. The cluster still takes new gateways while a control plane is down.
 
 ## Replace a gateway that has died
 

@@ -145,13 +145,13 @@ export const takes_control_plane = choice => !!choice && !!choice.gateway && !!c
 /** The roles a joining gateway can have. */
 export const ROLES = [
   { value: 'worker', title: 'Worker', detail: 'Runs workloads.' },
-  { value: 'control-plane', title: 'Control plane', detail: 'Also keeps the cluster running. Use three.' },
+  { value: 'control-plane', title: 'Control plane', detail: 'Also keeps the cluster running. Use an odd number.' },
 ]
 
 /**
  * How many control planes the cluster will have, when joining as a
  * control plane makes that an even number, or 0. Etcd needs more than
- * half of its members, so four survive one failure, no more than three.
+ * half of its members, so four survive one failure, no more than three do.
  */
 export function even_control_planes (form, choice) {
   if (form.role !== 'control-plane' || !takes_control_plane(choice)) return 0

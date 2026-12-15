@@ -10,7 +10,7 @@ For a task, start from the [guides](../guides/README.md). To learn how ACS works
 |---|---|
 | [Helm values](helm-values.md) | The Helm chart values an operator usually sets, with their defaults, grouped by area. |
 | [Hostnames and ports](hostnames-and-ports.md) | Every hostname the chart serves, every port it opens, and what needs to reach what. |
-| [Release notes](release-notes.md) | What changed in each ACS release, and what to do when you upgrade. |
+| [Release notes](release-notes.md) | What changed in ACS v7.20.0 and earlier releases, and what to do when you upgrade. Later releases have their notes on the GitHub releases page. |
 
 ## Components and drivers
 

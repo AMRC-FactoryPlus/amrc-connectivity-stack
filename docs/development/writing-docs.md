@@ -45,4 +45,4 @@ Add a callout only for something the reader would get wrong without it. Put a wa
 - No em dashes, en dashes or semicolons in prose.
 - Never write "simple", "easy" or "just".
 - Use example names only, such as `example.com`, `acs.example.com`, `ACS.EXAMPLE.COM`, `my-org` and `cell-01`, and documentation addresses such as `192.0.2.10`.
-- Describe how ACS works now. Changes between versions go in the [release notes](../reference/release-notes.md).
+- Describe how ACS works now. Changes between versions go in the release notes, which go on each GitHub release. Put yours in the "Release notes" section of your pull request.

@@ -13,7 +13,7 @@ Start here to try the AMRC Connectivity Stack (ACS), run it, connect devices to 
 | Install ACS for production | [Install ACS for production](guides/operate/install-for-production.md) |
 | Connect a device | [Connect a device](guides/edge/connect-a-device.md) |
 | Understand how ACS works | [How ACS works](concepts/how-acs-works.md) |
-| Upgrade an existing install | [Upgrade ACS](guides/operate/upgrade.md) and the [release notes](reference/release-notes.md) |
+| Upgrade an existing install | [Upgrade ACS](guides/operate/upgrade.md) and the [release notes](https://github.com/AMRC-FactoryPlus/amrc-connectivity-stack/releases) |
 | Write a driver or contribute | [Contributing to ACS](../CONTRIBUTING.md) |
 
 ## Getting started
@@ -97,7 +97,7 @@ Reference pages hold facts to look up, without the steps for a task. [Reference]
 - [Helm values](reference/helm-values.md) lists the chart values an operator usually sets.
 - [Helm chart README](../deploy/README.md) covers the chart itself.
 - [Hostnames and ports](reference/hostnames-and-ports.md) lists every hostname and port the chart serves.
-- [Release notes](reference/release-notes.md) lists the changes in each release.
+- The [GitHub releases page](https://github.com/AMRC-FactoryPlus/amrc-connectivity-stack/releases) has the notes for each release. The [release notes page](reference/release-notes.md) has the notes for v7.20.0 and earlier.
 - [Components](reference/components.md) lists every component directory, with its status.
 - [Drivers](reference/drivers.md) lists every edge driver, with its protocol and status.
 - [Authentication reference](reference/authentication.md) lists the sign-in schemes, Keycloak clients and token claims.

@@ -8,7 +8,7 @@ Many questions are answered in the docs, so start there:
 
 - [The documentation](docs/README.md) lists every guide and reference page.
 - [Troubleshooting](docs/guides/operate/troubleshooting.md) covers common problems with an installation.
-- [Release notes](docs/reference/release-notes.md) say what changed in each version and what you need to do before you upgrade.
+- [Release notes](https://github.com/AMRC-FactoryPlus/amrc-connectivity-stack/releases) say what changed in each version and what you need to do before you upgrade.
 - [The Factory+ framework site](https://factoryplus.app.amrc.co.uk) explains the framework that ACS implements.
 
 ## Ask a question

@@ -99,7 +99,7 @@ helm upgrade acs acs/amrc-connectivity-stack \
 Helm upgrades to the newest full release. To move to a particular release, add `--version` with its chart version, for example `--version 7.13.0`.
 
 
-- Read the [release notes](../docs/reference/release-notes.md) for every version between yours and the new one first.
+- Read the release notes for every version between yours and the new one first, as [Upgrade ACS](../docs/guides/operate/upgrade.md) describes.
 - Pass your full values file with `-f`. Never use `--reuse-values`, because that flag replays the values saved with the old release. Those values lack any section the new chart added, so the upgrade fails. If you do not have your values file, use `--reset-then-reuse-values` (Helm 3.14 or later) instead.
 - Before every upgrade a `pre-upgrade` hook dumps the ConfigDB database to the `configdb-backups` volume and keeps the newest 5 (`configdb.backup.retention`). The hook does not back up anything else.
 - Wait for the new `service-setup` Job to complete, as after an install.

@@ -7,7 +7,7 @@ Collect, model and share industrial data with an open Factory+ stack on Kubernet
 [![Latest release](https://img.shields.io/github/v/release/AMRC-FactoryPlus/amrc-connectivity-stack)](https://github.com/AMRC-FactoryPlus/amrc-connectivity-stack/releases/latest)
 [![Licence](https://img.shields.io/github/license/AMRC-FactoryPlus/amrc-connectivity-stack)](LICENSE)
 
-[Get started](docs/getting-started/README.md) · [Documentation](docs/README.md) · [Release notes](docs/reference/release-notes.md) · [Contributing](CONTRIBUTING.md) · [Factory+ framework](https://factoryplus.app.amrc.co.uk)
+[Get started](docs/getting-started/README.md) · [Documentation](docs/README.md) · [Release notes](https://github.com/AMRC-FactoryPlus/amrc-connectivity-stack/releases) · [Contributing](CONTRIBUTING.md) · [Factory+ framework](https://factoryplus.app.amrc.co.uk)
 
 ## What ACS does
 
@@ -48,7 +48,7 @@ flowchart LR
 | Install ACS for production | [Install ACS for production](docs/guides/operate/install-for-production.md) |
 | Connect a device | [Connect a device](docs/guides/edge/connect-a-device.md) |
 | Understand how ACS works | [How ACS works](docs/concepts/how-acs-works.md) |
-| Upgrade an existing install | [Upgrade ACS](docs/guides/operate/upgrade.md) and the [release notes](docs/reference/release-notes.md) |
+| Upgrade an existing install | [Upgrade ACS](docs/guides/operate/upgrade.md) and the [release notes](https://github.com/AMRC-FactoryPlus/amrc-connectivity-stack/releases) |
 | Write a driver or contribute | [Contributing to ACS](CONTRIBUTING.md) |
 
 ## Quickstart in brief

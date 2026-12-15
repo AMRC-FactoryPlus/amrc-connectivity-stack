@@ -478,6 +478,7 @@ export class Translator extends EventEmitter {
                         driverId:       entry.driverId ?? entry.name,
                         polled:         entry.polled === true,
                         name:           typeof entry.name == "string" ? entry.name : k,
+                        preferredTimeout: entry.preferredTimeout,
                     };
                 });
             if (!sources.length) continue;
@@ -632,6 +633,9 @@ export class Translator extends EventEmitter {
          * that READY while starting is part of a normal start: the
          * driver is waiting for the conf the agent sends next. */
         conn.on("status", (status: string) => {
+            /* The preferred sources look at the status itself. */
+            for (const id of link.devices)
+                this.devices[id]?._driverStatus?.(key, status);
             if (status == "UP") this.setState(link, "up");
             else if (!(link.state == "starting" && status == "READY"))
                 this.setState(link, "down");
@@ -704,9 +708,11 @@ export class Translator extends EventEmitter {
         const routes = new Map<string, number[]>();
         ids.forEach((d, i) => {
             const id = typeof d == "string" ? d : d.deviceId;
-            const metrics = this.devices[id]?._metrics;
+            const device = this.devices[id];
+            /* A device's preferred addresses on the connection too. */
             const addrs: string[] = (key === undefined
-                ? metrics?.addresses : metrics?.addressesOn(key)) ?? [];
+                ? device?._metrics?.addresses
+                : device?.addressesOn?.(key) ?? device?._metrics?.addressesOn(key)) ?? [];
             for (const addr of addrs) {
                 const own = routes.get(addr);
                 if (own) own.push(i);

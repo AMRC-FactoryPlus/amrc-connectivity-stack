@@ -28,6 +28,7 @@ import {
 import { EventEmitter } from "events";
 import { Clock, system_clock, TimerHandle } from "./clock.js";
 import { DerivedMetrics } from "./derived.js";
+import { PreferredSources, PreferredSpec, Reading } from "./preferred.js";
 import { ms_to_ns } from "@amrc-factoryplus/derived-metrics";
 import Long from "long";
 // import { UniqueDictionary } from "./helpers/uniquedictionary.js";
@@ -56,6 +57,10 @@ export interface deviceOptions {
     /* The Edge Agent's gather time in ms, which a derived metric's
      * Wait adds (section 7.3 of the derived metrics design). */
     gather?: number,
+    /* Each metric's preferred source, if it has one, and the step
+     * limit (docs/design/2026-12-10-preferred-source-design.md). */
+    preferred?: (PreferredSpec | undefined)[],
+    stepLimit?: number,
 }
 
 /* One connection of a device, with the settings the device reads its
@@ -72,6 +77,8 @@ export interface DeviceSource {
     /* Whether its driver is polled, and its name, for derived metrics. */
     polled?:        boolean,
     name?:          string,
+    /* Its preferredTimeout from the config, for a preferred source. */
+    preferredTimeout?: number,
 }
 
 /* The state of a connection. "starting" runs from a start or a reload
@@ -290,6 +297,8 @@ export class Device {
     #clock: Clock
     /* The device's derived metrics, if it has any. */
     #derived?: DerivedMetrics
+    /* The device's preferred sources, if it has any. */
+    #pref?: PreferredSources
 
     /**
      * @param spClient The Sparkplug node
@@ -447,14 +456,40 @@ export class Device {
             console.log(`Device ${options.deviceId}: its derived metrics can't run: ${(e as Error).message}`);
         }
 
+        /* A metric with a preferred source reads a second address, on
+         * its preferred connection. That is not a read through the
+         * connection for the alive rule (section 8.3 of the preferred
+         * source design). */
+        this.#pref = PreferredSources.make({
+            device:     options.deviceId,
+            instance:   options.instance ?? options.deviceId,
+            metrics:    this._metrics,
+            start,
+            specs:      options.preferred ?? [],
+            conns,
+            connections: sources.map(s => ({
+                key: s.key, uuid: s.uuid, driverId: s.driverId, timeout: s.preferredTimeout,
+            })),
+            clock,
+            step_limit: options.stepLimit,
+            host: {
+                alive:          () => this._isConnected,
+                state:          k => this.#sources.get(k)?.state ?? "down",
+                take:           (i, r, ts, out) => this.#take(i, r, ts, out),
+                null_metric:    (i, out) => this.#nullMetric(i, out),
+                publish:        out => this.#publishOutside(out),
+            },
+        });
+
         const active = new Set(this._metrics.connectionKeys);
+        this.#pref?.set_active(active);
         const required = new Set(options.required ?? []);
         for (const s of sources) {
             if (this.#sources.has(s.key)) continue;
             this.#sources.set(s.key, {
                 ...s,
                 state:              "starting",
-                view:               { addresses: this._metrics.addressesOn(s.key) },
+                view:               { addresses: this.addressesOn(s.key) },
                 active:             active.has(s.key),
                 required:           required.has(s.key),
                 subscribed:         false,
@@ -513,6 +548,20 @@ export class Device {
         ];
     }
 
+    /** The addresses the device reads through a connection, its
+     * preferred addresses included. */
+    addressesOn(key: string): string[] {
+        const own = this._metrics.addressesOn(key);
+        const pref = this.#pref?.addresses_on(key);
+        if (!pref?.length) return own;
+        return [...new Set([...own, ...pref])];
+    }
+
+    /** The metrics that take their value from a preferred source now. */
+    get preferredInUse(): string[] {
+        return this.#pref?.in_use ?? [];
+    }
+
     /** The state of each of the device's connections, by key. */
     get connectionStates(): { [key: string]: ConnState } {
         return Object.fromEntries([...this.#sources].map(([k, s]) => [k, s.state]));
@@ -552,6 +601,17 @@ export class Device {
 
         const was = this._isConnected;
         const now = this.#aliveByRule();
+        const pref = this.#pref;
+
+        if (!now && was) {
+            /* Every metric is back on its ordinary source, with
+             * nothing published, as for any metric of a dead device. */
+            pref?.reset();
+        }
+        /* A preferred source that leaves UP returns its metrics at
+         * once, with the kept readings, while the device is alive. */
+        const back: sparkplugMetric[] = [];
+        pref?.connection_state(key, state, back);
 
         if (now && !was) {
             log(`✅ ${this._name} connected`);
@@ -571,12 +631,16 @@ export class Device {
             this._isConnected = false;
             return;
         }
-        if (!now || !s.active) return;
+        if (!now) return;
+        if (!s.active) {
+            this.#publishOutside(back);
+            return;
+        }
 
         /* Alive before and after: only this connection changed. */
         if (state == "down") {
             log(`${this._name}: connection ${key} is down; its metrics are null`);
-            const changed = this.#nullMetrics(s);
+            const changed = [...back, ...this.#nullMetrics(s)];
             /* The rules that use its inputs publish one null. */
             if (this.#derived) changed.push(...this.#derived.connection_down(key));
             const alert = this.#setAlert(s, true);
@@ -585,7 +649,11 @@ export class Device {
         }
         else if (state == "up") {
             const alert = this.#setAlert(s, false);
-            if (alert) this._publishDData([alert]);
+            if (back.length) {
+                if (alert) back.push(alert);
+                this.#publishOutside(back);
+            }
+            else if (alert) this._publishDData([alert]);
             /* Its readings may be held as null, or not yet read since
              * a start, so ask for them once. */
             this.#pollOnce(s);
@@ -604,16 +672,100 @@ export class Device {
     }
 
     /* Set every metric read through a connection to null. Returns the
-     * metrics that were not null already. */
+     * metrics that were not null already. A metric whose preferred
+     * source is in use stays as it is, and is null once it returns
+     * (section 8.4 of the preferred source design). */
     #nullMetrics(s: Source): sparkplugMetric[] {
         const out: sparkplugMetric[] = [];
         const arr = this._metrics.array;
+        const pref = this.#pref;
         for (let i = 0; i < arr.length; i++) {
             if (this._metrics.connectionOf(i) !== s.key) continue;
             if (arr[i].value === null || arr[i].unpublished) continue;
+            const pm = pref?.of(i);
+            if (pm) {
+                if (!pm.in_use) this.#nullMetric(i, out);
+                continue;
+            }
             out.push({ ...this._metrics.setValueByIndex(i, null) });
         }
         return out;
+    }
+
+    /* The time of a metric's last published value, in ns. */
+    #lastNs(index: number): bigint {
+        const m = this._metrics.array[index];
+        if (typeof m.timestampNs == "bigint") return m.timestampNs;
+        return typeof m.timestamp == "number" ? BigInt(m.timestamp) * 1_000_000n : 0n;
+    }
+
+    /* Publish a metric with a preferred source as null, after its last
+     * published value (section 7.4 of the preferred source design). */
+    #nullMetric(index: number, out: sparkplugMetric[]) {
+        if (this._metrics.array[index].value === null) return;
+        const last = this.#lastNs(index);
+        const now = this.#clock.now_ns();
+        const ts = now > last ? now : last + 1n;
+        out.push({ ...this._metrics.setValueByIndex(index, null, Number(ts / 1_000_000n), ts) });
+    }
+
+    /* A reading of a metric with a preferred source, taken at ts: the
+     * rule engine gets it, and then the change test and deadband
+     * decide whether it is published, as for any read metric. */
+    #take(index: number, r: Reading, ts: bigint, out: sparkplugMetric[]) {
+        const metric = this._metrics.array[index];
+        const derived = this.#derived;
+        if (derived?.is_input(index))
+            derived.sample(index, r.value, ts, r.arrival,
+                r.sim?.simulated ? { simulated: true, run_id: r.sim.run_id } : undefined);
+        let value = r.value;
+        if (typeof value === "bigint") value = Long.fromString(value.toString());
+        if ((value || value === 0 || value === false)
+            && metric.value !== value && !inside_deadband(metric, value))
+        {
+            const updated = {
+                ...this._metrics.setValueByIndex(index, value, Number(ts / 1_000_000n), ts),
+            };
+            if (r.sim?.simulated)
+                updated.properties = {
+                    ...(updated.properties ?? {}),
+                    simulated: { type: sparkplugDataType.boolean, value: true },
+                    ...(r.sim.run_id ? {
+                        run_id: { type: sparkplugDataType.string, value: r.sim.run_id },
+                    } : {}),
+                } as sparkplugMetricProperties;
+            out.push(updated);
+        }
+    }
+
+    /* A reading as the preferred sources take it. ts is the payload's
+     * own time, if it gave one. */
+    #reading(value: any, ts: bigint | undefined, arrival: bigint, wall: number,
+        sim?: { simulated?: boolean, run_id?: string }): Reading
+    {
+        return { value, ts: ts ?? arrival, stamped: ts !== undefined, arrival, wall,
+            sim: sim?.simulated ? { simulated: true, run_id: sim.run_id } : undefined };
+    }
+
+    /* Publish metrics the preferred sources changed outside a delivery,
+     * with the results of the rules that use them. */
+    #publishOutside(out: sparkplugMetric[]) {
+        if (!this._isConnected) return;
+        if (this.#derived && out.length) out.push(...this.#derived.end_batch());
+        if (out.length) this.#bufferOrPublish(out);
+    }
+
+    /**
+     * A driver reported a status. Only the preferred sources look at
+     * it, for the Driver fault of a preferred-only connection.
+     * @param key The connection's key
+     * @param status The status
+     */
+    _driverStatus(key: string, status: string) {
+        if (this.#stopped || !this.#pref?.uses(key)) return;
+        const out: sparkplugMetric[] = [];
+        this.#pref.driver_status(key, status, out);
+        this.#publishOutside(out);
     }
 
     /* Set a connection's alert. Returns the Active metric if it
@@ -642,7 +794,8 @@ export class Device {
     #subscribeReady() {
         let waiting = false;
         for (const s of this.#sources.values()) {
-            if (s.subscribed || (s.key != this.#first && !s.active)) continue;
+            if (s.subscribed || (s.key != this.#first && !s.active
+                && !this.#pref?.uses(s.key))) continue;
             if (s.state != "up") {
                 waiting = true;
                 continue;
@@ -674,6 +827,14 @@ export class Device {
         // here, not per metric: a group can hold thousands of addresses.
         const alone = group !== undefined || Object.keys(obj).length == 1;
         const derived = this.#derived;
+        const pref = this.#pref;
+        /* A metric's preferred readings are applied before its ordinary
+         * readings, so two sources on one connection never put values
+         * of both in one data message (section 7.6 of the preferred
+         * source design). */
+        if (pref?.uses(conn))
+            this.#preferredReadings(obj, parseVals, group, conn, payloadFormat,
+                delimiter, alone, changedMetrics);
         // Iterate through each key in obj
         for (let addr in obj) {
             // Every metric read from this address, whatever its path
@@ -701,10 +862,13 @@ export class Device {
                 // When this address's message arrived, for the samples
                 // a rule takes (section 7.1 of the derived metrics design)
                 const arrival = group?.received[addr]?.ns ?? this.#clock.now_ns();
+                const wall = group?.received[addr]?.ms ?? this.#clock.now();
                 // Iterate through each metric
                 indices.forEach((index) => {
                     read++;
                     const metric = this._metrics.array[index];
+                    // A metric with a preferred source, if it has one
+                    const pm = pref?.of(index);
                     // Whether a rule takes this metric's readings
                     const input = derived?.is_input(index) ?? false;
                     // If the metric can be read i.e. GET method
@@ -729,6 +893,14 @@ export class Device {
                                 // Create a metric for each item in the batch
                                 batchResults.forEach(result => {
                                     const { value, timestamp, timestampNs } = result;
+
+                                    if (pm) {
+                                        if (value !== null && value !== undefined)
+                                            pref!.ordinary(pm, this.#reading(value,
+                                                timestampNs ?? (timestamp ? ms_to_ns(timestamp) : undefined),
+                                                arrival, wall), changedMetrics);
+                                        return;
+                                    }
 
                                     // Every item is a sample, changed or not
                                     if (input)
@@ -791,6 +963,20 @@ export class Device {
                                         `the payload gives it ${Array.isArray(newVal) ? "an array" : "an object"}`,
                                         arrival);
                                     newVal = null;
+                                }
+
+                                // A metric with a preferred source has its
+                                // timestamp read on every reading, for the
+                                // choice of source and the time order rule.
+                                if (pm) {
+                                    if (newVal !== null && newVal !== undefined) {
+                                        const ts = parseTimeStampFromPayload(decoded, metric, format, delimiter);
+                                        const tsNs = parseNsTimestampFromPayload(decoded, metric, format);
+                                        pref!.ordinary(pm, this.#reading(newVal,
+                                            tsNs ?? (ts ? ms_to_ns(ts) : undefined), arrival, wall,
+                                            parseSimTagsFromPayload(decoded, format)), changedMetrics);
+                                    }
+                                    return;
                                 }
 
                                 // A rule takes every reading, changed or not, with
@@ -899,6 +1085,68 @@ export class Device {
 
         // Kick the watchdog timer to prevent the device dying
         this._refreshDeathTimer();
+    }
+
+    /* Decode the preferred readings of one delivery, and hand each to
+     * the preferred sources. A null, a path that matches nothing and a
+     * value that does not convert are not readings. */
+    #preferredReadings(obj: { [p: string]: any }, parseVals: boolean,
+        group: DataGroup | undefined, conn: string, payloadFormat: serialisationType,
+        delimiter: string, alone: boolean, out: sparkplugMetric[])
+    {
+        const pref = this.#pref!;
+        for (const addr in obj) {
+            const pms = pref.on(conn, addr);
+            if (!pms) continue;
+            try {
+                const decoded = new DecodedPayload(obj[addr]);
+                let format = payloadFormat;
+                if (parseVals && format === serialisationType.JSONBatched) {
+                    const { value, err } = decoded.json_result();
+                    if (!err && typeof value === "object" && value !== null && !Array.isArray(value))
+                        format = serialisationType.JSON;
+                }
+                const arrival = group?.received[addr]?.ns ?? this.#clock.now_ns();
+                const wall = group?.received[addr]?.ms ?? this.#clock.now();
+                for (const pm of pms) {
+                    const shadow = pm.shadow;
+                    if (parseVals && !pm.path && !alone) continue;
+                    if (parseVals && format === serialisationType.JSONBatched) {
+                        const { value: payload, err } = decoded.json_result();
+                        if (err) continue;
+                        for (const { value, timestamp, timestampNs } of processJSONBatchedPayload(payload, shadow)) {
+                            if (value === null || value === undefined) continue;
+                            pref.preferred(pm, this.#reading(value,
+                                timestampNs ?? (timestamp ? ms_to_ns(timestamp) : undefined),
+                                arrival, wall), out);
+                        }
+                        continue;
+                    }
+                    let value;
+                    try {
+                        value = parseVals
+                            ? parseValueFromPayload(decoded, shadow, format, delimiter)
+                            : obj[addr];
+                    }
+                    catch (e) {
+                        if (!(e instanceof MetricValueError)) throw e;
+                        this.#metricFailed(addr, shadow.name, e.message);
+                        continue;
+                    }
+                    if (value === null || value === undefined) continue;
+                    if (shadow.type === sparkplugDataType.string && typeof value === "object"
+                        && !Buffer.isBuffer(value)) continue;
+                    const ts = parseTimeStampFromPayload(decoded, shadow, format, delimiter);
+                    const tsNs = parseNsTimestampFromPayload(decoded, shadow, format);
+                    pref.preferred(pm, this.#reading(value,
+                        tsNs ?? (ts ? ms_to_ns(ts) : undefined), arrival, wall,
+                        parseSimTagsFromPayload(decoded, format)), out);
+                }
+            }
+            catch (e) {
+                this.#payloadFailed(addr, e);
+            }
+        }
     }
 
     #stopReadyTimer() {
@@ -1105,16 +1353,22 @@ export class Device {
             if (written)
                 return this.#reportWritten(err, written);
             if (!err) {
-                metrics.array.forEach((metric, i) => {
+                /* A value written to a metric with a preferred source
+                 * is an ordinary reading of it. */
+                const pref: sparkplugMetric[] = [];
+                const plain = metrics.array.filter(m =>
+                    m.name === undefined || !this.#writtenPreferred(m.name, m.value, pref));
+                plain.forEach((metric, i) => {
                     if (typeof metric.name !== "undefined") {
                         // Update metric value
                         this._metrics.setValueByName(metric.name, metric.value);
-                        metrics.array[i] = this._metrics.getByName(metric.name);
+                        plain[i] = this._metrics.getByName(metric.name);
                     }
                 })
                 // Publish new metric value, with the results of the
                 // rules that use them
-                this._publishDData([...metrics.array, ...this.#written(metrics.array)]);
+                const changed = [...plain, ...pref, ...this.#written(plain)];
+                if (changed.length) this._publishDData(changed);
                 log(`Metric values written to ${this._name}`);
                 // Kick watchdog
                 this._refreshDeathTimer();
@@ -1139,13 +1393,30 @@ export class Device {
         const named = written.filter(m => typeof m.name !== "undefined");
         if (!named.length) return;
 
-        const metrics = named.map(m => {
-            this._metrics.setValueByName(m.name!, m.value);
-            return this._metrics.getByName(m.name!);
-        });
-        this._publishDData([...metrics, ...this.#written(metrics)]);
+        const pref: sparkplugMetric[] = [];
+        const metrics = named
+            .filter(m => !this.#writtenPreferred(m.name!, m.value, pref))
+            .map(m => {
+                this._metrics.setValueByName(m.name!, m.value);
+                return this._metrics.getByName(m.name!);
+            });
+        const changed = [...metrics, ...pref, ...this.#written(metrics)];
+        if (changed.length) this._publishDData(changed);
         log(`Metric values written to ${this._name}`);
         this._refreshDeathTimer();
+    }
+
+    /* A value written to a metric with a preferred source is one of its
+     * ordinary readings (section 9 of the preferred source design):
+     * kept while the preferred source is in use, and otherwise taken
+     * with the time order rule. Returns false for any other metric. */
+    #writtenPreferred(name: string, value: any, out: sparkplugMetric[]): boolean {
+        const i = this._metrics.indexOf(name);
+        const pm = i === undefined ? undefined : this.#pref?.of(i);
+        if (!pm) return false;
+        const now = this.#clock.now_ns();
+        this.#pref!.ordinary(pm, this.#reading(value, undefined, now, this.#clock.now()), out);
+        return true;
     }
 
     /* A value the write path stores is a sample of each rule that uses
@@ -1224,6 +1495,7 @@ export class Device {
         /* The engine's snapshot is taken and its timers stopped in one
          * synchronous call, before the subscriptions close. */
         this.#derived?.stop();
+        this.#pref?.stop();
         this._stopMetricSubscription();
         /* A device that has stopped publishes its death once, here,
          * and takes no notice of its connections closing after it. */

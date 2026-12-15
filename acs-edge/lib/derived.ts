@@ -22,9 +22,11 @@ import {
 } from "./helpers/typeHandler.js";
 import { buildTagObject, PropInterner } from "../utils/FormatConfig.js";
 
-/* The Edge Agent's own metrics, and the connection alert metrics,
- * which can't be inputs (section 5.2). */
-const RESERVED = ["Device Control/", "Alerts/Connection/"];
+/* The Edge Agent's own metrics, the connection alert metrics and the
+ * metrics of each preferred source, which can't be inputs (section
+ * 5.2, and section 8 of the preferred source design). */
+const RESERVED = ["Device Control/", "Alerts/Connection/", "Alerts/Preferred_Source/",
+    "Preferred_Source/"];
 
 /* Snapshots of each device's engine, by device name, carried across a
  * config reload inside the process (section 11). */
@@ -45,6 +47,16 @@ export function prune_snapshots () {
 /** The snapshots held, for the tests. */
 export function held_snapshots (): ReadonlyMap<string, Snapshot> {
     return snapshots;
+}
+
+/** A metric's preferred source as one string, from the properties the
+ * config loader gives it, or undefined. The same string as the Admin
+ * UI makes from the origin map, so both work out one revision. */
+export function preferred_key (m: sparkplugMetric): string | undefined {
+    const p = m.properties as any;
+    const conn = p?.preferredConnection?.value;
+    if (typeof conn != "string") return undefined;
+    return [conn, p?.preferredAddress?.value ?? "", p?.preferredPath?.value ?? ""].join("\n");
 }
 
 /** One connection of the device, as the engine is told it. */
@@ -219,10 +231,13 @@ export class DerivedMetrics {
             const conn = opts.conns[k];
             const read = m.properties?.address?.value != null
                 && /GET/.test(String(m.properties?.method?.value ?? ""));
-            if (read)
+            if (read) {
                 /* A read metric whose connection is not in the config
                  * has no source. */
                 spec.metrics[m.name] = { type: m.type, connection: conn ?? "\0none" };
+                const pref = preferred_key(m);
+                if (pref) spec.metrics[m.name].preferred = pref;
+            }
             else if (m.value !== undefined && m.value !== null)
                 spec.metrics[m.name] = { type: m.type, value: static_value(m.value, m.type) };
             else

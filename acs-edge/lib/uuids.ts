@@ -44,4 +44,7 @@ export const Alert = {
      * device stays alive; acs-service-setup
      * Edge.Alert.Agent.DeviceConnection */
     DeviceConnection:   "5cdbe46b-b955-425c-89aa-d557003c5978",
+    /* A preferred source of a device has a fault; acs-service-setup
+     * Edge.Alert.Agent.PreferredSource */
+    PreferredSource:    "8d758a85-0795-45fc-a4ff-143d44db7a71",
 };

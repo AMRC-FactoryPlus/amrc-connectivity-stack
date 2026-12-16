@@ -472,7 +472,157 @@ export function setKind (rule, kind) {
   if (kind === 'Formula' && rule.Formula === undefined) rule.Formula = ruleInputs(rule)[0]?.name ?? ''
   if (kind === 'Window' && rule.Function === undefined) rule.Function = 'Mean'
   if (kind === 'Window' && rule.Period === undefined) rule.Period = 60000
-  if (kind === 'Map' && rule.Map === undefined) rule.Map = []
+  if (kind === 'Bit' && rule.Bit === undefined) rule.Bit = 0
+  if (kind === 'Map' && rule.Map === undefined) {
+    rule.Map = [{ From: 0, To: 'Off' }, { From: 1, To: 'On' }]
+    if (rule.Default === undefined) rule.Default = 'Unknown'
+  }
+  return rule
+}
+
+/** The kind picker's two groups. */
+export const KIND_GROUPS = [
+  { label: 'From the latest values', kinds: ['Scale', 'Bit', 'Map', 'Formula'] },
+  { label: 'Over time', kinds: ['Window', 'Count', 'Time_Between', 'Time_In_State'] },
+]
+
+/** The kinds that take exactly one input. */
+export const SINGLE_INPUT_KINDS = ['Scale', 'Bit', 'Map']
+
+/** A kind or window function as the form shows it. */
+export const kindLabel = k => String(k ?? '').replace(/_/g, ' ').replace(/ ([A-Z])/g, (_, c) => ' ' + c.toLowerCase())
+
+/** The Window rule's period presets, in milliseconds. */
+export const PERIOD_PRESETS = [
+  { ms: 10000, label: '10 s' },
+  { ms: 60000, label: '1 min' },
+  { ms: 300000, label: '5 min' },
+  { ms: 600000, label: '10 min' },
+  { ms: 3600000, label: '1 h' },
+]
+
+/** The Interval trigger's presets, in milliseconds. */
+export const EVERY_PRESETS = [
+  { ms: 1000, label: '1 s' },
+  { ms: 10000, label: '10 s' },
+  { ms: 60000, label: '1 min' },
+]
+
+/** Stale_After's presets, in milliseconds. Null is no Stale_After. */
+export const STALE_PRESETS = [
+  { ms: null, label: 'Never' },
+  { ms: 5000, label: '5 s' },
+  { ms: 30000, label: '30 s' },
+]
+
+/** The formula functions and words the Formula editor offers. */
+export const FORMULA_FUNCTIONS = [
+  'abs', 'min', 'max', 'round', 'floor', 'ceil', 'sqrt', 'pow', 'exp', 'ln', 'log10',
+  'clamp', 'if', 'bit', 'and', 'or', 'not',
+]
+
+/** The text a formula chip puts in: a function with its bracket, a
+ * word with a space. */
+export const formulaChipText = f => (['and', 'or', 'not'].includes(f) ? `${f} ` : `${f}(`)
+
+/** The number of bits in a value of a Sparkplug type, for the bit
+ * grid. A type with no bits of its own shows 16. */
+export function bitWidth (type) {
+  const m = /^U?Int(8|16|32|64)(LE|BE)?$/.exec(String(type ?? ''))
+  return m ? Number(m[1]) : 16
+}
+
+/**
+ * Pick bits for a Bit rule or a Map rule by bits, in place. A click
+ * picks one bit. With `extend` the field grows from the bits it has to
+ * take in `bit`. A field of one bit has no Count, as 1 is the default.
+ */
+export function pickBits (rule, bit, extend = false) {
+  const b = Number(bit)
+  if (extend && Number.isInteger(rule.Bit)) {
+    const top = rule.Bit + (Number.isInteger(rule.Count) ? rule.Count : 1) - 1
+    const lo = Math.min(rule.Bit, b)
+    const hi = Math.max(top, b)
+    rule.Bit = lo
+    rule.Count = hi - lo + 1
+  }
+  else {
+    rule.Bit = b
+    rule.Count = 1
+  }
+  if (rule.Count === 1) delete rule.Count
+  return rule
+}
+
+/** Whether a Map rule maps a field of bits, not the whole value. */
+export const mapsBits = rule => rule?.Bit !== undefined && rule?.Bit !== null
+
+/** Make a Map rule map the whole value or a field of bits, in place. */
+export function setMapBits (rule, bits) {
+  if (bits) {
+    if (!mapsBits(rule)) {
+      rule.Bit = 0
+      rule.Count = 3
+    }
+  }
+  else {
+    delete rule.Bit
+    delete rule.Count
+  }
+  return rule
+}
+
+/** The trigger card a rule's trigger shows as: Change, All or
+ * Interval. No trigger is Change. */
+export function triggerOn (trigger) {
+  const on = trigger?.On
+  return on === 'All' || on === 'Interval' ? on : 'Change'
+}
+
+/**
+ * Choose a trigger card, in place. Change on a rule of one live input
+ * needs no trigger, so it has none. The other cards take their times
+ * as chooseTrigger gives them.
+ */
+export function setTriggerOn (rule, on, spec) {
+  if (triggerOn(rule.Trigger) === on && (on !== 'Change' || rule.Trigger)) return rule
+  if (on === 'Change') {
+    if (liveInputs(rule, spec) < 2) delete rule.Trigger
+    else rule.Trigger = { On: 'Change' }
+    return rule
+  }
+  return chooseTrigger(rule, on === 'All' ? 'all' : 'interval', spec)
+}
+
+/**
+ * Turn one input on or off in the list of inputs that start a Change
+ * trigger, in place. Every input on is no list. The last input can't
+ * be turned off.
+ */
+export function toggleTriggerFrom (rule, name) {
+  const all = Object.keys(rule.Inputs ?? {})
+  const now = Array.isArray(rule.Trigger?.From) ? rule.Trigger.From : all
+  const next = now.includes(name) ? now.filter(n => n !== name) : [...now, name]
+  if (!next.length) return rule
+  rule.Trigger = { On: 'Change', ...(rule.Trigger?.On === 'Change' ? rule.Trigger : {}) }
+  if (all.every(n => next.includes(n))) delete rule.Trigger.From
+  else rule.Trigger.From = all.filter(n => next.includes(n))
+  return rule
+}
+
+/**
+ * Set one of the trigger's times (Wait, Within or Every), in place.
+ * An empty value removes it. A rule with no trigger gets a Change
+ * trigger for a Wait.
+ */
+export function setTriggerTime (rule, key, value) {
+  const v = value === '' || value === null || value === undefined ? undefined : Number(value)
+  if (!rule.Trigger) {
+    if (v === undefined) return rule
+    rule.Trigger = { On: 'Change' }
+  }
+  if (v === undefined || !Number.isFinite(v)) delete rule.Trigger[key]
+  else rule.Trigger[key] = v
   return rule
 }
 

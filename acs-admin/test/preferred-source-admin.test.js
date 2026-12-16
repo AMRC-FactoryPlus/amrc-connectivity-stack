@@ -3,7 +3,7 @@
  *
  * The Manager's side of preferred sources: a metric's preferred source
  * in the metric form, the connection dialog's timeout, the device
- * page's uses and pause switch, the CSV columns, Edge Scout, the
+ * page's uses and pause, the CSV columns, Edge Scout, the
  * warnings of a save and the rule revision. See section 11 of
  * docs/design/2026-12-10-preferred-source-design.md.
  */
@@ -113,7 +113,7 @@ describe('the device page', () => {
     expect(preferredOnlyConnections(info())).toEqual([C2])
   })
 
-  it('offers no Remove for a connection with preferred uses', () => {
+  it('refuses Remove for a connection with preferred uses', () => {
     expect(removeConnectionPatch(info(), C2).error).toMatch(/2 metrics have a preferred source/)
   })
 

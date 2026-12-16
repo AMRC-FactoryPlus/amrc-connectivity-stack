@@ -53,7 +53,7 @@ function write_timeout () {
 const DATA_WAIT = 10;
 const MAX_DATA_WAIT = 100;
 
-function data_wait () {
+export function data_wait () {
     const ms = Number.parseFloat(process.env.DRIVER_DATA_WAIT_MS ?? "");
     return ms >= 0 ? Math.min(ms, MAX_DATA_WAIT) : DATA_WAIT;
 }

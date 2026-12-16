@@ -145,6 +145,11 @@ export interface sparkplugMetric {
      *  timestamp for encoding. Set by drivers that supply sub-ms precision. */
     timestampNs?: bigint,
     properties?: sparkplugMetricProperties,
+    /** The rule of a derived metric, from its tag. Never published. */
+    derived?: unknown,
+    /** A metric the device reads and never publishes: a direct-read
+     *  input of a rule. It is in no birth and no data message. */
+    unpublished?: boolean,
 }
 
 export interface long {
@@ -197,6 +202,9 @@ export interface sparkplugMetricProperties {
     /* Simulated-data markers, set from simulator driver payloads */
     simulated?: sparkplugMetricProperty,
     run_id?: sparkplugMetricProperty,
+    /* On a derived metric's birth: true, and the revision of its rule */
+    derived?: sparkplugMetricProperty,
+    derivedRev?: sparkplugMetricProperty,
 }
 
 export interface sparkplugMetricProperty {
@@ -356,6 +364,11 @@ export class Metrics {
 
     getByName(name: string) {
         return this.#array[this.#nameIndex[name]];
+    }
+
+    /** The index of a metric by name, or undefined. */
+    indexOf(name: string): number | undefined {
+        return this.#nameIndex[name];
     }
 
     setValueByName(name: string, value: sparkplugValue, timestamp?: number, timestampNs?: bigint) {

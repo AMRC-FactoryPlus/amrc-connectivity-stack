@@ -5,7 +5,8 @@
  * Manager, in the order of section 9.5 of
  * docs/design/2026-12-01-multiple-connections-design.md:
  *
- *  1. check the device (`check_device`), and refuse before anything is
+ *  1. check the device (`check_device`, with every derived metric's
+ *     rule through `validate_device`), and refuse before anything is
  *     written;
  *  2. the caller writes Device Information;
  *  3. read the stored config with its version tag, convert it to form 2
@@ -30,6 +31,7 @@ import {
 } from '@amrc-factoryplus/service-client'
 import { sidecarsLeftOut } from '@/utils/hostPorts.js'
 import { AGENT_OLD_TEXT } from '@/lib/device-connections.js'
+import { checkRules } from '@/lib/derived-rules.js'
 
 /* How many times to apply the change again when someone else saved
  * first. */
@@ -159,14 +161,18 @@ export async function checkAgent (deps, node) {
 
 /**
  * Step 1 for a device: check what is about to be saved, and the node's
- * Edge Agent, before the caller writes Device Information.
+ * Edge Agent, before the caller writes Device Information. The device's
+ * rules are checked together, so a rule an edit elsewhere in the map
+ * broke refuses the save of this device and of no other (section 13.3
+ * of the derived metrics design).
  *
  * @param {object} deps
  * @param {object} info Device Information as it is about to be saved.
  * @throws {SaveRefused}
  */
 export async function checkDeviceSave (deps, info) {
-  const problems = check_device(info, { connections: connectionRecords(deps.connections) })
+  const problems = check_device(info, { connections: connectionRecords(deps.connections) },
+    { check_rules: checkRules })
   if (problems.length)
     throw new SaveRefused(problems.map(p => p.message).join('. '), problems)
   if (info?.node) await checkAgent(deps, info.node)

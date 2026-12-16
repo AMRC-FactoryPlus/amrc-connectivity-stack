@@ -590,6 +590,14 @@
                     "recordToDB": {
                         "title": "Record to Historian",
                         "type": "boolean"
+                    },
+                    "derived": {
+                        "title": "Derived metric rule",
+                        "description": "The rule that calculates this metric from other metrics of the device, or from direct reads (docs/reference/derived-metrics.md). A derived metric reads nothing itself, so its address, path and value are ignored. A string that is not valid JSON makes the metric null.",
+                        "type": [
+                            "object",
+                            "string"
+                        ]
                     }
                 }
             }

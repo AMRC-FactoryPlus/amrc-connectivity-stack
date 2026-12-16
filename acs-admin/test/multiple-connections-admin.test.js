@@ -459,7 +459,7 @@ describe('CSV with a Connection column', () => {
   it('exports Address and Path for every driver, and the connection by name', () => {
     const csv = generateCsv(model, SCHEMA, 'Test', DEVICE_CONNECTIONS)
     const lines = csv.split(/\r?\n/)
-    expect(lines[0]).toBe('Tag_Path,Sparkplug_Type,Allowed_Sparkplug_Types,Connection,Address,Path,Value,Eng_Unit,Eng_Low,Eng_High,Deadband,Record_To_Historian,Schema_Type')
+    expect(lines[0]).toBe('Tag_Path,Sparkplug_Type,Allowed_Sparkplug_Types,Connection,Address,Path,Value,Derived,Eng_Unit,Eng_Low,Eng_High,Deadband,Record_To_Historian,Schema_Type')
     expect(lines[1]).toMatch(/^Speed,Double,Double,,40001,/)
     expect(lines[2]).toMatch(/^Door,Boolean,Boolean,opc,ns=3;s=Door,/)
   })

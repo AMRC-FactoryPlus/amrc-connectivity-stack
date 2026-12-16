@@ -21,7 +21,8 @@ import * as UUIDs from "./uuids.js";
 import { log } from "./helpers/log.js";
 import { serialisationType, sparkplugConfig, } from "./helpers/typeHandler.js";
 
-import { DriverConnection } from "./devices/driver.js";
+import { data_wait, DriverConnection } from "./devices/driver.js";
+import { prune_snapshots } from "./derived.js";
 
 /* The default for DRIVER_FILE_LIMIT. The agent holds a fetched file in
  * memory several times over while it encodes and sends it, so raising
@@ -475,6 +476,8 @@ export class Translator extends EventEmitter {
                         delimiter:      entry.delimiter,
                         uuid:           typeof entry.uuid == "string" ? entry.uuid : undefined,
                         driverId:       entry.driverId ?? entry.name,
+                        polled:         entry.polled === true,
+                        name:           typeof entry.name == "string" ? entry.name : k,
                     };
                 });
             if (!sources.length) continue;
@@ -482,6 +485,7 @@ export class Translator extends EventEmitter {
                 this.devices[d.deviceId] = new Device(this.sparkplugNode, null, {
                     ...d,
                     sources,
+                    gather: data_wait(),
                 }, this.clock);
             }
             catch (err) {
@@ -492,6 +496,11 @@ export class Translator extends EventEmitter {
                 listing.set(s.key, [...listing.get(s.key) ?? [], d.deviceId]);
         }
         this.deviceGen++;
+        /* The derived metrics snapshots no device took back are dropped
+         * once a valid config has built its devices. A start with no
+         * config, as before a late secret, keeps them (section 11 of
+         * the derived metrics design). */
+        if (loaded.valid) prune_snapshots();
 
         for (const [key, { entry, conn }] of made)
             this.linkConnection(key, entry, conn, listing.get(key) ?? []);

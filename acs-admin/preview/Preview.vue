@@ -185,6 +185,20 @@
         <Datasets/>
       </div>
 
+      <!-- The device sidebar's Connections panel in each state, at the
+           sidebar's width. The menus' role and pause items change the
+           fixture rows. -->
+      <div v-else-if="surface === 'device-connections'" class="flex flex-wrap gap-8 overflow-auto p-6">
+        <div v-for="c in connectionCases" :key="c.title" class="w-96 shrink-0 space-y-2">
+          <div class="text-sm font-semibold">{{ c.title }}</div>
+          <div class="border bg-white">
+            <DeviceConnectionsPanel :rows="c.rows" :online="c.online"
+                :can-read="!c.noAccess" can-edit
+                @action="(a, r) => connectionAction(c, a, r)"/>
+          </div>
+        </div>
+      </div>
+
       <div v-else class="p-10">
         <p class="text-sm text-gray-500">Unknown surface: {{ surface }}</p>
       </div>
@@ -218,6 +232,7 @@ import ScoutPicker from '@components/EdgeManager/Devices/OriginMapEditor/Scout/S
 import DriverCustomUI from '@components/EdgeManager/Devices/OriginMapEditor/DriverCustomUI.vue'
 import DerivedRuleForm from '@components/EdgeManager/Devices/OriginMapEditor/DerivedRuleForm.vue'
 import EdgeCluster from '@pages/EdgeManager/EdgeClusters/EdgeCluster.vue'
+import DeviceConnectionsPanel from '@components/EdgeManager/Devices/DeviceConnectionsPanel.vue'
 import Datasets from '@pages/Datasets/Datasets.vue'
 import OnboardForm from '@components/GatewayDepot/OnboardForm.vue'
 import InService from '@components/GatewayDepot/InService.vue'
@@ -226,6 +241,7 @@ import { depot_log } from './depot-fixtures.js'
 import scoutV2Document from '../test/fixtures/driver-ui/scout-v2.html?raw'
 
 import { devices, drafts, schemas } from './fixtures.js'
+import { cases as connectionCases } from './connections-fixtures.js'
 import { target as i3xTarget } from './i3x-fixtures.js'
 import { nodes as isa95Nodes } from './isa95-fixtures.js'
 import {
@@ -248,6 +264,7 @@ export default {
 
   components: {
     EdgeCluster, Datasets, OnboardForm, InService, GatewayLog,
+    EdgeCluster, Datasets, DeviceConnectionsPanel,
     ComponentPickerDialog, I3xAccessButton, ISA95, PublishSchema,
     ISA95PlacementPicker, MergeISA95NodeDialog, MoveISA95NodeDialog, NewISA95NodeDialog,
     RawSchemaDialog, SchemaPicker, Schemas, SchemaEditor, Toaster,
@@ -288,6 +305,7 @@ export default {
         ? { index: preview_index(), summary: { available: true, state: 'done', finished: '2026-11-24T10:42:13Z', items: preview_index().items.length } }
         : { index: null, summary: { available: false, state: null, finished: null, items: 0 } },
       picker: { open: false, filter: {}, resolve: null },
+      connectionCases,
       derivedRules: derived_rules,
       derivedKey: derived_rules[this.$route.query.rule] ? this.$route.query.rule : 'scale',
       derivedText: JSON.stringify((derived_rules[this.$route.query.rule] ?? derived_rules.scale)[1]),
@@ -410,6 +428,13 @@ export default {
   },
 
   methods: {
+    /* The device-connections surface's menus change the fixture row. */
+    connectionAction (c, action, row) {
+      const r = c.rows.find(x => x.uuid === row.uuid)
+      if (action === 'required') r.required = !r.required
+      else if (action === 'paused') r.paused = !r.paused
+    },
+
     /* As OriginMapEditor: one picker at a time. */
     openPicker (filter) {
       if (this.picker.open) return Promise.resolve(null)

@@ -16,6 +16,26 @@
       v-model:show="showConnectionDialog"
       :device="device"
   />
+  <Dialog :open="!!metricsFor" @update:open="v => { if (!v) metricsFor = null }">
+    <DialogContent class="sm:max-w-md">
+      <DialogHeader>
+        <DialogTitle>{{ metricsFor?.name }}</DialogTitle>
+      </DialogHeader>
+      <div class="flex flex-col gap-4 max-h-[60vh] overflow-y-auto">
+        <div v-if="!metricsFor?.metrics.length && !metricsFor?.preferred.length" class="text-sm text-gray-500">
+          No metrics
+        </div>
+        <div v-if="metricsFor?.metrics.length" class="flex flex-col gap-1">
+          <div class="text-xs font-medium text-gray-500">Metrics</div>
+          <div v-for="p in metricsFor.metrics" :key="p" class="text-sm font-mono break-all">{{ p }}</div>
+        </div>
+        <div v-if="metricsFor?.preferred.length" class="flex flex-col gap-1">
+          <div class="text-xs font-medium text-gray-500">Preferred source</div>
+          <div v-for="p in metricsFor.preferred" :key="p" class="text-sm font-mono break-all">{{ p }}</div>
+        </div>
+      </div>
+    </DialogContent>
+  </Dialog>
   <EdgeContainer padding="p-0">
     <EdgePageSkeleton v-if="reads.loading"/>
     <!-- Someone who can't read device configuration, such as a user
@@ -227,72 +247,14 @@
               <span>Version {{ newerSchemaVersion }} exists</span>
             </RouterLink>
           </div>
-          <!-- Connections section. The first one listed is the device's
-               first connection, which a metric with no Connection reads
-               through. -->
-          <div class="flex items-center justify-between gap-2 p-4 border-b">
-            <div class="font-semibold text-lg">Connections</div>
-            <Button title="Add connection" aria-label="Add connection"
-                v-if="can.editEa && reads.connections"
-                @click="addConnection"
-                size="sm"
-                variant="ghost"
-                class="flex items-center justify-center gap-2"
-            >
-              <i class="fa-solid fa-plus text-sm"></i>
-            </Button>
-          </div>
-          <div class="space-y-4 p-4">
-            <div v-if="!reads.connections" class="text-sm text-gray-500">
-              You don't have access to connections.
-            </div>
-            <div v-else-if="!deviceConnectionRows.length" class="text-sm text-gray-500">
-              None
-            </div>
-            <div v-else v-for="row in deviceConnectionRows" :key="row.uuid"
-                class="flex flex-col gap-2 rounded-md border px-3 py-2">
-              <div class="flex items-start justify-between gap-2">
-                <div class="min-w-0">
-                  <div class="text-sm font-medium truncate" :class="row.missing ? 'text-red-700' : ''">
-                    {{ row.missing ? 'Missing connection' : row.name }}
-                  </div>
-                  <div class="text-xs text-gray-500 truncate">
-                    {{ row.missing ? row.uuid : row.driver }}
-                    &middot; {{ row.metrics }} metric{{ row.metrics === 1 ? '' : 's' }}
-                    <template v-if="row.preferred">&middot; {{ row.preferred }} preferred</template>
-                  </div>
-                </div>
-                <Button v-if="can.editEa && row.metrics === 0 && row.preferred === 0"
-                    title="Remove" aria-label="Remove connection"
-                    size="sm" variant="ghost" :disabled="connectionBusy"
-                    @click="removeConnection(row)">
-                  <i class="fa-solid fa-xmark text-sm"></i>
-                </Button>
-              </div>
-              <div v-if="row.preferred" class="flex items-center justify-between gap-2">
-                <span class="text-xs" :class="row.fault ? 'text-red-700' : 'text-gray-500'">
-                  <i class="fa-solid fa-circle text-[8px] mr-1"
-                      :class="row.fault ? 'text-red-600' : row.inUse ? 'text-green-600' : 'text-gray-300'"></i>
-                  {{ row.paused ? 'Paused' : row.fault ? `Fault: ${row.fault}` : row.inUse ? 'In use' : row.inUse === false ? 'Not in use' : '' }}
-                </span>
-                <div class="flex items-center gap-2 shrink-0">
-                  <span class="text-xs font-medium">Preferred</span>
-                  <Switch :model-value="!row.paused"
-                      :disabled="connectionBusy || !can.editEa"
-                      @update:model-value="v => setPaused(row, !v)"/>
-                </div>
-              </div>
-              <div v-if="!row.preferredOnly" class="flex items-center justify-between gap-2">
-                <span class="text-xs text-gray-500">If this connection is down, the whole device goes offline.</span>
-                <div class="flex items-center gap-2 shrink-0">
-                  <span class="text-xs font-medium">Required</span>
-                  <Switch :model-value="row.required"
-                      :disabled="connectionBusy || !can.editEa"
-                      @update:model-value="v => setRequired(row, v)"/>
-                </div>
-              </div>
-            </div>
-          </div>
+          <DeviceConnectionsPanel
+              :rows="deviceConnectionRows"
+              :online="liveState?.state.online ?? null"
+              :can-read="reads.connections"
+              :can-edit="can.editEa"
+              :busy="connectionBusy"
+              @add="addConnection"
+              @action="connectionAction"/>
           <!-- ISA-95 placement section -->
           <ISA95HierarchyPanel :device="device"/>
         </div>
@@ -325,13 +287,16 @@ import { useDriverStore } from '@store/useDriverStore.js'
 import AddConnectionDialog from '@components/EdgeManager/Devices/AddConnectionDialog.vue'
 import { useEdgeAgentFormat } from '@/composables/useEdgeAgentFormat.js'
 import { rulesMissingFromConfig } from '@/lib/derived-rules.js'
-import { UUIDs, driver_id } from '@amrc-factoryplus/service-client'
+import { UUIDs } from '@amrc-factoryplus/service-client'
 import { useServiceClientStore } from '@store/serviceClientStore.js'
 import {
-  AGENT_OLD_TEXT, deviceConnections, metricCounts, pausedPatch, preferredCounts,
-  preferredMarker, removeConnectionPatch, requiredPatch,
+  AGENT_OLD_TEXT, connectionMetricPaths, connectionPanelRows, metricCounts, pausedPatch,
+  preferredCounts, removeConnectionPatch, requiredPatch,
 } from '@/lib/device-connections.js'
-import { usePreferredState } from '@/composables/usePreferredState.js'
+import { useDeviceLiveState } from '@/composables/useDeviceLiveState.js'
+import DeviceConnectionsPanel from '@components/EdgeManager/Devices/DeviceConnectionsPanel.vue'
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@components/ui/dialog/index.js'
+import { useNodeStore } from '@store/useNodeStore.js'
 import OriginMapEditor      from '@components/EdgeManager/Devices/OriginMapEditor/OriginMapEditor.vue'
 import ISA95HierarchyPanel  from '@components/EdgeManager/Devices/ISA95HierarchyPanel.vue'
 import I3xAccessButton      from '@components/Access/I3xAccessButton.vue'
@@ -369,6 +334,11 @@ export default {
     AddConnectionDialog,
     ISA95HierarchyPanel,
     I3xAccessButton,
+    DeviceConnectionsPanel,
+    Dialog,
+    DialogContent,
+    DialogHeader,
+    DialogTitle,
   },
 
   setup () {
@@ -377,6 +347,7 @@ export default {
       sch: useSchemaStore(),
       conn: useConnectionStore(),
       drivers: useDriverStore(),
+      nodes: useNodeStore(),
       isa95: useISA95Store(),
       access: useAccessStore(),
       obj: useObjectStore(),
@@ -427,14 +398,15 @@ export default {
         this.loadAgentConfig(node)
       },
     },
-    /* Follow the device's preferred source metrics, for the marker on
-     * each connection row. A device with no preferred source is not
-     * followed. */
-    preferredWatch: {
+    /* Follow whether the device is alive, for the Connections
+     * summary, and the Edge Agent's metrics of its connections where
+     * the panel shows them. */
+    liveWatch: {
       immediate: true,
-      handler (uuid) {
-        this.preferredState?.stop()
-        this.preferredState = uuid ? usePreferredState(uuid) : null
+      handler (w, was) {
+        if (w?.uuid === was?.uuid && w?.metrics === was?.metrics) return
+        this.liveState?.stop()
+        this.liveState = w ? useDeviceLiveState(w.uuid, { metrics: w.metrics }) : null
       },
     },
     'reads.isa95': {
@@ -464,7 +436,7 @@ export default {
 
   beforeUnmount() {
     clearTimeout(this.agentConfigTimer)
-    this.preferredState?.stop()
+    this.liveState?.stop()
     this.stopRobotBeep()
   },
 
@@ -547,41 +519,26 @@ export default {
       return this.isa95Via.map(n => n.name).join(' / ')
     },
 
-    /* The device to follow for preferred source metrics, or null. */
-    preferredWatch () {
+    /* The device to follow, and whether to follow its connection
+     * metrics: only a device with more than one active connection, or
+     * with preferred sources, has any. */
+    liveWatch () {
       const info = this.device?.deviceInformation
-      return info && preferredCounts(info).size ? this.device.uuid : null
+      if (!info || !this.device.uuid) return null
+      const metrics = metricCounts(info).size > 1 || preferredCounts(info).size > 0
+      return { uuid: this.device.uuid, metrics }
     },
 
     /* The device's connections, first connection first, for the
-     * sidebar list. */
+     * Connections panel. */
     deviceConnectionRows () {
-      const info = this.device?.deviceInformation
-      const counts = metricCounts(info)
-      const prefs = preferredCounts(info)
-      const required = info?.requiredConnections ?? []
-      const paused = info?.preferredPaused ?? []
-      const entries = this.agentConfig?.connections ?? []
-      return deviceConnections(info).map(uuid => {
-        const c = this.conn.data.find(x => x.uuid === uuid)
-        const metrics = counts.get(uuid) ?? 0
-        const preferred = prefs.get(uuid) ?? 0
-        const entry = entries.find(e => e.uuid === uuid) ?? { name: c?.name }
-        const marker = preferred && this.preferredState
-          ? preferredMarker(this.preferredState.values, driver_id(entry))
-          : { inUse: null, fault: null }
-        return {
-          uuid,
-          missing: !c && !!this.conn.ready,
-          name: c?.name ?? uuid,
-          driver: this.drivers.data.find(d => d.uuid === c?.configuration?.driver_uuid)?.name ?? '',
-          metrics,
-          preferred,
-          preferredOnly: preferred > 0 && metrics === 0,
-          paused: paused.includes(uuid),
-          ...marker,
-          required: required.includes(uuid),
-        }
+      return connectionPanelRows(this.device?.deviceInformation, {
+        connections: this.conn.data,
+        ready: !!this.conn.ready,
+        driverName: uuid => this.drivers.data.find(d => d.uuid === uuid)?.name,
+        entries: this.agentConfig?.connections ?? [],
+        online: this.liveState?.state.online ?? null,
+        values: this.liveState?.state.values ?? {},
       })
     },
 
@@ -671,6 +628,27 @@ export default {
 
     addConnection () {
       this.showConnectionDialog = true
+    },
+
+    connectionAction (action, row) {
+      if (action === 'required') this.setRequired(row, !row.required)
+      else if (action === 'paused') this.setPaused(row, !row.paused)
+      else if (action === 'edit') this.editConnection(row)
+      else if (action === 'metrics') this.showMetrics(row)
+      else if (action === 'remove') this.removeConnection(row)
+    },
+
+    editConnection (row) {
+      const node = this.nodes.data.find(n => n.uuid === this.device.deviceInformation?.node)
+      if (!node || !row.connection) return
+      window.events.emit('show-new-connection-dialog-for-node', { node, existingConnection: row.connection })
+    },
+
+    showMetrics (row) {
+      this.metricsFor = {
+        name: row.missing ? row.uuid : row.name,
+        ...connectionMetricPaths(this.device.deviceInformation, row.uuid),
+      }
     },
 
     async removeConnection (row) {
@@ -763,8 +741,10 @@ export default {
       /* The node's stored Edge Agent config. */
       agentConfig: null,
       agentConfigTimer: null,
-      /* The device's preferred source metrics. */
-      preferredState: null,
+      /* What the Edge Agent publishes about the device. */
+      liveState: null,
+      /* The connection whose metrics are shown. */
+      metricsFor: null,
       showSchemaDialog: false,
       showConnectionDialog: false,
       loadingDetails: true,

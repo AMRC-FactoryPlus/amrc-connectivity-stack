@@ -11,8 +11,8 @@
 import { describe, it, expect } from 'vitest'
 
 import {
-  MANUAL, can_join, cluster_key, cluster_name_taken, even_control_planes, join_choices, join_options, needs_manual, new_onboard_form,
-  onboard_body, takes_control_plane, valid_cluster_url, valid_pod_gc, validate_onboard,
+  MANUAL, can_join, cluster_key, cluster_name_taken, default_update_time, even_control_planes, join_choices, join_options, needs_manual,
+  new_onboard_form, onboard_body, takes_control_plane, valid_cluster_url, valid_pod_gc, valid_update_time, validate_onboard,
 } from '../src/lib/gateway-depot/onboard.js'
 
 const NOW = 1795090000000
@@ -32,7 +32,7 @@ describe('cluster join candidates', () => {
   it('matches each cluster to the gateway the service names', () => {
     const a = first('a', 'c-a')
     const choices = join_choices([cluster('c-a', 'Cell01', 'a', ['h1', 'h2'])], [a, me], me)
-    expect(choices).toEqual([{ key: 'c-a', name: 'Cell01', gateway: a, not_ready: false, hosts: 2, control_planes: 1, etcd: true }])
+    expect(choices).toEqual([{ key: 'c-a', name: 'Cell01', gateway: a, not_ready: false, hosts: 2, control_planes: 1, etcd: true, update_time: null }])
     expect(can_join(choices[0])).toBe(true)
   })
 
@@ -125,7 +125,7 @@ describe('the cluster name', () => {
   })
 
   it('starts from the gateway\'s hostname', () => {
-    expect(new_onboard_form(me)).toEqual({ mode: 'create', cluster: 'fpcgw-me', server: null, role: 'worker', url: '', podGc: '', touchedCluster: false })
+    expect(new_onboard_form(me)).toEqual({ mode: 'create', cluster: 'fpcgw-me', server: null, role: 'worker', url: '', podGc: '', updateTime: '', touchedCluster: false })
   })
 })
 
@@ -252,5 +252,42 @@ describe('joining as a control plane', () => {
 
   it('a replacement that rejoins through another control plane sends nothing else', () => {
     expect(onboard_body(form({ podGc: '500' }), '', choices, true, 'keys', true)).toEqual({ mode: 'create' })
+  })
+})
+
+describe('update time', () => {
+  const a = first('a', 'c-a')
+  const choices = join_choices([{ ...cluster('c-a', 'Cell01', 'a'), control_planes: 2, etcd: true, update_time: '05:00' }, cluster('c-x', 'Legacy')],
+    [a, me], me)
+  const form = over => ({ ...new_onboard_form(me), ...over })
+
+  it('checks the time, and allows it to be left empty', () => {
+    for (const ok of ['', ' ', '04:00', '4:30', '23:59', '00:00']) expect(valid_update_time(ok), ok).toBe(true)
+    for (const bad of ['24:00', '04:60', '0400', 'noon', '04:00:00', '4']) expect(valid_update_time(bad), bad).toBe(false)
+    expect(validate_onboard(form({ cluster: 'Cell01', updateTime: '25:00' }), '', choices, false))
+      .toEqual({ updateTime: 'Enter a time from 00:00 to 23:59, or leave this empty.' })
+    expect(validate_onboard(form({ updateTime: 'soon' }), '', choices, true))
+      .toEqual({ updateTime: 'Enter a time from 00:00 to 23:59, or leave this empty.' })
+  })
+
+  it('sends a time only when one is typed, whichever way the gateway is onboarded', () => {
+    expect(onboard_body(form({ cluster: 'Cell01' }), '', choices, false)).not.toHaveProperty('update_time')
+    expect(onboard_body(form({ cluster: 'Cell01', updateTime: ' 02:30 ' }), '', choices, false))
+      .toEqual({ mode: 'create', cluster_name: 'Cell01', update_time: '02:30' })
+    expect(onboard_body(form({ mode: 'join', server: 'c-a', role: 'control-plane', updateTime: '02:30' }), '', choices, false))
+      .toEqual({ mode: 'join', server: 'a', role: 'control-plane', update_time: '02:30' })
+    expect(onboard_body(form({ updateTime: '02:30' }), '', choices, true)).toEqual({ mode: 'create', update_time: '02:30' })
+    expect(onboard_body(form({ updateTime: '02:30' }), '', choices, true, '', true)).toEqual({ mode: 'create', update_time: '02:30' })
+  })
+
+  it('shows the time the service would choose for a control plane', () => {
+    const cell = choices.find(c => c.key === 'c-a')
+    expect(cell.update_time).toBe('05:00')
+    expect(default_update_time(form({ mode: 'join', server: 'c-a', role: 'control-plane' }), cell, me, false)).toBe('05:00')
+    /* A worker and a new cluster keep 04:00. */
+    expect(default_update_time(form({ mode: 'join', server: 'c-a', role: 'worker' }), cell, me, false)).toBe('04:00')
+    expect(default_update_time(form({}), null, me, false)).toBe('04:00')
+    /* A replacement keeps the time of the gateway it replaces. */
+    expect(default_update_time(form({}), null, { ...me, settings: { update_time: '04:30' } }, true)).toBe('04:30')
   })
 })

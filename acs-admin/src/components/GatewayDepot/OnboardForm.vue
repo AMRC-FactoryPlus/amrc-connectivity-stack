@@ -118,6 +118,11 @@
         </template>
       </template>
 
+      <FormField v-if="!fixed_update_time(gateway)" label="Update time" optional :invalid="v$.updateTime.$error">
+        <Input :model-value="F.updateTime" inputmode="numeric" :placeholder="update_default" input-class="!w-28 text-base lg:text-sm" :v="v$.updateTime"
+            @update:model-value="v => F.updateTime = v"/>
+      </FormField>
+
       <details v-if="(replacing && !rejoin) || (!replacing && F.mode === 'create')" :open="!!F.podGc || v$.podGc.$error">
         <summary class="cursor-pointer py-1 text-sm font-medium">K3s settings</summary>
         <div class="mt-2 flex flex-col gap-5">
@@ -153,10 +158,10 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useGatewayDepotStore } from '@store/useGatewayDepotStore.js'
 import { copy_text } from '@/lib/gateway-depot/copy.js'
-import { ago, clean, cluster_name, configured_ports, host_of, label_for, name_of, plural } from '@/lib/gateway-depot/model.js'
+import { ago, clean, cluster_name, configured_ports, fixed_update_time, host_of, label_for, name_of, plural } from '@/lib/gateway-depot/model.js'
 import {
-  MANUAL, POD_GC_DEFAULT, ROLES, SEALING_KEY_COMMAND, TOKEN_COMMAND, cluster_name_taken, count_sealing_keys, even_control_planes,
-  join_choices, join_options, needs_manual, new_onboard_form, onboard_body, onboard_kind, takes_control_plane, validate_onboard,
+  MANUAL, POD_GC_DEFAULT, ROLES, SEALING_KEY_COMMAND, TOKEN_COMMAND, cluster_name_taken, count_sealing_keys, default_update_time,
+  even_control_planes, join_choices, join_options, needs_manual, new_onboard_form, onboard_body, onboard_kind, takes_control_plane, validate_onboard,
 } from '@/lib/gateway-depot/onboard.js'
 import FormField from './FormField.vue'
 import GatewayLog from './GatewayLog.vue'
@@ -232,6 +237,7 @@ const picked = computed(() => choices.value.find(c => c.key === F.server) ?? nul
 const manual = computed(() => needs_manual(F.server, picked.value))
 const even = computed(() => even_control_planes(F, picked.value))
 const name_taken = computed(() => !replacing && cluster_name_taken(F.cluster, depot.clusters, props.gateway))
+const update_default = computed(() => default_update_time(F, picked.value, props.gateway, replacing))
 
 /* The cluster list is short-lived, so ask again as the gateway reports. */
 onMounted(() => depot.loadClusters())
@@ -250,8 +256,8 @@ const rule = field => ({
   valid: helpers.withMessage(() => problems.value[field] ?? '', () => !problems.value[field]),
 })
 const v$ = useVuelidate({
-  cluster: rule('cluster'), podGc: rule('podGc'), server: rule('server'), role: rule('role'), url: rule('url'), token: rule('token'),
-}, { cluster: toRef(F, 'cluster'), podGc: toRef(F, 'podGc'), server: toRef(F, 'server'), role: toRef(F, 'role'), url: toRef(F, 'url'), token })
+  cluster: rule('cluster'), podGc: rule('podGc'), updateTime: rule('updateTime'), server: rule('server'), role: rule('role'), url: rule('url'), token: rule('token'),
+}, { cluster: toRef(F, 'cluster'), podGc: toRef(F, 'podGc'), updateTime: toRef(F, 'updateTime'), server: toRef(F, 'server'), role: toRef(F, 'role'), url: toRef(F, 'url'), token })
 const message = field => (v$.value[field].$error ? problems.value[field] ?? null : null)
 
 async function submit () {

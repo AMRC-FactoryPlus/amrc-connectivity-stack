@@ -267,7 +267,7 @@ const seed = () => {
     depot.gateways = fx.gateways
     depot.clusters = fx.clusters
     depot.loaded = true
-    if (fx.form) depot.forms[fx.gateway.id] = { onboard: { cluster: '', url: '', podGc: '', touchedCluster: false, ...fx.form } }
+    if (fx.form) depot.forms[fx.gateway.id] = { onboard: { cluster: '', url: '', podGc: '', updateTime: '', touchedCluster: false, ...fx.form } }
     window.previewDepotGateway = fx.gateway
   }
 

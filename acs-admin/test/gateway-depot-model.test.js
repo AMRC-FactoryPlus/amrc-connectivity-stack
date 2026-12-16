@@ -14,7 +14,8 @@ import { describe, it, expect } from 'vitest'
 import {
   ago, can_be_replaced, depot_setup_of, clock, configured_ports, contact_of, disk_size, dur, group_gateways, is_lost, kind_of,
   label_for, link_key, mem_size, name_of, onboarded_text, real, relation_of, replace_candidates, row_of,
-  route_warning, serial_of, service_cluster_text, settings_rows, state_meta, steps_of, subline_of, track_links,
+  route_warning, serial_of, service_cluster_text, settings_rows, state_meta, steps_of, subline_of, track_links, update_change_of,
+  fixed_update_time, update_time_of,
 } from '../src/lib/gateway-depot/model.js'
 
 const NOW = 1795090000000
@@ -415,5 +416,32 @@ describe('depot_setup_of', () => {
 
   it('falls back to the serial for a name', () => {
     expect(depot_setup_of([rec('onboarding', { cluster: { uuid: C } }, '')], C).name).toBe('Gateway SN1')
+  })
+})
+
+describe('update time', () => {
+  const reporting = (over = {}) => gateway('onboarded', { report: { hostname: 'fpcgw-a', update_time: '04:00' }, ...over })
+
+  it('is 04:00 unless the gateway was given another', () => {
+    expect(update_time_of(reporting())).toBe('04:00')
+    expect(update_time_of(reporting({ settings: { update_time: '04:30' } }))).toBe('04:30')
+    expect(update_time_of(null)).toBe('04:00')
+  })
+
+  it('is 04:00 on a gateway whose agent reports no update time, whatever its record says', () => {
+    const old = gateway('onboarded', { report: { hostname: 'fpcgw-a' }, settings: { update_time: '04:30' } })
+    expect(fixed_update_time(old)).toBe(true)
+    expect(update_time_of(old)).toBe('04:00')
+    expect(fixed_update_time(reporting())).toBe(false)
+    /* Before it reports at all, nothing is known yet. */
+    expect(fixed_update_time(gateway('approved', { report: undefined }))).toBe(false)
+  })
+
+  it('says whether a move is under way or failed', () => {
+    expect(update_change_of(gateway('onboarded'))).toBe(null)
+    expect(update_change_of(gateway('onboarded', { update_change: { to: '02:30', by: 'bob@R', started: NOW } })))
+      .toEqual({ to: '02:30', error: '' })
+    expect(update_change_of(gateway('onboarded', { update_change: { to: '02:30', error: 'The gateway did not finish in time.' } })))
+      .toEqual({ to: '02:30', error: 'The gateway did not finish in time.' })
   })
 })

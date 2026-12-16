@@ -232,6 +232,12 @@ export const useGatewayDepotStore = defineStore('gateway-depot', {
       this.poll()
     },
 
+    async setUpdateTime (id, time) {
+      const out = await api.set_update_time(client(), id, time)
+      this.putGateway(out && out.gateway)
+      this.poll()
+    },
+
     async remove (id) {
       await api.remove_gateway(client(), id)
       epoch++

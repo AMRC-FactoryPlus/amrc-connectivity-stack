@@ -130,6 +130,22 @@
             @close="mapOpen = false" @apply="mapOpen = false"/>
       </div>
 
+      <!-- The derived metric editor, in a pane like the origin map
+           editor's, with a rule of each kind -->
+      <div v-else-if="surface === 'derived'" class="flex min-h-0 flex-1 overflow-hidden">
+        <div class="m-3 hidden w-56 shrink-0 rounded-lg border bg-gray-100/50 p-3 text-xs text-gray-500 md:block">
+          <div v-for="(r, k) in derivedRules" :key="k" class="mt-1 rounded px-1"
+              :class="k === derivedKey ? 'bg-gray-200 text-gray-900' : ''">{{ k }}</div>
+        </div>
+        <div class="@container flex min-w-0 flex-1 flex-col overflow-auto px-3 py-4 md:px-6">
+          <div class="rounded-lg border border-gray-300 p-3 bg-gray-100 grid gap-4 @xl:p-5">
+            <DerivedRuleForm :text="derivedText" path="Out" :type="derivedRules[derivedKey][0]"
+                :spec="derivedSpec" :connections="derivedConnections" :read-history="derivedHistory"
+                @update="t => derivedText = t"/>
+          </div>
+        </div>
+      </div>
+
       <!-- Driver custom UI contract version 2: the test document in a real
            sandboxed frame, with the scan and the Manager's picker -->
       <div v-else-if="surface === 'edge-cluster'" class="flex min-h-0 flex-1 flex-col p-4">
@@ -200,6 +216,7 @@ import { Button } from '@components/ui/button'
 import ScoutMapDialog from '@components/EdgeManager/Devices/OriginMapEditor/Scout/ScoutMapDialog.vue'
 import ScoutPicker from '@components/EdgeManager/Devices/OriginMapEditor/Scout/ScoutPicker.vue'
 import DriverCustomUI from '@components/EdgeManager/Devices/OriginMapEditor/DriverCustomUI.vue'
+import DerivedRuleForm from '@components/EdgeManager/Devices/OriginMapEditor/DerivedRuleForm.vue'
 import EdgeCluster from '@pages/EdgeManager/EdgeClusters/EdgeCluster.vue'
 import Datasets from '@pages/Datasets/Datasets.vue'
 import OnboardForm from '@components/GatewayDepot/OnboardForm.vue'
@@ -214,6 +231,7 @@ import { nodes as isa95Nodes } from './isa95-fixtures.js'
 import {
   SPARKPLUG_METRIC, preview_scout, preview_index, scout_driver, scout_metric, scout_model,
 } from './scout-fixtures.js'
+import { derived_connections, derived_history, derived_rules, derived_spec } from './derived-fixtures.js'
 
 const metric = t => ({ allOf: [{}, { properties: { Sparkplug_Type: { enum: [t] } } }] })
 const SCOUT_SCHEMA = {
@@ -233,7 +251,7 @@ export default {
     ComponentPickerDialog, I3xAccessButton, ISA95, PublishSchema,
     ISA95PlacementPicker, MergeISA95NodeDialog, MoveISA95NodeDialog, NewISA95NodeDialog,
     RawSchemaDialog, SchemaPicker, Schemas, SchemaEditor, Toaster,
-    ScoutPanel, ScoutMapDialog, ScoutPicker, DriverCustomUI, SparkplugMetric, Button,
+    ScoutPanel, ScoutMapDialog, ScoutPicker, DriverCustomUI, SparkplugMetric, Button, DerivedRuleForm,
   },
 
   /* What DriverCustomUI injects for a version 2 document. The functions
@@ -270,6 +288,12 @@ export default {
         ? { index: preview_index(), summary: { available: true, state: 'done', finished: '2026-11-24T10:42:13Z', items: preview_index().items.length } }
         : { index: null, summary: { available: false, state: null, finished: null, items: 0 } },
       picker: { open: false, filter: {}, resolve: null },
+      derivedRules: derived_rules,
+      derivedKey: derived_rules[this.$route.query.rule] ? this.$route.query.rule : 'scale',
+      derivedText: JSON.stringify((derived_rules[this.$route.query.rule] ?? derived_rules.scale)[1]),
+      derivedSpec: derived_spec,
+      derivedConnections: derived_connections,
+      derivedHistory: derived_history,
     }
   },
 
@@ -358,6 +382,7 @@ export default {
       if (this.surface === 'driver-ui') return 'Driver interface'
       if (this.surface === 'edge-cluster') return 'Edge cluster'
       if (this.surface.startsWith('depot')) return 'Gateway Depot'
+      if (this.surface === 'derived') return 'Derived metric'
       if (this.surface.startsWith('datasets')) return 'Datasets'
       return 'Schemas'
     },

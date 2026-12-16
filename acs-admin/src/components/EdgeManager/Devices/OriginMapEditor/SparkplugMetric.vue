@@ -111,6 +111,7 @@
           :connections="connections"
           :pick-connections="pickConnections"
           :agent-rules="agentRules"
+          :read-history="readHistory"
           @update="t => localModel.Derived = t"
           @unit="onUnit"
           @pick-input="e => $emit('pick-input', e)"/>
@@ -248,6 +249,8 @@ import DerivedRuleForm from './DerivedRuleForm.vue'
 import PreferredSourceForm from './PreferredSourceForm.vue'
 import { useEngUnitStore } from '@/store/useEngUnitStore.js'
 import { metricMode, setMetricMode } from '@/lib/derived-rules.js'
+import { i3xHistoryReader } from '@/lib/derived-recent.js'
+import { useI3xClient } from '@/composables/useI3xClient.js'
 
 /* The three ways to fill a metric. */
 const MODES = [
@@ -272,6 +275,7 @@ export default {
       conn:  useConnectionStore(),
       driver: useDriverStore(),
       units: useEngUnitStore(),
+      i3x: useI3xClient(),
     }
   },
 
@@ -347,6 +351,11 @@ export default {
       type: String,
       default: 'unknown',
     },
+    /* The device's UUID, for the derived metric preview's history. */
+    deviceUuid: {
+      type: String,
+      default: null,
+    },
     /* The derived metrics whose rules take this metric. */
     ruleUsers: {
       type: Array,
@@ -378,6 +387,12 @@ export default {
   },
 
   computed: {
+    /* The inputs' stored history, from i3X, for the derived metric
+     * preview's Recent data. It reads only when asked. */
+    readHistory () {
+      return i3xHistoryReader({ i3x: this.i3x, originMap: () => this.model, device: this.deviceUuid })
+    },
+
     availableTypes () {
       return this.selectedMetric.schema.Sparkplug_Type.enum.map(e => ({
         title: e === '' ? 'None' : e,

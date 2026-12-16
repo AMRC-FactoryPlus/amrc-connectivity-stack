@@ -292,8 +292,10 @@ describe("I3xStore", () => {
         }
         // About 900 MB of WAL frames are written. The file rewinds after
         // each hard checkpoint (and is cut back to journal_size_limit,
-        // 64 MiB), growing only between them.
-        expect(largest).toBeLessThan(300 * 1024 * 1024);
+        // 64 MiB), growing only between them. How far it grows between
+        // them depends on how fast the machine writes in 100 ms, so
+        // allow up to half of what an unbounded WAL would reach.
+        expect(largest).toBeLessThan(450 * 1024 * 1024);
         s.close();
     }, 60_000);
 
@@ -350,7 +352,9 @@ describe("I3xStore", () => {
             // Write as the sync engine does, letting the checkpoint
             // worker run between writes.
             for (let i = 1; i < 2000 && statSync(`${path}-wal`).size < 1.5 * hard; i++) {
-                await s.walReady(50);
+                /* Finding the pinned reader takes two worker checkpoints,
+                 * which a slow machine may not finish in 50 ms. */
+                await s.walReady(pinnedSeen ? 50 : 5000);
                 if ((s as any).pinnedAt >= 0) pinnedSeen = true;
                 t.addDevice(`dev-${i}`, devInfo(`D${i}`, ["AMRC"]), { name: `D${i}` });
                 await new Promise(r => setTimeout(r, 2));

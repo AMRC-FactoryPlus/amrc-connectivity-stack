@@ -32,6 +32,8 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    # A hung test file once held this job for six hours.
+    timeout-minutes: 20
 
     steps:
       - name: Checkout code

@@ -1,12 +1,14 @@
 /*
  * ACS Gateway Depot
- * Tests for the files the gateway scripts write: netplan, time servers
- * and the K3s settings.
+ * Tests for the files the gateway scripts write: netplan, time servers,
+ * update timers and the K3s settings.
  * Copyright 2026 University of Sheffield AMRC
  */
 
 import assert               from "node:assert/strict";
 import { execFileSync }     from "node:child_process";
+import fs                   from "node:fs";
+import os                   from "node:os";
 import path                 from "node:path";
 import { test }             from "node:test";
 import url                  from "node:url";
@@ -162,4 +164,41 @@ test("extra firewall rules become nftables accepts, with the source when given",
         "        ip saddr 192.0.2.0/24 udp dport 123 accept\n"
         + "        tcp dport 8000-8010 accept\n");
     assert.equal(render("render_fw_rules", ""), "");
+});
+
+test("update times are checked", () => {
+    for (const t of ["00:00", "04:00", "09:59", "23:59"])
+        assert.equal(ok("valid_update_time", t), true, t);
+    for (const t of ["", "4:00", "24:00", "04:60", "0400", "04:00:00", "04:00;reboot", " 04:00"])
+        assert.equal(ok("valid_update_time", t), false, t);
+});
+
+test("updates download half an hour before they install, round midnight too", () => {
+    assert.equal(render("update_download_time", "04:00"), "03:30\n");
+    assert.equal(render("update_download_time", "04:45"), "04:15\n");
+    assert.equal(render("update_download_time", "08:09"), "07:39\n");
+    assert.equal(render("update_download_time", "00:10"), "23:40\n");
+    assert.equal(render("update_download_time", "00:30"), "00:00\n");
+});
+
+test("each apt timer runs daily at its time, and catches up after a power cut", () => {
+    assert.equal(render("render_apt_timer", "04:30"),
+        "[Timer]\nOnCalendar=\nOnCalendar=*-*-* 04:30\nPersistent=true\nRandomizedDelaySec=2m\n");
+});
+
+/* Load a gateway.conf with lib.sh's load_config, and print one
+ * setting, or fail as load_config does. */
+function load (conf, name) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "conf-test-"));
+    const file = path.join(dir, "gateway.conf");
+    fs.writeFileSync(file, conf);
+    const lib = path.join(path.dirname(render_sh), "lib.sh");
+    return execFileSync("bash", ["-c", `. "$1"; load_config; printf '%s' "\${!2}"`, "sh", lib, name],
+        { env: { ...process.env, GW_CONF: file }, stdio: ["ignore", "pipe", "pipe"] }).toString();
+}
+
+test("the settings file may leave the update time empty, but not give a bad one", () => {
+    assert.equal(load("", "UPDATE_TIME"), "");
+    assert.equal(load("UPDATE_TIME='05:30'\n", "UPDATE_TIME"), "05:30");
+    assert.throws(() => load("UPDATE_TIME='5:30pm'\n", "UPDATE_TIME"), /UPDATE_TIME must be/);
 });

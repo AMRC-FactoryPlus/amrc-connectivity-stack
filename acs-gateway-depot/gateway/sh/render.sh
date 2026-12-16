@@ -63,6 +63,33 @@ NTP=$1
 NTP
 }
 
+# Check a time of day for the automatic updates: HH:MM, 00:00 to 23:59.
+valid_update_time () {
+    [[ "$1" =~ ^([01][0-9]|2[0-3]):[0-5][0-9]$ ]]
+}
+
+# The time the updates are downloaded: 30 minutes before they are
+# installed, so the install finds them waiting.
+#   update_download_time <HH:MM>
+update_download_time () {
+    local h=$((10#${1%%:*})) m=$((10#${1##*:})) t
+    t=$(( (h * 60 + m + 24 * 60 - 30) % (24 * 60) ))
+    printf '%02d:%02d\n' $((t / 60)) $((t % 60))
+}
+
+# The systemd drop-in that moves one of apt's daily timers to a time of
+# day, in the gateway's own time zone.
+#   render_apt_timer <HH:MM>
+render_apt_timer () {
+    cat <<SYSTEMD
+[Timer]
+OnCalendar=
+OnCalendar=*-*-* $1
+Persistent=true
+RandomizedDelaySec=2m
+SYSTEMD
+}
+
 # The kubelet settings every gateway gets. Pods get time to stop when the
 # gateway shuts down, so a power-off does not leave volumes or databases
 # half written.

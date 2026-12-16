@@ -55,6 +55,7 @@ load_config () {
     APT_MIRROR_KEY=
     APT_MIRROR_KEY_SHA256=
     APT_MIRROR_ORIGIN=
+    UPDATE_TIME=
     ADMIN_PASSWORD=keep
 
     if [ -f "$GW_CONF" ]; then
@@ -73,6 +74,9 @@ load_config () {
     case "$SOUTH_DNS" in yes|no) ;; *) die "SOUTH_DNS must be yes or no, not '$SOUTH_DNS'." ;; esac
     if [ -n "$K3S_POD_GC_THRESHOLD" ] && ! [[ "$K3S_POD_GC_THRESHOLD" =~ ^[1-9][0-9]{0,6}$ ]]; then
         die "K3S_POD_GC_THRESHOLD must be a whole number, not '$K3S_POD_GC_THRESHOLD'."
+    fi
+    if [ -n "$UPDATE_TIME" ] && ! valid_update_time "$UPDATE_TIME"; then
+        die "UPDATE_TIME must be a time of day as HH:MM, not '$UPDATE_TIME'."
     fi
     if [ "$K3S_MODE" = join ] && { [ -z "$K3S_URL" ] || [ -z "$K3S_TOKEN" ]; }; then
         die "K3S_MODE=join needs K3S_URL and K3S_TOKEN."

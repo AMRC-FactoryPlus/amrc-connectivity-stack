@@ -5,16 +5,16 @@
 #
 #   rig <command> [args...]
 #
-# Commands: run-mocks, make-rig, load, remove, check, local, write,
-# batched. See
+# Commands: run-mocks, make-rig, load, remove, check, scenario, local,
+# write, batched. See
 # acs-edge/tests/rig/RUNBOOK.md.
 
 set -e
 cmd="$1"
 case "$cmd" in
-    run-mocks|make-rig|load|remove|check|local|write|batched) shift ;;
+    run-mocks|make-rig|load|remove|check|scenario|local|write|batched) shift ;;
     *)
-        echo "Usage: rig run-mocks|make-rig|load|remove|check|local|write|batched [args...]" >&2
+        echo "Usage: rig run-mocks|make-rig|load|remove|check|scenario|local|write|batched [args...]" >&2
         exit 2
         ;;
 esac

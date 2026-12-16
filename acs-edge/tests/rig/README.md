@@ -14,6 +14,7 @@ the rig.
 | `run-mocks.ts`, `mocks/` | The mocks: OPC UA server, HTTP server, MQTT broker and publisher, UDP sender. Each replays a synthetic fixture from `../fixtures/drivers` in a loop. A control API stops and starts mocks, and freezes, sets and drops the OPC UA, MQTT and REST ones. |
 | `load.ts`, `remove.ts`, `acs.ts` | Create and delete the rig's Edge Agents, connections and devices through ConfigDB. Dry run unless `--yes`. |
 | `check.ts` | Records the rig's Sparkplug output and compares two recordings, using the golden harness's decoder. `--watch` prints one metric's values as they were published. |
+| `scenario.ts`, `scenario-checks.ts` | Runs a named scenario on a loaded rig and checks each device through the whole stack (see [Scenarios](#scenarios)). |
 | `write.ts` | Sends one metric write through the Command Escalation service. |
 | `batched.ts` | Makes the batched-payload change on one rig connection (see [The batched-payload change](RUNBOOK.md#the-batched-payload-change) in the runbook): payload format `JSON (Batched)` and the image pin removed together. |
 | `local.ts` | Runs part of a rig on one machine with the real `Translator` and the split drivers. Every connection needs its driver, because the Edge Agent has had no built-in connections since ACS 7. |
@@ -36,3 +37,42 @@ docker run --rm -v /tmp/rig:/out -v "$PWD/edge-rest/target/release/driver:/drv/r
 ```
 
 `make-rig` and `load` still write connections in their built-in form, the state a site is in before it upgrades, so the rig can be loaded onto a cluster running version 6.
+
+## Scenarios
+
+A scenario checks what the rest of ACS makes of the rig, not only what
+the Edge Agents publish. It asks the rig's Edge Agents to rebirth,
+records their Sparkplug output and listens to the UNS. Then it checks
+each rig device:
+
+| Check | Passes when |
+|---|---|
+| `born` | The device sent a DBIRTH. |
+| `values` | At least one metric the device's config reads got a value. |
+| `directory` | The Directory has the device online at its node and device ID. |
+| `uns` | A UNS message carried the device's UUID as its `InstanceUUID`. |
+| `i3x` | i3X reads a Good value for the device from during the scenario. |
+| `historian` | The historian, read through i3X, holds values from the scenario. |
+
+Each stage stops as soon as every device has passed it, so a healthy
+rig finishes in about a minute. `--timeout` (180 seconds by default)
+bounds the run, and only a failing device makes it wait that long. A
+check that depends on one that failed is skipped. i3X leaves out a
+device with no schema or no ISA-95 placement, so such a device skips
+the `i3x` and `historian` checks.
+
+`--known` names a file of failures to expect, one `<node>/<device>
+<check>` a line, such as a device the mocks cannot feed. Those are
+reported as `KNOWN` and don't fail the scenario. Keep that file with
+the rig, outside this repository.
+
+```sh
+rig scenario list
+rig scenario run baseline --rig /rig/rig.json --known /rig/known.txt --out /rig/baseline.json
+```
+
+The command connects as a service client, so set `DIRECTORY_URL`,
+`SERVICE_USERNAME` and `SERVICE_PASSWORD`. It prints a count per check
+and each failure, and exits 1 if any check failed. `baseline`, the
+rig as it is loaded, is the only scenario so far. Later scenarios
+change something on the rig and check what follows.

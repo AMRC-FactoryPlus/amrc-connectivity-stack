@@ -11,25 +11,9 @@ import { DriverBroker } from "../../../lib/driverBroker";
 import { ScoutManager } from "../../../lib/scout";
 
 import { FakeServices, schemas, TIMING, until } from "../scout/harness";
+import { FakeBroker } from "../../support/fakes";
 
 const ID = "drv";
-
-class FakeBroker {
-    listeners: ((m: any) => void)[] = [];
-    sent: any[] = [];
-    subscribed = new Set<string>();
-    on (ev: string, l: (m: any) => void) { if (ev == "message") this.listeners.push(l); }
-    off (ev: string, l: (m: any) => void) {
-        this.listeners = this.listeners.filter(x => x !== l);
-    }
-    async publish (p: any) { this.sent.push(p); }
-    scouts (id: string) { return this.subscribed.has(id); }
-    send (msg: string, data: string | undefined, payload: Buffer | string) {
-        for (const l of this.listeners)
-            l({ id: ID, msg, data, payload: Buffer.from(payload) });
-    }
-    of (msg: string) { return this.sent.filter(p => p.msg == msg); }
-}
 
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
@@ -38,7 +22,7 @@ describe("DriverConnection and Edge Scout", () => {
     let conn: DriverConnection;
 
     beforeEach(() => {
-        broker = new FakeBroker();
+        broker = new FakeBroker({ id: ID });
         conn = new DriverConnection("Driver", { a: 1 }, ID, broker as unknown as DriverBroker);
         conn.open();
         conn.addrs.set("1", "x");

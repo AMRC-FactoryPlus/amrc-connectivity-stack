@@ -11,13 +11,7 @@
 
 import { DriverConnection } from "../../../lib/devices/driver";
 import { DriverBroker } from "../../../lib/driverBroker";
-
-class FakeBroker {
-    sent: any[] = [];
-    on () {}
-    off () {}
-    publish (p: any) { this.sent.push(p); }
-}
+import { FakeBroker } from "../../support/fakes";
 
 describe("DriverConnection data topics", () => {
     let conn: DriverConnection | undefined;

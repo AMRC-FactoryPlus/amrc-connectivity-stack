@@ -104,7 +104,11 @@ cd acs-i3x
 npm test
 ```
 
-`npm test` runs Jest over `test/`. The tests build the service's parts in memory with test data in place of ConfigDB, MQTT and InfluxDB, so they need no running services. `test/spec-1.0.test.ts` and `test/e2e.test.ts` check the HTTP responses against the specification. No CI workflow runs the i3X tests, so run them before you open a pull request.
+`npm test` runs Jest over `test/`. The tests build the service's parts in memory with test data in place of ConfigDB, MQTT and InfluxDB, so they need no running services. `test/spec-1.0.test.ts` and `test/e2e.test.ts` check the HTTP responses against the specification. The `i3X tests` CI workflow runs them on pull requests that change `acs-i3x` or a `lib/js-*` library. Three tests measure event-loop stalls and WAL growth, which depend on the machine, so they are skipped unless `I3X_TIMING_TESTS=1` is set. Run them that way on your own machine when you change the store or the read paths:
+
+```sh
+I3X_TIMING_TESTS=1 npm test
+```
 
 `test/history-influx.test.ts` runs only when `I3X_TEST_INFLUX_URL` points at an InfluxDB 2.x. The comment at the top of the file shows how to start one in Docker.
 

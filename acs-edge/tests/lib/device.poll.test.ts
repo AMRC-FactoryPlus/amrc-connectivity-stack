@@ -11,6 +11,7 @@ import { DeviceConnection } from "../../lib/device";
 import { DriverConnection } from "../../lib/devices/driver";
 import { DriverBroker } from "../../lib/driverBroker";
 import { Metrics, serialisationType } from "../../lib/helpers/typeHandler";
+import { FakeBroker } from "../support/fakes";
 
 const ID = "drv";
 
@@ -18,18 +19,6 @@ const ID = "drv";
 class Counting extends DeviceConnection {
     reads = 0;
     readMetrics () { this.reads++; }
-}
-
-class FakeBroker {
-    sent: any[] = [];
-    listener?: (m: any) => void;
-    on (_ev: string, l: (m: any) => void) { this.listener = l; }
-    off () {}
-    publish (p: any) { this.sent.push(p); }
-    status (st: string) {
-        this.listener!({ id: ID, msg: "status", payload: Buffer.from(st) });
-    }
-    polls () { return this.sent.filter(p => p.msg == "poll"); }
 }
 
 const metrics = (addresses: string[]) => ({ addresses } as unknown as Metrics);
@@ -43,7 +32,7 @@ const stop = (conn: DeviceConnection, device = "dev") =>
     conn.stopSubscription(device, () => {});
 
 async function driver () {
-    const broker = new FakeBroker();
+    const broker = new FakeBroker({ id: ID });
     const conn = new DriverConnection("Driver", {}, ID, broker as unknown as DriverBroker);
     conn.open();
     broker.status("READY");

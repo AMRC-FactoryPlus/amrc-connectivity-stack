@@ -11,6 +11,7 @@ import zlib from "zlib";
 import type { DriverBroker } from "../../../lib/driverBroker";
 import type { DriverConnection } from "../../../lib/devices/driver";
 import { ScoutManager, ScoutTiming } from "../../../lib/scout";
+import { FakeBroker } from "../../support/fakes";
 import type { CpuBudget } from "../../../lib/scout-budget";
 import { ScoutSchemas } from "../../../lib/scout-schemas";
 import * as UUIDs from "../../../lib/uuids";
@@ -188,28 +189,7 @@ export class GateBudget {
 }
 
 /* The driver broker as the ScoutManager sees it. */
-export class FakeBroker extends EventEmitter {
-    sent: { id: string, msg: string, data?: string, payload: Buffer }[] = []
-    subscribed: Set<string> = new Set()
-
-    async publish (p: any) { this.sent.push(p); }
-    scouts (id: string) { return this.subscribed.has(id); }
-
-    subscribe (id: string) {
-        this.subscribed.add(id);
-        this.emit("scout", id, true);
-    }
-    unsubscribe (id: string) {
-        this.subscribed.delete(id);
-        this.emit("scout", id, false);
-    }
-
-    /* The scout messages to one driver, parsed. */
-    scout (id: string): any[] {
-        return this.sent.filter(p => p.id == id && p.msg == "scout")
-            .map(p => JSON.parse(p.payload.toString()));
-    }
-}
+export { FakeBroker };
 
 /* A driver connection as the ScoutManager sees it. */
 export class FakeConn extends EventEmitter {

@@ -8,21 +8,9 @@
 
 import { DriverConnection } from "../../../lib/devices/driver";
 import { DriverBroker } from "../../../lib/driverBroker";
+import { FakeBroker } from "../../support/fakes";
 
 const ID = "udp";
-
-class FakeBroker {
-    listener?: (m: any) => void;
-    sent: any[] = [];
-    on (_ev: string, l: (m: any) => void) { this.listener = l; }
-    off (_ev: string, l: (m: any) => void) {
-        if (this.listener === l) this.listener = undefined;
-    }
-    publish (p: any) { this.sent.push(p); }
-    send (msg: string, data: string | undefined, payload: Buffer | string) {
-        this.listener?.({ id: ID, msg, data, payload: Buffer.from(payload) });
-    }
-}
 
 /* The end of this turn of the event loop. */
 const turn = () => new Promise(r => setImmediate(r));
@@ -42,7 +30,7 @@ describe("DriverConnection data", () => {
     let events: string[];
 
     function connect () {
-        broker = new FakeBroker();
+        broker = new FakeBroker({ id: ID });
         conn = new DriverConnection("Driver", {}, ID, broker as unknown as DriverBroker);
         conn.open();
         got = [];

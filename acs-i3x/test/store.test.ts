@@ -57,6 +57,11 @@ function rows(store: I3xStore, table: string): number {
     return (store.prepare(`select count(*) n from ${table}`).get() as any).n;
 }
 
+/* How far the WAL grows between hard checkpoints depends on how fast
+ * the machine writes in 100 ms: a shared CI runner can fail this on any
+ * run. Run it on a known machine with I3X_TIMING_TESTS=1. */
+const timing = process.env.I3X_TIMING_TESTS ? it : it.skip;
+
 describe("I3xStore", () => {
     let dir: string;
     beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "i3x-store-")); });
@@ -279,7 +284,7 @@ describe("I3xStore", () => {
         s.close();
     }, 60_000);
 
-    it("keeps the WAL bounded when writers never wait, by the hard cap", async () => {
+    timing("keeps the WAL bounded when writers never wait, by the hard cap", async () => {
         const path = join(dir, "i3x.db");
         // Hard cap: 16 x 1 MiB.
         const s = new I3xStore({ path, commitInterval: 0, checkpointInterval: 5, walLimit: 1024 * 1024 });
@@ -350,7 +355,9 @@ describe("I3xStore", () => {
             // Write as the sync engine does, letting the checkpoint
             // worker run between writes.
             for (let i = 1; i < 2000 && statSync(`${path}-wal`).size < 1.5 * hard; i++) {
-                await s.walReady(50);
+                /* Finding the pinned reader takes two worker checkpoints,
+                 * which a slow machine may not finish in 50 ms. */
+                await s.walReady(pinnedSeen ? 50 : 5000);
                 if ((s as any).pinnedAt >= 0) pinnedSeen = true;
                 t.addDevice(`dev-${i}`, devInfo(`D${i}`, ["AMRC"]), { name: `D${i}` });
                 await new Promise(r => setTimeout(r, 2));

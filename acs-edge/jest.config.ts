@@ -22,9 +22,10 @@ export default {
   globals: {
     'ts-jest': {
       tsConfig: 'tsconfig.test.json',
-      // app.ts imports lib/git-version.js, which only the Docker build
-      // generates. tsc type-checks app.ts; tests only run it.
-      diagnostics: { exclude: ['**/app.ts'] },
+      // Transpile only. Type-checking in every worker kept a whole
+      // TypeScript program per worker, and one ran out of heap in CI.
+      // CI type-checks the tests once with tsconfig.typecheck.json.
+      isolatedModules: true,
     }
   }
 };

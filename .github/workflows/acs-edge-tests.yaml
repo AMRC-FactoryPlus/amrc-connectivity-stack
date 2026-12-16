@@ -65,9 +65,14 @@ jobs:
         working-directory: lib/js-edge-driver
         run: npm ci
 
+      # Jest only transpiles the tests, so type-check them here.
+      - name: Type-check the tests
+        working-directory: acs-edge
+        run: npx tsc -p tsconfig.typecheck.json --noEmit
+
       - name: Run the tests
         working-directory: acs-edge
-        run: npx jest --ci
+        run: npx jest --ci --logHeapUsage
 
       # The split-driver cluster rig's commands run outside jest, so
       # type-check all of them here.

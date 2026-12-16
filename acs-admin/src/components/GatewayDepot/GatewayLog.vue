@@ -2,62 +2,105 @@
   - Copyright (c) University of Sheffield AMRC 2026.
   -->
 
-<!-- The gateway's setup log. It follows new lines unless the person
-     has scrolled up to read. The log is untrusted text, so it only ever
+<!-- A gateway log, one row per line, with the UTC time of each line in
+     a column of its own. It follows new lines unless the person has
+     scrolled up to read. The log is untrusted text, so it only ever
      goes into text nodes. -->
 <template>
-  <div>
-    <div v-show="text" class="relative">
-      <pre ref="pre" tabindex="0" role="region" aria-label="Gateway log"
-          class="m-0 h-80 overflow-auto whitespace-pre-wrap break-all rounded-md border border-slate-200 bg-slate-50 p-3 font-mono text-xs leading-[1.125rem]"
-          @scroll="on_scroll"></pre>
-      <Button v-if="more" variant="outline" size="sm" class="absolute bottom-3 right-4 shadow-lg" @click="to_end">New lines below</Button>
+  <div class="flex flex-col gap-2">
+    <div v-if="rows.length" class="flex flex-wrap items-center gap-2">
+      <input v-model="filter" type="search" placeholder="Filter" :aria-label="'Filter the ' + label.toLowerCase()"
+          class="h-8 w-48 min-w-0 rounded-md border border-slate-200 bg-white px-2 text-xs placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950">
+      <span v-if="filtering" class="text-xs tabular-nums text-slate-500">{{ shown.length }} / {{ rows.length }}</span>
+      <div class="ml-auto flex items-center gap-1">
+        <Button variant="ghost" size="xs" class="gap-2 px-2 text-xs" :class="wrap ? 'bg-slate-100' : ''" :aria-pressed="wrap" @click="wrap = !wrap">
+          <i class="fa-solid fa-arrow-turn-down" aria-hidden="true"></i>Wrap
+        </Button>
+        <Button variant="ghost" size="xs" class="gap-2 px-2 text-xs" @click="copy_text(text, label)">
+          <i class="fa-solid fa-copy" aria-hidden="true"></i>Copy
+        </Button>
+        <Button variant="ghost" size="xs" class="gap-2 px-2 text-xs" @click="download">
+          <i class="fa-solid fa-download" aria-hidden="true"></i>Download
+        </Button>
+      </div>
     </div>
-    <p v-if="!text" class="text-sm text-slate-500">The gateway has not sent any log lines yet.</p>
+    <div v-show="rows.length" class="relative">
+      <div ref="box" tabindex="0" role="region" :aria-label="label"
+          class="h-80 overflow-auto rounded-md border border-slate-200 bg-slate-50 py-2 font-mono text-xs leading-[1.125rem]"
+          @scroll="on_scroll">
+        <div :class="wrap ? '' : 'w-max min-w-full'">
+          <div v-for="(row, i) in shown" :key="i" class="flex gap-3 px-3 hover:bg-slate-100">
+            <span v-if="timed" class="w-[4.5rem] shrink-0 select-none tabular-nums text-slate-400" :title="row.at || undefined">{{ row.clock }}</span>
+            <span class="min-w-0 flex-1" :class="wrap ? 'whitespace-pre-wrap [overflow-wrap:anywhere]' : 'whitespace-pre'">{{ row.text }}</span>
+          </div>
+        </div>
+      </div>
+      <Button v-if="!follow" variant="outline" size="sm" class="absolute bottom-3 right-4 gap-2 shadow-lg" @click="to_end">
+        <i class="fa-solid fa-arrow-down" aria-hidden="true"></i>Latest
+      </Button>
+    </div>
+    <p v-if="!rows.length" class="text-sm text-slate-500">No log lines yet</p>
   </div>
 </template>
 
 <script setup>
-import { nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { Button } from '@/components/ui/button'
+import { copy_text } from '@/lib/gateway-depot/copy.js'
+import { filter_rows, log_file_name, parse_log } from '@/lib/gateway-depot/log.js'
 
 const props = defineProps({
   text: { type: String, default: '' },
+  /* What the log is, as in "Installer log". Names the box for screen
+   * readers and the copy notice. */
+  label: { type: String, default: 'Gateway log' },
+  /* The gateway's name, for the name of a downloaded file. */
+  name: { type: String, default: '' },
 })
 
-const pre = ref(null)
-const more = ref(false)
-let last = ''
-let stick = true
+const box = ref(null)
+const filter = ref('')
+const wrap = ref(true)
+const follow = ref(true)
+
+const rows = computed(() => parse_log(props.text))
+const shown = computed(() => filter_rows(rows.value, filter.value))
+const filtering = computed(() => filter.value.trim() !== '')
+/* The installer's journal has no times, so it needs no time column. */
+const timed = computed(() => rows.value.some(r => r.clock))
 
 const at_end = el => el.scrollHeight - el.scrollTop - el.clientHeight < 24
 
 function on_scroll () {
-  stick = at_end(pre.value)
-  if (stick) more.value = false
+  follow.value = at_end(box.value)
 }
 
 function to_end () {
-  pre.value.scrollTop = pre.value.scrollHeight
-  stick = true
-  more.value = false
-  pre.value.focus()
+  box.value.scrollTop = box.value.scrollHeight
+  follow.value = true
+  box.value.focus()
 }
 
-function update (text) {
-  const el = pre.value
-  if (!el || text === last) return
-  /* Append when the log only grew, so a selection in the older lines survives. */
-  if (last && text.startsWith(last)) el.append(text.slice(last.length))
-  else el.textContent = text
-  last = text
-  /* The box is hidden while there is no log, and has no height to scroll until it shows. */
+/* The box is hidden while there is no log, and has no height to scroll
+ * until it shows, so wait for the update before scrolling. */
+function keep_up () {
   nextTick(() => {
-    if (stick) el.scrollTop = el.scrollHeight
-    else more.value = true
+    if (follow.value && box.value) box.value.scrollTop = box.value.scrollHeight
   })
 }
 
-onMounted(() => update(props.text))
-watch(() => props.text, update)
+function download () {
+  const url = URL.createObjectURL(new Blob([props.text], { type: 'text/plain;charset=utf-8' }))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = log_file_name(props.name, props.label)
+  document.body.append(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 0)
+}
+
+onMounted(keep_up)
+watch(shown, keep_up)
+watch(wrap, keep_up)
 </script>

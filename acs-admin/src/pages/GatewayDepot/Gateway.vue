@@ -109,7 +109,7 @@
               </p>
               <details v-if="gateway.log" open>
                 <summary class="cursor-pointer py-1 text-sm font-medium">Log from the installer</summary>
-                <GatewayLog class="mt-2" :text="gateway.log"/>
+                <GatewayLog class="mt-2" :text="gateway.log" label="Installer log" :name="name_of(gateway)"/>
               </details>
             </div>
 
@@ -131,11 +131,11 @@
               <details v-if="gateway.install_journal" open>
                 <summary class="cursor-pointer py-1 text-sm font-medium">Journal from the installer</summary>
                 <p class="text-slate-500">The last lines the installer wrote before it stopped. The cause is usually a few lines above the end, on a line starting <code>E:</code> or containing <code>error</code>.</p>
-                <GatewayLog class="mt-2" :text="gateway.install_journal"/>
+                <GatewayLog class="mt-2" :text="gateway.install_journal" label="Installer journal" :name="name_of(gateway)"/>
               </details>
               <details v-if="gateway.log">
                 <summary class="cursor-pointer py-1 text-sm font-medium">Log from the gateway</summary>
-                <GatewayLog class="mt-2" :text="gateway.log"/>
+                <GatewayLog class="mt-2" :text="gateway.log" label="Gateway log" :name="name_of(gateway)"/>
               </details>
             </div>
 
@@ -164,7 +164,7 @@
               </Alert>
               <div>
                 <h3 class="mb-2 text-sm font-semibold">Log from the gateway</h3>
-                <GatewayLog :text="gateway.log"/>
+                <GatewayLog :text="gateway.log" label="Onboarding log" :name="name_of(gateway)"/>
               </div>
             </div>
 

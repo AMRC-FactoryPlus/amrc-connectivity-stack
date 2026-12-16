@@ -12,7 +12,9 @@ need_root
 load_config
 
 install -d -m 700 "$GW_ETC" "$GW_STATE" "$GW_BACKUP"
-exec > >(tee -a /var/log/fplus-gw.log) 2>&1
+# The console gets the output as it is, and the gateway log gets it with
+# the time of each line.
+exec > >(tee >(stamp_lines >> /var/log/fplus-gw.log)) 2>&1
 log "Factory+ gateway configuration started $(date -Is) (ROLE=$ROLE, K3S_MODE=$K3S_MODE)"
 
 . "$GW_ROOT/sh/apt.sh"

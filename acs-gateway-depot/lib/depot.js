@@ -20,6 +20,30 @@ const JOURNAL_LIMIT = 64000;
 const LOST_JOB = 45 * 1000;
 const MAX_NTP = 8;
 
+/* Each line of a gateway's log starts with the UTC time it was written,
+ * to the second, and a space. The Admin UI shows the time in a column
+ * of its own. Lines from before the times were added have none. */
+const STAMPED = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ /;
+
+/* The log stamp for a time in milliseconds. */
+export function log_stamp (ms) {
+    return new Date(ms).toISOString().replace(/\.\d+Z$/, "Z");
+}
+
+/* Stamp each line of some log text that has no time of its own, with
+ * the time it arrived. `fresh` says whether the text starts a new line;
+ * when it carries on a line already in the log, that line keeps the
+ * time it started with. */
+export function stamp_lines (text, ms, fresh = true) {
+    const stamp = log_stamp(ms);
+    return text.split("\n").map((line, i, all) => {
+        if (i == 0 && !fresh) return line;
+        if (i == all.length - 1 && line == "") return line;
+        if (line == "" || STAMPED.test(line)) return line;
+        return `${stamp} ${line}`;
+    }).join("\n");
+}
+
 /* A list of time servers, from an array or from text with one or more
  * servers separated by spaces, commas or new lines. */
 export function server_list (value) {
@@ -231,7 +255,12 @@ export class Depot {
 
         const failed = type == "finish" && event.result && event.result != "SUCCESS";
         const depth = Math.max(0, name.split("/").length - 2);
-        this.append_log(box, `${"  ".repeat(Math.min(depth, 6))}${type}: ${what}`
+        /* The time the installer gave the event, not the time it
+         * arrived, so the times still show how long each step took if
+         * the reports were held up. */
+        const at = Number(event.timestamp);
+        const stamp = log_stamp(at > 0 && at < 1e11 ? at * 1000 : Date.now());
+        this.append_log(box, `${stamp} ${"  ".repeat(Math.min(depth, 6))}${type}: ${what}`
             + (failed ? ` (${String(event.result).slice(0, 20)})` : "") + "\n");
         if (type == "start") box.install_step = what;
         box.last_seen = Date.now();
@@ -267,7 +296,13 @@ export class Depot {
         box.last_seen = Date.now();
         box.remote_ip = remote_ip;
         if (body.report) box.report = body.report;
-        this.append_log(box, body.log);
+        /* The agent stamps the lines it writes. A gateway installed
+         * before it did sends lines with no time, and those take the
+         * time they arrived, which is within a few seconds of when the
+         * gateway wrote them. */
+        if (typeof body.log == "string")
+            this.append_log(box, stamp_lines(body.log, Date.now(),
+                !box.log || box.log.endsWith("\n")));
 
         if (body.phase == "installed" && box.state == State.Installing) {
             box.state = State.Installed;

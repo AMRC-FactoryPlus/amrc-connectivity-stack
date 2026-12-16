@@ -188,6 +188,8 @@ A gateway record looks like this, with fields appearing as the gateway progresse
 }
 ```
 
+Each line of `log` starts with the UTC time it was written, to the second, and a space, as in `2026-12-16T08:16:54Z ==> Installing packages`. An installer line takes the time in the installer's event. A gateway's line takes the time the agent or a setup script wrote it, and a line from a gateway agent that does not stamp its lines takes the time the service received it. Lines from before the service stamped them have no time, and `install_journal` keeps the installer's own text, so the Admin UI shows a line with no time with an empty time column.
+
 `onboard.role` is `control-plane` for a gateway that created its cluster or joined it as a control plane, and `worker` otherwise. Records from before roles existed have no `role`. A record with `mode` `create` is a control plane. `rejoin_via` is on a replacement that is ready to onboard, and holds the hostname of the control plane it joins through.
 
 `id` is the gateway's own identifier and is what the API paths use. `uuid` is its ConfigDB object and is absent until the gateway is approved. `online` means the gateway called in within the last 90 seconds.

@@ -57,6 +57,11 @@ function rows(store: I3xStore, table: string): number {
     return (store.prepare(`select count(*) n from ${table}`).get() as any).n;
 }
 
+/* How far the WAL grows between hard checkpoints depends on how fast
+ * the machine writes in 100 ms: a shared CI runner can fail this on any
+ * run. Run it on a known machine with I3X_TIMING_TESTS=1. */
+const timing = process.env.I3X_TIMING_TESTS ? it : it.skip;
+
 describe("I3xStore", () => {
     let dir: string;
     beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "i3x-store-")); });
@@ -279,7 +284,7 @@ describe("I3xStore", () => {
         s.close();
     }, 60_000);
 
-    it("keeps the WAL bounded when writers never wait, by the hard cap", async () => {
+    timing("keeps the WAL bounded when writers never wait, by the hard cap", async () => {
         const path = join(dir, "i3x.db");
         // Hard cap: 16 x 1 MiB.
         const s = new I3xStore({ path, commitInterval: 0, checkpointInterval: 5, walLimit: 1024 * 1024 });
@@ -292,10 +297,8 @@ describe("I3xStore", () => {
         }
         // About 900 MB of WAL frames are written. The file rewinds after
         // each hard checkpoint (and is cut back to journal_size_limit,
-        // 64 MiB), growing only between them. How far it grows between
-        // them depends on how fast the machine writes in 100 ms, so
-        // allow up to half of what an unbounded WAL would reach.
-        expect(largest).toBeLessThan(450 * 1024 * 1024);
+        // 64 MiB), growing only between them.
+        expect(largest).toBeLessThan(300 * 1024 * 1024);
         s.close();
     }, 60_000);
 

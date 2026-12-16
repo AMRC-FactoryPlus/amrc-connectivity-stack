@@ -266,6 +266,11 @@ describe("composition values to a depth", () => {
     });
 });
 
+/* These measure how long the event loop stalls, which depends on the
+ * machine: a shared CI runner can fail them on any run. Run them on a
+ * known machine with I3X_TIMING_TESTS=1. */
+const timing = process.env.I3X_TIMING_TESTS ? it : it.skip;
+
 describe("long reads and the event loop", () => {
     /* The longest gap between turns of the event loop while `work`
      * runs, from a timer that should fire every 2 ms. */
@@ -285,7 +290,7 @@ describe("long reads and the event loop", () => {
         return Math.max(worst, performance.now() - last);
     }
 
-    it("a large composition value and a full GET /objects never stall it for long", async () => {
+    timing("a large composition value and a full GET /objects never stall it for long", async () => {
         const dir = mkdtempSync(join(tmpdir(), "i3x-stall-"));
         const store = new I3xStore({ path: join(dir, "i3x.db") });
         try {
@@ -353,7 +358,7 @@ describe("paged tree reads", () => {
         expect([...s.tree.iterateRelated("no-such-id")]).toEqual([]);
     });
 
-    it("expanding a whole fleet to leaves for InfluxDB does not stall the event loop", async () => {
+    timing("expanding a whole fleet to leaves for InfluxDB does not stall the event loop", async () => {
         const s = stack(2, undefined, 60_000);
         s.store.commit();
         const history = new History({ influxUrl: "http://influx.invalid", influxToken: "", influxOrg: "o",

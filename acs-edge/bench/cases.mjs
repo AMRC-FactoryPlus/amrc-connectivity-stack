@@ -166,6 +166,37 @@ function batched_case (name, n, rows) {
     };
 }
 
+/* JSON (Batched) as a sampling driver such as a DAQ sends it: one
+ * Double metric with no path on its own address, and each message an
+ * array of `samples` items `{"timestampNs", "value"}`, a nanosecond
+ * string and a value that changes on every sample. 150 samples is
+ * one 8 KB message. */
+function sampled_case (name, samples, opts = {}) {
+    const addr = `site/area/cell/${name}`;
+    const SPACING_NS = 1_000_000n;
+    const n = opts.metrics ?? 1;
+    const path = opts.path ?? "";
+    return {
+        name,
+        description: `JSON (Batched), ${n} metric(s) on one address`
+            + ` x ${samples} samples, timestampNs`
+            + (path ? `, path ${path}` : ""),
+        payloadFormat: "JSON (Batched)",
+        addr,
+        metrics: Array.from({ length: n }, (_, i) =>
+            metric(`Channel ${i}`, T.double, addr, path)),
+        payload (k) {
+            const start = BigInt(BASE_MS) * 1_000_000n
+                + BigInt(k * samples) * SPACING_NS;
+            const arr = Array.from({ length: samples }, (_, s) => ({
+                timestampNs: `${start + BigInt(s) * SPACING_NS}`,
+                value: Math.sin((k * samples + s) / 7) * 9.81 + s * 1e-6,
+            }));
+            return Buffer.from(JSON.stringify(arr));
+        },
+    };
+}
+
 function xml_case (name, n) {
     const addr = `site/area/cell/${name}`;
     const layout = json_layout(n);
@@ -247,6 +278,10 @@ export const Cases = [
     json_case("json-1000", 1000),
     json_case("json-ts-100", 100, { timestamps: true }),
     batched_case("json-batched-100x10", 100, 10),
+    sampled_case("sampled-150", 150),
+    sampled_case("sampled-1024", 1024),
+    sampled_case("sampled-150-m3", 150, { metrics: 3 }),
+    sampled_case("sampled-150-m3-path", 150, { metrics: 3, path: "$.value" }),
     xml_case("xml-100", 100),
     delimited_case("delimited-100", 100),
     buffer_case("buffer-100", 100),

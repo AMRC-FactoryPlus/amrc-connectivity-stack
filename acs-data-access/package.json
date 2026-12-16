@@ -17,6 +17,7 @@
     "@dotenvx/dotenvx": "^1.39.0",
     "@influxdata/influxdb-client": "^1.35.0",
     "express": "^5.0.1",
+    "hyparquet-writer": "0.18.0",
     "immutable": "^5.0.0",
     "p-limit": "^7.3.0",
     "rxjs": "^7.8.2",
@@ -30,6 +31,7 @@
   },
   "devDependencies": {
     "eslint": "^9.23.0",
+    "hyparquet": "1.32.0",
     "vitest": "^4.1.8"
   }
 }

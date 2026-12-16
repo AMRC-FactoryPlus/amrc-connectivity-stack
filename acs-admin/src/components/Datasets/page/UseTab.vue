@@ -2,18 +2,24 @@
   - Copyright (c) University of Sheffield AMRC 2026.
   -->
 
-<!-- The Use tab: CSV, the API, Grafana and Share. -->
+<!-- The Use tab: download, the API, Grafana and Share. -->
 <template>
   <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
     <Card class="flex flex-col gap-3 p-5">
-      <div class="font-semibold"><i class="fa-solid fa-file-csv mr-2 text-slate-500"></i>CSV</div>
+      <div class="font-semibold"><i class="fa-solid fa-download mr-2 text-slate-500"></i>Download</div>
       <p class="text-sm text-slate-600">
         Every metric in the dataset, one row per reading: device, metric, timestamp, value, unit, the metric's full path, and the UUIDs of the device, the instance that holds the metric and that instance's schema.
         Timestamps are in UTC.
       </p>
-      <div>
-        <Button :disabled="downloading" @click="$emit('download')">
-          <i :class="['fa-solid mr-2', downloading ? 'fa-circle-notch animate-spin' : 'fa-download']"></i>Download CSV
+      <p class="text-sm text-slate-600">
+        <span class="font-medium text-slate-700">CSV</span> opens in Excel and gives each value exactly as it is stored.
+        <span class="font-medium text-slate-700">Parquet</span> is much smaller and keeps each column's type, for pandas, Polars, Spark or DuckDB.
+        It has a column for each type of value, and the time to the nanosecond as well as a timestamp.
+      </p>
+      <div class="flex flex-wrap gap-2">
+        <Button v-for="(f, name) in DOWNLOAD_FORMATS" :key="name" :variant="name === 'csv' ? 'default' : 'outline'"
+                :disabled="downloading" @click="$emit('download', name)">
+          <i :class="['fa-solid mr-2', downloading ? 'fa-circle-notch animate-spin' : 'fa-download']"></i>Download {{ f.label }}
         </Button>
       </div>
     </Card>
@@ -45,7 +51,7 @@
       </div>
       <p class="text-sm text-slate-600">
         Send a token for an account that can read this dataset in the <code class="font-mono">Authorization</code> header.
-        Ask for <code class="font-mono">text/csv</code>.
+        Ask for <code class="font-mono">text/csv</code>, or for <code class="font-mono">{{ DOWNLOAD_FORMATS.parquet.accept }}</code> to get Parquet.
       </p>
       <pre class="overflow-x-auto rounded-md bg-slate-900 p-3 font-mono text-xs leading-5 text-slate-50">{{ curl }}</pre>
     </Card>
@@ -61,6 +67,7 @@ import { Button } from '@/components/ui/button'
 import Copyable from '@/components/Copyable.vue'
 import { useServiceClientStore } from '@store/serviceClientStore.js'
 import { data_api_url } from '@/lib/datasets/links.js'
+import { DOWNLOAD_FORMATS } from '@/lib/datasets/api.js'
 import ShareCard from './ShareCard.vue'
 
 const props = defineProps({

@@ -85,13 +85,11 @@
             <span v-else-if="badge === 'denied' && entries.length" class="text-xs font-normal text-slate-500">{{ LIVE_DENIED }}</span>
             <span v-if="data.live.value && entries.length && data.hint.value" class="text-xs font-normal text-slate-400">{{ data.hint.value }}</span>
           </div>
-          <div v-if="record.uuid" class="text-[13px] text-slate-500">Pinned metrics change this view and the CSV download. They do not change the dataset.</div>
+          <div v-if="record.uuid" class="text-[13px] text-slate-500">Pinned metrics change this view and the pinned download. They do not change the dataset.</div>
         </div>
         <div class="flex shrink-0 gap-2">
           <Button size="sm" variant="ghost" :disabled="!pins.keys.value.length" @click="pins.clear()">Clear pins</Button>
-          <Button v-if="record.uuid" size="sm" variant="outline" :disabled="!entries.length || pinnedDownloading" @click="downloadPinned">
-            <i :class="['fa-solid mr-2', pinnedDownloading ? 'fa-circle-notch animate-spin' : 'fa-download']"></i>Download pinned only
-          </Button>
+          <DownloadMenu v-if="record.uuid" label="Download pinned only" :disabled="!entries.length" :downloading="pinnedDownloading" @download="downloadPinned"/>
         </div>
       </div>
 
@@ -232,7 +230,8 @@ import { useDatasetsStore } from '@store/useDatasetsStore.js'
 import { useServiceClientStore } from '@store/serviceClientStore.js'
 import { fmt_window, fmt_time, fmt_duration, fmt_clock } from '@/lib/datasets/model.js'
 import { metric_count } from '@/lib/datasets/timeline.js'
-import { download_csv } from '@/lib/datasets/api.js'
+import { download_data } from '@/lib/datasets/api.js'
+import DownloadMenu from '@/components/Datasets/DownloadMenu.vue'
 import { axis_ticks, chartable, series_key, latest_point, fmt_since, STEP_MS } from '@/lib/datasets/series.js'
 import { metric_total, metric_tree_rows, metric_tree_keys, live_badge, LIVE_DENIED } from './page-logic.js'
 import { useDatasetPins, useDatasetDevices } from './usePins.js'
@@ -517,17 +516,17 @@ function describe (e) {
 }
 
 const pinnedDownloading = ref(false)
-async function downloadPinned () {
+async function downloadPinned (format = 'csv') {
   if (pinnedDownloading.value) return
   pinnedDownloading.value = true
   try {
     // A dataset with no window of its own downloads the time in view.
     const range = win.value.windowless ? current.value : {}
-    await download_csv(sc.client, props.record.uuid, streamSaver, { metrics: [...new Set(entries.value.map(e => e.path))], ...range })
+    await download_data(sc.client, props.record.uuid, streamSaver, { metrics: [...new Set(entries.value.map(e => e.path))], ...range, format })
     toast.success('Download complete')
   }
   catch (err) {
-    console.error('Pinned CSV download failed', err)
+    console.error('Pinned download failed', err)
     toast.error('Download failed', { description: err?.message ?? 'The service did not return the data.' })
   }
   finally {

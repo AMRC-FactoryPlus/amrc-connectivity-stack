@@ -8,6 +8,13 @@ import {
 } from "./utils.js";
 import { build_flux_queries } from "./flux.js";
 import { DataAccess as Constants } from "./constants.js";
+import { ParquetRows } from "./parquet.js";
+
+/** The formats a download can be in, by media type. */
+export const Format = {
+    CSV:        "text/csv",
+    Parquet:    "application/vnd.apache.parquet",
+};
 
 /* The UUID columns come from tags both historians write on every
  * point: the device, the instance nearest the metric, and that
@@ -15,7 +22,11 @@ import { DataAccess as Constants } from "./constants.js";
  * of its own, so its instance and schema are the device's. The
  * historians leave the bottom-level tags off some metrics that do have
  * one: see nearest_uuid. New columns go at the end. */
-const CSV_HEADER = "device,metric,timestamp,value,unit,path,device_uuid,instance_uuid,schema_uuid,type";
+const CSV_COLUMNS = [
+    "device", "metric", "timestamp", "value", "unit", "path",
+    "device_uuid", "instance_uuid", "schema_uuid", "type",
+];
+const CSV_HEADER = CSV_COLUMNS.join(",");
 
 /* The value as Influx wrote it. The client parses long and unsignedLong
  * into JS numbers, which lose precision above 2^53. */
@@ -26,6 +37,30 @@ function raw_value(row) {
 /** Whether an error is InfluxDB saying a bucket does not exist. */
 export function is_missing_bucket(err) {
     return err?.statusCode == 404;
+}
+
+async function write(writable, chunk) {
+    if (!writable.write(chunk)) {
+        await once(writable, "drain");
+    }
+}
+
+/** Writes download rows to a stream as CSV, one line per row. */
+class CSVRows {
+    constructor(out) {
+        this.out = out;
+    }
+
+    start() {
+        return write(this.out, CSV_HEADER + "\n");
+    }
+
+    row(r) {
+        const line = CSV_COLUMNS.map(c => csv_escape(r[c])).join(",");
+        return write(this.out, line + "\n");
+    }
+
+    finish() {}
 }
 
 export class InfluxReader {
@@ -58,42 +93,51 @@ export class InfluxReader {
         return this.buckets[source.store ?? Constants.Store.Sparkplug];
     }
 
-    /** Combines the resolved device sources of a dataset into a single CSV
+    /** Combines the resolved device sources of a dataset into a single
      * stream with columns device, metric, timestamp, value, unit, path,
      * device_uuid, instance_uuid, schema_uuid, type - see the @returns
      * doc on APIv1#dataset_data.
+     *
+     * @param format A `Format`: CSV, or one Parquet file with the value
+     *   split by type (see ParquetRows).
      */
-    exportDevices(deviceSources, meta = {}) {
-        const csvStream = new PassThrough({
+    exportDevices(deviceSources, meta = {}, format = Format.CSV) {
+        const stream = new PassThrough({
             highWaterMark: 1024 * 1024,
         });
 
-        csvStream.on("error", err => {
-            this.log("csv export error", err);
+        stream.on("error", err => {
+            this.log("export error", err);
         });
 
+        const rows = format == Format.Parquet
+            ? new ParquetRows(stream)
+            : new CSVRows(stream);
+
         this.#writeDevices(
-            csvStream,
+            stream,
+            rows,
             deviceSources,
             meta
         ).catch(err => {
-            csvStream.destroy(err);
+            stream.destroy(err);
         });
 
-        return csvStream;
+        return stream;
     }
 
-    async #writeDevices(writable, deviceSources, meta) {
-        await this.#write(writable, CSV_HEADER + "\n");
+    async #writeDevices(writable, rows, deviceSources, meta) {
+        await rows.start?.();
 
         await Promise.all(
             deviceSources.map(source =>
                 this.limit(() =>
-                    this.#streamDevice(source, writable, meta)
+                    this.#streamDevice(source, rows, meta)
                 )
             )
         );
 
+        await rows.finish();
         writable.end();
 
         await once(writable, "finish");
@@ -101,7 +145,7 @@ export class InfluxReader {
 
     async #streamDevice(
         source,
-        writable,
+        rows,
         meta
     ) {
         const queries = build_flux_queries({
@@ -119,7 +163,7 @@ export class InfluxReader {
 
         for (const query of queries) {
             try {
-                await this.#streamQuery(query, source.store, writable);
+                await this.#streamQuery(query, source.store, rows);
             }
             catch (err) {
                 /* historian-uns creates its bucket when it starts, which
@@ -135,7 +179,7 @@ export class InfluxReader {
         }
     }
 
-    async #streamQuery(query, store, writable) {
+    async #streamQuery(query, store, rows) {
         const response =
             this.influx_query_api.response(query);
 
@@ -145,28 +189,20 @@ export class InfluxReader {
             const o = row.tableMeta.toObject(row.values);
             const { device, path } = csv_device_path(o, store);
 
-            const line = [
-                csv_escape(device),
-                csv_escape(strip_metric_suffix(o._measurement)),
-                csv_escape(o._time),
-                csv_escape(raw_value(row)),
-                csv_escape(o.unit),
-                csv_escape(path),
-                csv_escape(o.topLevelInstance),
-                csv_escape(nearest_uuid(
-                    o.bottomLevelInstance, o.usesInstances, o.topLevelInstance)),
-                csv_escape(nearest_uuid(
-                    o.bottomLevelSchema, o.usesSchemas, o.topLevelSchema)),
-                csv_escape(metric_type(o._measurement)),
-            ].join(",");
-
-            await this.#write(writable, line + "\n");
-        }
-    }
-
-    async #write(writable, chunk) {
-        if (!writable.write(chunk)) {
-            await once(writable, "drain");
+            await rows.row({
+                device,
+                metric:         strip_metric_suffix(o._measurement),
+                timestamp:      o._time,
+                value:          raw_value(row),
+                unit:           o.unit,
+                path,
+                device_uuid:    o.topLevelInstance,
+                instance_uuid:  nearest_uuid(
+                    o.bottomLevelInstance, o.usesInstances, o.topLevelInstance),
+                schema_uuid:    nearest_uuid(
+                    o.bottomLevelSchema, o.usesSchemas, o.topLevelSchema),
+                type:           metric_type(o._measurement),
+            });
         }
     }
 }

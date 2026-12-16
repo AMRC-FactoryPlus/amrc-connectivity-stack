@@ -1,22 +1,26 @@
 /*
  * ACS Data Access Service
- * Unit tests for the metric filter and the CSV columns of
+ * Unit tests for the metric filter, the CSV columns and the formats of
  * POST v1/data/:uuid.
  *
  * These run against fakes, so they need no cluster.
  */
 
+import express from "express";
 import { Map as IMap } from "immutable";
 import * as rx from "rxjs";
 import { PassThrough } from "stream";
+import zlib from "node:zlib";
 import { describe, expect, test } from "vitest";
 import {
   createFluxTableColumn, createFluxTableMetaData, fluxString,
 } from "@influxdata/influxdb-client";
 
-import { APIv1 } from "../../lib/api-v1.js";
+import { APIv1, download_format } from "../../lib/api-v1.js";
 import { DataAccess as Constants } from "../../lib/constants.js";
-import { InfluxReader } from "../../lib/influx-reader.js";
+import { parquetReadObjects } from "hyparquet";
+
+import { Format, InfluxReader } from "../../lib/influx-reader.js";
 import { build_flux_query, flux_string } from "../../lib/flux.js";
 import { metric_type } from "../../lib/utils.js";
 import {
@@ -25,6 +29,9 @@ import {
 
 const DATASET = "11111111-1111-1111-1111-111111111111";
 const DEVICE = "55555555-5555-5555-5555-555555555555";
+
+/* hyparquet reads ZSTD only when given a decompressor. */
+const compressors = { ZSTD: b => new Uint8Array(zlib.zstdDecompressSync(b)) };
 const SESSION = "66666666-6666-6666-6666-666666666666";
 const FROM = "2024-01-01T00:00:00.000Z";
 const TO = "2024-01-02T00:00:00.000Z";
@@ -323,22 +330,42 @@ function make_res() {
   res.status = function (code) { this.code = code; return this; };
   res.json = function (body) { this.body = body; this.end(); return this; };
   res.setHeader = function (k, v) { this.headers[k] = v; };
-  res.text = new Promise(resolve => {
-    let s = "";
-    res.on("data", c => s += c);
-    res.on("end", () => resolve(s));
+  res.bytes = new Promise(resolve => {
+    const chunks = [];
+    res.on("data", c => chunks.push(Buffer.from(c)));
+    res.on("end", () => resolve(Buffer.concat(chunks)));
   });
+  res.text = res.bytes.then(b => b.toString());
   return res;
+}
+
+/* A request double with Express's own Accept handling. */
+function make_req({ uuid = DATASET, body, accept } = {}) {
+  const req = Object.create(express.request);
+  req.headers = accept ? { accept } : {};
+  req.params = { uuid };
+  req.auth = "tester";
+  req.body = body;
+  return req;
 }
 
 /* A device dataset has no time window of its own, so the existing tests
  * send one. */
-async function post(api, body, uuid = DATASET) {
+async function post(api, body, uuid = DATASET, accept) {
   const res = make_res();
-  await api.dataset_data(
-    { params: { uuid }, auth: "tester", body }, res);
+  await api.dataset_data(make_req({ uuid, body, accept }), res);
   const text = await res.text;
   return { res, text };
+}
+
+/* A download asked for as Parquet, read back as row objects. */
+async function post_parquet(api, body, accept = Format.Parquet) {
+  const res = make_res();
+  await api.dataset_data(make_req({ body, accept }), res);
+  const bytes = await res.bytes;
+  if (res.code != 200) return { res };
+  const file = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length);
+  return { res, rows: await parquetReadObjects({ file, compressors }) };
 }
 
 describe("dataset_data", () => {
@@ -477,5 +504,89 @@ describe("CSV columns", () => {
     expect(metric_type("T")).toBeNull();
     expect(metric_type("T:x")).toBeNull();
     expect(metric_type(undefined)).toBeNull();
+  });
+});
+
+describe("download format", () => {
+  const window = { from: FROM, to: TO };
+  const format = accept => download_format(make_req({ accept }));
+
+  test.each([
+    [undefined, Format.CSV],
+    ["*/*", Format.CSV],
+    ["text/csv", Format.CSV],
+    ["application/json", Format.CSV],
+    [Format.Parquet, Format.Parquet],
+    [`text/csv;q=0.5, ${Format.Parquet}`, Format.Parquet],
+    [`${Format.Parquet};q=0.5, text/csv`, Format.CSV],
+  ])("Accept %s gives %s", (accept, expected) => {
+    expect(format(accept)).toBe(expected);
+  });
+
+  test("a CSV download is named .csv", async () => {
+    const { api } = make_api();
+    const { res } = await post(api, window);
+    expect(res.headers["Content-Type"]).toBe(Format.CSV);
+    expect(res.headers["Content-Disposition"])
+      .toBe(`attachment; filename="${DATASET}.csv"`);
+    expect(res.headers.Vary).toBe("Accept");
+  });
+
+  test("a Parquet download is named .parquet", async () => {
+    const { api } = make_api();
+    const { res } = await post_parquet(api, window);
+    expect(res.code).toBe(200);
+    expect(res.headers["Content-Type"]).toBe(Format.Parquet);
+    expect(res.headers["Content-Disposition"])
+      .toBe(`attachment; filename="${DATASET}.parquet"`);
+  });
+
+  test("a refusal is still JSON", async () => {
+    const { api, queries } = make_api();
+    const { res } = await post_parquet(api, {});
+    expect(res.code).toBe(422);
+    expect(res.body.error).toMatch(/no time window/);
+    expect(queries).toEqual([]);
+  });
+});
+
+describe("Parquet columns", () => {
+  const window = { from: FROM, to: TO };
+  const row = (measurement, value, type, extra = {}) => influx_row({
+    _time: "2024-01-01T00:00:00.123456789Z", _value: value,
+    _measurement: measurement, device: "Dev", ...extra,
+  }, type);
+
+  test("has the CSV's rows, with the value in its type's column", async () => {
+    const { api } = make_api([
+      row("Temp:d", "21.5", "double", { path: "Folder", unit: "C" }),
+      row("Count:u", "18446744073709551615", "unsignedLong"),
+      row("Offset:i", "-9007199254740993", "long"),
+      row("Running:b", "true", "boolean"),
+      row("State:s", "a, \"b\"", "string"),
+    ]);
+    const { rows } = await post_parquet(api, window);
+
+    expect(rows.map(r => [r.metric, r.type])).toEqual([
+      ["Temp", "double"], ["Count", "uint"], ["Offset", "int"],
+      ["Running", "boolean"], ["State", "string"],
+    ]);
+    expect(rows[0]).toMatchObject({
+      device: "Dev", path: "Folder/Temp", unit: "C",
+      value_double: 21.5, value_int: null, value_uint: null,
+      value_boolean: null, value_string: null,
+    });
+    expect(rows[1].value_uint).toBe(18446744073709551615n);
+    expect(rows[2].value_int).toBe(-9007199254740993n);
+    expect(rows[3].value_boolean).toBe(true);
+    expect(rows[4].value_string).toBe('a, "b"');
+    expect(rows[1].unit).toBeNull();
+  });
+
+  test("keeps the time to the nanosecond", async () => {
+    const { api } = make_api([row("Temp:d", "1", "double")]);
+    const { rows: [r] } = await post_parquet(api, window);
+    expect(r.timestamp).toEqual(new Date("2024-01-01T00:00:00.123Z"));
+    expect(r.timestamp_ns).toBe(1704067200123456789n);
   });
 });

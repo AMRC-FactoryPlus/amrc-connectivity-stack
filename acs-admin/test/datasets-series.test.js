@@ -492,7 +492,7 @@ describe('the dataset window', () => {
 })
 
 describe('calling the service (fake client)', async () => {
-    const { fetch_series, download_csv } = await import('../src/lib/datasets/api.js')
+    const { fetch_series, download_data, DOWNLOAD_FORMATS } = await import('../src/lib/datasets/api.js')
     const fake = (status, body) => {
         const calls = []
         return {
@@ -517,15 +517,60 @@ describe('calling the service (fake client)', async () => {
 
     it('asks for pinned metrics only, and says when the service refuses', async () => {
         const client = fake(422, { message: 'unknown field' })
-        await expect(download_csv(client, DS, null, { metrics: ['A/B'] }))
+        await expect(download_data(client, DS, null, { metrics: ['A/B'] }))
             .rejects.toMatchObject({ message: 'The service refused the pinned-only download.' })
         expect(client.calls[0]).toMatchObject({ url: `v1/data/${DS}`, method: 'POST', body: { metrics: ['A/B'] } })
     })
 
     it('keeps the whole-dataset download body empty', async () => {
         const client = fake(403)
-        await expect(download_csv(client, DS, null)).rejects.toMatchObject({ status: 403 })
+        await expect(download_data(client, DS, null)).rejects.toMatchObject({ status: 403 })
         expect(client.calls[0].body).toEqual({})
+    })
+
+    // A stream saver that records the file name and what was written.
+    const saver = () => {
+        const saved = { names: [], bytes: [] }
+        saved.createWriteStream = name => {
+            saved.names.push(name)
+            return new WritableStream({ write: c => { saved.bytes.push(...c) } })
+        }
+        return saved
+    }
+    const body = () => new ReadableStream({
+        start (c) { c.enqueue(new Uint8Array([80, 65, 82, 49])); c.close() },
+    })
+
+    it('asks for CSV by default, and names the file by its format', async () => {
+        const client = fake(200, body())
+        const saved = saver()
+        await download_data(client, DS, saved)
+        expect(client.calls[0].accept).toBe('text/csv')
+        expect(saved.names).toEqual([`${DS}.csv`])
+    })
+
+    it('asks for Parquet when told to', async () => {
+        const client = fake(200, body())
+        const saved = saver()
+        await download_data(client, DS, saved, { format: 'parquet', metrics: ['A/B'] })
+        expect(client.calls[0]).toMatchObject({ accept: DOWNLOAD_FORMATS.parquet.accept, body: { metrics: ['A/B'] } })
+        expect(saved.names).toEqual([`${DS}.parquet`])
+        expect(saved.bytes).toEqual([80, 65, 82, 49])
+    })
+
+    it('keeps the name the service gives', async () => {
+        const client = {
+            DataAccess: { fetch: async () => [200, body(), undefined,
+                new Headers({ 'Content-Disposition': `attachment; filename="${DS}.csv"` })] },
+        }
+        const saved = saver()
+        await download_data(client, DS, saved, { format: 'parquet' })
+        expect(saved.names).toEqual([`${DS}.csv`])
+    })
+
+    it('refuses a format it does not know', async () => {
+        await expect(download_data(fake(200, body()), DS, saver(), { format: 'xlsx' }))
+            .rejects.toThrow(/Unknown download format/)
     })
 })
 

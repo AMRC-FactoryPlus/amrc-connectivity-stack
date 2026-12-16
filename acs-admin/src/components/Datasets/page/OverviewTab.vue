@@ -93,8 +93,9 @@
 
         <Card class="flex flex-col gap-1 p-4">
           <div class="mb-1 font-semibold">Use</div>
-          <Button variant="ghost" size="sm" class="justify-start" :disabled="downloading" @click="$emit('download')">
-            <i :class="['fa-solid fa-fw mr-2', downloading ? 'fa-circle-notch animate-spin' : 'fa-download']"></i>Download CSV
+          <Button v-for="(f, name) in DOWNLOAD_FORMATS" :key="name" variant="ghost" size="sm" class="justify-start"
+                  :disabled="downloading" @click="$emit('download', name)">
+            <i :class="['fa-solid fa-fw mr-2', downloading ? 'fa-circle-notch animate-spin' : 'fa-download']"></i>Download {{ f.label }}
           </Button>
           <Button v-if="grafana" variant="ghost" size="sm" class="justify-start" as-child>
             <a :href="grafana" target="_blank" rel="noopener"><i class="fa-solid fa-arrow-up-right-from-square fa-fw mr-2"></i>Open in Grafana</a>
@@ -123,6 +124,7 @@ import { useDatasetsStore } from '@store/useDatasetsStore.js'
 import { fmt_time, fmt_window, fmt_duration, fmt_elapsed } from '@/lib/datasets/model.js'
 import { window_gaps, fmt_coverage, coverage_sub } from '@/lib/datasets/gaps.js'
 import { metric_total, group_items, live_badge } from './page-logic.js'
+import { DOWNLOAD_FORMATS } from '@/lib/datasets/api.js'
 import StatusPill from '../StatusPill.vue'
 import AddonsSummary from '../addons/AddonsSummary.vue'
 import RecordingsCard from './RecordingsCard.vue'

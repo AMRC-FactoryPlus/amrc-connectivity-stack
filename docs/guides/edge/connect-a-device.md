@@ -84,7 +84,7 @@ Check: the page shows the origin map editor, with the schema's metrics in a tree
 
 Check: the **Connections** section lists the connection with **0 metrics**.
 
-A device can read through more than one connection. Add each connection the same way. Each metric then has a **Connection** field above its address, which starts on the connection you last used on this device. Switch **Required** on for a connection the device cannot do without: if that connection is down, the whole device goes offline.
+A device can read through more than one connection. Add each connection the same way. Each metric then has a **Connection** field above its address, which starts on the connection you last used on this device. For a connection the device cannot do without, choose **Mark as required** from the **...** menu on its row in the **Connections** panel: if that connection is down, the whole device goes offline. The line at the top of the panel says when the device goes offline, or why it is offline.
 
 ## Step 6: Map each metric to an address
 
@@ -113,7 +113,7 @@ Some equipment has two sources for the same value: a slow one that always publis
 
 Check: the device's **Connections** section shows the connection with its count of preferred uses, and a marker that says **In use** during a capture and **Not in use** otherwise.
 
-The connection's **Preferred timeout (ms)**, in its dialog on the connections tab, sets how long the metric stays on the preferred source after its last reading. It starts at 1000 ms. Make it longer than the poll interval of the slow source's connection, or the save warns you. The **Preferred** switch on the device page pauses that connection's preferred sources for the device, and a connection used only for preferred sources has no **Required** switch. **Remove** under the block takes the preferred source away, and so does making the metric static or derived. The [preferred source reference](../../reference/preferred-sources.md) lists the faults the marker can show and the checks a save makes.
+The connection's **Preferred timeout (ms)**, in its dialog on the connections tab, sets how long the metric stays on the preferred source after its last reading. It starts at 1000 ms. Make it longer than the poll interval of the slow source's connection, or the save warns you. **Pause preferred values** in the connection's **...** menu on the device page pauses that connection's preferred sources for the device, and a connection used only for preferred sources cannot be marked as required. **Remove** under the block takes the preferred source away, and so does making the metric static or derived. The [preferred source reference](../../reference/preferred-sources.md) lists the faults the connection's row can show and the checks a save makes.
 
 ### Find addresses with Edge Scout
 

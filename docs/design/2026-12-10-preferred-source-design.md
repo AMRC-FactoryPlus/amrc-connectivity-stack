@@ -611,9 +611,10 @@ derived, it can be written, and it is an allowed input to a rule.
   is not 1000.
 - **Device page.** Each connection row counts its uses as an ordinary
   source and as a preferred source separately. A row with preferred
-  uses has a switch that writes `preferredPaused`, and a marker that
-  follows `In_Use` and `Fault`. A preferred-only connection has no
-  "Required" switch.
+  uses has a "Preferred source" badge, a status that follows `In_Use`
+  and `Fault`, and "Pause preferred values" or "Resume preferred
+  values" in its menu, which writes `preferredPaused`. A
+  preferred-only connection has no "Mark as required".
 - **Edge Scout.** "Use this address" on a metric that already has a
   source offers two actions, "Replace address" and "Set as preferred
   source". Bulk mapping offers the same choice. Warnings test each
@@ -675,7 +676,7 @@ is one sentence or two in the section named.
 | Both designs together | A rule with an input that has a preferred source, through a capture and a return, with the replay format of the derived metrics design |
 | Existing golden tests | A device with no preferred source gives the same births and data, byte for byte |
 | Earlier release | An Edge Agent of the multiple connections release given the new keys publishes the same births and data as without them |
-| Admin UI | The button, the block and "Remove". The two Edge Scout actions. A CSV round trip with the three columns and with an old file. The pause switch |
+| Admin UI | The button, the block and "Remove". The two Edge Scout actions. A CSV round trip with the three columns and with an old file. Pausing and resuming |
 | End to end | One mock OPC UA server and one mock stream as one device on a development cluster. A capture checked in the historian, the UNS and i3X, with no gap and no held value in the stored series |
 | Rate | A run at 1,000 samples a second for each metric through the Edge Agent, the Directory, both historians and i3X (section 16) |
 
@@ -707,7 +708,8 @@ Limits that follow from decisions or from current behaviour:
   is not in the origin map.
 - A capture is not published while the device is dead.
 - Any config save reloads the Edge Agent, and every metric starts
-  again on its ordinary source. The pause switch is such a save.
+  again on its ordinary source. Pausing or resuming preferred values is
+  such a save.
 - A client that confirms a write by watching for the value sees no
   echo while the preferred source is in use.
 - Consumers carry the stream's rate on the schema metric. That means

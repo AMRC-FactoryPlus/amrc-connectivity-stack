@@ -728,9 +728,12 @@ no such alert.
 
 ### 8.5 Setting required and optional
 
-The device's page lists its connections. Each has a switch for
-"Required", off by default, with one line under it: "If this connection
-is down, the whole device goes offline."
+The device's page lists its connections. Each connection is optional
+by default, and its row's menu has "Mark as required" and "Mark as
+optional". A required connection carries a "Required" badge. One line
+above the list states the rule for the device as a whole: "Device goes
+offline when" the required connections are down or every connection is
+down, or, while the device is offline, the cause.
 
 ## 9. The Admin UI
 
@@ -785,11 +788,15 @@ shown with that problem, and the person picks another.
 
 The device page replaces its single "Connection" entry with the list of
 the device's connections. Each row shows the connection's name and
-driver, the number of metrics read through it, and the "Required"
-switch. It has two actions:
+driver, the number of metrics read through it, its role and, where the
+Edge Agent publishes it, whether it is up or down (section 8.4). Its
+menu sets the role (section 8.5) and has these actions:
 
 - **Add connection** (section 9.1).
-- **Remove**, for a connection no metric or direct read uses.
+- **Edit connection**, which opens the connection dialog (section 9.6).
+- **Show metrics**, which lists the metrics that use the connection.
+- **Remove**, for a connection no metric or direct read uses. While
+  metrics use it, Remove is disabled and shows how many.
 
 One more action is in the origin map editor, so that it works on the
 editor's own copy of the origin map and is saved with it:

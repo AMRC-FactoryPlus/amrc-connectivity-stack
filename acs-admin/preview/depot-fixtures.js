@@ -57,3 +57,40 @@ export function depot_fixtures (which) {
   }
   return { gateways, clusters, gateway: gw, form }
 }
+
+/* A gateway log as the depot keeps it: the installer's events, then the
+ * setup scripts and the agent, each line starting with its UTC time.
+ * `old` drops the times, as a log from before the depot stamped them. */
+export function depot_log (old = false) {
+  const t0 = Date.parse('2026-12-16T08:12:40Z')
+  const lines = [
+    [0, '    start: installing system'],
+    [1, '      start: configuring apt'],
+    [9, '      finish: configuring apt'],
+    [9, '      start: configuring storage'],
+    [10, '        start: configuring disk: disk-nvme0n1'],
+    [12, '        finish: configuring disk: disk-nvme0n1'],
+    [12, '        start: configuring partition: partition-0'],
+    [14, '        finish: configuring partition: partition-0'],
+    [14, '        start: configuring format: format-1'],
+    [15, '        finish: configuring format: format-1'],
+    [15, '        start: configuring mount: mount-1'],
+    [16, '        finish: configuring mount: mount-1'],
+    [16, '      finish: configuring storage'],
+    [16, '      start: installing kernel'],
+    [158, '      finish: installing kernel'],
+    [158, '      start: configuring cloud-init'],
+    [171, '      finish: configuring cloud-init'],
+    [254, '==> Factory+ gateway configuration started 2026-12-16T08:16:54+00:00 (ROLE=gateway, K3S_MODE=create)'],
+    [255, '==> Installing packages: nftables chrony jq curl'],
+    [287, 'Setting up nftables (1.0.9-1build1) ...'],
+    [288, 'Created symlink /etc/systemd/system/multi-user.target.wants/nftables.service → /usr/lib/systemd/system/nftables.service.'],
+    [291, '==> Writing the network settings for the northbound and southbound ports'],
+    [296, '==> Opening the firewall for SSH and the Kubernetes API on the northbound port'],
+    [297, '==> Leaving K3s until the gateway is onboarded'],
+    [298, '==> Factory+ gateway configuration finished 2026-12-16T08:17:38+00:00'],
+    [301, 'fplus-gw: Waiting for Sealed Secrets, to load 2 sealing keys'],
+  ]
+  const stamp = s => new Date(t0 + s * 1000).toISOString().replace(/\.\d+Z$/, 'Z')
+  return lines.map(([s, text]) => (old ? '' : stamp(s) + ' ') + text + '\n').join('')
+}

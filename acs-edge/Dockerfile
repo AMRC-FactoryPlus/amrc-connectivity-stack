@@ -19,6 +19,14 @@ SHELL
 # don't need lib.
 COPY --from=lib --chown=node . /home/node/lib/
 USER node
+# The derived metrics library is TypeScript. Compile it here so that
+# --install-links copies its ES module build in with its source.
+WORKDIR /home/node/lib/js-derived-metrics
+RUN <<'SHELL'
+    set -e
+    npm install --no-audit --no-fund
+    npm run build
+SHELL
 WORKDIR /home/node/app
 COPY --chown=node package.json ./
 RUN <<'SHELL'
@@ -53,12 +61,16 @@ RUN <<'SHELL'
     rm -rf /var/cache/apk/*
     install -d -o node /home/node /home/node/app
 SHELL
-COPY --from=lib --chown=node . /home/node/lib/
+# Take lib from the compiler stage, which holds the derived metrics
+# library's build.
+COPY --from=ts-compiler --chown=node /home/node/lib /home/node/lib/
 USER node
 WORKDIR /home/node/app
 COPY --chown=node --from=ts-compiler /home/node/.npmrc /home/node
 COPY --chown=node --from=ts-compiler /home/node/app/package*.json ./
 RUN npm install --save=false --only=production --install-links
+# Fail the build if Node can't load the rule library as installed.
+RUN node --input-type=module -e 'import { ENGINE_VERSION } from "@amrc-factoryplus/derived-metrics"; if (ENGINE_VERSION !== 1) process.exit(1);'
 COPY --chown=node --from=ts-compiler /home/node/app/build ./
 
 FROM ${base_prefix}-js-run:${base_version}

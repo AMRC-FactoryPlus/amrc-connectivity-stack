@@ -1,0 +1,35 @@
+{
+    "rules": {
+        "sum": {
+            "rule": {
+                "Kind": "Formula",
+                "Inputs": {
+                    "a": {
+                        "Metric": "a"
+                    },
+                    "b": {
+                        "Metric": "b"
+                    }
+                },
+                "Formula": "a + b",
+                "Trigger": {
+                    "On": "All"
+                },
+                "Stale_After": 2500
+            },
+            "type": "Double"
+        }
+    },
+    "sources": {
+        "a": {
+            "connection": "plc",
+            "polled": true,
+            "poll_interval": 1000
+        },
+        "b": {
+            "connection": "plc",
+            "polled": true,
+            "poll_interval": 1000
+        }
+    }
+}

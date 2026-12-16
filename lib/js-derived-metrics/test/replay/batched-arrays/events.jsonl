@@ -1,0 +1,18 @@
+# One JSON (Batched) message a second holds x every 250 ms and y every
+# 500 ms. The samples are applied in timestamp order. Change runs
+# before an input takes a second sample, All pairs each y with the x
+# taken with it.
+{"t": 0, "at": 1000, "input": "x", "value": 0}
+{"t": 250, "at": 1000, "input": "x", "value": 1}
+{"t": 500, "at": 1000, "input": "x", "value": 2}
+{"t": 750, "at": 1000, "input": "x", "value": 3}
+{"t": 0, "at": 1000, "input": "y", "value": 0}
+{"t": 500, "at": 1000, "input": "y", "value": 10}
+{"end_batch": true}
+{"t": 1000, "at": 2000, "input": "x", "value": 4}
+{"t": 1250, "at": 2000, "input": "x", "value": 5}
+{"t": 1500, "at": 2000, "input": "x", "value": 6}
+{"t": 1750, "at": 2000, "input": "x", "value": 7}
+{"t": 1000, "at": 2000, "input": "y", "value": 20}
+{"t": 1500, "at": 2000, "input": "y", "value": 30}
+{"end_batch": true}

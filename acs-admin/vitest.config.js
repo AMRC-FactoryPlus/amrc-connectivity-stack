@@ -23,6 +23,11 @@ export default defineConfig({
       '@pages': fileURLToPath(new URL('./src/pages', import.meta.url)),
       '@composables': fileURLToPath(new URL('./src/composables', import.meta.url)),
       '@utils': fileURLToPath(new URL('./src/utils', import.meta.url)),
+      /* The rule library is TypeScript, and its package serves Node a
+       * build only the Edge Agent image makes. Compile the source, as
+       * the app build does. */
+      '@amrc-factoryplus/derived-metrics': fileURLToPath(
+        new URL('../lib/js-derived-metrics/lib/index.ts', import.meta.url)),
     },
     /* The rx libraries are linked from lib/, and resolve their own
      * dependencies from there. A checkout that has not installed them

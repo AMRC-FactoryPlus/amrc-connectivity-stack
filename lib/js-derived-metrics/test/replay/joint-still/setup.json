@@ -1,0 +1,72 @@
+{
+    "rules": {
+        "a1": {
+            "rule": {
+                "Kind": "Scale",
+                "Inputs": {
+                    "x": {
+                        "Metric": "j1"
+                    }
+                },
+                "Scale": 2,
+                "Group": "Joints",
+                "Trigger": {
+                    "On": "Change",
+                    "Wait": 20
+                }
+            },
+            "type": "Double"
+        },
+        "a2": {
+            "rule": {
+                "Kind": "Scale",
+                "Inputs": {
+                    "x": {
+                        "Metric": "j2"
+                    }
+                },
+                "Scale": 2,
+                "Group": "Joints",
+                "Trigger": {
+                    "On": "Change",
+                    "Wait": 20
+                }
+            },
+            "type": "Double"
+        },
+        "a3": {
+            "rule": {
+                "Kind": "Scale",
+                "Inputs": {
+                    "x": {
+                        "Metric": "j3"
+                    }
+                },
+                "Scale": 2,
+                "Group": "Joints",
+                "Trigger": {
+                    "On": "Change",
+                    "Wait": 20
+                }
+            },
+            "type": "Double"
+        }
+    },
+    "sources": {
+        "j1": {
+            "connection": "opc",
+            "polled": false
+        },
+        "j2": {
+            "connection": "opc",
+            "polled": false
+        },
+        "j3": {
+            "connection": "opc",
+            "polled": false
+        }
+    },
+    "options": {
+        "gather": 0
+    }
+}

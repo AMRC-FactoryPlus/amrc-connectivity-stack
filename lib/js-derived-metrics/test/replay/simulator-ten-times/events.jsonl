@@ -1,0 +1,11 @@
+# The simulator runs at ten times speed, so its timestamps move ten
+# times faster than the Edge Agent's clock. A cycle time is measured
+# on the sample timestamps, so it is in simulated seconds.
+{"t": 0, "at": 0, "input": "done", "value": false, "simulated": true, "run_id": "run-1"}
+{"end_batch": true}
+{"t": 10000, "at": 1000, "input": "done", "value": true, "simulated": true, "run_id": "run-1"}
+{"end_batch": true}
+{"t": 20000, "at": 2000, "input": "done", "value": false, "simulated": true, "run_id": "run-1"}
+{"end_batch": true}
+{"t": 50000, "at": 5000, "input": "done", "value": true, "simulated": true, "run_id": "run-1"}
+{"end_batch": true}

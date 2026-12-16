@@ -547,6 +547,21 @@ describe("input_value", () => {
     });
 });
 
+describe("Direct reads of one address in two byte orders", () => {
+    it("are read separately, each in its own byte order", async () => {
+        const read = (name: string, type: string) => derived(name, "Double",
+            { Kind: "Scale", Scale: 1, Inputs: { x: { Address: "s", Path: "0", Type: type } } });
+        const t = await setup({ c1: { payloadFormat: "Buffer" },
+            tags: [{ ...SPEED, type: "UInt16LE", path: "0" },
+                read("Little", "UInt16LE"), read("Big", "UInt16BE")] });
+        await t.up(C1, C2);
+        t.clear();
+        await t.data(C1, "s", Buffer.from([0x01, 0x02]));
+        expect(end(t.values("Little"))).toBe(0x0201);
+        expect(end(t.values("Big"))).toBe(0x0102);
+    });
+});
+
 describe("The engine's id of a direct read", () => {
     it("is shared by two rules that read the same address the same way", () => {
         const a = { Address: "t", Path: "$.v", Type: "Double" };

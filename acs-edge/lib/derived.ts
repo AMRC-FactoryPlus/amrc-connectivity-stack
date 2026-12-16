@@ -265,8 +265,9 @@ export class DerivedMetrics {
                     invalid.push([id, `its connection ${conn || "(none)"} is not in the Edge Agent config`]);
                     continue;
                 }
-                const type = interner.baseType(def.Type);
-                const key = direct_key(conn, def, type);
+                /* The type as written, byte order included: a little-endian
+                 * and a big-endian read of one address are two readings. */
+                const key = direct_key(conn, def, def.Type);
                 let d = direct.get(key);
                 if (!d) {
                     const tag = buildTagObject({

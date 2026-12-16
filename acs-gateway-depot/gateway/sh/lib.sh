@@ -14,6 +14,15 @@ GW_BACKUP=/var/backups/fplus-gw
 . "$GW_ROOT/sh/render.sh"
 
 log () { printf '==> %s\n' "$*"; }
+
+# Put the UTC time, to the second, at the start of each line, as the
+# gateway log has it. The Gateway Depot and the Admin UI read this form.
+stamp_lines () {
+    local line
+    while IFS= read -r line || [ -n "$line" ]; do
+        printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$line"
+    done
+}
 warn () { printf 'WARNING: %s\n' "$*" >&2; }
 die () { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 

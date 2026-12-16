@@ -22,6 +22,7 @@ import json
 import os
 import re
 import secrets
+import signal
 import socket
 import ssl
 import subprocess
@@ -42,6 +43,12 @@ ETC = "/etc/fplus-gw"
 STATE = "/var/lib/fplus-gw"
 ROOT = "/opt/fplus-gw"
 LOG = "/var/log/fplus-gw.log"
+
+
+def stamp():
+    """The time at the start of each gateway log line: UTC, to the
+    second. The Gateway Depot and the Admin UI read it in this form."""
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
 
 def say(msg):
@@ -328,16 +335,45 @@ def run_bootstrap(url, token, ctx):
            "KUBECONFIG": "/etc/rancher/k3s/k3s.yaml",
            "PATH": "/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"}
     try:
-        with open(LOG, "ab") as log:
-            return subprocess.run(["/bin/sh", script], env=env, stdin=subprocess.DEVNULL,
-                                  stdout=log, stderr=subprocess.STDOUT,
-                                  timeout=30 * 60).returncode
-    except subprocess.TimeoutExpired:
-        with open(LOG, "a") as log:
-            log.write("\nfplus-gw: bootstrap timed out after 30 minutes\n")
-        return 1
+        code = run_logged(["/bin/sh", script], env, 30 * 60)
     finally:
         os.unlink(script)
+    if code is None:
+        gw_log("bootstrap timed out after 30 minutes")
+        return 1
+    return code
+
+
+def run_logged(cmd, env, timeout):
+    """Run a command, writing each line of its output to the gateway log
+    with the time it was written. Gives the exit code, or None if the
+    command ran out of time and was killed."""
+    # The command runs in a process group of its own, so that a timeout
+    # kills whatever it started as well, and nothing is left holding the
+    # output open.
+    proc = subprocess.Popen(cmd, env=env, stdin=subprocess.DEVNULL,
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                            start_new_session=True)
+    killed = threading.Event()
+
+    def kill():
+        killed.set()
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except OSError:
+            pass
+
+    timer = threading.Timer(timeout, kill)
+    timer.start()
+    try:
+        with open(LOG, "ab") as log:
+            for line in proc.stdout:
+                log.write(f"{stamp()} ".encode() + line.rstrip(b"\n") + b"\n")
+                log.flush()
+        code = proc.wait()
+    finally:
+        timer.cancel()
+    return None if killed.is_set() else code
 
 
 def onboard(job, svc):
@@ -378,7 +414,7 @@ def kubectl(args, stdin=None, timeout=120):
 
 def gw_log(text):
     with open(LOG, "a") as log:
-        log.write(f"fplus-gw: {text}\n")
+        log.write(f"{stamp()} fplus-gw: {text}\n")
 
 
 def restore_sealing_keys(keys, wait=30 * 60):
@@ -476,8 +512,7 @@ class Job(threading.Thread):
         except Exception as err:  # pylint: disable=broad-except
             error = f"The gateway agent stopped with an error: {err}"
         if error is not None:
-            with open(LOG, "a") as log:
-                log.write(f"\nfplus-gw: job failed: {error}\n")
+            gw_log(f"job failed: {error}")
             done["error"] = error
         done["ok"] = error is None
         self.result = done

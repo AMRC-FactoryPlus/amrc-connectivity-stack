@@ -161,6 +161,9 @@
       <div v-else-if="surface === 'depot-service'" class="max-w-3xl p-6">
         <InService :gateway="depotGateway"/>
       </div>
+      <div v-else-if="surface === 'depot-log'" class="max-w-3xl p-6">
+        <GatewayLog :text="depotLog" label="Installer log" name="fpcgw-new"/>
+      </div>
 
       <div v-else-if="surface === 'datasets-tree'" class="min-h-0 flex-1 overflow-auto p-4">
         <Datasets/>
@@ -201,6 +204,8 @@ import EdgeCluster from '@pages/EdgeManager/EdgeClusters/EdgeCluster.vue'
 import Datasets from '@pages/Datasets/Datasets.vue'
 import OnboardForm from '@components/GatewayDepot/OnboardForm.vue'
 import InService from '@components/GatewayDepot/InService.vue'
+import GatewayLog from '@components/GatewayDepot/GatewayLog.vue'
+import { depot_log } from './depot-fixtures.js'
 import scoutV2Document from '../test/fixtures/driver-ui/scout-v2.html?raw'
 
 import { devices, drafts, schemas } from './fixtures.js'
@@ -224,7 +229,7 @@ export default {
   name: 'Preview',
 
   components: {
-    EdgeCluster, Datasets, OnboardForm, InService,
+    EdgeCluster, Datasets, OnboardForm, InService, GatewayLog,
     ComponentPickerDialog, I3xAccessButton, ISA95, PublishSchema,
     ISA95PlacementPicker, MergeISA95NodeDialog, MoveISA95NodeDialog, NewISA95NodeDialog,
     RawSchemaDialog, SchemaPicker, Schemas, SchemaEditor, Toaster,
@@ -337,6 +342,9 @@ export default {
   computed: {
     depotGateway () {
       return window.previewDepotGateway
+    },
+    depotLog () {
+      return depot_log(this.$route.query.old === '1')
     },
     surface () {
       return this.$route.query.surface ?? 'list'

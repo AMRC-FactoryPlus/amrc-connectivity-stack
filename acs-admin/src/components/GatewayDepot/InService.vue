@@ -45,7 +45,7 @@
 
     <details v-if="gateway.log">
       <summary class="cursor-pointer py-1 text-sm font-medium">Log from onboarding</summary>
-      <GatewayLog class="mt-2" :text="gateway.log"/>
+      <GatewayLog class="mt-2" :text="gateway.log" label="Onboarding log" :name="name_of(gateway)"/>
     </details>
   </div>
 </template>
@@ -55,7 +55,7 @@ import { computed } from 'vue'
 import { useNow } from '@vueuse/core'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { useGatewayDepotStore } from '@store/useGatewayDepotStore.js'
-import { ago, can_be_replaced, clean, configured_ports, is_control_plane, label_for, service_cluster_text } from '@/lib/gateway-depot/model.js'
+import { ago, can_be_replaced, clean, configured_ports, is_control_plane, label_for, name_of, service_cluster_text } from '@/lib/gateway-depot/model.js'
 import GatewayLog from './GatewayLog.vue'
 import PortTiles from './PortTiles.vue'
 

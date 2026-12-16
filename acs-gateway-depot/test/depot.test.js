@@ -12,7 +12,7 @@ import timers       from "node:timers/promises";
 
 import { gateway_conf } from "../lib/autoinstall.js";
 import { App, State }   from "../lib/constants.js";
-import { Depot, firewall_rules, k3s_options, server_list }
+import { Depot, firewall_rules, k3s_options, server_list, stamp_lines }
     from "../lib/depot.js";
 import { DepotError }   from "../lib/errors.js";
 import { Store }        from "../lib/store.js";
@@ -275,15 +275,16 @@ test("the installer's progress reports show as the install step and log", async 
     assert.equal(id, m.id);
 
     const ev = (event_type, name, description, more = {}) =>
-        ({ event_type, name, description, origin: "curtin", timestamp: 1, ...more });
+        ({ event_type, name, description, origin: "curtin", timestamp: 1797409014.27, ...more });
     depot.progress(id, token, ev("start", "subiquity/Install/install/curtin_install", "installing system"));
     depot.progress(id, token, ev("start", "subiquity/Meta/status_GET", "status"));
     depot.progress(id, token, ev("finish", "subiquity/Install/install/postinstall/x", "configuring cloud-init", { result: "FAIL" }));
 
     const gw = depot.list()[0];
     assert.equal(gw.install_step, "installing system");
-    assert.match(gw.log, /start: installing system\n/);
-    assert.match(gw.log, /finish: configuring cloud-init \(FAIL\)/);
+    /* Each line carries the installer's own time for the event. */
+    assert.match(gw.log, /^2026-12-16T08:16:54Z {5}start: installing system\n/);
+    assert.match(gw.log, /\n2026-12-16T08:16:54Z {7}finish: configuring cloud-init \(FAIL\)\n/);
     assert.doesNotMatch(gw.log, /status/);
     assert.equal(gw.progress_hash, undefined);
 
@@ -295,6 +296,58 @@ test("the installer's progress reports show as the install step and log", async 
     depot.checkin(m.id, { secret: m.secret, phase: "installed" }, "10.0.0.5");
     depot.progress(id, token, ev("start", "subiquity/Install/x", "late"));
     assert.equal(depot.list()[0].install_step, "installing system");
+});
+
+test("an installer event with no usable time takes the time it arrived", async () => {
+    const { depot } = await setup();
+    const m = machine();
+    depot.scout(m, "10.0.0.5");
+    await depot.approve(m.id, SETTINGS, "alice@R");
+    const ai = depot.scout(m, "10.0.0.5").autoinstall.autoinstall;
+    const [, , , id, , token] = new URL(ai.reporting.depot.endpoint).pathname.split("/");
+
+    const before = Date.now() - 1000;
+    for (const timestamp of [undefined, "soon", 1e300])
+        depot.progress(id, token, { event_type: "start", name: "a/b", description: "step", timestamp });
+
+    const lines = depot.list()[0].log.trim().split("\n");
+    assert.equal(lines.length, 3);
+    for (const line of lines) {
+        const [when] = line.split(" ");
+        assert.ok(Date.parse(when) >= before, line);
+    }
+});
+
+test("gateway log lines keep the agent's times, and lines with none take the time they arrived", async () => {
+    const { depot } = await setup();
+    const m = machine();
+    depot.scout(m, "10.0.0.5");
+    await depot.approve(m.id, SETTINGS, "alice@R");
+    depot.scout(m, "10.0.0.5");
+
+    const send = log => depot.checkin(m.id, { secret: m.secret, log }, "10.0.0.5");
+    send("2026-12-16T08:16:54Z ==> Installing packages\n");
+    /* An agent from before the times were added. */
+    send("==> Opening the firewall\nhalf a li");
+    send("ne\n\n2026-12-16T08:17:30Z fplus-gw: done\n");
+
+    const lines = depot.list()[0].log.split("\n");
+    assert.equal(lines[0], "2026-12-16T08:16:54Z ==> Installing packages");
+    assert.match(lines[1], /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ ==> Opening the firewall$/);
+    /* A line split across two check-ins is stamped once. */
+    assert.match(lines[2], /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ half a line$/);
+    assert.equal(lines[3], "");
+    assert.equal(lines[4], "2026-12-16T08:17:30Z fplus-gw: done");
+    assert.equal(lines[5], "");
+});
+
+test("stamping leaves stamped lines, blank lines and a carried-on line alone", () => {
+    const ms = Date.parse("2026-12-16T09:00:00.750Z");
+    assert.equal(stamp_lines("a\n\n2026-12-16T08:00:00Z b\n", ms),
+        "2026-12-16T09:00:00Z a\n\n2026-12-16T08:00:00Z b\n");
+    assert.equal(stamp_lines("rest of a line\nnext", ms, false),
+        "rest of a line\n2026-12-16T09:00:00Z next");
+    assert.equal(stamp_lines("", ms), "");
 });
 
 test("a failed install sends the end of its journal before it reports", async () => {

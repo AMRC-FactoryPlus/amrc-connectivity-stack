@@ -19,7 +19,7 @@
       </Alert>
       <details v-if="gateway.log" open>
         <summary class="cursor-pointer py-1 text-sm font-medium">Log from the gateway</summary>
-        <GatewayLog class="mt-2" :text="gateway.log"/>
+        <GatewayLog class="mt-2" :text="gateway.log" label="Onboarding log" :name="name_of(gateway)"/>
       </details>
       <p v-if="!replacing" class="text-sm">Correct the details below and try again.</p>
     </template>
@@ -153,7 +153,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useGatewayDepotStore } from '@store/useGatewayDepotStore.js'
 import { copy_text } from '@/lib/gateway-depot/copy.js'
-import { ago, clean, cluster_name, configured_ports, host_of, label_for, plural } from '@/lib/gateway-depot/model.js'
+import { ago, clean, cluster_name, configured_ports, host_of, label_for, name_of, plural } from '@/lib/gateway-depot/model.js'
 import {
   MANUAL, POD_GC_DEFAULT, ROLES, SEALING_KEY_COMMAND, TOKEN_COMMAND, cluster_name_taken, count_sealing_keys, even_control_planes,
   join_choices, join_options, needs_manual, new_onboard_form, onboard_body, onboard_kind, takes_control_plane, validate_onboard,

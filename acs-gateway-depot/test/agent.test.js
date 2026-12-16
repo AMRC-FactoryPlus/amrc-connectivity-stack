@@ -79,3 +79,49 @@ test("every other port is switched off, however many there are", () => {
     assert.match(yaml, new RegExp(`fplus-off0: \\{match: \\{macaddress: "${NORTH}"\\}.*dhcp4: false`));
     assert.match(yaml, new RegExp(`fplus-off1: \\{match: \\{macaddress: "${third}"\\}.*dhcp4: false`));
 });
+
+const STAMP = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ /;
+
+/* Run some Python against agent.py with its log in a temporary file,
+ * and give the log. */
+function with_log (code) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "log-test-"));
+    const log = path.join(dir, "fplus-gw.log");
+    const script = `import os, sys; sys.path.insert(0, ${JSON.stringify(agent_dir)}); `
+        + `import agent; agent.LOG = ${JSON.stringify(log)}\n${code}`;
+    const out = execFileSync("python3", ["-c", script]).toString();
+    return { log: fs.readFileSync(log, "utf8"), out };
+}
+
+test("the agent's own log lines start with the UTC time", () => {
+    const before = Date.now() - 1000;
+    const { log } = with_log('agent.gw_log("Loaded 2 sealing keys")');
+    assert.match(log, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ fplus-gw: Loaded 2 sealing keys\n$/);
+    assert.ok(Date.parse(log.split(" ")[0]) >= before);
+});
+
+test("each line of a command's output is stamped as it is written", () => {
+    const { log, out } = with_log(
+        'print(agent.run_logged(["/bin/sh", "-c", "echo one; echo two >&2; printf three; exit 3"],'
+        + ' dict(os.environ), 60))');
+    assert.equal(out.trim(), "3");
+    const lines = log.split("\n");
+    assert.deepEqual(lines.map(l => l.replace(STAMP, "")), ["one", "two", "three", ""]);
+    assert.ok(lines.slice(0, 3).every(l => STAMP.test(l)));
+});
+
+test("a command that runs out of time is killed", () => {
+    const { out } = with_log(
+        'print(agent.run_logged(["/bin/sh", "-c", "echo started; sleep 30; echo late"], dict(os.environ), 0.2))');
+    assert.equal(out.trim(), "None");
+});
+
+test("the setup scripts stamp each line they write to the gateway log", () => {
+    const lib = path.join(root, "gateway/sh/lib.sh");
+    const out = execFileSync("bash", ["-c", `. "$1"; printf 'a\\n\\nlast' | stamp_lines`, "sh", lib])
+        .toString();
+    const lines = out.split("\n");
+    assert.equal(lines.length, 4);
+    assert.ok(lines.slice(0, 3).every(l => STAMP.test(l)));
+    assert.deepEqual(lines.map(l => l.replace(STAMP, "")), ["a", "", "last", ""]);
+});

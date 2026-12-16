@@ -14,7 +14,7 @@
  */
 
 import {
-  device_connection_list, direct_read_connection, is_read_metric, metric_connection,
+  device_connection_list, direct_read_connection, driver_id, is_read_metric, metric_connection,
   metric_preferred, origin_map_metrics, PREFERRED_PREFIX, PREFERRED_TIMEOUT,
 } from '@amrc-factoryplus/service-client'
 import { directReadCounts, directReads, ruleOf, ruleText } from '@/lib/derived-rules.js'
@@ -224,6 +224,253 @@ export function preferredTimeoutValue (field) {
 export function savedPreferredTimeout (field) {
   const v = preferredTimeoutValue(field)
   return v === undefined || v === PREFERRED_TIMEOUT.default ? undefined : v
+}
+
+/* -------------------------------------------------------------------
+ * The device page's Connections panel
+ * ------------------------------------------------------------------- */
+
+/** The prefix of the Edge Agent's alert for each of a device's
+ * connections (section 8.4 of the multiple connections design). */
+export const CONNECTION_ALERT_PREFIX = 'Alerts/Connection/'
+
+/**
+ * The live state of an ordinary connection, from what the Edge Agent
+ * publishes: `up`, `down`, or null when the Manager cannot tell.
+ *
+ * The Edge Agent publishes nothing for a device that is dead, so no
+ * connection of a dead device has a state. On a live device every
+ * required connection is up, and so is the only active connection
+ * (section 8.2). Otherwise the connection's alert says: Active is true
+ * while it is down. Active is false while it is up and also while it
+ * is starting, which lasts at most 30 seconds, so false shows as up.
+ * A device with one active connection has no alert.
+ *
+ * @param {object} row A row of connectionPanelRows.
+ * @param {object} s
+ * @param {boolean|null} s.online Whether the device is alive.
+ * @param {object} s.values The device's metric values by name.
+ * @param {number} s.active How many active connections it has.
+ * @returns {'up'|'down'|null}
+ */
+export function connectionLive (row, { online, values, active }) {
+  if (online !== true || row.preferredOnly || row.missing) return null
+  if (row.required) return 'up'
+  if (row.metrics > 0 && active === 1) return 'up'
+  const v = values?.[`${CONNECTION_ALERT_PREFIX}${row.driverId}/Active`]
+  if (typeof v !== 'boolean') return null
+  return v ? 'down' : 'up'
+}
+
+/**
+ * The device's connections as the Connections panel lists them, first
+ * connection first.
+ *
+ * @param {object} info Device Information.
+ * @param {object} s
+ * @param {object[]} s.connections Connection store entries.
+ * @param {boolean} s.ready Whether the connection store has loaded.
+ * @param {(uuid: string) => string} s.driverName A driver's name by UUID.
+ * @param {object[]} [s.entries] The connection entries of the node's
+ *   stored Edge Agent config, for the driver ids.
+ * @param {boolean|null} [s.online] Whether the device is alive.
+ * @param {object} [s.values] The device's Preferred_Source and
+ *   Alerts/Connection metric values by name.
+ */
+export function connectionPanelRows (info, { connections, ready, driverName, entries = [], online = null, values = {} }) {
+  const counts = metricCounts(info)
+  const prefs = preferredCounts(info)
+  const required = info?.requiredConnections ?? []
+  const paused = info?.preferredPaused ?? []
+  const rows = deviceConnections(info).map(uuid => {
+    const c = (connections ?? []).find(x => x.uuid === uuid)
+    const metrics = counts.get(uuid) ?? 0
+    const preferred = prefs.get(uuid) ?? 0
+    const entry = (entries ?? []).find(e => e.uuid === uuid) ?? { name: c?.name }
+    const driverId = driver_id(entry)
+    const marker = preferred && online !== false
+      ? preferredMarker(values, driverId)
+      : { inUse: null, fault: null }
+    return {
+      uuid,
+      connection: c ?? null,
+      missing: !c && !!ready,
+      name: c?.name ?? uuid,
+      driver: driverName(c?.configuration?.driver_uuid) ?? '',
+      driverId,
+      metrics,
+      preferred,
+      preferredOnly: preferred > 0 && metrics === 0,
+      paused: paused.includes(uuid),
+      ...marker,
+      required: required.includes(uuid),
+    }
+  })
+  const active = rows.filter(r => r.metrics > 0).length
+  return rows.map(r => ({ ...r, live: connectionLive(r, { online, values, active }) }))
+}
+
+/* The words of a preferred source fault (section 8.5 of the preferred
+ * source design). */
+const FAULT_TEXT = {
+  Driver: 'Driver fault',
+  Clock: 'Clock out of step',
+  Disagreement: 'Sources disagree',
+  Timeout: 'Timing out',
+}
+
+/** The Tailwind classes of each status: the dot and the word. */
+export const STATUS_CLASSES = {
+  up: { dot: 'bg-green-600', word: '' },
+  down: { dot: 'bg-red-500', word: 'text-red-800 font-medium' },
+  starting: { dot: 'bg-yellow-500', word: '' },
+  idle: { dot: 'bg-slate-400', word: '' },
+  inUse: { dot: 'bg-green-600', word: 'text-green-800 font-medium' },
+  paused: { dot: 'bg-slate-300', word: '' },
+  fault: { dot: 'bg-red-500', word: 'text-red-800' },
+}
+
+/**
+ * A row's status: its word and its tone, a key of STATUS_CLASSES, or
+ * null when the row shows no status.
+ *
+ * A preferred source fault comes first. Then a connection with
+ * ordinary uses shows its live state, and a connection with preferred
+ * uses shows whether its preferred sources are paused, in use or idle.
+ *
+ * @returns {{word: string, tone: string}|null}
+ */
+export function connectionStatus (row) {
+  if (row.missing) return null
+  if (row.preferred && !row.paused && row.fault)
+    return { word: FAULT_TEXT[row.fault] ?? row.fault, tone: 'fault' }
+  if (!row.preferredOnly && row.live) return {
+    up: { word: 'Up', tone: 'up' },
+    down: { word: 'Down', tone: 'down' },
+    starting: { word: 'Starting', tone: 'starting' },
+  }[row.live] ?? null
+  if (row.preferred) {
+    if (row.paused) return { word: 'Paused', tone: 'paused' }
+    if (row.inUse === true) return { word: 'In use', tone: 'inUse' }
+    if (row.inUse === false) return { word: 'Idle', tone: 'idle' }
+  }
+  return null
+}
+
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
+
+/** The uses of a connection as the row's second line counts them. */
+export function connectionUses (row) {
+  if (row.preferredOnly) return `preferred for ${plural(row.preferred, 'metric', 'metrics')}`
+  const n = plural(row.metrics, 'metric', 'metrics')
+  return row.preferred ? `${n}, preferred for ${row.preferred}` : n
+}
+
+/** The row's second line after the status: driver and uses. */
+export function connectionMeta (row) {
+  return [row.missing ? null : row.driver, connectionUses(row)].filter(x => x).join(' · ')
+}
+
+/* Names as a sentence joins them. */
+const joined = (names, word) => names.length < 2
+  ? names.join('')
+  : `${names.slice(0, -1).join(', ')} ${word} ${names.at(-1)}`
+
+/**
+ * The summary over the rows: when the device goes offline, or why it
+ * is offline. Follows the alive rule of section 8.2 of the multiple
+ * connections design: a device is alive while every required
+ * connection is up and at least one active connection is up. A
+ * connection used only for preferred sources never counts (section
+ * 8.3 of the preferred source design).
+ *
+ * The device is offline when the Manager has seen it die, or when the
+ * live states given break the rule. A dead device publishes nothing,
+ * so its cause is named only when the states given show it; otherwise
+ * the summary lists what takes it offline.
+ *
+ * @param {object[]} rows Rows with `live`.
+ * @param {boolean|null} online Whether the device is alive.
+ * @returns {{offline: boolean, label: string, text: string}}
+ */
+export function connectionSummary (rows, online = null) {
+  const counted = rows.filter(r => !r.preferredOnly && !r.missing)
+  const required = counted.filter(r => r.required)
+  const active = counted.filter(r => r.metrics > 0)
+  const ruled = active.length ? active : counted
+  const notUp = r => r.live === 'down' || r.live === 'starting'
+  const rule = required.length
+    ? `${joined(required.map(r => r.name), 'or')} is down, or every connection is down`
+    : 'Every connection is down'
+
+  const reqOut = required.filter(notUp)
+  const allOut = ruled.length > 0 && ruled.every(notUp)
+  if (online !== false && !reqOut.length && !allOut)
+    return { offline: false, label: 'Device goes offline when', text: rule }
+
+  let text = rule
+  if (reqOut.length) {
+    const starting = reqOut.every(r => r.live === 'starting')
+    text = `${joined(reqOut.map(r => r.name), 'and')} ${reqOut.length === 1 ? 'is' : 'are'} ${starting ? 'starting' : 'down'}`
+  }
+  else if (allOut) text = 'Every connection is down'
+  return { offline: true, label: 'Device offline', text }
+}
+
+/**
+ * The items of a row's menu. The role and the pause are changed here.
+ * A connection with ordinary uses, or none, can be made required or
+ * optional; a connection with preferred uses can have them paused or
+ * resumed. Remove stays in the menu, disabled while the connection
+ * has uses, with their count.
+ *
+ * @param {object} row
+ * @param {object} s
+ * @param {boolean} s.busy A change of the device's connections is
+ *   being saved.
+ * @param {boolean} s.canEdit The user may change the device's Edge
+ *   Agent config.
+ * @returns {object[]} Items with `action`, `label`, `disabled` and an
+ *   optional `shortcut`, or `{separator: true}`.
+ */
+export function connectionMenu (row, { busy = false, canEdit = false } = {}) {
+  const off = busy || !canEdit
+  const items = []
+  if (!row.preferredOnly)
+    items.push({ action: 'required', label: row.required ? 'Mark as optional' : 'Mark as required', disabled: off })
+  if (row.preferred)
+    items.push({ action: 'paused', label: row.paused ? 'Resume preferred values' : 'Pause preferred values', disabled: off })
+  if (!row.missing)
+    items.push({ action: 'edit', label: 'Edit connection', disabled: off })
+  items.push({ action: 'metrics', label: 'Show metrics', disabled: off })
+  items.push({ separator: true })
+  const uses = row.metrics + row.preferred
+  items.push({
+    action: 'remove',
+    label: 'Remove',
+    disabled: off || uses > 0,
+    shortcut: uses ? plural(uses, 'metric', 'metrics') : null,
+  })
+  return items
+}
+
+/**
+ * The metrics that use a connection, by path: those that read through
+ * it, or have a rule with a direct read through it, and those with a
+ * preferred source on it.
+ *
+ * @returns {{metrics: string[], preferred: string[]}}
+ */
+export function connectionMetricPaths (info, uuid, originMap = info?.originMap) {
+  const metrics = []
+  const preferred = []
+  for (const { path, metric } of origin_map_metrics(originMap)) {
+    if ((is_read_metric(metric) && metric_connection(info, metric) === uuid)
+        || directReads(metric).some(({ input }) => direct_read_connection(info, input) === uuid))
+      metrics.push(path)
+    if (metric_preferred(metric)?.connection === uuid) preferred.push(path)
+  }
+  return { metrics, preferred }
 }
 
 /* -------------------------------------------------------------------

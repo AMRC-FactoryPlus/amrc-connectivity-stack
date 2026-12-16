@@ -30,7 +30,7 @@ Run `npm test` in the package folder. The test framework differs between package
 
 | Framework | Packages |
 |---|---|
-| Node.js test runner (`node --test`) | `acs-auth`, `acs-briefcase`, `acs-cluster-manager`, `acs-cmdesc`, `acs-configdb`, `acs-directory`, `acs-files`, `acs-gateway-depot`, `acs-monitor`, `acs-placement-watcher`, `acs-service-setup`, `edge-ftp`, `edge-pathfindr`, `edge-sim`, `edge-test`, `lib/edge-scout-schemas`, `lib/js-edge-driver`, `lib/js-pg-client`, `lib/js-rx-client`, `lib/js-service-api`, `lib/js-service-client` |
+| Node.js test runner (`node --test`) | `acs-auth`, `acs-briefcase`, `acs-cluster-manager`, `acs-cmdesc`, `acs-configdb`, `acs-directory`, `acs-files`, `acs-gateway-depot`, `acs-monitor`, `acs-placement-watcher`, `acs-service-setup`, `edge-ftp`, `edge-pathfindr`, `edge-sim`, `edge-test`, `lib/edge-scout-schemas`, `lib/js-derived-metrics`, `lib/js-edge-driver`, `lib/js-pg-client`, `lib/js-rx-client`, `lib/js-service-api`, `lib/js-service-client` |
 | Vitest | `acs-admin` (the Admin and the i3X Explorer suites), `acs-data-access`, `lib/js-json-schema-ref-parser` |
 | Jest | `acs-edge`, `acs-i3x` |
 | No tests yet | `acs-edge-sync`, `acs-git`, `acs-mcp`, `acs-opcua-server-edge`, `acs-visualiser`, `edge-ads`, `edge-bacnet`, `edge-modbus`, `edge-openprotocol`, `edge-rtde`, `edge-tplink-smartplug`, `lib/js-gssapi`, `lib/js-rx-util`, `lib/js-sparkplug-app` |
@@ -41,8 +41,11 @@ Some packages need more than `npm test`:
 
 - `acs-admin`: CI installs the linked libraries' dependencies (`lib/js-service-client`, `lib/js-rx-client`, `lib/js-rx-util` and `lib/js-sparkplug-app`, each with `--omit=optional`), then runs `npm ci` and `npm test` in `acs-admin`.
 - `acs-edge`: CI runs `npx jest --ci`, then type-checks the cluster test rig with `npx tsc -p tests/rig --noEmit`. The golden-output tests run the reference driver on `lib/js-edge-driver`, so run `npm ci` in `lib/js-edge-driver` as well.
+  The Edge Agent's devices, driver connections and Sparkplug node take a clock (`acs-edge/lib/clock.ts`) for every time they read and every timer they set, and `tests/lib/clock.test.ts` fails if their code reads the system time directly. To test a timing rule without waiting, pass a `ManualClock` from `acs-edge/tests/support/manual-clock.ts` and move time with `advance()`.
+  `acs-edge/tests/support/fakes.ts` has the fakes the Edge Agent tests share: `FakeBroker` for the driver broker, and `FakeSparkplugClient` with `fake_fplus` for the Sparkplug client a node connects through. Use these in a new test rather than writing another fake.
 - `acs-configdb`: three suites need a migrated PostgreSQL database and are skipped without one, with the message "set PGHOST etc. to a migrated ConfigDB database". The [contributor tutorial](README.md#run-the-database-tests) shows how to run them against PostgreSQL 16 in Docker.
 - `lib/js-pg-client`: the tests need a PostgreSQL server and `libpq-dev`. Install with `npm install --no-package-lock`, because the lock file pins a libpq binding that is too old to build on current Node.js. Then run `npm test` with `PGHOST`, `PGUSER`, `PGPASSWORD` and `PGDATABASE` set.
+- `lib/js-derived-metrics`: `npm test` compiles the TypeScript to `build/` and runs the tests there. The tests never wait on real time, because every test that depends on time moves a simulated clock. `npm run bench` runs the benchmark. `npm run replay` runs a captured sequence of events through the engine, for turning a wrong result seen on an Edge Agent into a test. The Edge Agent's own tests of derived metrics, in `acs-edge/tests/lib/derivedDevice.test.ts`, drive a device through a fake broker on a `ManualClock`.
 - `lib/js-edge-driver`: one test runs a mosquitto broker in Docker and is skipped when Docker is not available. Set `SCOUT_MOSQUITTO=1`, as CI does, to make it fail instead of skip.
 
 ### Lint
@@ -159,11 +162,13 @@ npx jest tests/golden
 
 If `GOLDEN_DRIVER` is not set, the harness runs only the REST cases, against the reference REST driver. The harness README explains how to run the harness against a built driver.
 
+The harness gives the Edge Agent each case's config in form 2 (`version: 2`, with `connections` and `devices`), converted from the recorded form 1 config by the shared conversion in `lib/js-service-client`. Two further cases run the same config in form 1, and in form 2 with keys the Edge Agent does not know, so both must publish the recorded output too. A device on several connections has its own tests in `acs-edge/tests/lib/multiConnection.test.ts`: one case per row of the alive rule, and a manual clock in place of real time.
+
 The move tests in `acs-service-setup/test/` (`rest-move.test.js`, `mqtt-move.test.js`, `udp-move.test.js` and `opcua-move.test.js`) check that service-setup's move turns the site in each folder's `site.json` into exactly the connections in its `moved.json`. The golden harness replays those moved connections through the drivers, so together the move tests and the harness show that a moved site publishes what it did before. The move tests run with the rest of the service-setup tests (`npm test` in `acs-service-setup`).
 
 ### Cluster test rig
 
-The [cluster test rig](../../acs-edge/tests/rig/README.md) in `acs-edge/tests/rig` tests the same move on a development cluster. The rig runs mock OPC UA, HTTP, MQTT and UDP devices and puts Edge Agent connections that read them onto the cluster through ConfigDB. The rig then records what the Edge Agents publish and compares two recordings, such as one from before an upgrade and one from after. The rig's loader and remover only print what they would do until you add `--yes`. The [runbook](../../acs-edge/tests/rig/RUNBOOK.md) describes how the version 7 upgrade was tested with the rig.
+The [cluster test rig](../../acs-edge/tests/rig/README.md) in `acs-edge/tests/rig` tests the same move on a development cluster. The rig runs mock OPC UA, HTTP, MQTT and UDP devices and puts Edge Agent connections that read them onto the cluster through ConfigDB. The rig then records what the Edge Agents publish and compares two recordings, such as one from before an upgrade and one from after. The rig's loader and remover only print what they would do until you add `--yes`. The [runbook](../../acs-edge/tests/rig/RUNBOOK.md) describes how the version 7 upgrade was tested with the rig. A rig [scenario](../../acs-edge/tests/rig/README.md#scenarios) checks each rig device through the whole stack: born with values, online in the Directory, on the UNS, read by i3X and held by the historian. The `two-connections` scenario stops each of a device's two OPC UA mocks in turn and checks that the device stays alive while the stopped connection's metrics go null and its alert is raised. The `derived-metrics` scenario checks the derived metrics that `load --derived` gives two rig devices, on the wire and in the Directory, the UNS, i3X and the historian.
 
 A rig made from a site's real connection configs names real hosts, topics and devices, so keep those configs, the rig and its recordings outside the repository. Only the made-up examples in `acs-edge/tests/rig/examples/` belong in the repository. CI does not run the rig, but `acs-edge-tests.yaml` type-checks the rig's code.
 
@@ -193,8 +198,11 @@ Every workflow below runs on pull requests, and `docs.yaml` also runs once a wee
 | `acs-admin-tests.yaml` | `dev`, `main`, `feature/**` | `acs-admin`, `lib/js-*`, `lib/edge-scout-schemas` | Admin and i3X Explorer Vitest suites |
 | `acs-chart-values.yaml` | `dev`, `main`, `feature/**` | `deploy`, `acs-service-setup/lib/split-drivers.js` | `deploy/test/split-drivers-values.sh` on three Helm versions |
 | `acs-configdb-tests.yaml` | `dev`, `main`, `feature/**` | `acs-configdb`, `lib/js-pg-client`, `acs-service-setup/lib/retired-drivers.js` | ConfigDB and pg-client tests against PostgreSQL 16 |
-| `acs-edge-tests.yaml` | `dev`, `main`, `feature/**` | `acs-edge`, `lib/js-service-client`, `lib/js-edge-driver`, `lib/edge-scout-schemas`, the split-driver code and move fixtures in `acs-service-setup` | Edge Agent Jest suites and the test rig type check |
+| `acs-directory-tests.yaml` | `dev`, `main`, `feature/**` | `acs-directory`, `lib/js-*` | Directory tests |
+| `acs-edge-tests.yaml` | `dev`, `main`, `feature/**` | `acs-edge`, `lib/js-service-client`, `lib/js-edge-driver`, `lib/js-derived-metrics`, `lib/edge-scout-schemas`, the split-driver code and move fixtures in `acs-service-setup` | Edge Agent Jest suites and the test rig type check |
 | `acs-files-tests.yaml` | `dev`, `main`, `feature/**` | `acs-files`, `lib/js-service-client`, `lib/js-service-api`, `lib/js-rx-client`, `lib/js-rx-util` | File service tests |
+| `acs-i3x-tests.yaml` | `dev`, `main`, `feature/**` | `acs-i3x`, `lib/js-*` | i3X Jest suites, with the Kerberos headers and CMake for the native GSSAPI module |
+| `acs-placement-watcher-tests.yaml` | `dev`, `main`, `feature/**` | `acs-placement-watcher`, `lib/js-service-client`, `lib/js-rx-client`, `lib/js-rx-util` | Placement watcher tests |
 | `briefcase.yaml` | `dev`, `main` | `acs-briefcase` | Unit tests and the sample briefcase validators |
 | `data-access-tests.yaml` | `dev`, `main` | `acs-data-access`, `lib/js-*` | Data Access Vitest suites |
 | `edge-agent-chart.yaml` | `dev`, `main`, `feature/**` | `edge-helm-charts/charts/edge-agent`, `edge-helm-charts/test/edge-agent` | Edge Agent chart render comparison |
@@ -202,6 +210,8 @@ Every workflow below runs on pull requests, and `docs.yaml` also runs once a wee
 | `edge-opcua.yaml` | `dev`, `main`, `feature/**` | `edge-opcua`, `lib/rs-edge-driver`, the `acs-edge` package files | OPC UA driver integration tests |
 | `elixir.yaml` | `dev`, `main` | `lib/ex-*`, `lib/erl-*`, `acs-ingest`, `lib/js-service-client/lib/uuids.js` | Format, compile, Credo and tests for each Elixir project |
 | `js-edge-driver-tests.yaml` | `dev`, `main`, `feature/**` | `lib/js-edge-driver`, `lib/edge-scout-schemas` | ESLint and tests, with mosquitto |
+| `js-derived-metrics-tests.yaml` | `dev`, `main`, `feature/**` | `lib/js-derived-metrics` | Derived metrics rule library tests, and its build |
+| `js-service-client-tests.yaml` | `dev`, `main`, `feature/**` | `lib/js-service-client` | Service client library tests |
 | `py-edge-driver.yaml` | `dev`, `main`, `feature/**` | `lib/py-edge-driver`, `lib/edge-scout-schemas` | Poetry and pytest, with mosquitto |
 | `rust.yaml` | `dev`, `main`, `feature/**` | `lib/rs-*`, any `Cargo.toml`, `Cargo.lock` or `*.rs` file | `cargo fmt`, `cargo clippy` and `cargo test` in every Rust project |
 | `scout-e2e.yaml` | `dev`, `main`, `feature/**` | The Edge Agent, the Rust and JavaScript drivers it uses, and the libraries they share | Edge Scout end-to-end test |

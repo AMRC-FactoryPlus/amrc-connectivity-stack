@@ -1,0 +1,10 @@
+# The source's clock is 4 s behind the Edge Agent's. A result that
+# follows a sample keeps the sample's time, and a window counts the
+# sample in the window in which it arrived.
+{"t": 6100, "at": 10100, "input": "x", "value": 10}
+{"end_batch": true}
+{"t": 6600, "at": 10600, "input": "x", "value": 20}
+{"end_batch": true}
+{"t": 7100, "at": 11100, "input": "x", "value": 30}
+{"end_batch": true}
+{"at": 13000}

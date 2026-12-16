@@ -1,0 +1,6 @@
+{
+    "description": "A config with no connections",
+    "old": { "sparkplug": { "asyncPubMode": true }, "deviceConnections": [] },
+    "form2": { "version": 2, "sparkplug": { "asyncPubMode": true }, "connections": [], "devices": [] },
+    "problems": []
+}

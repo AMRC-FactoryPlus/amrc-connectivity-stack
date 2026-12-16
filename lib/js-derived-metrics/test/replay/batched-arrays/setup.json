@@ -1,0 +1,51 @@
+{
+    "rules": {
+        "change_sum": {
+            "rule": {
+                "Kind": "Formula",
+                "Inputs": {
+                    "x": {
+                        "Metric": "x"
+                    },
+                    "y": {
+                        "Metric": "y"
+                    }
+                },
+                "Formula": "x + y",
+                "Trigger": {
+                    "On": "Change"
+                }
+            },
+            "type": "Double"
+        },
+        "all_sum": {
+            "rule": {
+                "Kind": "Formula",
+                "Inputs": {
+                    "x": {
+                        "Metric": "x"
+                    },
+                    "y": {
+                        "Metric": "y"
+                    }
+                },
+                "Formula": "x + y",
+                "Trigger": {
+                    "On": "All"
+                },
+                "Stale_After": 5000
+            },
+            "type": "Double"
+        }
+    },
+    "sources": {
+        "x": {
+            "connection": "mqtt",
+            "polled": false
+        },
+        "y": {
+            "connection": "mqtt",
+            "polled": false
+        }
+    }
+}

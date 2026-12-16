@@ -7,35 +7,18 @@
  * client from fplus.MQTT.basic_sparkplug_node, so the fake stands in
  * for the broker connection and records every publish. */
 
-import { EventEmitter } from "events";
 import Long from "long";
 
 import { SparkplugNode } from "../../lib/sparkplugNode";
 import { sparkplugDataType } from "../../lib/helpers/typeHandler";
 import * as UUIDs from "../../lib/uuids";
+import { fake_fplus, FakeSparkplugClient } from "../support/fakes";
 
 const NODE_UUID = "11111111-2222-4333-8444-555555555555";
 
-class FakeClient extends EventEmitter {
-    calls: [string, ...any[]][] = [];
-    connect () { this.calls.push(["connect"]); }
-    stop () { this.calls.push(["stop"]); }
-    publishNodeBirth (p: any) { this.calls.push(["NBIRTH", p]); }
-    publishNodeData (p: any) { this.calls.push(["NDATA", p]); }
-    publishDeviceBirth (d: string, p: any, o: any) { this.calls.push(["DBIRTH", d, p, o]); }
-    publishDeviceData (d: string, p: any, o: any) { this.calls.push(["DDATA", d, p, o]); }
-    publishDeviceDeath (d: string, p: any) { this.calls.push(["DDEATH", d, p]); }
-    of (kind: string) { return this.calls.filter(c => c[0] == kind); }
-}
-
 async function setup (conf: any = {}) {
-    const client = new FakeClient();
-    const opts: any[] = [];
-    const fplus: any = {
-        MQTT: {
-            basic_sparkplug_node: async (o: any) => { opts.push(o); return client; },
-        },
-    };
+    const client = new FakeSparkplugClient();
+    const { fplus, opts } = fake_fplus(client);
     const node = await new SparkplugNode(fplus, {
         address: { group: "G", node: "N" } as any,
         uuid: NODE_UUID,
@@ -70,6 +53,10 @@ test("the NBIRTH names the Edge Agent schema and this node, and gives every metr
     expect(byName["Schema_UUID"].value).toBe(UUIDs.Schema.EdgeAgent);
     expect(byName["Instance_UUID"].value).toBe(NODE_UUID);
     expect(byName["Config_Revision"].value).toBe("rev-uuid");
+    /* The version of the derived metrics rule engine. */
+    expect(byName["Derived_Metrics"]).toMatchObject({ type: "UInt16", value: 1 });
+    /* The capability metric of preferred sources. */
+    expect(byName["Preferred_Sources"]).toMatchObject({ type: "UInt16", value: 1 });
     expect(byName["Node Control/Rebirth"].value).toBe(false);
     expect(byName["Alerts/Config_Unavailable/Active"].value).toBe(false);
     expect(payload.metrics.map((m: any) => m.alias))

@@ -1,0 +1,71 @@
+{
+    "description": "Two connections, each with a device reading the same address string, and a connection with no devices",
+    "old": {
+        "sparkplug": {},
+        "deviceConnections": [
+            {
+                "uuid": "c0000000-0000-4000-8000-000000000001",
+                "name": "Controller",
+                "connType": "Driver",
+                "DriverDetails": {},
+                "pollInt": 500,
+                "payloadFormat": "JSON",
+                "devices": [
+                    { "deviceId": "Robot_1", "templates": [], "pubInterval": 0,
+                      "payloadFormat": "JSON", "recordToHistorian": true,
+                      "tags": [ { "Name": "A", "type": "Int32", "method": "GET",
+                                  "address": "a", "recordToDB": true } ] }
+                ]
+            },
+            {
+                "uuid": "c0000000-0000-4000-8000-000000000002",
+                "name": "PLC",
+                "connType": "Driver",
+                "driverId": "plc-c0000000",
+                "DriverDetails": {},
+                "pollInt": 2000,
+                "payloadFormat": "Delimited String",
+                "delimiter": ";",
+                "devices": [
+                    { "deviceId": "Cell_1", "templates": [], "pubInterval": 0,
+                      "recordToHistorian": true,
+                      "tags": [ { "Name": "Door", "type": "Boolean", "method": "GET",
+                                  "address": "a", "recordToDB": true } ] }
+                ]
+            },
+            {
+                "uuid": "c0000000-0000-4000-8000-000000000003",
+                "name": "Spare",
+                "connType": "Driver",
+                "DriverDetails": {},
+                "devices": []
+            }
+        ]
+    },
+    "form2": {
+        "version": 2,
+        "sparkplug": {},
+        "connections": [
+            { "uuid": "c0000000-0000-4000-8000-000000000001", "name": "Controller",
+              "connType": "Driver", "DriverDetails": {}, "pollInt": 500, "payloadFormat": "JSON" },
+            { "uuid": "c0000000-0000-4000-8000-000000000002", "name": "PLC",
+              "connType": "Driver", "driverId": "plc-c0000000", "DriverDetails": {},
+              "pollInt": 2000, "payloadFormat": "Delimited String", "delimiter": ";" },
+            { "uuid": "c0000000-0000-4000-8000-000000000003", "name": "Spare",
+              "connType": "Driver", "DriverDetails": {} }
+        ],
+        "devices": [
+            { "deviceId": "Robot_1", "templates": [], "pubInterval": 0,
+              "recordToHistorian": true,
+              "tags": [ { "Name": "A", "type": "Int32", "method": "GET",
+                          "address": "a", "recordToDB": true } ],
+              "connection": "c0000000-0000-4000-8000-000000000001" },
+            { "deviceId": "Cell_1", "templates": [], "pubInterval": 0,
+              "recordToHistorian": true,
+              "tags": [ { "Name": "Door", "type": "Boolean", "method": "GET",
+                          "address": "a", "recordToDB": true } ],
+              "connection": "c0000000-0000-4000-8000-000000000002" }
+        ]
+    },
+    "problems": []
+}

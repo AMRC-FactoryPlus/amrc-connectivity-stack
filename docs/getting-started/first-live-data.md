@@ -62,17 +62,17 @@ A schema lists the metrics a device has and the data types each metric may use. 
 4. Type `Double` in the search box, and select **Testing/Double**, whose line under the name reads `v1 · AMRC library`.
 5. Select **Set schema**.
 
-Check: the button now reads **Schema Configured**.
+Check: the page changes to the origin map editor, with the schema's metrics in a tree on the left and **No Metric Selected** on the right.
 
 [Schema Editor](../services/schema-editor.md) covers making your own schemas.
 
 ## Step 5: Connect the device to the Test connection
 
-1. Select **Choose Connection**. The **Select a Connection** dialog opens.
+1. In the **Connections** section of the device page's sidebar, select the **+** button. The **Add a connection** dialog opens. On a narrow window, where the sidebar is hidden, select **Value** in the tree and choose **Add connection** in its **Connection** field.
 2. Choose `Test Connection`.
-3. Select **Save**.
+3. Select **Add**.
 
-Check: the page changes to the origin map editor, with the schema's metrics in a tree on the left and **No Metric Selected** on the right.
+Check: the **Connections** section lists `Test Connection` with **0 metrics**.
 
 ## Step 6: Map the metric to a test address
 

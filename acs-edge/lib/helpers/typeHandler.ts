@@ -10,6 +10,7 @@ import * as jsonpointer from 'jsonpointer';
 import * as Long from "long";
 import { Address } from "@amrc-factoryplus/utilities";
 import { log } from "./log.js";
+import { Clock, system_clock } from "../clock.js";
 
 export enum serialisationType {
     ignored = "Defined by Protocol",
@@ -144,6 +145,11 @@ export interface sparkplugMetric {
      *  timestamp for encoding. Set by drivers that supply sub-ms precision. */
     timestampNs?: bigint,
     properties?: sparkplugMetricProperties,
+    /** The rule of a derived metric, from its tag. Never published. */
+    derived?: unknown,
+    /** A metric the device reads and never publishes: a direct-read
+     *  input of a rule. It is in no birth and no data message. */
+    unpublished?: boolean,
 }
 
 export interface long {
@@ -190,9 +196,15 @@ export interface sparkplugMetricProperties {
     endianness?: sparkplugMetricProperty,
     deadband?: sparkplugMetricProperty,
     deadbandMode?: sparkplugMetricProperty,
+    /* The UUID of the connection a metric reads through, in the birth
+     * of a device that reads through more than one */
+    connection?: sparkplugMetricProperty,
     /* Simulated-data markers, set from simulator driver payloads */
     simulated?: sparkplugMetricProperty,
     run_id?: sparkplugMetricProperty,
+    /* On a derived metric's birth: true, and the revision of its rule */
+    derived?: sparkplugMetricProperty,
+    derivedRev?: sparkplugMetricProperty,
 }
 
 export interface sparkplugMetricProperty {
@@ -228,14 +240,16 @@ export interface nestedMetricIndex {
     [index: string]: metricIndex
 }
 
-/* Captured once at startup to align hrtime with wall clock.
- * Date.now() is millisecond-precision so absolute accuracy is ±1ms,
- * but relative precision between events is genuinely nanosecond.
- * process.hrtime.bigint() is monotonic so timestamps never go backwards. */
-const HRTIME_OFFSET = BigInt(Date.now()) * 1_000_000n - process.hrtime.bigint();
-
+/* The system clock's time in nanoseconds. Code that has a Clock given
+ * to it reads that instead. */
 export function now_ns(): bigint {
-    return process.hrtime.bigint() + HRTIME_OFFSET;
+    return system_clock.now_ns();
+}
+
+/* A list of addresses to read, as a connection takes it: a device's
+ * whole Metrics, or the addresses it reads through one connection. */
+export interface AddressList {
+    addresses: string[],
 }
 
 export class Metrics {
@@ -244,15 +258,28 @@ export class Metrics {
     #addrPathIndex: metricAddrPathGroup
     #nameIndex: metricIndex
     #aliasIndex: metricIndex
+    /* The connection each metric reads through, by index: a key, null
+     * for a read metric whose connection is not in the config (it is
+     * left out of every index), or undefined for none given. */
+    #conns: (string | null | undefined)[]
+    /* Connection key, then address, then path. */
+    #connIndex: Map<string, metricAddrPathGroup>
+    /* The clock a value set with no timestamp is stamped from. */
+    #clock: Clock
 
-    constructor(metricArr: sparkplugMetric[]) {
+    constructor(metricArr: sparkplugMetric[], clock: Clock = system_clock,
+        conns: (string | null | undefined)[] = [])
+    {
         this.#array = metricArr;
+        this.#clock = clock;
+        this.#conns = metricArr.map((_, i) => conns[i]);
         /* Null-prototype objects, because a name, address or path can
          * be any string, "__proto__" and "constructor" included. */
         this.#nameIndex = Object.create(null);
         this.#aliasIndex = Object.create(null);
         this.#addrPathIndex = Object.create(null);
         this.#addrIndex = Object.create(null);
+        this.#connIndex = new Map();
         this.#buildIndices();
     }
 
@@ -261,6 +288,7 @@ export class Metrics {
         this.#nameIndex = Object.create(null);
         this.#addrPathIndex = Object.create(null);
         this.#addrIndex = Object.create(null);
+        this.#connIndex = new Map();
         for (let i = 0; i < this.#array.length; i++) {
             const metric = this.#array[i];
             this.#nameIndex[metric.name || ""] = i;
@@ -269,7 +297,8 @@ export class Metrics {
             const addr = props?.address?.value as string | undefined;
             const path = (props?.path?.value ?? "") as string;
             const meth = (props?.method?.value ?? "") as string;
-            if (addr != null && /GET/.test(meth)) {
+            const conn = this.#conns[i];
+            if (addr != null && /GET/.test(meth) && conn !== null) {
                 if (!this.#addrIndex[addr]) {
                     this.#addrIndex[addr] = [];
                 }
@@ -283,8 +312,31 @@ export class Metrics {
                  * metric has once its path is removed on the move to
                  * the split driver. */
                 (this.#addrPathIndex[addr][path] ??= []).push(i);
+
+                /* The same address string on two connections is two
+                 * entries. */
+                if (conn !== undefined) {
+                    let byAddr = this.#connIndex.get(conn);
+                    if (!byAddr) this.#connIndex.set(conn, byAddr = Object.create(null));
+                    ((byAddr![addr] ??= Object.create(null))[path] ??= []).push(i);
+                }
             }
         }
+    }
+
+    /** The connection a metric reads through, by index. */
+    connectionOf(index: number) {
+        return this.#conns[index];
+    }
+
+    /** The connections the metrics read through, in metric order. */
+    get connectionKeys(): string[] {
+        return [...this.#connIndex.keys()];
+    }
+
+    /** The addresses read through one connection. */
+    addressesOn(conn: string): string[] {
+        return Object.keys(this.#connIndex.get(conn) ?? {});
     }
 
     setAlias(index: number, alias: number) {
@@ -300,8 +352,9 @@ export class Metrics {
         return this.#array
     }
 
-    add(metrics: sparkplugMetric[]) {
+    add(metrics: sparkplugMetric[], conns: (string | null | undefined)[] = []) {
         this.#array = this.#array.concat(metrics);
+        this.#conns = this.#conns.concat(metrics.map((_, i) => conns[i]));
         this.#buildIndices();
     }
 
@@ -313,18 +366,23 @@ export class Metrics {
         return this.#array[this.#nameIndex[name]];
     }
 
+    /** The index of a metric by name, or undefined. */
+    indexOf(name: string): number | undefined {
+        return this.#nameIndex[name];
+    }
+
     setValueByName(name: string, value: sparkplugValue, timestamp?: number, timestampNs?: bigint) {
         this.#array[this.#nameIndex[name]].value = value;
-        this.#array[this.#nameIndex[name]].timestamp = timestamp || Date.now();
-        this.#array[this.#nameIndex[name]].timestampNs = timestampNs ?? (timestamp ? undefined : now_ns());
+        this.#array[this.#nameIndex[name]].timestamp = timestamp || this.#clock.now();
+        this.#array[this.#nameIndex[name]].timestampNs = timestampNs ?? (timestamp ? undefined : this.#clock.now_ns());
         this.#array[this.#nameIndex[name]].isNull = (value === null);
         return this.#array[this.#nameIndex[name]]
     }
 
     setValueByIndex(index: number, value: sparkplugValue, timestamp?: number, timestampNs?: bigint) {
         this.#array[index].value = value;
-        this.#array[index].timestamp = timestamp || Date.now();
-        this.#array[index].timestampNs = timestampNs ?? (timestamp ? undefined : now_ns());
+        this.#array[index].timestamp = timestamp || this.#clock.now();
+        this.#array[index].timestampNs = timestampNs ?? (timestamp ? undefined : this.#clock.now_ns());
         this.#array[index].isNull = (value === null);
         return this.#array[index];
     }
@@ -341,8 +399,8 @@ export class Metrics {
 
     setValueByAlias(alias: number, value: sparkplugValue, timestamp?: number, timestampNs?: bigint) {
         this.#array[this.#aliasIndex[alias]].value = value;
-        this.#array[this.#aliasIndex[alias]].timestamp = timestamp || Date.now();
-        this.#array[this.#aliasIndex[alias]].timestampNs = timestampNs ?? (timestamp ? undefined : now_ns());
+        this.#array[this.#aliasIndex[alias]].timestamp = timestamp || this.#clock.now();
+        this.#array[this.#aliasIndex[alias]].timestampNs = timestampNs ?? (timestamp ? undefined : this.#clock.now_ns());
         this.#array[this.#aliasIndex[alias]].isNull = (value === null)
         return this.#array[this.#aliasIndex[alias]];
     }
@@ -355,13 +413,20 @@ export class Metrics {
         return this.#addrIndex[addr].map((x) => this.#array[x]);
     }
 
-    getPathsForAddr(addr: string) {
-        return Object.keys(this.#addrPathIndex[addr] || {});
+    /** The paths read from an address, through one connection if one
+     * is named. */
+    getPathsForAddr(addr: string, conn?: string) {
+        const index = conn === undefined
+            ? this.#addrPathIndex : this.#connIndex.get(conn);
+        return Object.keys(index?.[addr] || {});
     }
 
-    /** The indices of every metric read from an address and path. */
-    getIndicesByAddrPath(addr: string, path: string): number[] {
-        return this.#addrPathIndex[addr]?.[path] ?? [];
+    /** The indices of every metric read from an address and path,
+     * through one connection if one is named. */
+    getIndicesByAddrPath(addr: string, path: string, conn?: string): number[] {
+        const index = conn === undefined
+            ? this.#addrPathIndex : this.#connIndex.get(conn);
+        return index?.[addr]?.[path] ?? [];
     }
 
     /** The first metric read from an address and path. */
@@ -985,7 +1050,8 @@ function stringToBoolean(string: string) {
  * @param payloadFormat
  * @param delimiter
  */
-export function writeValuesToPayload(metrics: sparkplugMetric[], payloadFormat: serialisationType | string, delimiter?: string): string | Buffer {
+export function writeValuesToPayload(metrics: sparkplugMetric[], payloadFormat: serialisationType | string, delimiter?: string,
+    clock: Clock = system_clock): string | Buffer {
     let payload: any;
     switch (payloadFormat) {
         case serialisationType.JSON:
@@ -1003,7 +1069,7 @@ export function writeValuesToPayload(metrics: sparkplugMetric[], payloadFormat: 
             // JSON (Batched) format creates an array of objects with value and timestamp
             payload = metrics.map((metric) => ({
                 value: metric.value,
-                timestamp: metric.timestamp || Date.now()
+                timestamp: metric.timestamp || clock.now()
             }));
             return JSON.stringify(payload);
         case serialisationType.fixedBuffer:

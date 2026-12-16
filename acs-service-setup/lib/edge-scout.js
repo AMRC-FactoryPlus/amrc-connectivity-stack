@@ -37,7 +37,9 @@
  * and the step goes on.
  */
 
-import { ServiceError, UUIDs } from "@amrc-factoryplus/service-client";
+import {
+    ServiceError, UUIDs, config_form, connection_entries,
+} from "@amrc-factoryplus/service-client";
 
 import { Edge, Files } from "./uuids.js";
 
@@ -205,14 +207,16 @@ export class EdgeScoutFixup {
 }
 
 function has_scout (config) {
-    return config?.deviceConnections?.some?.(c => c && "scout" in c) ?? false;
+    return connection_entries(config).some(c => "scout" in c);
 }
 
 function strip_scout (config) {
     if (!has_scout(config)) return undefined;
+    /* Either form: the list is `connections` in form 2. */
+    const key = config_form(config) >= 2 ? "connections" : "deviceConnections";
     return {
         ...config,
-        deviceConnections: config.deviceConnections.map(c => {
+        [key]: config[key].map(c => {
             if (!c || !("scout" in c)) return c;
             const rest = { ...c };
             delete rest.scout;

@@ -107,9 +107,10 @@
 
 import {
     ServiceError, UUIDs,
-    connection_place, driver_id, driver_ports, driver_values,
+    config_form, connection_entries, connection_place, driver_id,
+    driver_ports, driver_values, drop_connection_paths,
     move_connection, move_entry, move_payload_format, port_clashes,
-    set_driver_ids,
+    set_driver_ids, takes_metric_paths,
 } from "@amrc-factoryplus/service-client";
 
 import { ACS, Edge } from "./uuids.js";
@@ -144,6 +145,12 @@ export const SplitDrivers = {
         payloadFormat:  {},
     },
 };
+
+/* The key of a config's connection list: `connections` in form 2,
+ * `deviceConnections` in form 1. */
+function entries_key (config) {
+    return config_form(config) >= 2 ? "connections" : "deviceConnections";
+}
 
 /* How many times to rebuild a config someone else saved first. */
 const ATTEMPTS = 3;
@@ -283,8 +290,8 @@ export class MigrateSplitDrivers {
     /* Whether a connection's sidecar is in its Edge Agent's Deployment,
      * under its driver id. */
     has_sidecar (conn, cconf) {
-        const entry = this.agents?.get(cconf.edgeAgent)?.deviceConnections
-            ?.find(e => e.uuid == conn);
+        const entry = connection_entries(this.agents?.get(cconf.edgeAgent))
+            .find(e => e.uuid == conn);
         const drivers = this.deployments.get(cconf.edgeAgent)?.values?.drivers;
         return !!entry && !!drivers && driver_id(entry) in drivers;
     }
@@ -346,12 +353,13 @@ export class MigrateSplitDrivers {
         let ids = new Set();
 
         const config = await this.rewrite(App.EdgeAgentConfig, agent, config => {
-            const conns = config?.deviceConnections;
+            const key = entries_key(config);
+            const conns = config?.[key];
             if (!Array.isArray(conns)) return;
 
             const out = structuredClone(config);
-            set_driver_ids(out.deviceConnections, e => this.driverdef_of(e));
-            const split = out.deviceConnections.filter(e => e.connType == "Driver");
+            set_driver_ids(out[key], e => this.driverdef_of(e));
+            const split = out[key].filter(e => e.connType == "Driver");
             ids = new Set(split.map(driver_id));
             renames = split
                 .filter(e => driver_id(e) != e.name)
@@ -553,22 +561,27 @@ export class MigrateSplitDrivers {
         let result;
         const changed = await this.rewrite(App.EdgeAgentConfig, agent, config => {
             result = undefined;
-            const conns = config?.deviceConnections ?? [];
-            const i = conns.findIndex(c => c.uuid == conn);
+            const key = entries_key(config);
+            const conns = Array.isArray(config?.[key]) ? config[key] : [];
+            const i = conns.findIndex(c => c?.uuid == conn);
             if (i < 0) return;
 
             const out = structuredClone(config);
-            out.deviceConnections[i] = move_entry(conns[i], to_def, format, fallback);
-            set_driver_ids(out.deviceConnections,
+            out[key][i] = move_entry(conns[i], to_def, format, fallback);
+            /* In form 2 the devices are not in the entry, so their
+             * tags that read through it lose their paths here. */
+            if (key == "connections" && !takes_metric_paths(to_def))
+                drop_connection_paths(out, conn);
+            set_driver_ids(out[key],
                 e => e.uuid == conn ? to_def : this.driverdef_of(e));
-            const entry = out.deviceConnections[i];
+            const entry = out[key][i];
 
             const split = e => e?.connType == "Driver";
             const renames = [];
             const others = new Set();
             conns.forEach((before, j) => {
                 if (j == i) return;
-                const after = out.deviceConnections[j];
+                const after = out[key][j];
                 if (split(before)) others.add(driver_id(before));
                 if (split(after)) others.add(driver_id(after));
                 if (split(before) && split(after)

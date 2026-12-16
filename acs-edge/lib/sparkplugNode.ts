@@ -11,6 +11,9 @@ import {ServiceClient} from "@amrc-factoryplus/utilities";
 import {log, logf} from "./helpers/log.js";
 import {metricIndex, Metrics, sparkplugConfig, sparkplugDataType, sparkplugMetric, sparkplugPayload,} from "./helpers/typeHandler.js";
 import * as UUIDs from "./uuids.js";
+import { Clock, system_clock } from "./clock.js";
+import { CONFIG_FORM } from "./edge-config.js";
+import { ENGINE_VERSION } from "@amrc-factoryplus/derived-metrics";
 
 /* Timestamps below this value are treated as milliseconds and converted
  * to nanoseconds. Mirrors the same threshold in js-service-client. */
@@ -86,16 +89,19 @@ export class SparkplugNode extends (
     isOnline: boolean
     #aliasCounter: number
     #metricNameIndex: metricIndex
+    /* The clock the node stamps its own messages with. */
+    #clock: Clock
 
-    constructor(fplus: ServiceClient, conf: sparkplugConfig) {
+    constructor(fplus: ServiceClient, conf: sparkplugConfig, clock: Clock = system_clock) {
         super();
         this.#fplus = fplus;
         this.#conf = conf;
+        this.#clock = clock;
 
         /* XXX This is about to be overwritten by .init(). But TS
          * insists we initialise here. Making it nullable just causes
          * mess everywhere. */
-        this.#metrics = new Metrics([]);
+        this.#metrics = new Metrics([], clock);
         this.#metricNameIndex = {};
         this.#aliasCounter = 0; // Counter to keep track of metrics aliases for this Edge Node
 
@@ -160,6 +166,30 @@ export class SparkplugNode extends (
                 value: this.#conf.configRevision ?? UUIDs.Special.Null,
             },
             {
+                /* The newest Edge Agent config form this agent reads.
+                 * The Admin UI refuses to write form 2 for an agent
+                 * that does not publish this. */
+                name: "Config_Format",
+                type: sparkplugDataType.uInt16,
+                value: CONFIG_FORM,
+            },
+            {
+                /* The version of the derived metrics rule engine. The
+                 * Admin UI warns when a rule is saved for a node whose
+                 * agent does not publish this. */
+                name: "Derived_Metrics",
+                type: sparkplugDataType.uInt16,
+                value: ENGINE_VERSION,
+            },
+            {
+                /* This agent runs preferred sources. The Admin UI warns
+                 * when one is saved for a node whose agent does not
+                 * publish this. */
+                name: "Preferred_Sources",
+                type: sparkplugDataType.uInt16,
+                value: 1,
+            },
+            {
                 name: "Node Properties/Type",
                 type: sparkplugDataType.string,
                 value: "ACS Edge Agent"
@@ -200,7 +230,7 @@ export class SparkplugNode extends (
             ...(this.#conf.alerts?.connections ?? []).flatMap(name =>
                 builder.build_alert(UUIDs.Alert.Connection,
                     `Connection/${name}`, true)),
-        ]);
+        ], this.#clock);
 
         return this;
     }
@@ -237,7 +267,7 @@ export class SparkplugNode extends (
                     const rawTs = metric.timestamp;
                     const msTs = Long.isLong(rawTs)
                         ? BigInt((rawTs as Long).toString())
-                        : (rawTs ?? Date.now());
+                        : (rawTs ?? this.#clock.now());
                     const ns = metric.timestampNs ?? normalizeToNanos(msTs);
 
                     // Create basic metric object
@@ -277,7 +307,7 @@ export class SparkplugNode extends (
             })
         );
         const payload: sparkplugPayload = {
-            timestamp: ns_to_long(normalizeToNanos(Date.now())),
+            timestamp: ns_to_long(normalizeToNanos(this.#clock.now())),
             metrics: newMetrics,
         };
         if (birth) payload.uuid = UUIDs.Special.FactoryPlus;
@@ -340,7 +370,6 @@ export class SparkplugNode extends (
                 compress: this.#metrics.getByName("Node Control/Payload Compression").value,
             });
             // console.dir(payload, {depth: null});
-            // console.log(Date.now() - (metrics[2].value as number));
             log(`Async DDATA published for ${deviceId}.`);
         } catch (err) {
             console.log(err);
@@ -352,7 +381,7 @@ export class SparkplugNode extends (
      * @param {string} deviceId The name of the device we are publishing on behalf of
      */
     async publishDDeath(deviceId: string) {
-        this.#client.publishDeviceDeath(deviceId, {timestamp: ns_to_long(normalizeToNanos(Date.now()))});
+        this.#client.publishDeviceDeath(deviceId, {timestamp: ns_to_long(normalizeToNanos(this.#clock.now()))});
         log(`💀 DDEATH published for ${deviceId}`);
     }
 
@@ -363,7 +392,7 @@ export class SparkplugNode extends (
     async #publishNData(metrics: sparkplugMetric | sparkplugMetric[]) {
         // Create payload
         let payload = {
-            timestamp: ns_to_long(normalizeToNanos(Date.now())),
+            timestamp: ns_to_long(normalizeToNanos(this.#clock.now())),
             metrics: (Array.isArray(metrics) ? metrics : [metrics])
         };
         // Publish NDATA

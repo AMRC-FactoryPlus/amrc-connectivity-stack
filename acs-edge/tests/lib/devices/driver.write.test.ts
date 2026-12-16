@@ -21,6 +21,7 @@ import {
     byteOrder, Metrics, sparkplugDataType as T, sparkplugMetric,
     writeValToBuffer, writeValToJSON,
 } from "../../../lib/helpers/typeHandler";
+import { FakeBroker } from "../../support/fakes";
 
 const ID = "drv";
 
@@ -62,20 +63,6 @@ const SCALARS: Array<{ type: T, value: any, bytes?: Buffer, json: any }> = [
         json: "2f0d6a0a-58e1-4f5a-9b0c-0d1e2f3a4b5c" },
     { type: T.dateTime, value: 1763380800123, json: 1763380800123 },
 ];
-
-class FakeBroker {
-    sent: any[] = [];
-    listener?: (m: any) => void;
-
-    on (ev: string, l: (m: any) => void) { this.listener = l; }
-    off () {}
-    publish (p: any) { this.sent.push(p); }
-
-    deliver (msg: string, data: string | undefined, payload: string) {
-        this.listener!({ id: ID, msg, data, payload: Buffer.from(payload) });
-    }
-    of (msg: string) { return this.sent.filter(p => p.msg == msg); }
-}
 
 describe("typed write encoding", () => {
     it.each(SCALARS)("$type $value", ({ type, value, json }) => {
@@ -143,7 +130,7 @@ describe("DriverConnection writes", () => {
     const conns: DriverConnection[] = [];
     let broker: FakeBroker;
 
-    beforeEach(() => { broker = new FakeBroker(); });
+    beforeEach(() => { broker = new FakeBroker({ id: ID }); });
     afterEach(async () => {
         for (const c of conns.splice(0))
             await c.stopSubscription("dev", () => {});
@@ -155,8 +142,8 @@ describe("DriverConnection writes", () => {
         conn.open();
         await conn.startSubscription({ addresses } as any, "JSON" as any, "",
             3_600_000, "dev", () => {});
-        broker.deliver("status", undefined, "READY");
-        broker.deliver("status", undefined, "UP");
+        broker.send("status", undefined, "READY");
+        broker.send("status", undefined, "UP");
         return conn;
     }
 
@@ -215,9 +202,9 @@ describe("DriverConnection writes", () => {
         const spy = jest.spyOn(console, "log")
             .mockImplementation((...a) => { lines.push(a.join(" ")); });
         try {
-            broker.deliver("err", topic, "RO\nBadNotWritable");
-            broker.deliver("err", topic, "CMD");
-            broker.deliver("err", "999999", "ERR\nlost");
+            broker.send("err", topic, "RO\nBadNotWritable");
+            broker.send("err", topic, "CMD");
+            broker.send("err", "999999", "ERR\nlost");
         }
         finally {
             spy.mockRestore();

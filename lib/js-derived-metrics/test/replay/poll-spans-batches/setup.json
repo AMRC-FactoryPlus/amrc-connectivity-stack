@@ -1,0 +1,64 @@
+{
+    "rules": {
+        "all_sum": {
+            "rule": {
+                "Kind": "Formula",
+                "Inputs": {
+                    "a": {
+                        "Metric": "a"
+                    },
+                    "b": {
+                        "Metric": "b"
+                    },
+                    "c": {
+                        "Metric": "c"
+                    }
+                },
+                "Formula": "a + b + c",
+                "Trigger": {
+                    "On": "All"
+                },
+                "Stale_After": 3000
+            },
+            "type": "Double"
+        },
+        "change_sum": {
+            "rule": {
+                "Kind": "Formula",
+                "Inputs": {
+                    "a": {
+                        "Metric": "a"
+                    },
+                    "b": {
+                        "Metric": "b"
+                    },
+                    "c": {
+                        "Metric": "c"
+                    }
+                },
+                "Formula": "a + b + c",
+                "Trigger": {
+                    "On": "Change"
+                }
+            },
+            "type": "Double"
+        }
+    },
+    "sources": {
+        "a": {
+            "connection": "plc",
+            "polled": true,
+            "poll_interval": 1000
+        },
+        "b": {
+            "connection": "plc",
+            "polled": true,
+            "poll_interval": 1000
+        },
+        "c": {
+            "connection": "plc",
+            "polled": true,
+            "poll_interval": 1000
+        }
+    }
+}

@@ -1,0 +1,44 @@
+{
+    "rules": {
+        "sum": {
+            "rule": {
+                "Kind": "Formula",
+                "Inputs": {
+                    "a": {
+                        "Metric": "a"
+                    },
+                    "b": {
+                        "Metric": "b"
+                    }
+                },
+                "Formula": "a + b",
+                "Trigger": {
+                    "On": "Change"
+                }
+            },
+            "type": "Double"
+        },
+        "b_only": {
+            "rule": {
+                "Kind": "Scale",
+                "Inputs": {
+                    "b": {
+                        "Metric": "b"
+                    }
+                }
+            },
+            "type": "Double"
+        }
+    },
+    "sources": {
+        "a": {
+            "connection": "plc",
+            "polled": true,
+            "poll_interval": 1000
+        },
+        "b": {
+            "connection": "opc",
+            "polled": false
+        }
+    }
+}

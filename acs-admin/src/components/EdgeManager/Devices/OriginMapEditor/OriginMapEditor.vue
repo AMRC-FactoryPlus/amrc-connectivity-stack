@@ -48,6 +48,50 @@
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <!-- Move metrics: every metric of one connection onto another, in
+         - the editor's copy, saved with it. -->
+      <Dialog :open="moveOpen" @update:open="(open) => { if (!open) moveOpen = false }">
+        <DialogContent class="sm:max-w-[425px]">
+          <DialogHeader>
+            <DialogTitle>Move metrics</DialogTitle>
+            <DialogDescription>
+              The addresses are kept. They were written for the old connection's driver.
+            </DialogDescription>
+          </DialogHeader>
+          <div class="flex flex-col gap-3">
+            <div class="space-y-1">
+              <label class="text-sm font-medium">From</label>
+              <Select v-model="moveFrom">
+                <SelectTrigger><SelectValue placeholder="Select a connection"/></SelectTrigger>
+                <SelectContent>
+                  <SelectItem v-for="c in moveSources" :key="c.uuid" :value="c.uuid">
+                    {{ c.name }} ({{ c.metrics }})
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div class="space-y-1">
+              <label class="text-sm font-medium">To</label>
+              <Select v-model="moveTo">
+                <SelectTrigger><SelectValue placeholder="Select a connection"/></SelectTrigger>
+                <SelectContent>
+                  <SelectItem v-for="c in moveTargets" :key="c.uuid" :value="c.uuid">
+                    {{ c.name }}<span v-if="c.driverName" class="text-gray-500"> ({{ c.driverName }})</span>
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <div v-if="moveRuleUsers.length"
+              class="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+            Used by the rule{{ moveRuleUsers.length === 1 ? '' : 's' }} of {{ moveRuleUsers.join(', ') }}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" @click="moveOpen = false">Cancel</Button>
+            <Button :disabled="!moveFrom || !moveTo || moveFrom === moveTo" @click="applyMove">Move</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <!-- Sidebar with fixed height and independent scrolling -->
       <Sidebar collapsible="none" class="flex flex-col ml-3 my-3 bg-gray-100/50 border rounded-lg">
         <SidebarContent class="flex flex-col h-auto">
@@ -90,6 +134,11 @@
             <Button v-if="canSave" variant="outline" class="shrink-0 mx-3 mt-1 mb-2" @click="$refs.csvFileInput.click()" :disabled="!schema">
               <Upload class="size-4 mr-1" />
               Upload CSV
+            </Button>
+            <Button v-if="canSave && connectionList.length" variant="outline" class="shrink-0 mx-3 mb-2"
+                :disabled="!schema" @click="openMove">
+              <i class="fa-solid fa-right-left text-xs mr-1"></i>
+              Move metrics
             </Button>
           <!-- </div> -->
 
@@ -167,12 +216,24 @@
           <SparkplugMetric :key="rerenderTrigger"
               :selected-metric="selectedMetric" :model="model"
               :schema="sparkplugMetricSchema.schema"
-              :connection="device.deviceInformation?.connection"
-              :can-pick="scoutVisible && !!scout.status.value?.current"
+              :connections="connectionChoices"
+              :default-connection="lastConnection"
+              :can-pick="canPick"
+              :spec="specNow"
+              :pick-connections="pickConnections"
+              :agent-rules="agentRulesNow"
+              :rule-users="selectedRuleUsers"
               @pick-from-scan="pickFromScan"
+              @pick-input="pickInputFromScan"
+              @add-connection="$emit('add-connection')"
+              @connection-chosen="rememberConnection"
               @input="metricDetailsEdited"
               @remove-metric="removeMetric">
           </SparkplugMetric>
+          <div v-if="selectedProblem"
+              class="mt-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
+            {{ selectedProblem }}
+          </div>
         </div>
         <div v-else class="flex items-center justify-center h-full">
           <div class="text-center">
@@ -209,10 +270,23 @@
           @keydown.left.prevent="resizeBy(24)" @keydown.right.prevent="resizeBy(-24)"></div>
       <div class="flex-1 min-w-0 flex flex-col border rounded-lg p-3"
           :class="scoutExpanded ? 'bg-white' : 'bg-white lg:bg-gray-50'">
-        <ScoutPanel ref="scoutPanel"
+        <!-- The scan shown is of one connection. With one connection there
+           - is nothing to choose. -->
+        <div v-if="scoutChoices.length > 1" class="mb-2">
+          <Select :model-value="scoutConnection" @update:model-value="v => scoutChoice = v">
+            <SelectTrigger aria-label="Connection"><SelectValue/></SelectTrigger>
+            <SelectContent>
+              <SelectItem v-for="c in scoutChoices" :key="c.uuid" :value="c.uuid">
+                {{ c.name }}<span v-if="c.driverName" class="text-gray-500"> ({{ c.driverName }})</span>
+              </SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        <ScoutPanel ref="scoutPanel" :key="scoutConnection ?? 'none'"
             :scout="scout" :driver="driverDef" :driver-name="driverName" :kind="scoutKind"
+            :connection="scoutConnection" :first="firstConnection"
             :model="model" :devices="scoutDevices" :selected-metric="selectedMetric"
-            :pick-for="scoutPickFor ? scoutPickFor.join(' / ') : null"
+            :pick-for="scoutPickLabel"
             :popped-out="scoutExpanded"
             @use="useScoutItem" @map="openScoutMap" @close="toggleScout(false)"
             @pop-out="v => scoutExpanded = v"
@@ -233,17 +307,23 @@ import { dereference } from '@/utils/jsonSchemaRefParserWrapper';
 import { storeReady } from '@store/useStoreReady.js'
 import { Button } from '@/components/ui/button'
 import { toast } from 'vue-sonner'
-import { UUIDs } from '@amrc-factoryplus/service-client'
+import { UUIDs, device_connection_list } from '@amrc-factoryplus/service-client'
 import { useServiceClientStore } from '@store/serviceClientStore.js'
 import { useConnectionStore } from '@store/useConnectionStore.js'
 import _ from 'lodash'
 import NewObjectOverlayForm from './NewObjectOverlayForm.vue'
-import { updateEdgeAgentConfig } from '@/utils/edgeAgentConfigUpdater'
+import { saveDeviceInformation, saveErrorText } from '@/utils/edgeAgentConfigUpdater.js'
+import { metricCounts, moveMetrics, originMapPatch, resolveCsvConnections } from '@/lib/device-connections.js'
+import { connectionRecords, preferredWarnings } from '@/lib/edge-agent-save.js'
+import {
+  deviceSpec, hasRule, isDirectRead, ruleOf, ruleText, rulesUsing, rulesUsingUnder,
+} from '@/lib/derived-rules.js'
+import { useEdgeAgentFormat } from '@/composables/useEdgeAgentFormat.js'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { generateCsv, downloadCsv, parseCsv, applyCsvToModel } from '@/composables/useOriginMapCsv.js'
 import { csv_unit_problems } from '@/lib/eng-units.js'
 import { useEngUnitStore } from '@store/useEngUnitStore.js'
-import Papa from 'papaparse'
 import Ajv from 'ajv'
 import addFormats from 'ajv-formats'
 
@@ -262,7 +342,7 @@ import { useNodeStore } from '@store/useNodeStore.js'
 import { useDriverStore } from '@store/useDriverStore.js'
 import { useDeviceStore } from '@store/useDeviceStore.js'
 import { apply_item, ensure_metric, schema_chain, set_at, value_at } from '@/lib/scout/ensure-metric.js'
-import { bulk_rows, is_split_driver, metric_status, proposal_for_item, when_text } from '@/lib/scout/model.js'
+import { bulk_rows, has_source, is_split_driver, metric_connection_of, metric_status, preferred_fields, proposal_for_item, when_text } from '@/lib/scout/model.js'
 import { apply_proposal, ui_version, validate_proposal } from '@/lib/driver-ui/contract.js'
 import { EdgeSim } from '@/lib/edge-sim-uuids.js'
 import { computed, ref } from 'vue'
@@ -273,13 +353,28 @@ const SCOUT_WIDTH_MIN = 320
 const SCOUT_WIDTH_MAX = 1400
 
 const SparkplugMetricUUID = 'b16275f1-e443-4c41-a482-fcbdfbd20769'
+
+/* A plain copy of an origin map, to compare with on save. */
+const clone = v => (v == null ? v : JSON.parse(JSON.stringify(v)))
+
+/* The metric form's connection choice is remembered per device. */
+const LAST_CONNECTION_KEY = 'lastConnection-'
 export default {
 
   setup (props) {
     const conn = useConnectionStore()
     const nodes = useNodeStore()
 
-    const connection = computed(() => conn.data.find(c => c.uuid === props.device?.deviceInformation?.connection) ?? null)
+    /* The Addresses panel shows the scan of one of the device's
+     * connections that can scan: the one chosen, or the first. */
+    const scoutChoice = ref(null)
+    const scoutable = computed(() => device_connection_list(props.device?.deviceInformation ?? {})
+      .map(u => conn.data.find(c => c.uuid === u))
+      .filter(c => c && is_split_driver(c.configuration?.driver) && c.configuration.driver.scout !== false))
+    const scoutConnection = computed(() =>
+      scoutable.value.find(c => c.uuid === scoutChoice.value)?.uuid ?? scoutable.value[0]?.uuid ?? null)
+
+    const connection = computed(() => conn.data.find(c => c.uuid === scoutConnection.value) ?? null)
     const driverDef = computed(() => connection.value?.configuration?.driver ?? null)
     const nodeAddress = computed(() => {
       const addr = nodes.data.find(n => n.uuid === props.device?.deviceInformation?.node)?.sparkplugAddress
@@ -293,13 +388,16 @@ export default {
 
     const scout = useScout({
       node: () => props.device?.deviceInformation?.node ?? null,
-      connection: () => props.device?.deviceInformation?.connection ?? null,
+      connection: scoutConnection,
       address: nodeAddress,
       driver: driverDef,
       active: scoutActive,
     })
 
     return {
+      scoutChoice,
+      scoutable,
+      scoutConnection,
       sch: useSchemaStore(),
       s: useServiceClientStore(),
       conn,
@@ -320,10 +418,14 @@ export default {
    * scan. */
   provide () {
     return {
+      /* A driver's form asks about the scan of the metric's own
+       * connection. The panel follows the selected metric's connection
+       * while it is shut, so while it shows another one the form sees
+       * no scan. */
       driverUiScout: {
-        summary: () => this.scout.summary.value,
-        index: () => this.scout.current_index.value,
-        pick: filter => this.openPicker(filter),
+        summary: () => (this.scoutForSelected ? this.scout.summary.value : null),
+        index: () => (this.scoutForSelected ? this.scout.current_index.value : null),
+        pick: filter => (this.scoutForSelected ? this.openPicker(filter) : Promise.resolve(null)),
       },
     }
   },
@@ -376,6 +478,11 @@ export default {
     ScoutPanel,
     ScoutMapDialog,
     ScoutPicker,
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
   },
 
   mounted () {
@@ -426,9 +533,131 @@ export default {
      * and its hello says whether it can scan. A built-in driver has no
      * split DriverDef, and the agent cannot ask it to scan. */
     scoutVisible () {
-      return !!this.device?.deviceInformation?.connection
+      return !!this.scoutConnection
         && is_split_driver(this.driverDef)
         && this.driverDef.scout !== false
+    },
+
+    /* The device's connection keys as they will be saved: those stored,
+     * or those a Move metrics in this editor has changed. */
+    connectionInfoNow () {
+      return { ...(this.device?.deviceInformation ?? {}), ...(this.pendingKeys ?? {}) }
+    },
+
+    connectionList () {
+      return device_connection_list(this.connectionInfoNow)
+    },
+
+    firstConnection () {
+      return this.connectionList[0] ?? null
+    },
+
+    /* The device's connections for the metric form, first first. */
+    connectionChoices () {
+      return this.connectionList.map(uuid => this.connectionEntry(uuid))
+    },
+
+    scoutChoices () {
+      return this.scoutable.map(c => this.connectionEntry(c.uuid))
+    },
+
+    /* The selected metric's connection. */
+    selectedConnection () {
+      const m = this.selectedMetric?.model
+      return m ? metric_connection_of(m, this.firstConnection) : null
+    },
+
+    /* The panel shows the scan of the selected metric's connection. */
+    scoutForSelected () {
+      return !this.selectedMetric || this.selectedConnection === this.scoutConnection
+    },
+
+    /* Pick from scan opens the scan of the metric's connection, so it
+     * is offered when that connection can scan. */
+    canPick () {
+      const u = this.selectedConnection
+      if (!u || !this.scoutable.some(c => c.uuid === u)) return false
+      return u !== this.scoutConnection || !!this.scout.status.value?.current
+    },
+
+    /* The device as the rule library describes it, with the unsaved
+     * changes, for the rule form's checks. */
+    specNow () {
+      return deviceSpec(this.connectionInfoNow, connectionRecords(this.conn.data), this.model)
+    },
+
+    /* The connections a scan can fill a rule's direct read from. */
+    pickConnections () {
+      return this.scoutable.map(c => c.uuid)
+        .filter(u => u !== this.scoutConnection || !!this.scout.status.value?.current)
+    },
+
+    /* Whether the node's Edge Agent runs rules. A ref kept in data is
+     * unwrapped when read. */
+    agentRulesNow () {
+      const v = this.agentRules
+      return typeof v === 'string' ? v : (v?.value ?? 'unknown')
+    },
+
+    /* Whether the node's Edge Agent takes preferred sources. */
+    agentPreferredNow () {
+      const v = this.agentPreferred
+      return typeof v === 'string' ? v : (v?.value ?? 'unknown')
+    },
+
+    /* The derived metrics whose rules take the selected metric. */
+    selectedRuleUsers () {
+      return this.selectedMetric ? rulesUsing(this.model, this.selectedMetric.path) : []
+    },
+
+    /* The derived metrics whose rules take a metric Move metrics would
+     * move. */
+    moveRuleUsers () {
+      if (!this.moveFrom) return []
+      const first = this.firstConnection
+      const moving = new Set()
+      const walk = (node, path) => {
+        if (!node || typeof node !== 'object') return
+        for (const [k, v] of Object.entries(node)) {
+          if (!v || typeof v !== 'object') continue
+          const p = [...path, k]
+          if (typeof v.Sparkplug_Type === 'string') {
+            const reads = !hasRule(v) && ((typeof v.Address === 'string' && v.Address !== '')
+              || (typeof v.Path === 'string' && v.Path !== ''))
+            if (reads && (v.Connection || first) === this.moveFrom) moving.add(p.join('/'))
+          }
+          else walk(v, p)
+        }
+      }
+      walk(this.model, [])
+      return [...new Set([...moving].flatMap(p => rulesUsing(this.model, p)))]
+    },
+
+    /* What Pick from scan is filling, for the Addresses panel. */
+    scoutPickLabel () {
+      if (this.scoutPickInput)
+        return `${this.scoutPickInput.path.join(' / ')} (${this.scoutPickInput.name})`
+      return this.scoutPickFor ? this.scoutPickFor.join(' / ') : null
+    },
+
+    /* The problem a refused save found with the selected metric. */
+    selectedProblem () {
+      const path = this.selectedMetric?.path?.join('/')
+      return path ? (this.saveProblems[path] ?? null) : null
+    },
+
+    /* Connections with metrics, for Move metrics. */
+    moveSources () {
+      const counts = metricCounts(this.connectionInfoNow, this.model)
+      return [...counts.entries()].map(([uuid, metrics]) => ({ ...this.connectionEntry(uuid), metrics }))
+    },
+
+    /* The node's connections, for Move metrics. */
+    moveTargets () {
+      const node = this.device?.deviceInformation?.node
+      return this.conn.data
+        .filter(c => c.configuration?.edgeAgent === node && c.uuid !== this.moveFrom)
+        .map(c => this.connectionEntry(c.uuid))
     },
 
     scoutCount () {
@@ -445,21 +674,29 @@ export default {
       return this.driverDef?.scout?.address_form === 'mqtt' ? 'mqtt' : null
     },
 
-    /* Every device on this connection, for "mapped to" and the Not
-     * mapped filter. This device uses the editor's live model, so unsaved
+    /* Every device on the node, for "mapped to" and the Not mapped
+     * filter, which count the metrics that read through the connection
+     * shown. This device uses the editor's live model, so unsaved
      * mappings count. */
     scoutDevices () {
-      const conn = this.device?.deviceInformation?.connection
+      const node = this.device?.deviceInformation?.node
       const others = this.devices.data
-        .filter(d => d.uuid !== this.device.uuid && d.deviceInformation?.connection === conn)
-        .map(d => ({ name: d.name, model: d.deviceInformation?.originMap ?? {} }))
-      return [{ name: this.device.name ?? 'This device', model: this.model }, ...others]
+        .filter(d => d.uuid !== this.device.uuid && d.deviceInformation?.node === node)
+        .map(d => ({
+          name: d.name,
+          model: d.deviceInformation?.originMap ?? {},
+          first: d.deviceInformation?.connection ?? null,
+        }))
+      return [{ name: this.device.name ?? 'This device', model: this.model, first: this.firstConnection }, ...others]
     },
 
     selectedScanStatus () {
       const index = this.scout.current_index.value
       const meta = this.scout.status.value?.current
       if (!index || !meta || !this.selectedMetric) return null
+      if (hasRule(this.selectedMetric.model)) return null
+      /* A metric is tested against the scan of its own connection. */
+      if (!this.scoutForSelected) return null
       return metric_status(this.selectedMetric.model, index, meta,
         this.driverDef?.scout?.address_form ?? 'exact')
     },
@@ -470,11 +707,41 @@ export default {
   },
   /* `scout-open` tells the device page the Addresses panel opened or
    * closed, so the page can give the panel its info sidebar's width. */
-  emits: ['scout-open'],
+  emits: ['scout-open', 'add-connection'],
 
   watch: {
     scoutOpen (open) {
       this.$emit('scout-open', open && this.scoutVisible)
+    },
+
+    /* While the panel is shut it follows the selected metric's
+     * connection, so it opens on that scan. */
+    selectedConnection (u) {
+      if (!this.scoutOpen && u && this.scoutable.some(c => c.uuid === u)) this.scoutChoice = u
+    },
+
+    /* Follow the node's Edge Agent, for the warning on a rule it would
+     * not run. */
+    'device.deviceInformation.node': {
+      immediate: true,
+      handler (node) {
+        this.agentRules = node ? useEdgeAgentFormat().rules(node) : null
+        this.agentPreferred = node ? useEdgeAgentFormat().preferred(node) : null
+      },
+    },
+
+    'device.uuid': {
+      immediate: true,
+      handler (uuid) {
+        this.pendingKeys = null
+        this.saveProblems = {}
+        try {
+          this.lastConnection = uuid ? localStorage.getItem(LAST_CONNECTION_KEY + uuid) : null
+        }
+        catch {
+          this.lastConnection = null
+        }
+      },
     },
 
     // If the schema changes (including on load), build up the schema
@@ -509,6 +776,7 @@ export default {
           // Accept external updates (e.g. from the ISA-95 sidebar panel)
           // when there are no unsaved local changes in the editor.
           this.model = newOriginMap
+          this.loaded = clone(newOriginMap)
           this.groupRerenderTrigger = +new Date()
         }
       }
@@ -584,6 +852,7 @@ export default {
 
       // Load the model
       this.model = this.device.deviceInformation.originMap
+      this.loaded = clone(this.model)
 
       // Iterate through the model and create schema objects where they don't yet exist
       this.updateDynamicSchemaObjects()
@@ -817,9 +1086,11 @@ export default {
 
     maybeDeleteObject (val) {
       const path = [...val].reverse().map(e => e.key).join('.')
+      const users = rulesUsingUnder(this.model, [...val].reverse().map(e => e.key))
 
       toast.warning('Delete object?', {
-        description: `Are you sure you want to delete ${path}? This action cannot be undone.`,
+        description: `Are you sure you want to delete ${path}? This action cannot be undone.`
+          + (users.length ? ` Used by the rule${users.length === 1 ? '' : 's'} of ${users.join(', ')}.` : ''),
         duration: 5000,
         closeButton: true,
         pauseOnHover: true,
@@ -1015,18 +1286,108 @@ export default {
       this.scoutOpen = open
       if (!open) {
         this.scoutPickFor = null
+        this.scoutPickInput = null
         this.scoutExpanded = false
       }
     },
 
+    /* Opens the scan of the metric's own connection. */
     pickFromScan () {
       if (!this.selectedMetric) return
+      if (this.selectedConnection) this.scoutChoice = this.selectedConnection
+      this.scoutPickInput = null
       this.scoutPickFor = [...this.selectedMetric.path]
       this.scoutOpen = true
     },
 
+    /* Opens the scan of a direct read's connection, to fill the read. */
+    pickInputFromScan ({ name, connection }) {
+      if (!this.selectedMetric) return
+      if (connection) this.scoutChoice = connection
+      this.scoutPickFor = null
+      this.scoutPickInput = { path: [...this.selectedMetric.path], name }
+      this.scoutOpen = true
+    },
+
+    /**
+     * Fill a rule's direct read from a scanned item: its address, path
+     * and type, on the connection the scan is of. The rule is written
+     * back whole.
+     */
+    applyScoutInput (item, { path, name }) {
+      const metric = value_at(this.model, path)
+      const rule = ruleOf(metric)
+      if (!rule || !rule.Inputs || typeof rule.Inputs !== 'object') return
+      const was = rule.Inputs[name]
+      const input = { Address: item.address ?? '' }
+      if (item.path) input.Path = item.path
+      input.Type = item.type || (isDirectRead(was) ? was.Type : undefined) || 'Double'
+      if (this.scoutConnection && this.scoutConnection !== this.firstConnection)
+        input.Connection = this.scoutConnection
+      rule.Inputs[name] = input
+      metric.Derived = ruleText(rule)
+      this.markDirty('Input from scan')
+      this.rerenderTrigger = +new Date()
+      toast.success(`${path.join(' / ')} (${name}) now reads ${item.address}`, { pauseOnHover: true })
+    },
+
+    /* A connection as the editor's lists show it. */
+    connectionEntry (uuid) {
+      const c = this.conn.data.find(x => x.uuid === uuid)
+      return {
+        uuid,
+        name: c?.name ?? uuid,
+        driverName: this.drivers.data.find(d => d.uuid === c?.configuration?.driver_uuid)?.name ?? null,
+      }
+    },
+
+    rememberConnection (uuid) {
+      this.lastConnection = uuid
+      try {
+        localStorage.setItem(LAST_CONNECTION_KEY + this.device.uuid, uuid)
+      }
+      catch {
+        /* Not remembering it is fine. */
+      }
+    },
+
+    /* Put a metric on the connection the scan is of. The first
+     * connection is no key. */
+    stampConnection (metric) {
+      if (!metric || !this.scoutConnection) return
+      if (this.scoutConnection === this.firstConnection) delete metric.Connection
+      else metric.Connection = this.scoutConnection
+    },
+
+    openMove () {
+      this.moveFrom = this.moveSources[0]?.uuid ?? null
+      this.moveTo = null
+      this.moveOpen = true
+    },
+
+    applyMove () {
+      const { moved, keys, rules } = moveMetrics(this.model, this.connectionInfoNow, this.moveFrom, this.moveTo)
+      const now = this.device.deviceInformation ?? {}
+      const changed = ['connection', 'connections', 'requiredConnections', 'preferredPaused']
+        .some(k => JSON.stringify(keys[k] ?? null) !== JSON.stringify(now[k] ?? null))
+      this.pendingKeys = changed ? keys : null
+      this.moveOpen = false
+      this.markDirty('Metrics moved')
+      this.groupRerenderTrigger = +new Date()
+      this.rerenderTrigger = +new Date()
+      toast.warning(`${moved} metric${moved === 1 ? '' : 's'} moved`, {
+        description: `The addresses were written for the old connection's driver.${rules ? ` ${rules} rule${rules === 1 ? '' : 's'} rewritten.` : ''} Save to keep the move.`,
+        pauseOnHover: true,
+      })
+    },
+
     /* Enter, Use, or a click in pick mode. */
     useScoutItem (item) {
+      if (this.scoutPickInput) {
+        this.applyScoutInput(item, this.scoutPickInput)
+        this.scoutPickInput = null
+        return
+      }
       const path = this.scoutPickFor ?? this.selectedMetric?.path
       if (!path) {
         toast.info('Select a metric first', {
@@ -1054,7 +1415,45 @@ export default {
      * no SparkplugMetric to emit input, so this marks the form dirty and
      * re-renders itself. Nothing is saved until Save.
      */
-    applyScoutItem (item, chain) {
+    applyScoutItem (item, chain, { replace = false, source = null } = {}) {
+      /* A derived metric asks before its rule is replaced. */
+      const target = value_at(this.model, [...chain].reverse().map(e => e.key))
+      /* A metric that reads already asks whether the address replaces
+       * its own or becomes its preferred source. */
+      if (has_source(target) && !source) {
+        toast.info('Use this address', {
+          description: `${[...chain].reverse().map(e => e.key).join(' / ')} reads ${target.Address || target.Path}.`,
+          duration: 10000,
+          closeButton: true,
+          pauseOnHover: true,
+          action: { label: 'Replace address', onClick: () => this.applyScoutItem(item, chain, { replace, source: 'replace' }) },
+          cancel: { label: 'Set as preferred source', onClick: () => this.applyScoutItem(item, chain, { replace, source: 'preferred' }) },
+        })
+        return
+      }
+      if (source === 'preferred') {
+        Object.assign(target, preferred_fields(item, this.scoutConnection))
+        if (!target.Preferred_Path) delete target.Preferred_Path
+        this.rememberConnection(this.scoutConnection)
+        this.markDirty('Preferred source from scan')
+        this.rerenderTrigger = +new Date()
+        this.groupRerenderTrigger = +new Date()
+        toast.success(`${[...chain].reverse().map(e => e.key).join(' / ')} prefers ${item.address}`, {
+          description: 'Save to keep it.',
+          pauseOnHover: true,
+        })
+        return
+      }
+      if (hasRule(target) && !replace) {
+        toast.warning('Replace rule?', {
+          description: `${[...chain].reverse().map(e => e.key).join(' / ')} is derived.`,
+          duration: 8000,
+          closeButton: true,
+          pauseOnHover: true,
+          action: { label: 'Replace', onClick: () => this.applyScoutItem(item, chain, { replace: true, source }) },
+        })
+        return
+      }
       const resolve_unit = this.units.ready ? this.units.resolve : undefined
       const res = apply_item({
         model: this.model,
@@ -1074,6 +1473,13 @@ export default {
         return
       }
 
+      /* The metric reads through the connection the scan is of. A rule
+       * it had is gone, so the save writes Derived as null. */
+      const filled = value_at(this.model, res.path)
+      if (filled && 'Derived' in filled) delete filled.Derived
+      this.stampConnection(filled)
+      this.rememberConnection(this.scoutConnection)
+
       this.markDirty('Address from scan')
       this.rerenderTrigger = +new Date()
       this.groupRerenderTrigger = +new Date()
@@ -1090,10 +1496,42 @@ export default {
 
     /* Bulk mapping goes through the CSV import path, which creates
      * metrics and pattern objects and stamps their markers. */
-    applyScoutMap (choices) {
+    applyScoutMap (choices, { replace = false, source = null } = {}) {
+      /* Metrics that read already: their addresses are replaced, or the
+       * scan's addresses become their preferred sources. */
+      const reading = choices.filter(c => has_source(value_at(this.model, c.path)))
+      if (reading.length && !source) {
+        toast.info(`${reading.length} metric${reading.length === 1 ? '' : 's'} already read${reading.length === 1 ? 's' : ''} an address`, {
+          description: reading.slice(0, 5).map(c => c.path.join(' / ')).join(', ') + (reading.length > 5 ? ', ...' : ''),
+          duration: 10000,
+          closeButton: true,
+          pauseOnHover: true,
+          action: { label: 'Replace address', onClick: () => this.applyScoutMap(choices, { replace, source: 'replace' }) },
+          cancel: { label: 'Set as preferred source', onClick: () => this.applyScoutMap(choices, { replace, source: 'preferred' }) },
+        })
+        return
+      }
+      /* Derived metrics ask before their rules are replaced. */
+      const derived = choices.filter(c => hasRule(value_at(this.model, c.path)))
+      if (derived.length && !replace) {
+        toast.warning(`Replace ${derived.length} rule${derived.length === 1 ? '' : 's'}?`, {
+          description: derived.map(c => c.path.join(' / ')).join(', '),
+          duration: 10000,
+          closeButton: true,
+          pauseOnHover: true,
+          action: { label: 'Replace', onClick: () => this.applyScoutMap(choices, { replace: true, source }) },
+        })
+        return
+      }
       const rows = bulk_rows(choices.map(c => ({ ...c, metric: value_at(this.model, c.path) ?? null })), {
         resolve_unit: this.units.ready ? this.units.resolve : undefined,
+        connection: this.scoutConnection,
+        first: this.firstConnection,
+        preferred: source === 'preferred',
       })
+      /* An empty cell removes a key, as in a CSV import. */
+      for (const r of rows)
+        if (derived.some(c => c.path.join('/') === r.tagPath)) r.fields.Derived = ''
       const result = this.applyRows(rows)
       this.mapOpen = false
       this.$refs.scoutPanel?.clear_checked()
@@ -1203,7 +1641,20 @@ export default {
       this.markDirty('Metric edited')
     },
 
-    removeMetric (path) {
+    removeMetric (path, { confirmed = false } = {}) {
+      /* A metric that rules take asks first. Until then it stays, with
+       * its fields empty. */
+      const users = rulesUsing(this.model, path)
+      if (users.length && !confirmed) {
+        toast.warning('Remove metric?', {
+          description: `Used by the rule${users.length === 1 ? '' : 's'} of ${users.join(', ')}.`,
+          duration: 8000,
+          closeButton: true,
+          pauseOnHover: true,
+          action: { label: 'Remove', onClick: () => this.removeMetric(path, { confirmed: true }) },
+        })
+        return
+      }
       // Remove the metric from the model
       let currentObj = this.model;
       for (let i = 0; i < path.length - 1; i++) {
@@ -1238,6 +1689,7 @@ export default {
     resetModel() {
       // Reset the model to an empty object
       this.model = {}
+      this.loaded = null
       // Clear the selected metric
       this.selectedMetric = null
       // Reset the dirty state
@@ -1329,19 +1781,19 @@ export default {
       }
     },
 
-    getDriverPresentation () {
-      const connectionUuid = this.device.deviceInformation?.connection
-      if (!connectionUuid) return null
-      const connectionInfo = this.conn.data.find(c => c.uuid === connectionUuid)
-      return connectionInfo?.configuration?.driver?.presentation || null
+    /* The presentations of the drivers of the device's connections, so
+     * an import accepts a file headed with a driver's own titles. */
+    getDriverPresentations () {
+      return this.connectionList
+        .map(u => this.conn.data.find(c => c.uuid === u)?.configuration?.driver?.presentation)
+        .filter(Boolean)
     },
 
     handleDownloadCsv () {
-      const driverPresentation = this.getDriverPresentation()
       const schemaInfo = this.sch.data.find(s => s.uuid === this.schema.properties.Schema_UUID.const)
       // Add Schema Type from schema.schemaInformation.name
       const schemaType = schemaInfo?.schemaInformation?.name || ''
-      const csvString = generateCsv(this.model, this.schema, driverPresentation, schemaType)
+      const csvString = generateCsv(this.model, this.schema, schemaType, this.connectionChoices)
       const deviceName = this.device.name || this.device.uuid || 'device'
       const safeName = deviceName.replace(/[^a-zA-Z0-9_-]/g, '_')
       downloadCsv(csvString, `${safeName}_origin_map.csv`)
@@ -1363,22 +1815,19 @@ export default {
       }
       reader.onload = (e) => {
         const csvString = e.target.result
-        const driverPresentation = this.getDriverPresentation()
-        // Parse CSV and extract schema type from header/rows
-        const { rows } = parseCsv(csvString, driverPresentation)
+        // Parse CSV. The Schema_Type column names the file's schema.
+        const { rows: parsedRows, schemaType: csvSchemaType } =
+          parseCsv(csvString, this.getDriverPresentations())
 
-        // Find Schema_Type column in CSV header
-        const parsed = Papa.parse(csvString, { header: true, skipEmptyLines: true })
-        const schemaTypeCol = (parsed.meta.fields || []).find(f => f === 'Schema_Type')
-        let csvSchemaType = ''
-        if (schemaTypeCol && parsed.data.length > 0) {
-          // Find the first non-empty Schema_Type value
-          for (const row of parsed.data) {
-            if (row['Schema_Type'] && row['Schema_Type'].trim() !== '') {
-              csvSchemaType = row['Schema_Type'].trim()
-              break
-            }
-          }
+        /* Connection names become UUIDs. A row naming no connection of
+         * the device, or more than one, is not applied. */
+        const { rows, problems } = resolveCsvConnections(parsedRows, this.connectionChoices)
+        if (problems.length > 0) {
+          const listed = problems.slice(0, 5).map(p => p.message).join('. ')
+          toast.warning(`${problems.length} row${problems.length === 1 ? '' : 's'} not applied`, {
+            description: `${listed}${problems.length > 5 ? '. ...' : ''}`,
+            pauseOnHover: true,
+          })
         }
 
         // Get current device schema type
@@ -1547,23 +1996,35 @@ export default {
         return;
       }
 
-      // Patch the Device Information application
+      /* A merge patch keeps every key it does not mention, so each key
+       * that has gone since the map was loaded is sent as an explicit
+       * null, Connection included (design section 5.2). A Move metrics
+       * may have changed the device's connections, which are saved in
+       * the same patch. */
+      const saved = clone(this.model)
+      const patch = { originMap: originMapPatch(this.loaded, saved), ...(this.pendingKeys ?? {}) }
+      const info = { ...this.connectionInfoNow, originMap: saved }
+      for (const [k, v] of Object.entries(info)) if (v === null) delete info[k]
+
       try {
-        await this.s.client.ConfigDB.patch_config(UUIDs.App.DeviceInformation, this.device.uuid, "merge", { originMap: this.model })
+        this.saveProblems = {}
+        await saveDeviceInformation(this.device, patch, { info })
 
-        // BUG HERE - USES OLD CONFIG. MAKE SURE THAT updateEdgeAgentConfig refreshes all stores when it's called
-
-        await updateEdgeAgentConfig({
-          deviceId: this.device.uuid
-        })
-
+        this.loaded = saved
+        this.pendingKeys = null
         this.loading = false
         this.isDirty = false
         toast.success('Origin Map updated successfully', { pauseOnHover: true })
+        const warnings = preferredWarnings(info, this.conn.data, this.agentPreferredNow)
+        if (warnings.length)
+          toast.warning('Preferred sources', { description: `${warnings.join('. ')}.`, duration: 10000, pauseOnHover: true })
       }
       catch (err) {
         this.loading = false
-        toast.error('Unable to update Origin Map', { pauseOnHover: true })
+        /* A refusal names its metrics; each is shown on its metric. */
+        for (const p of err?.problems ?? [])
+          if (p.metric) this.saveProblems[p.metric] = p.message
+        toast.error('Unable to update Origin Map', { description: saveErrorText(err), pauseOnHover: true })
         console.error(err)
       }
     },
@@ -1577,6 +2038,11 @@ export default {
       loadingExistingConfig: false,
       loading: false,
       selectedMetric: null,
+      /* The rule input Pick from scan is filling: `{ path, name }`. */
+      scoutPickInput: null,
+      /* Whether the node's Edge Agent runs rules, as a computed ref. */
+      agentRules: null,
+      agentPreferred: null,
       groupRerenderTrigger: +new Date(),
       rerenderTrigger: +new Date(),
       model: {},
@@ -1589,6 +2055,18 @@ export default {
 
       csvDialogOpen: false,
       csvParsedData: null,
+
+      /* The origin map as loaded, to send nulls for removed keys. */
+      loaded: null,
+      /* Connection keys a Move metrics changed, saved with the map. */
+      pendingKeys: null,
+      /* Problems of a refused save, by metric path. */
+      saveProblems: {},
+      /* The connection last used on this device. */
+      lastConnection: null,
+      moveOpen: false,
+      moveFrom: null,
+      moveTo: null,
 
       /* Edge Scout */
       /* The panel replaces the device page's info sidebar while it is

@@ -182,6 +182,14 @@ export class SparkplugNode extends (
                 value: ENGINE_VERSION,
             },
             {
+                /* This agent runs preferred sources. The Admin UI warns
+                 * when one is saved for a node whose agent does not
+                 * publish this. */
+                name: "Preferred_Sources",
+                type: sparkplugDataType.uInt16,
+                value: 1,
+            },
+            {
                 name: "Node Properties/Type",
                 type: sparkplugDataType.string,
                 value: "ACS Edge Agent"

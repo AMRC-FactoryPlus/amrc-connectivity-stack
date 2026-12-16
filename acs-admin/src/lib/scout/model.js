@@ -332,15 +332,34 @@ export const metric_connection_of = (metric, first) =>
   typeof metric?.Connection === 'string' && metric.Connection !== '' ? metric.Connection : first ?? null
 
 /**
- * Every metric in an origin map that reads from an address.
+ * A metric's preferred source as a metric of its own, for testing it
+ * against a scan of its connection, or null for a metric with none.
+ * The metric itself is not changed.
+ */
+export const preferred_view = metric =>
+  typeof metric?.Preferred_Address === 'string' && metric.Preferred_Address !== ''
+    && typeof metric.Preferred_Connection === 'string' && metric.Preferred_Connection !== ''
+    ? {
+        ...metric,
+        Address: metric.Preferred_Address,
+        Path: metric.Preferred_Path ?? null,
+        Connection: metric.Preferred_Connection,
+      }
+    : null
+
+/**
+ * Every metric in an origin map that reads from an address. A metric's
+ * preferred source is an entry of its own, with `preferred: true` and a
+ * copy of the metric that holds the preferred address, so each source
+ * is tested against the scan of its own connection.
  *
  * @param {object} model The origin map.
  * @param {object} [opts]
- * @param {string|null} [opts.connection] Only the metrics that read
- *   through this connection. Left out, every metric.
+ * @param {string|null} [opts.connection] Only the sources on this
+ *   connection. Left out, every source.
  * @param {string|null} [opts.first] The device's first connection, which
  *   a metric with no `Connection` reads through.
- * @returns {{path: string[], metric: object}[]}
+ * @returns {{path: string[], metric: object, preferred?: boolean}[]}
  */
 export function collect_metrics (model, { connection = null, first = null } = {}) {
   const out = []
@@ -350,6 +369,9 @@ export function collect_metrics (model, { connection = null, first = null } = {}
       if (typeof node.Address === 'string' && node.Address !== '' && !('Value' in node)
           && (!connection || metric_connection_of(node, first) === connection))
         out.push({ path, metric: node })
+      const pref = preferred_view(node)
+      if (pref && !('Value' in node) && (!connection || pref.Connection === connection))
+        out.push({ path, metric: pref, preferred: true })
       return
     }
     for (const [k, v] of Object.entries(node)) {
@@ -715,8 +737,13 @@ export function existing_objects (model, path) {
  *   a metric holds as no `Connection`.
  * @returns {{tagPath: string, fields: object}[]}
  */
-export function bulk_rows (choices, { resolve_unit, connection = null, first = null } = {}) {
+export function bulk_rows (choices, { resolve_unit, connection = null, first = null, preferred = false } = {}) {
   return choices.map(({ item, path, metric, allowed_types, default_type = null }) => {
+    /* A metric that reads already keeps its address and gets the item
+     * as its preferred source (section 11 of the preferred source
+     * design). */
+    if (preferred && has_source(metric))
+      return { tagPath: path.join('/'), fields: preferred_fields(item, connection) }
     const values = proposal_for_item(item, metric ?? {}, { allowed_types, default_type, resolve_unit })
     const fields = {}
     for (const [k, v] of Object.entries(values))
@@ -725,6 +752,27 @@ export function bulk_rows (choices, { resolve_unit, connection = null, first = n
     if (connection) fields.Connection = connection === first ? '' : connection
     return { tagPath: path.join('/'), fields }
   })
+}
+
+/** Whether a metric already reads from an address: it has an address
+ * or a path, and no rule and no static value. Using an item on such a
+ * metric offers to replace its address or to set a preferred source. */
+export function has_source (metric) {
+  if (!is_obj(metric)) return false
+  if (typeof metric.Derived === 'string' && metric.Derived !== '') return false
+  if ('Value' in metric && metric.Value !== null && metric.Value !== undefined) return false
+  return (typeof metric.Address === 'string' && metric.Address !== '')
+    || (typeof metric.Path === 'string' && metric.Path !== '')
+}
+
+/** The origin map keys that make an item a metric's preferred source,
+ * as strings, as a CSV row holds them. */
+export function preferred_fields (item, connection) {
+  return {
+    Preferred_Connection: connection ?? '',
+    Preferred_Address: item.address ?? '',
+    Preferred_Path: item.path ?? '',
+  }
 }
 
 /* ---------------------------------------------------------------------

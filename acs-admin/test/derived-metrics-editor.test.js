@@ -267,7 +267,7 @@ describe('direct reads and the device\'s connections', () => {
     const i = info()
     expect(removeConnectionPatch(i, C2).error).toBe('1 metric reads through this connection. Move it first.')
     expect(connectionUsers(C2, [{ uuid: D1, name: 'Robot_1', deviceInformation: i }]))
-      .toEqual([{ uuid: D1, name: 'Robot_1', metrics: 1 }])
+      .toEqual([{ uuid: D1, name: 'Robot_1', metrics: 1, preferred: 0 }])
   })
 
   it('moves direct reads and rewrites only the rules that changed, whole', () => {

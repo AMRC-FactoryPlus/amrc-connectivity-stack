@@ -259,16 +259,30 @@
                   <div class="text-xs text-gray-500 truncate">
                     {{ row.missing ? row.uuid : row.driver }}
                     &middot; {{ row.metrics }} metric{{ row.metrics === 1 ? '' : 's' }}
+                    <template v-if="row.preferred">&middot; {{ row.preferred }} preferred</template>
                   </div>
                 </div>
-                <Button v-if="can.editEa && row.metrics === 0"
+                <Button v-if="can.editEa && row.metrics === 0 && row.preferred === 0"
                     title="Remove" aria-label="Remove connection"
                     size="sm" variant="ghost" :disabled="connectionBusy"
                     @click="removeConnection(row)">
                   <i class="fa-solid fa-xmark text-sm"></i>
                 </Button>
               </div>
-              <div class="flex items-center justify-between gap-2">
+              <div v-if="row.preferred" class="flex items-center justify-between gap-2">
+                <span class="text-xs" :class="row.fault ? 'text-red-700' : 'text-gray-500'">
+                  <i class="fa-solid fa-circle text-[8px] mr-1"
+                      :class="row.fault ? 'text-red-600' : row.inUse ? 'text-green-600' : 'text-gray-300'"></i>
+                  {{ row.paused ? 'Paused' : row.fault ? `Fault: ${row.fault}` : row.inUse ? 'In use' : row.inUse === false ? 'Not in use' : '' }}
+                </span>
+                <div class="flex items-center gap-2 shrink-0">
+                  <span class="text-xs font-medium">Preferred</span>
+                  <Switch :model-value="!row.paused"
+                      :disabled="connectionBusy || !can.editEa"
+                      @update:model-value="v => setPaused(row, !v)"/>
+                </div>
+              </div>
+              <div v-if="!row.preferredOnly" class="flex items-center justify-between gap-2">
                 <span class="text-xs text-gray-500">If this connection is down, the whole device goes offline.</span>
                 <div class="flex items-center gap-2 shrink-0">
                   <span class="text-xs font-medium">Required</span>
@@ -311,11 +325,13 @@ import { useDriverStore } from '@store/useDriverStore.js'
 import AddConnectionDialog from '@components/EdgeManager/Devices/AddConnectionDialog.vue'
 import { useEdgeAgentFormat } from '@/composables/useEdgeAgentFormat.js'
 import { rulesMissingFromConfig } from '@/lib/derived-rules.js'
-import { UUIDs } from '@amrc-factoryplus/service-client'
+import { UUIDs, driver_id } from '@amrc-factoryplus/service-client'
 import { useServiceClientStore } from '@store/serviceClientStore.js'
 import {
-  AGENT_OLD_TEXT, deviceConnections, metricCounts, removeConnectionPatch, requiredPatch,
+  AGENT_OLD_TEXT, deviceConnections, metricCounts, pausedPatch, preferredCounts,
+  preferredMarker, removeConnectionPatch, requiredPatch,
 } from '@/lib/device-connections.js'
+import { usePreferredState } from '@/composables/usePreferredState.js'
 import OriginMapEditor      from '@components/EdgeManager/Devices/OriginMapEditor/OriginMapEditor.vue'
 import ISA95HierarchyPanel  from '@components/EdgeManager/Devices/ISA95HierarchyPanel.vue'
 import I3xAccessButton      from '@components/Access/I3xAccessButton.vue'
@@ -411,6 +427,16 @@ export default {
         this.loadAgentConfig(node)
       },
     },
+    /* Follow the device's preferred source metrics, for the marker on
+     * each connection row. A device with no preferred source is not
+     * followed. */
+    preferredWatch: {
+      immediate: true,
+      handler (uuid) {
+        this.preferredState?.stop()
+        this.preferredState = uuid ? usePreferredState(uuid) : null
+      },
+    },
     'reads.isa95': {
       immediate: true,
       handler (can) { if (can) this.isa95.start() },
@@ -438,6 +464,7 @@ export default {
 
   beforeUnmount() {
     clearTimeout(this.agentConfigTimer)
+    this.preferredState?.stop()
     this.stopRobotBeep()
   },
 
@@ -520,20 +547,39 @@ export default {
       return this.isa95Via.map(n => n.name).join(' / ')
     },
 
+    /* The device to follow for preferred source metrics, or null. */
+    preferredWatch () {
+      const info = this.device?.deviceInformation
+      return info && preferredCounts(info).size ? this.device.uuid : null
+    },
+
     /* The device's connections, first connection first, for the
      * sidebar list. */
     deviceConnectionRows () {
       const info = this.device?.deviceInformation
       const counts = metricCounts(info)
+      const prefs = preferredCounts(info)
       const required = info?.requiredConnections ?? []
+      const paused = info?.preferredPaused ?? []
+      const entries = this.agentConfig?.connections ?? []
       return deviceConnections(info).map(uuid => {
         const c = this.conn.data.find(x => x.uuid === uuid)
+        const metrics = counts.get(uuid) ?? 0
+        const preferred = prefs.get(uuid) ?? 0
+        const entry = entries.find(e => e.uuid === uuid) ?? { name: c?.name }
+        const marker = preferred && this.preferredState
+          ? preferredMarker(this.preferredState.values, driver_id(entry))
+          : { inUse: null, fault: null }
         return {
           uuid,
           missing: !c && !!this.conn.ready,
           name: c?.name ?? uuid,
           driver: this.drivers.data.find(d => d.uuid === c?.configuration?.driver_uuid)?.name ?? '',
-          metrics: counts.get(uuid) ?? 0,
+          metrics,
+          preferred,
+          preferredOnly: preferred > 0 && metrics === 0,
+          paused: paused.includes(uuid),
+          ...marker,
           required: required.includes(uuid),
         }
       })
@@ -642,6 +688,12 @@ export default {
         'Unable to change the connection')
     },
 
+    async setPaused (row, value) {
+      await this.saveConnections(pausedPatch(this.device.deviceInformation, row.uuid, value),
+        value ? `${row.name}'s preferred sources are paused` : `${row.name}'s preferred sources are on`,
+        'Unable to change the connection')
+    },
+
     async saveConnections (patch, done, failed) {
       this.connectionBusy = true
       try {
@@ -711,6 +763,8 @@ export default {
       /* The node's stored Edge Agent config. */
       agentConfig: null,
       agentConfigTimer: null,
+      /* The device's preferred source metrics. */
+      preferredState: null,
       showSchemaDialog: false,
       showConnectionDialog: false,
       loadingDetails: true,

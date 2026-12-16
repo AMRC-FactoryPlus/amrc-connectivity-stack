@@ -315,6 +315,9 @@ const HEADERS = [
     'Connection',
     'Address',
     'Path',
+    'Preferred_Connection',
+    'Preferred_Address',
+    'Preferred_Path',
     'Value',
     'Derived',
     'Eng_Unit',
@@ -332,6 +335,9 @@ const DESCRIPTIONS = {
     'Connection': 'The name of the connection the metric reads through. Empty for the device\'s first connection.',
     'Address': 'The address of the metric, in the form the driver of its connection takes.',
     'Path': 'The path to the value within what the address returns, in the form the driver of its connection takes.',
+    'Preferred_Connection': 'The name of the connection of the metric\'s preferred source. Empty for a metric with none.',
+    'Preferred_Address': 'The address of the metric\'s preferred source, in the form the driver of its connection takes.',
+    'Preferred_Path': 'The path of the metric\'s preferred source, in the form the driver of its connection takes.',
     'Value': 'Static value for the metric (used instead of Address/Path when the metric has a fixed value).',
     'Derived': 'The rule of a derived metric, as JSON. A direct read in it names its connection by UUID, so a file with one loads only on the node it came from.',
     'Eng_Unit': 'Engineering unit: a symbol or alias from the Units page (e.g. kWh, °C). Leave empty for none.',
@@ -349,9 +355,11 @@ const DESCRIPTIONS = {
  * @param {function} connectionName From a metric's Connection to the
  *   text of its Connection cell.
  * @param {string} schemaType
+ * @param {function} preferredName From a metric's Preferred_Connection
+ *   to the text of its cell.
  * @returns {string[]}
  */
-function metricToRow(row, connectionName, schemaType) {
+function metricToRow(row, connectionName, schemaType, preferredName) {
     const { tagPath, metricSchema, modelValues } = row;
 
     // Allowed Sparkplug types from the schema enum, pipe-separated
@@ -368,6 +376,9 @@ function metricToRow(row, connectionName, schemaType) {
         connectionName(modelValues.Connection),
         modelValues.Address ?? '',
         modelValues.Path ?? '',
+        preferredName(modelValues.Preferred_Connection),
+        modelValues.Preferred_Address ?? '',
+        modelValues.Preferred_Path ?? '',
         modelValues.Value ?? '',
         modelValues.Derived ?? '',
         modelValues.Eng_Unit ?? '',
@@ -411,8 +422,14 @@ export function generateCsv(model, schema, schemaType, connections = []) {
         if (!uuid || uuid === first) return '';
         return connections.find(c => c.uuid === uuid)?.name ?? uuid;
     };
+    /* A preferred source always names its connection, the first one
+     * included. */
+    const preferredName = uuid => {
+        if (!uuid) return '';
+        return connections.find(c => c.uuid === uuid)?.name ?? uuid;
+    };
     const dataRows = collectMetricRows(schema, model)
-        .map(row => metricToRow(row, connectionName, schemaType));
+        .map(row => metricToRow(row, connectionName, schemaType, preferredName));
     return Papa.unparse([HEADERS, ...dataRows, ...buildHelpRows()]);
 }
 

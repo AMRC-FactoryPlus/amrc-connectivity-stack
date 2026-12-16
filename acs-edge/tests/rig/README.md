@@ -149,3 +149,37 @@ for every derived metric. Then it checks each device:
 
 To take the rules away, load the rig again without `--derived` before
 the upgrade, or delete the `Derived_` metrics in the Admin after it.
+
+`preferred-source` checks one device whose metrics have a preferred
+source on a second rig connection. Pick a connection that only pushes,
+such as an MQTT or UDP mock, because a preferred source is meant for a
+stream. Before you run the scenario, add that connection to the device
+in the Admin, press "Add preferred source" on at least one metric that
+has an ordinary address, and map it to an address of the stream.
+Port-forward the mocks' control API, then name the device:
+
+```sh
+rig scenario run preferred-source --rig /rig/rig.json --device <node>/<device> \
+    --control http://localhost:9000 --out /rig/preferred-source.json
+```
+
+The scenario asks the rig to rebirth and waits until the device takes
+values from the stream. Then it stops the stream's mock, waits until
+the metrics return to their ordinary source and the ordinary source
+delivers, and starts the mock again. It checks:
+
+| Check | Passes when |
+|---|---|
+| `takes over` | `Preferred_Source/<driver>/In_Use` went true and the metrics got values from the stream. |
+| `stays alive` | The device sent no DDEATH and no DBIRTH after the stream stopped. |
+| `returns` | `In_Use` went false after the stream stopped. |
+| `no nulls` | No metric with a preferred source was published as null. |
+| `ordinary delivers` | The metrics got values from their ordinary source after the return. |
+| `takes over again` | `In_Use` went true once the stream started again. |
+| `in order` | Every value of a metric was later than the one before it. |
+| `no connection alert` | The device has no connection alert for the stream, which it uses only for preferred sources. |
+| `no fault` | `Preferred_Source/<driver>/Fault` stayed `None`. |
+
+It leaves the mock running at the end, even when a check fails. A
+`--known` line names the device and the stream, such as
+`Rig_A/Dev (preferred mqtt-1) no fault`.

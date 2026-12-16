@@ -56,6 +56,8 @@
       @use-standard="useStandardFields = true"
       @unavailable="on_ui_unavailable"
   />
+  <PreferredSourceForm v-if="showCustomUI"
+      :model="localModel" :connections="connections" :own="metricConnection"/>
   <!-- Breakpoints here are container queries on this pane, not the
      - viewport, because the Addresses panel and the schema tree take
      - width from it without the window changing size. -->
@@ -153,6 +155,8 @@
           </Select>
         </Control>
       </div>
+      <PreferredSourceForm v-if="!isStatic"
+          :model="localModel" :connections="connections" :own="metricConnection"/>
     </div>
   </div>
   <div class="grid @4xl:grid-cols-2 gap-3">
@@ -241,6 +245,7 @@ import DriverCustomUI from './DriverCustomUI.vue'
 import { ui_document, ui_version, apply_proposal } from '@/lib/driver-ui/contract.js'
 import { toast } from 'vue-sonner'
 import DerivedRuleForm from './DerivedRuleForm.vue'
+import PreferredSourceForm from './PreferredSourceForm.vue'
 import { useEngUnitStore } from '@/store/useEngUnitStore.js'
 import { metricMode, setMetricMode } from '@/lib/derived-rules.js'
 
@@ -293,6 +298,7 @@ export default {
     Button,
     DriverCustomUI,
     DerivedRuleForm,
+    PreferredSourceForm,
   },
 
   props: {

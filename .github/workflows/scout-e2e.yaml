@@ -27,6 +27,7 @@ on:
       - 'acs-edge/tests/lib/scout/**'
       - 'acs-edge/package.json'
       - 'acs-edge/package-lock.json'
+      - 'lib/js-derived-metrics/**'
       - 'edge-opcua/**'
       - 'edge-mqtt/**'
       - 'edge-test-rs/**'
@@ -88,6 +89,12 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libkrb5-dev mosquitto
 
       # node-opcua for the OPC UA test server comes from here too.
+      # The Edge Agent imports the derived-metrics library's built
+      # dist/, which is not committed.
+      - name: Build the derived-metrics library
+        working-directory: lib/js-derived-metrics
+        run: npm ci --no-audit --no-fund && npm run build
+
       - name: Install Edge Agent dependencies
         working-directory: acs-edge
         run: npm install --save=false --install-links

@@ -18,6 +18,10 @@ export interface Source {
     polled?: boolean,
     poll_interval?: number,
     name?: string,
+    /* The input metric's preferred source, as one string, if it has
+     * one. It changes the rule's revision and nothing else (section 10
+     * of docs/design/2026-12-10-preferred-source-design.md). */
+    preferred?: string,
 }
 
 /* A problem or a warning. field is the key path in the rule it

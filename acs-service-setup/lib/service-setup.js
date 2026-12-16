@@ -20,6 +20,7 @@ import { setup_openid }         from "./openid.js";
 import { migrate_split_drivers } from "./split-drivers.js";
 import { check_retired_drivers } from "./retired-drivers.js";
 import { migrate_config_form } from "./config-form.js";
+import { repair_preferred_sources } from "./preferred-source.js";
 import { setup_grafana_permissions } from "./grafana-permissions.js";
 
 export class ServiceSetup {
@@ -128,6 +129,10 @@ export class ServiceSetup {
          * as the move above does. */
         this.log("Converting Edge Agent configs to form 2");
         await migrate_config_form(this);
+
+        /* Needs form 2, so after the conversion. */
+        this.log("Repairing Edge Agent configs saved without preferred sources");
+        await repair_preferred_sources(this);
 
         this.log("Finished the split-driver move");
     }

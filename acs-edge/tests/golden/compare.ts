@@ -29,8 +29,10 @@ export const DEFAULT_TIME_ALLOWANCE_MS = process.env.CI ? 250 : 100;
  * config form the agent reads (docs/design/2026-12-01-multiple-
  * connections-design.md, section 10), and Derived_Metrics the version
  * of the derived metrics rule engine (docs/design/2026-12-01-derived-
- * metrics-design.md, section 9). */
-export const SINCE_RECORDING = new Set(["Config_Format", "Derived_Metrics"]);
+ * metrics-design.md, section 9). Preferred_Sources says the agent runs
+ * preferred sources (docs/design/2026-12-10-preferred-source-design.md,
+ * section 8.6). */
+export const SINCE_RECORDING = new Set(["Config_Format", "Derived_Metrics", "Preferred_Sources"]);
 
 export interface Run {
     label:  string,

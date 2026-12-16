@@ -8,7 +8,7 @@
   -->
 
 <template>
-  <Card class="min-w-0 overflow-hidden">
+  <div class="min-w-0 overflow-hidden rounded-md border border-gray-200">
     <Tabs v-model="tab" class="grid">
       <div class="px-3 pt-3">
         <TabsList class="grid grid-cols-2 w-full">
@@ -131,13 +131,12 @@
         </template>
       </TabsContent>
     </Tabs>
-  </Card>
+  </div>
 </template>
 
 <script>
 import { h } from 'vue'
 import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ruleInputs } from '@/lib/derived-rules.js'
@@ -167,7 +166,7 @@ const PALETTE = ['#3b82f6', '#34d399', '#fbbf24', '#f87171', '#a78bfa', '#f472b6
 export default {
   name: 'DerivedPreview',
 
-  components: { BoolSelect, Button, Card, Input, Tabs, TabsContent, TabsList, TabsTrigger },
+  components: { BoolSelect, Button, Input, Tabs, TabsContent, TabsList, TabsTrigger },
 
   props: {
     rule: { type: Object, required: true },

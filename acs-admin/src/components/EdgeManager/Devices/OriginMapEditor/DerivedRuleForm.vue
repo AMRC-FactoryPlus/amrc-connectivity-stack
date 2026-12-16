@@ -30,7 +30,7 @@
       <Issues :problems="check.problems.map(i => i.message)" :warnings="[]"/>
     </div>
 
-    <div v-else class="grid gap-4 items-start @4xl:grid-cols-[minmax(0,1fr)_minmax(20rem,26rem)]">
+    <div v-else class="grid gap-4">
       <div class="@container grid gap-6 min-w-0 rounded-lg border border-gray-300 bg-white p-4">
         <!-- Kind -->
         <section class="grid gap-2">
@@ -363,6 +363,22 @@
 
         <Issues :problems="issues.rest" :warnings="warns.rest"/>
 
+        <!-- The rule run over typed values or recent history. Kept
+             mounted while closed, so the bit grid still gets the
+             live values it shades. -->
+        <section class="grid gap-2">
+          <button type="button" class="text-xs font-bold uppercase tracking-wide text-gray-500 hover:text-gray-800 flex items-center gap-1.5 w-fit"
+              :aria-expanded="previewOpen" data-preview-toggle
+              @click="previewOpen = !previewOpen">
+            <i class="fa-solid text-[10px]" :class="previewOpen ? 'fa-chevron-down' : 'fa-chevron-right'"></i>
+            <span>Preview</span>
+          </button>
+          <DerivedPreview v-show="previewOpen"
+              :rule="rule" :text="rawText" :path="path" :type="type" :spec="spec"
+              :read-history="readHistory ?? undefined"
+              @values="v => liveValues = v"/>
+        </section>
+
         <!-- The rule as JSON, to read or edit. -->
         <section class="grid gap-2">
           <button type="button" class="text-xs font-bold uppercase tracking-wide text-gray-500 hover:text-gray-800 flex items-center gap-1.5 w-fit"
@@ -379,10 +395,6 @@
         </section>
       </div>
 
-      <DerivedPreview class="@4xl:sticky @4xl:top-4"
-          :rule="rule" :text="rawText" :path="path" :type="type" :spec="spec"
-          :read-history="readHistory ?? undefined"
-          @values="v => liveValues = v"/>
     </div>
   </div>
 </template>
@@ -510,6 +522,7 @@ export default {
       rule: parseRule(this.text),
       rawText: this.text,
       rawOpen: false,
+      previewOpen: false,
       /* The inputs' values in the preview, by name, for the bit grid. */
       liveValues: {},
     }

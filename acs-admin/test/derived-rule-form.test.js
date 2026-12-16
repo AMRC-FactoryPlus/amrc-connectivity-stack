@@ -142,6 +142,17 @@ describe('the derived metric form', () => {
     expect(JSON.parse(updates.at(-1)).Scale).toBe(3)
     expect(q('[data-field="Scale"] input').value).toBe('3')
   })
+
+  it('keeps the preview closed until its toggle is pressed', async () => {
+    await mount({ text: JSON.stringify(scale) })
+    const toggle = q('[data-preview-toggle]')
+    const tab = q('[data-tab="manual"]')
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(tab.closest('[style*="display: none"]')).not.toBeNull()
+    await click(toggle)
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    expect(tab.closest('[style*="display: none"]')).toBeNull()
+  })
 })
 
 describe('the kind cards', () => {

@@ -26,6 +26,6 @@ test("gateways reach the scout, payload and boot paths without credentials", () 
 
 test("the person routes need credentials", () => {
     for (const p of ["/v1/gateway", "/v1/stick", "/v1/settings",
-            "/v1/gateway/abc/approve", "/v1/cluster"])
+            "/v1/gateway/abc/approve", "/v1/gateway/abc/update-time", "/v1/cluster"])
         assert.ok(!is_public(p), p);
 });

@@ -12,7 +12,8 @@ import timers       from "node:timers/promises";
 
 import { gateway_conf } from "../lib/autoinstall.js";
 import { App, State }   from "../lib/constants.js";
-import { Depot, firewall_rules, k3s_options, server_list, stamp_lines }
+import { Depot, firewall_rules, free_update_time, k3s_options, server_list,
+    stamp_lines, update_time }
     from "../lib/depot.js";
 import { DepotError }   from "../lib/errors.js";
 import { Store }        from "../lib/store.js";
@@ -132,7 +133,7 @@ function report (m, phase, more = {}) {
         secret: m.secret, phase,
         report: {
             hostname: `fpcgw-${m.inventory.serial.toLowerCase()}`,
-            north: "enp1s0", south: "enp2s0", k3s: "",
+            north: "enp1s0", south: "enp2s0", k3s: "", update_time: "04:00",
             nics: [
                 { name: "enp1s0", mac: "00:00:00:00:00:01", link: true, ipv4: "198.51.100.7/24" },
                 { name: "enp2s0", mac: "00:00:00:00:00:02", link: true, ipv4: "192.168.1.200/24" },
@@ -1035,4 +1036,249 @@ test("the cluster's host list marks a gateway that joined as a control plane", a
     const { hosts } = await depot.cluster_hosts("ext-cell");
     const role = Object.fromEntries(hosts.map(h => [h.hostname, h.control_plane]));
     assert.deepEqual(role, { "fpcgw-lead": true, "fpcgw-cp2": true, "fpcgw-w1": false });
+});
+
+/* ---- update times ---- */
+
+test("an update time is a time of day, and empty means none was given", () => {
+    assert.equal(update_time(""), "");
+    assert.equal(update_time(undefined), "");
+    assert.equal(update_time(" 04:30 "), "04:30");
+    assert.equal(update_time("4:30"), "04:30");
+    assert.equal(update_time("23:59"), "23:59");
+    for (const bad of ["24:00", "04:60", "0430", "4", "04:30:00", "noon", "04:3", "-1:00"])
+        assert.throws(() => update_time(bad), e => e.status == 400, bad);
+});
+
+test("a control plane's update time is at least half an hour from the others", () => {
+    assert.equal(free_update_time([]), "04:00");
+    assert.equal(free_update_time(["04:00"]), "04:30");
+    assert.equal(free_update_time(["04:00", "04:30"]), "05:00");
+    /* A time someone typed blocks the half hour either side of it. */
+    assert.equal(free_update_time(["04:00", "04:50"]), "05:30");
+    /* The time it has already is kept if it is clear. */
+    assert.equal(free_update_time(["04:00"], "02:15"), "02:15");
+    assert.equal(free_update_time(["04:00"], "04:20"), "04:30");
+    /* The clock wraps round midnight. */
+    assert.equal(free_update_time(["23:50"], "00:10"), "04:00");
+});
+
+test("a gateway that creates a cluster installs updates at 04:00", async () => {
+    const { depot } = await setup();
+    const m = machine();
+    await ready(depot, m);
+    /* Nothing goes in gateway.conf until onboarding, so the setup
+     * scripts use 04:00. */
+    assert.match(gateway_conf(depot.get(m.id).settings), /^UPDATE_TIME=''$/m);
+    await depot.onboard(m.id, { mode: "create", cluster_name: "Cell" }, "alice@R");
+    let job;
+    await until(() => (job = collect(depot, m)));
+    assert.equal(job.update_time, "04:00");
+    assert.equal(depot.get(m.id).settings.update_time, "04:00");
+});
+
+test("each control plane that joins a cluster takes the next clear update time", async () => {
+    const { clusters, depot } = await setup();
+    const lead = machine("LEAD"), cp2 = machine("CP2"), cp3 = machine("CP3"), w = machine("W1");
+    await create_cluster(depot, clusters, lead);
+
+    let [cell] = await depot.list_clusters();
+    assert.equal(cell.update_time, "04:30");
+
+    await ready(depot, cp2);
+    let { job } = await join(depot, cp2, lead, { role: "control-plane" });
+    assert.equal(job.update_time, "04:30");
+    await ready(depot, cp3);
+    ({ job } = await join(depot, cp3, lead, { role: "control-plane" }));
+    assert.equal(job.update_time, "05:00");
+    [cell] = await depot.list_clusters();
+    assert.equal(cell.update_time, "05:30");
+
+    /* A worker does not hold etcd's quorum, so it keeps 04:00. */
+    await ready(depot, w);
+    ({ job } = await join(depot, w, lead));
+    assert.equal(job.update_time, "04:00");
+    assert.equal(depot.get(w.id).settings.update_time, "04:00");
+});
+
+test("an update time given at onboarding wins, and a bad one is refused before anything starts", async () => {
+    const { clusters, depot } = await setup();
+    const lead = machine("LEAD"), cp2 = machine("CP2");
+    await create_cluster(depot, clusters, lead);
+    await ready(depot, cp2);
+
+    await assert.rejects(depot.onboard(cp2.id,
+        { mode: "join", server: lead.id, role: "control-plane", update_time: "25:00" }, "alice@R"),
+        e => e.status == 400 && /update time/.test(e.message));
+    assert.equal(depot.get(cp2.id).state, State.Ready);
+
+    const { job } = await join(depot, cp2, lead, { role: "control-plane", update_time: "02:00" });
+    assert.equal(job.update_time, "02:00");
+    assert.equal(depot.get(cp2.id).settings.update_time, "02:00");
+});
+
+test("a replacement takes the update time of the gateway it replaces", async () => {
+    const { clusters, depot } = await setup();
+    const lead = machine("LEAD"), cp2 = machine("CP2"), cp3 = machine("CP3"), fresh = machine("NEW");
+    await create_cluster(depot, clusters, lead);
+    for (const m of [cp2, cp3]) {
+        await ready(depot, m);
+        await join(depot, m, lead, { role: "control-plane" });
+    }
+    assert.equal(depot.get(cp3.id).settings.update_time, "05:00");
+    depot.get(cp3.id).last_seen = 0;
+
+    depot.scout(fresh, "10.0.0.5");
+    const approved = await depot.approve(fresh.id, { ...SETTINGS, replaces: cp3.id }, "bob@R");
+    assert.equal(approved.gateway.settings.update_time, "05:00");
+    assert.match(conf_of(depot, fresh), /^UPDATE_TIME='05:00'$/m);
+    depot.checkin(fresh.id, { secret: fresh.secret, phase: "installed" }, "10.0.0.5");
+    depot.checkin(fresh.id, report(fresh, "ready"), "198.51.100.8");
+
+    await depot.onboard(fresh.id, { mode: "create" }, "bob@R");
+    answer(depot, lead, await job_for(depot, lead, "remove-node"));
+    answer(depot, lead, await job_for(depot, lead, "join-token"), { token: "K10::join" });
+    let job;
+    await until(() => (job = collect(depot, fresh)));
+    /* The old gateway's turn is free again, so the new one keeps it. */
+    assert.equal(job.update_time, "05:00");
+});
+
+test("an installed gateway's update time is moved by a job, and kept only once it has moved", async () => {
+    const { clusters, depot } = await setup();
+    const m = machine();
+    await create_cluster(depot, clusters, m);
+
+    assert.throws(() => depot.set_update_time(m.id, { update_time: "" }, "bob@R"),
+        e => e.status == 400);
+    assert.throws(() => depot.set_update_time(m.id, { update_time: "4pm" }, "bob@R"),
+        e => e.status == 400);
+
+    const rv = depot.set_update_time(m.id, { update_time: "02:30" }, "bob@R");
+    assert.deepEqual(rv.gateway.update_change.to, "02:30");
+    assert.equal(depot.get(m.id).settings.update_time, "04:00");
+    /* One move at a time. */
+    assert.throws(() => depot.set_update_time(m.id, { update_time: "03:00" }, "bob@R"),
+        e => e.status == 409);
+
+    const job = await job_for(depot, m, "update-time");
+    assert.equal(job.update_time, "02:30");
+    answer(depot, m, job, { update_time: "02:30" });
+    await until(() => !depot.get(m.id).update_change);
+    assert.equal(depot.get(m.id).settings.update_time, "02:30");
+});
+
+test("a failed move keeps the old time and can be tried again", async () => {
+    const { clusters, depot } = await setup();
+    const m = machine();
+    await create_cluster(depot, clusters, m);
+    depot.set_update_time(m.id, { update_time: "02:30" }, "bob@R");
+    const job = await job_for(depot, m, "update-time");
+    depot.checkin(m.id, report(m, "onboarded", { job_done: { id: job.id, ok: false,
+        error: "Moving the update time failed. See the log." } }), "198.51.100.7");
+    await until(() => depot.get(m.id).update_change?.error);
+    assert.match(depot.get(m.id).update_change.error, /See the log/);
+    assert.equal(depot.get(m.id).settings.update_time, "04:00");
+
+    depot.set_update_time(m.id, { update_time: "02:30" }, "bob@R");
+    assert.equal(depot.get(m.id).update_change.error, undefined);
+});
+
+/* A check-in from an agent installed before update times existed,
+ * which reports none. */
+function old_report (m, phase, more = {}) {
+    const r = report(m, phase, more);
+    delete r.report.update_time;
+    return r;
+}
+
+test("a gateway installed before update times counts as 04:00, and its time cannot be moved", async () => {
+    const { clusters, depot } = await setup();
+    const lead = machine("LEAD"), old = machine("OLD");
+    await create_cluster(depot, clusters, lead);
+
+    /* It was installed and is ready, with an old agent. */
+    depot.scout(old, "10.0.0.5");
+    await depot.approve(old.id, SETTINGS, "alice@R");
+    depot.scout(old, "10.0.0.5");
+    depot.checkin(old.id, { secret: old.secret, phase: "installed" }, "10.0.0.5");
+    depot.checkin(old.id, old_report(old, "ready"), "10.0.0.9");
+
+    /* It would ignore a time, so asking for one is refused. */
+    await assert.rejects(depot.onboard(old.id,
+        { mode: "join", server: lead.id, role: "control-plane", update_time: "04:30" }, "alice@R"),
+        e => e.status == 409 && /installed before/.test(e.message));
+    assert.throws(() => depot.set_update_time(old.id, { update_time: "04:30" }, "bob@R"),
+        e => e.status == 409 && /installed before/.test(e.message));
+
+    /* Onboarded without one, it is on record at the 04:00 it uses. */
+    await depot.onboard(old.id, { mode: "join", server: lead.id, role: "control-plane" }, "alice@R");
+    answer(depot, lead, await job_for(depot, lead, "join-token"), { token: "K10::join" });
+    let job;
+    await until(() => (job = depot.checkin(old.id, old_report(old, "ready"), "10.0.0.9").job));
+    depot.checkin(old.id, old_report(old, "onboarded", { job_done: { id: job.id, ok: true } }), "10.0.0.9");
+    await until(() => depot.get(old.id).state == State.Onboarded);
+    assert.equal(depot.get(old.id).settings.update_time, "04:00");
+
+    /* So the next control plane keeps clear of both. */
+    const [cell] = await depot.list_clusters();
+    assert.equal(cell.update_time, "04:30");
+});
+
+test("an agent that cannot move the update time is reported as too old", async () => {
+    const { clusters, depot } = await setup();
+    const m = machine();
+    await create_cluster(depot, clusters, m);
+    depot.set_update_time(m.id, { update_time: "02:30" }, "bob@R");
+    const job = await job_for(depot, m, "update-time");
+    depot.checkin(m.id, report(m, "onboarded", { job_done: { id: job.id, ok: false,
+        error: "This gateway does not know the job type update-time." } }), "198.51.100.7");
+    await until(() => depot.get(m.id).update_change?.error);
+    assert.match(depot.get(m.id).update_change.error, /installed before/);
+});
+
+test("a gateway moving its update time is not onboarded until the move ends", async () => {
+    const { depot } = await setup();
+    const m = machine();
+    await ready(depot, m);
+    depot.set_update_time(m.id, { update_time: "02:30" }, "bob@R");
+    await assert.rejects(depot.onboard(m.id, { mode: "create", cluster_name: "Cell" }, "alice@R"),
+        e => e.status == 409 && /being changed/.test(e.message));
+    const job = collect(depot, m);
+    assert.equal(job.type, "update-time");
+    depot.checkin(m.id, report(m, "ready", { job_done: { id: job.id, ok: true } }), "10.0.0.9");
+    await until(() => !depot.get(m.id).update_change);
+    await depot.onboard(m.id, { mode: "create", cluster_name: "Cell" }, "alice@R");
+    let onboard;
+    await until(() => (onboard = collect(depot, m)));
+    /* It keeps the time it was moved to. */
+    assert.equal(onboard.update_time, "02:30");
+});
+
+test("an update time can be changed before the install, but not while the gateway is away", async () => {
+    const { depot } = await setup();
+    const m = machine();
+    depot.scout(m, "10.0.0.5");
+    assert.throws(() => depot.set_update_time(m.id, { update_time: "02:30" }, "bob@R"),
+        e => e.status == 409);
+    await depot.approve(m.id, SETTINGS, "alice@R");
+    depot.set_update_time(m.id, { update_time: "02:30" }, "bob@R");
+    assert.match(conf_of(depot, m), /^UPDATE_TIME='02:30'$/m);
+
+    depot.checkin(m.id, { secret: m.secret, phase: "installed" }, "10.0.0.5");
+    depot.checkin(m.id, report(m, "ready"), "10.0.0.9");
+    depot.get(m.id).last_seen = 0;
+    assert.throws(() => depot.set_update_time(m.id, { update_time: "03:00" }, "bob@R"),
+        e => e.status == 409 && /not in contact/.test(e.message));
+});
+
+test("a move the service was making when it restarted is marked failed", async () => {
+    const { cdb, clusters, depot, store } = await setup();
+    const m = machine();
+    await create_cluster(depot, clusters, m);
+    depot.set_update_time(m.id, { update_time: "02:30" }, "bob@R");
+    await store.queue.get(m.id);
+
+    const second = await setup(cdb);
+    assert.match(second.depot.get(m.id).update_change.error, /restarted/);
 });

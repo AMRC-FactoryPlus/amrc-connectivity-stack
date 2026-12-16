@@ -912,6 +912,13 @@ jobs:
     if: github.event_name == 'release'
     needs: build-helm-chart
     runs-on: ubuntu-latest
+    # Each run checks out the release branch, adds its chart, rebuilds the
+    # index and force-pushes. Two releases at once (an rc and its full
+    # release) would each push an index without the other's chart, so
+    # they take turns.
+    concurrency:
+      group: helm-chart-release
+      cancel-in-progress: false
     permissions:
       contents: write
     steps:

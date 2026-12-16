@@ -3,8 +3,9 @@
   -->
 
 <!-- The more-actions menu beside View on the gateway list. It holds the
-     depot USB stick download, which is a plain link because the stick
-     holds no secrets. -->
+     depot USB stick downloads, which are plain links because the sticks
+     hold no secrets. The small stick downloads the full one when it
+     boots. The full one is for networks that block that download. -->
 <template>
   <DropdownMenu>
     <DropdownMenuTrigger as-child>
@@ -13,11 +14,18 @@
       </Button>
     </DropdownMenuTrigger>
     <DropdownMenuContent align="end" class="w-64">
-      <DropdownMenuItem v-if="ready" as-child>
-        <a :href="stick.url" download class="flex items-center gap-2">
-          <i class="fa-solid fa-fw fa-download text-xs"></i>Download depot stick
-        </a>
-      </DropdownMenuItem>
+      <template v-if="ready">
+        <DropdownMenuItem as-child>
+          <a :href="stick.boot_url ?? stick.url" download class="flex items-center gap-2">
+            <i class="fa-solid fa-fw fa-download text-xs"></i>Download depot stick
+          </a>
+        </DropdownMenuItem>
+        <DropdownMenuItem v-if="stick.boot_url" as-child>
+          <a :href="stick.url" download class="flex items-center gap-2">
+            <i class="fa-solid fa-fw fa-download text-xs"></i>Download full depot stick
+          </a>
+        </DropdownMenuItem>
+      </template>
       <DropdownMenuItem v-else disabled class="flex-col items-start gap-0">
         <span class="flex items-center gap-2"><i class="fa-solid fa-fw fa-download text-xs"></i>Download depot stick</span>
         <span class="pl-6 text-xs text-slate-500">{{ reason }}</span>

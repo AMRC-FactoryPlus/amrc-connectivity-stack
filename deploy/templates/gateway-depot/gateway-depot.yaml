@@ -97,6 +97,8 @@ spec:
               value: {{ .Values.gatewayDepot.gateway.keyboard | quote }}
             - name: GATEWAY_TIMEZONE
               value: {{ .Values.gatewayDepot.gateway.timezone | quote }}
+            - name: NTP_SERVERS
+              value: {{ join " " (.Values.gatewayDepot.gateway.ntpServers | default list) | quote }}
             - name: GATEWAY_CA
               value: {{ or .Values.gatewayDepot.gateway.privateCA (not (empty .Values.gatewayDepot.gateway.privateCASecret)) | quote }}
             {{- if .Values.gatewayDepot.gateway.privateCASecret }}
@@ -107,6 +109,10 @@ spec:
             # The Job below builds the depot stick here.
             - name: STICK_DIR
               value: /depot/stick
+            {{- if .Values.gatewayDepot.stick.bootOverHttp }}
+            - name: BOOT_URL
+              value: {{ printf "http://gateway-depot.%s" .Values.acs.baseUrl | quote }}
+            {{- end }}
             {{- end }}
           volumeMounts:
             - mountPath: /config/krb5-conf
@@ -238,6 +244,10 @@ spec:
               value: /depot
             - name: PUBLIC_URL
               value: {{ include "amrc-connectivity-stack.external-url" (list . "gateway-depot") | quote }}
+            {{- if .Values.gatewayDepot.stick.bootOverHttp }}
+            - name: BOOT_URL
+              value: {{ printf "http://gateway-depot.%s" .Values.acs.baseUrl | quote }}
+            {{- end }}
             {{- with .Values.gatewayDepot.stick.ubuntuIsoUrl }}
             - name: UBUNTU_ISO_URL
               value: {{ . | quote }}

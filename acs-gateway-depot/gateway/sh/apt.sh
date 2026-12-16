@@ -86,23 +86,26 @@ else
     rm -f /etc/apt/apt.conf.d/90fplus-gw-origins
 fi
 
-log "Configuring automatic updates (03:30 download, 04:00 install, reboot if needed)"
+# UPDATE_TIME is when the gateway installs updates, and reboots if one
+# needs it. Control planes of one cluster each have their own, so they
+# never all reboot together and etcd keeps its quorum.
+install_time="${UPDATE_TIME:-04:00}"
+download_time="$(update_download_time "$install_time")"
+log "Configuring automatic updates ($download_time download, $install_time install, reboot if needed)"
 systemd_dir=/etc/systemd/system
-mkdir -p "$systemd_dir/apt-daily.timer.d" "$systemd_dir/apt-daily-upgrade.timer.d"
-cat > "$systemd_dir/apt-daily.timer.d/90fplus-gw.conf" <<'SYSTEMD'
-[Timer]
-OnCalendar=
-OnCalendar=*-*-* 03:30
-Persistent=true
-RandomizedDelaySec=2m
-SYSTEMD
-cat > "$systemd_dir/apt-daily-upgrade.timer.d/90fplus-gw.conf" <<'SYSTEMD'
-[Timer]
-OnCalendar=
-OnCalendar=*-*-* 04:00
-Persistent=true
-RandomizedDelaySec=2m
-SYSTEMD
+timers_changed=
+for timer in apt-daily:"$download_time" apt-daily-upgrade:"$install_time"; do
+    unit="${timer%%:*}.timer"
+    dropin="$systemd_dir/$unit.d/90fplus-gw.conf"
+    timer_new="$(mktemp)"
+    render_apt_timer "${timer#*:}" > "$timer_new"
+    if ! cmp -s "$timer_new" "$dropin"; then
+        install -d -m 755 "$(dirname "$dropin")"
+        install -m 644 "$timer_new" "$dropin"
+        timers_changed="$timers_changed $unit"
+    fi
+    rm -f "$timer_new"
+done
 cat > /etc/apt/apt.conf.d/90fplus-gw <<'APT'
 APT::Periodic::Update-Package-Lists "1";
 APT::Periodic::Unattended-Upgrade "1";
@@ -115,4 +118,17 @@ Unattended-Upgrade::Allowed-Origins {
 };
 APT
 
+# A timer works out its next run from its last one, so moving it later
+# in the day would run it at once, and on a control plane that could
+# mean a reboot in working hours. Stop each timer that moved, and start
+# it again as if it had last run now.
+for unit in $timers_changed; do
+    systemctl stop "$unit" 2>/dev/null || true
+done
 systemctl daemon-reload
+for unit in $timers_changed; do
+    systemctl cat "$unit" >/dev/null 2>&1 || continue
+    mkdir -p /var/lib/systemd/timers
+    touch "/var/lib/systemd/timers/stamp-$unit"
+    systemctl start "$unit"
+done

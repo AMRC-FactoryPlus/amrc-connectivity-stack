@@ -29,13 +29,17 @@
             </div>
             <p class="break-words text-sm text-slate-500">{{ subline_of(gateway) }}</p>
             <p v-if="relation" class="break-words text-sm text-slate-500">
-              {{ relation.pre }}<RouterLink v-if="related" :to="{ name: 'GatewayDepotGateway', params: { id: related.id } }"
-                  class="font-medium underline">{{ label_for(related) }}</RouterLink><template v-else>a gateway that is no longer in the list</template>{{ relation.post }}.
+              <template v-if="relation.text">{{ relation.text }}</template><template v-else>{{ relation.pre }}<RouterLink v-if="related" :to="{ name: 'GatewayDepotGateway', params: { id: related.id } }"
+                  class="font-medium underline">{{ label_for(related) }}</RouterLink><template v-else>a gateway that is no longer in the list</template>{{ relation.post }}</template>.
             </p>
             <p class="flex items-center gap-2 text-sm" :class="contact.warn ? 'font-medium text-amber-700' : ''">
               <i v-if="contact.warn" class="fa-solid fa-triangle-exclamation"></i>
               <span v-else class="size-2.5 shrink-0 rounded-full" :class="contact.tone === 'ok' ? 'bg-green-500' : 'border-2 border-slate-400'"></span>
               <span class="break-words">{{ contact.text }}</span>
+            </p>
+            <p v-if="routes" class="flex items-center gap-2 text-sm font-medium text-amber-700">
+              <i class="fa-solid fa-triangle-exclamation"></i>
+              <span class="break-words">{{ routes }}</span>
             </p>
           </div>
           <Button v-if="kind !== 'installing' && kind !== 'onboarding'" variant="destructiveOutline" size="sm" :disabled="removing" @click="remove">
@@ -101,11 +105,11 @@
               </p>
               <p class="text-slate-500">
                 {{ gateway.state === 'approved' ? 'Approved' : 'Started' }} {{ install_from ? ago(install_from, now.getTime()) : '' }}{{ gateway.approved_by ? ' by ' + gateway.approved_by : '' }}.
-                The gateway powers off when the install finishes.
+                {{ gateway.inventory?.boot_from_disk ? 'The gateway restarts into its new system when the install finishes.' : 'The gateway powers off when the install finishes.' }}
               </p>
               <details v-if="gateway.log" open>
                 <summary class="cursor-pointer py-1 text-sm font-medium">Log from the installer</summary>
-                <GatewayLog class="mt-2" :text="gateway.log"/>
+                <GatewayLog class="mt-2" :text="gateway.log" label="Installer log" :name="name_of(gateway)"/>
               </details>
             </div>
 
@@ -127,11 +131,11 @@
               <details v-if="gateway.install_journal" open>
                 <summary class="cursor-pointer py-1 text-sm font-medium">Journal from the installer</summary>
                 <p class="text-slate-500">The last lines the installer wrote before it stopped. The cause is usually a few lines above the end, on a line starting <code>E:</code> or containing <code>error</code>.</p>
-                <GatewayLog class="mt-2" :text="gateway.install_journal"/>
+                <GatewayLog class="mt-2" :text="gateway.install_journal" label="Installer journal" :name="name_of(gateway)"/>
               </details>
               <details v-if="gateway.log">
                 <summary class="cursor-pointer py-1 text-sm font-medium">Log from the gateway</summary>
-                <GatewayLog class="mt-2" :text="gateway.log"/>
+                <GatewayLog class="mt-2" :text="gateway.log" label="Gateway log" :name="name_of(gateway)"/>
               </details>
             </div>
 
@@ -160,7 +164,7 @@
               </Alert>
               <div>
                 <h3 class="mb-2 text-sm font-semibold">Log from the gateway</h3>
-                <GatewayLog :text="gateway.log"/>
+                <GatewayLog :text="gateway.log" label="Onboarding log" :name="name_of(gateway)"/>
               </div>
             </div>
 
@@ -214,7 +218,7 @@ import { useDialog } from '@/composables/useDialog'
 import { useGatewayDepotStore } from '@store/useGatewayDepotStore.js'
 import {
   ago, clean, clock, cluster_name, contact_of, hardware_of, host_of, kind_of, label_for, name_of, note_of,
-  onboarded_text, relation_of, serial_of, settings_port, settings_rows, state_meta, steps_of, subline_of,
+  onboarded_text, relation_of, route_warning, serial_of, settings_port, settings_rows, state_meta, steps_of, subline_of,
 } from '@/lib/gateway-depot/model.js'
 
 const depot = useGatewayDepotStore()
@@ -230,6 +234,7 @@ const kind = computed(() => kind_of(gateway.value))
 const meta = computed(() => state_meta(gateway.value))
 const steps = computed(() => steps_of(gateway.value))
 const contact = computed(() => contact_of(gateway.value, now.value.getTime()))
+const routes = computed(() => route_warning(gateway.value))
 const relation = computed(() => relation_of(gateway.value, depot.gateways))
 const related = computed(() => (relation.value ? depot.byId.get(relation.value.id) ?? null : null))
 

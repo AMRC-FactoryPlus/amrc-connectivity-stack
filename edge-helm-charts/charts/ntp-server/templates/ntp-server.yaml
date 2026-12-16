@@ -1,8 +1,43 @@
 {{- $k8sname := include "acs.k8sname" . }}
+{{- $fullname := printf "%s-%s" .Chart.Name $k8sname }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $fullname }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    factory-plus.app: {{ .Chart.Name }}
+    factory-plus.uuid: {{ .Values.uuid }}
+    factory-plus.name: {{ .Values.name }}
+data:
+  chrony.conf: |
+{{ include "ntp.chrony-conf" . | indent 4 }}
+---
+# Other pods in the cluster reach this server by the Service's name, over
+# the cluster network, whichever host it runs on.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $fullname }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    factory-plus.app: {{ .Chart.Name }}
+    factory-plus.uuid: {{ .Values.uuid }}
+    factory-plus.name: {{ .Values.name }}
+spec:
+  selector:
+    factory-plus.app: {{ .Chart.Name }}
+    factory-plus.uuid: {{ .Values.uuid }}
+  ports:
+    - name: ntp
+      port: 123
+      targetPort: ntp
+      protocol: UDP
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ .Chart.Name }}-{{ $k8sname }}
+  name: {{ $fullname }}
   namespace: {{ .Release.Namespace }}
   labels:
     factory-plus.app: {{ .Chart.Name }}
@@ -22,21 +57,48 @@ spec:
         factory-plus.app: {{ .Chart.Name }}
         factory-plus.uuid: {{ .Values.uuid }}
         factory-plus.name: {{ .Values.name }}
+      annotations:
+        checksum/chrony-conf: {{ include "ntp.chrony-conf" . | sha256sum }}
     spec:
+{{- if .Values.hostNetwork }}
       hostNetwork: true
+      # Keep cluster DNS, so peer and upstream Service names resolve
+      dnsPolicy: ClusterFirstWithHostNet
+{{- end }}
       nodeSelector:
         kubernetes.io/hostname: {{ required "hostname is required" .Values.hostname | quote }}
       tolerations: {{ .Values.tolerations.specific | toYaml | nindent 8 }}
       containers:
         - name: ntp-server
 {{ list . "ntp" | include "acs.image" | indent 10 }}
-          # The image runs chronyd with -x, so it serves time without
-          # adjusting the host clock
-          env:
-            - name: NTP_SERVERS
-              value: {{ join "," .Values.ntpServers | quote }}
+          # Run chronyd on our own config rather than the image's startup
+          # script, which can only write plain server lines. -x serves
+          # time without adjusting the host clock.
+          command:
+            - /usr/sbin/chronyd
+            - -u
+            - chrony
+            - -d
+            - -x
+            - -L
+            - "0"
+            - -f
+            - /etc/chrony-acs/chrony.conf
           ports:
             - name: ntp
               containerPort: 123
               protocol: UDP
+{{- if not .Values.hostNetwork }}
+              # Serve on UDP 123 on every address of the host, so
+              # devices on the host's networks reach the server
+              hostPort: 123
+{{- end }}
+          volumeMounts:
+            - name: config
+              mountPath: /etc/chrony-acs
+              readOnly: true
           resources: {{ .Values.resources | toYaml | nindent 12 }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ $fullname }}

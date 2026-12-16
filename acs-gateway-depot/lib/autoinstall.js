@@ -33,6 +33,11 @@ export function gateway_conf (settings) {
         NORTH_IF:       settings.north_mac,
         SOUTH_IF:       settings.south_mac || "none",
         SOUTH_ADDR:     settings.south_addr || "",
+        SOUTH_DNS:      settings.south_dns ? "yes" : "no",
+        NTP_SERVERS:    (settings.ntp_servers ?? []).join(" "),
+        NODE_IP_PORT:   settings.node_ip_port == "south" ? "south" : "north",
+        FIREWALL_RULES: (settings.firewall_rules ?? [])
+            .map(r => [r.proto, r.port, r.source].filter(Boolean).join(":")).join(" "),
         /* Set when this gateway replaces another and keeps its name. */
         GW_HOSTNAME:    settings.hostname ?? "",
         REGISTRY_MIRROR: settings.registry_mirror ?? "",
@@ -43,6 +48,8 @@ export function gateway_conf (settings) {
             ? Buffer.from(settings.apt_mirror_key).toString("base64") : "",
         APT_MIRROR_KEY_SHA256: settings.apt_mirror_key_sha256 ?? "",
         APT_MIRROR_ORIGIN: settings.apt_mirror_origin ?? "",
+        /* Empty keeps 04:00. A replacement takes the old gateway's. */
+        UPDATE_TIME:    settings.update_time ?? "",
     };
     return "# Written by the Gateway Depot.\n"
         + Object.entries(lines).map(([k, v]) => `${k}=${shell_quote(v)}`).join("\n") + "\n";
@@ -97,11 +104,39 @@ function apt_config (mirror, arch, url, has_ca) {
     };
 }
 
+/* The installer's own network: DHCP on the northbound port only. Ubuntu's
+ * installer otherwise takes DHCP on every port, and a machine network's
+ * DHCP server can hand out a second default route, so half the
+ * installer's connections to the depot leave by the wrong port and time
+ * out. The installer applies this to itself before it installs. The
+ * gateway's first boot replaces it with the full configuration. */
+export function installer_network (box, settings) {
+    const north = settings.north_mac?.toLowerCase();
+    if (!north) return undefined;
+    const ethernets = {
+        north: { match: { macaddress: north }, dhcp4: true, dhcp6: false },
+    };
+    const others = (box.inventory.nics ?? [])
+        .map(n => n.mac?.toLowerCase())
+        .filter(mac => mac && mac != north);
+    others.forEach((mac, i) => {
+        ethernets[`other${i}`] = {
+            match:          { macaddress: mac },
+            optional:       true,
+            dhcp4:          false,
+            dhcp6:          false,
+            "accept-ra":    false,
+            "link-local":   [],
+        };
+    });
+    return { version: 2, ethernets };
+}
+
 export function build_autoinstall (opts) {
     const { box, settings, payload, public_url, progress_token, mirror } = opts;
     const arch = box.inventory.arch;
     const k3s = payload.k3s_for(arch);
-    const curl = "curl -fsS --retry 5 --retry-delay 3"
+    const curl = "curl -fsS --retry 5 --retry-delay 3 --connect-timeout 10"
         + (settings.has_ca ? " --cacert /cdrom/fplus-gw/ca.pem" : "");
 
     return {
@@ -120,6 +155,7 @@ export function build_autoinstall (opts) {
                 "allow-pw":         true,
                 "authorized-keys":  settings.ssh_keys ?? [],
             },
+            ...(settings.north_mac ? { network: installer_network(box, settings) } : {}),
             storage:    { layout: { name: "direct", match: { path: settings.disk } } },
             apt:        apt_config(mirror, arch, `${public_url}/v1/payload/ubuntu/${arch}`,
                 settings.has_ca),
@@ -129,7 +165,11 @@ export function build_autoinstall (opts) {
             kernel:     { package: "linux-generic" },
             drivers:    { install: false },
             updates:    "security",
-            shutdown:   "poweroff",
+            /* A gateway from a USB stick powers off, so someone can take
+             * the stick out and carry it to the edge. One started with
+             * stick/boot-from-disk.sh is already in place, with nobody
+             * there to power it on. */
+            shutdown:   box.inventory.boot_from_disk ? "reboot" : "poweroff",
             /* Keep the installer's own screen output, and also post each
              * event to the depot so the Admin UI can show progress. A
              * failed post is logged by the installer and ignored. */

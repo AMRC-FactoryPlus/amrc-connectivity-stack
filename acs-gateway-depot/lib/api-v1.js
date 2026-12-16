@@ -83,6 +83,10 @@ export class APIv1 {
         /* The depot stick holds no settings and no secrets, and a
          * browser downloads it without Factory+ credentials. */
         api.get("/payload/:name.iso", this.wrap(this.stick_file));
+        /* What a gateway needs to start the stick over the network.
+         * The chart also serves these over plain HTTP, because the
+         * installer's initramfs has no HTTPS client. */
+        api.get("/boot/:name", this.wrap(this.boot_file));
         /* The Ubuntu packages the depot stick leaves out. The installer
          * uses this as its package mirror. */
         api.get("/payload/ubuntu/:arch/*file", this.wrap(this.mirror_file));
@@ -90,9 +94,11 @@ export class APIv1 {
         api.get("/gateway", this.person(this.gateway_list));
         api.get("/settings", this.person(this.settings));
         api.get("/cluster", this.person(this.cluster_list));
+        api.get("/cluster/:uuid/host", this.person(this.cluster_hosts));
         api.get("/stick", this.person(this.stick_status));
         api.post("/gateway/:id/approve", this.person(this.approve));
         api.post("/gateway/:id/onboard", this.person(this.onboard));
+        api.post("/gateway/:id/update-time", this.person(this.update_time));
         api.delete("/gateway/:id", this.person(this.forget));
     }
 
@@ -135,6 +141,11 @@ export class APIv1 {
         res.download(file, path.basename(file));
     }
 
+    boot_file (req, res) {
+        const file = this.stick.boot_path(req.params.name);
+        res.type("application/octet-stream").sendFile(file);
+    }
+
     mirror_file (req, res) {
         const { iso, start, size } = this.mirror.file(
             req.params.arch, req.params.file.join("/"));
@@ -164,12 +175,20 @@ export class APIv1 {
         return this.depot.list_clusters();
     }
 
+    cluster_hosts (req) {
+        return this.depot.cluster_hosts(req.params.uuid);
+    }
+
     approve (req) {
         return this.depot.approve(req.params.id, req.body ?? {}, req.auth);
     }
 
     onboard (req) {
         return this.depot.onboard(req.params.id, req.body ?? {}, req.auth);
+    }
+
+    update_time (req) {
+        return this.depot.set_update_time(req.params.id, req.body ?? {}, req.auth);
     }
 
     async forget (req, res) {

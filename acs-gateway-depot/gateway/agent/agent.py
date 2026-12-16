@@ -12,30 +12,45 @@
 #           chose and exits, and the installer carries on with them.
 #   report  Runs at the end of the install to say it finished.
 #   agent   Runs on the installed gateway. Checks in with the service and
-#           runs the jobs it hands over: onboarding, and making a join
-#           token so another gateway can join this one's cluster.
+#           runs the jobs it hands over: onboarding, making a join token
+#           so another gateway can join this one's cluster, removing a
+#           dead gateway's node so its replacement can take its place,
+#           and moving the time it installs updates.
 #
 # Standard library only, because it has to run in the installer.
 
 import json
 import os
+import re
 import secrets
+import shlex
+import signal
+import socket
 import ssl
 import subprocess
 import sys
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 
 STICK_CONF = "/cdrom/fplus-gw/depot.json"
 STICK_CA = "/cdrom/fplus-gw/ca.pem"
 LIVE_CONF = "/run/fplus-gw/depot.json"
+NORTH_MAC = "/run/fplus-north-mac"
+PIN_NETPLAN = "/etc/netplan/99-fplus-north.yaml"
 ETC = "/etc/fplus-gw"
 STATE = "/var/lib/fplus-gw"
 ROOT = "/opt/fplus-gw"
 LOG = "/var/log/fplus-gw.log"
+
+
+def stamp():
+    """The time at the start of each gateway log line: UTC, to the
+    second. The Gateway Depot and the Admin UI read it in this form."""
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
 
 def say(msg):
@@ -136,10 +151,79 @@ def inventory():
         "cpus": os.cpu_count(),
         "nics": nics(),
         "disks": disks(),
+        # stick/boot-from-disk.sh started the stick, so nobody is at the
+        # machine to power it on after the install.
+        "boot_from_disk": "fplus-boot-from-disk" in read("/proc/cmdline").split(),
+        # More than one means the depot is not the only way out.
+        "default_routes": default_route_lines(),
     }
 
 
 # ---- scout ----
+
+def pinned_netplan(north, others):
+    """The live system's netplan with DHCP on the `north` MAC only. The
+    same file stick/fetch-stick.sh writes: each port is matched by its own
+    address, and the live system's wildcard entries match no port."""
+    lines = [
+        "network:",
+        "  version: 2",
+        "  ethernets:",
+        '    zz-all-en: {match: {name: "fplus-none-en*"}, dhcp4: false}',
+        '    zz-all-eth: {match: {name: "fplus-none-eth*"}, dhcp4: false}',
+        f'    fplus-north: {{match: {{macaddress: "{north}"}}, dhcp4: true, dhcp6: false}}',
+    ]
+    for i, mac in enumerate(m for m in others if m != north):
+        lines.append(f'    fplus-off{i}: {{match: {{macaddress: "{mac}"}}, optional: true,'
+                     " dhcp4: false, dhcp6: false, accept-ra: false, link-local: []}")
+    return "\n".join(lines) + "\n"
+
+
+def reaches(url, port):
+    """Whether a connection to the service leaves by `port` and gets an
+    answer."""
+    parts = urllib.parse.urlsplit(url)
+    target = (parts.hostname, parts.port or (443 if parts.scheme == "https" else 80))
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_BINDTODEVICE, port.encode())
+            s.settimeout(5)
+            s.connect((socket.gethostbyname(target[0]), target[1]))
+        return True
+    except OSError:
+        return False
+
+
+def pin_network(url):
+    """Make sure the live system takes DHCP on the northbound port only.
+
+    Left alone it takes DHCP on every port, and a machine network's DHCP
+    server can hand out a router too. Every connection that leaves by that
+    second default route hangs until the kernel gives up, and the
+    installer waits for each of its progress posts, so the install
+    crawls. A gateway started with stick/boot-from-disk.sh is pinned
+    already, by the initramfs, to the port that downloaded the stick. One
+    started from a USB stick is pinned here, to the first port that
+    reaches the service. Returns whether the network is pinned, so the
+    scout can try again until a port reaches the service."""
+    if os.path.exists(NORTH_MAC):
+        return True
+    ports = nics()
+    north = next((n for n in ports if n["ipv4"] and reaches(url, n["name"])), None)
+    if not north:
+        return False
+    say(f"Taking DHCP on {north['name']} only, the port that reaches the Gateway Depot.")
+    with open(os.open(PIN_NETPLAN, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+        f.write(pinned_netplan(north["mac"], [n["mac"] for n in ports]))
+    run(["netplan", "apply"])
+    with open(NORTH_MAC, "w") as f:
+        f.write(north["mac"] + "\n")
+    return True
+
+
+def default_route_lines():
+    return [l.strip() for l in run(["ip", "-4", "route", "show", "default"]).splitlines() if l.strip()]
+
 
 def scout():
     stick = json.loads(read(STICK_CONF))
@@ -150,10 +234,22 @@ def scout():
     with open(os.open(LIVE_CONF, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
         json.dump(conf, f)
 
+    # A connection that is never answered costs seconds, not the kernel's
+    # two minutes. The installer's progress posts have no timeout of
+    # their own, and it waits for each one.
+    try:
+        with open("/proc/sys/net/ipv4/tcp_syn_retries", "w") as f:
+            f.write("1\n")
+    except OSError:
+        pass
+    pinned = pin_network(conf["url"])
+
     svc = Service(conf, STICK_CA)
     say(f"Scout started. Dialling {svc.url}")
     told = False
     while True:
+        if not pinned:
+            pinned = pin_network(conf["url"])
         try:
             answer = svc.post("/v1/box/scout",
                               {"id": conf["id"], "secret": conf["secret"], "inventory": inventory()})
@@ -180,6 +276,31 @@ def report(phase):
 
 # ---- agent ----
 
+def default_routes():
+    """How many IPv4 default routes the gateway has. It should have one,
+    through the northbound port. None if the routes cannot be read."""
+    try:
+        out = subprocess.run(["ip", "-4", "route", "show", "default"],
+                             capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if out.returncode != 0:
+        return None
+    return len([l for l in out.stdout.splitlines() if l.strip()])
+
+
+def conf_value(name):
+    """One setting from gateway.conf, or "" if it is not there."""
+    for line in read(f"{ETC}/gateway.conf").splitlines():
+        key, _, value = line.partition("=")
+        if key == name:
+            try:
+                return " ".join(shlex.split(value))
+            except ValueError:
+                return ""
+    return ""
+
+
 def gateway_report():
     ports = dict(line.split("=", 1) for line in read(f"{STATE}/ports").splitlines() if "=" in line)
     k3s = run(["/usr/local/bin/k3s", "--version"]).split()
@@ -188,7 +309,10 @@ def gateway_report():
         "nics": nics(),
         "north": ports.get("ENN", ""),
         "south": ports.get("ENS", ""),
+        "default_routes": default_routes(),
         "k3s": k3s[2] if len(k3s) > 2 else "",
+        # Saying it also tells the service this agent can move it.
+        "update_time": conf_value("UPDATE_TIME") or "04:00",
     }
 
 
@@ -227,24 +351,77 @@ def run_bootstrap(url, token, ctx):
            "KUBECONFIG": "/etc/rancher/k3s/k3s.yaml",
            "PATH": "/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"}
     try:
-        with open(LOG, "ab") as log:
-            return subprocess.run(["/bin/sh", script], env=env, stdin=subprocess.DEVNULL,
-                                  stdout=log, stderr=subprocess.STDOUT,
-                                  timeout=30 * 60).returncode
-    except subprocess.TimeoutExpired:
-        with open(LOG, "a") as log:
-            log.write("\nfplus-gw: bootstrap timed out after 30 minutes\n")
-        return 1
+        code = run_logged(["/bin/sh", script], env, 30 * 60)
     finally:
         os.unlink(script)
+    if code is None:
+        gw_log("bootstrap timed out after 30 minutes")
+        return 1
+    return code
+
+
+def run_logged(cmd, env, timeout):
+    """Run a command, writing each line of its output to the gateway log
+    with the time it was written. Gives the exit code, or None if the
+    command ran out of time and was killed."""
+    # The command runs in a process group of its own, so that a timeout
+    # kills whatever it started as well, and nothing is left holding the
+    # output open.
+    proc = subprocess.Popen(cmd, env=env, stdin=subprocess.DEVNULL,
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                            start_new_session=True)
+    killed = threading.Event()
+
+    def kill():
+        killed.set()
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except OSError:
+            pass
+
+    timer = threading.Timer(timeout, kill)
+    timer.start()
+    try:
+        with open(LOG, "ab") as log:
+            for line in proc.stdout:
+                log.write(f"{stamp()} ".encode() + line.rstrip(b"\n") + b"\n")
+                log.flush()
+        code = proc.wait()
+    finally:
+        timer.cancel()
+    return None if killed.is_set() else code
+
+
+UPDATE_TIME = re.compile(r"([01][0-9]|2[0-3]):[0-5][0-9]")
+
+
+def update_time_conf(job):
+    """The UPDATE_TIME setting a job carries, as a dict for set_conf. A
+    job from a service that does not send one leaves the setting alone.
+    A bad value is refused here, because gateway.conf with a bad value
+    stops every later run of the setup scripts."""
+    if "update_time" not in job:
+        return {}
+    value = str(job["update_time"] or "")
+    if value and not UPDATE_TIME.fullmatch(value):
+        raise ValueError(f"The update time must be HH:MM, not {value!r}.")
+    return {"UPDATE_TIME": value}
 
 
 def onboard(job, svc):
+    k3s = job.get("k3s") or {}
+    gc = k3s.get("terminated_pod_gc_threshold", "")
+    update = update_time_conf(job)
     if job["mode"] == "join":
-        set_conf({"K3S_DEFER": "no", "K3S_MODE": "join",
-                  "K3S_URL": job["k3s_url"], "K3S_TOKEN": job["k3s_token"]})
+        # A control plane joins as a K3s server, with the settings the
+        # cluster was created with.
+        role = "server" if job.get("role") == "control-plane" else "agent"
+        set_conf({"K3S_DEFER": "no", "K3S_MODE": "join", "K3S_ROLE": role,
+                  "K3S_POD_GC_THRESHOLD": gc if role == "server" else "",
+                  "K3S_URL": job["k3s_url"], "K3S_TOKEN": job["k3s_token"], **update})
     else:
-        set_conf({"K3S_DEFER": "no", "K3S_MODE": "create"})
+        set_conf({"K3S_DEFER": "no", "K3S_MODE": "create",
+                  "K3S_POD_GC_THRESHOLD": gc, **update})
 
     if run_quiet(["/bin/bash", f"{ROOT}/sh/configure.sh"]) != 0:
         return "Setting up K3s failed. See the log."
@@ -254,15 +431,117 @@ def onboard(job, svc):
     code = run_bootstrap(job["bootstrap_url"], job["token"], svc.ctx)
     if code != 0:
         return "The Factory+ bootstrap failed. See the log."
+    if job.get("sealing_keys"):
+        return restore_sealing_keys(job["sealing_keys"])
     return None
 
 
-def join_token():
-    """Make a short-lived token that lets one more gateway join this
-    cluster, and open the firewall for cluster traffic."""
+SEALED_NS = "sealed-secrets"
+KEY_LABEL = "sealedsecrets.bitnami.com/sealed-secrets-key"
+
+
+def kubectl(args, stdin=None, timeout=120):
+    return subprocess.run(["/usr/local/bin/k3s", "kubectl", *args], input=stdin,
+                          capture_output=True, text=True, timeout=timeout)
+
+
+def gw_log(text):
+    with open(LOG, "a") as log:
+        log.write(f"{stamp()} fplus-gw: {text}\n")
+
+
+def restore_sealing_keys(keys, wait=30 * 60):
+    """Load the sealing keys of the cluster this gateway took over, so
+    the secrets already sealed for that cluster can still be opened.
+
+    The edge cluster chart creates the Sealed Secrets namespace and
+    controller, and Helm will not adopt a namespace it did not make, so
+    wait for Flux to install them and then add the keys beside the new
+    key the controller made. The controller reads its keys when it
+    starts, so restart it. The keys never go into the log.
+    """
+    gw_log(f"Waiting for Sealed Secrets, to load {len(keys)} sealing keys")
+    end = time.time() + wait
+    while not kubectl(["-n", SEALED_NS, "get", "deployment", "-o", "name"]).stdout.strip():
+        if time.time() > end:
+            return ("The cluster is running, but Sealed Secrets did not start within "
+                    "30 minutes, so the sealing keys were not loaded. Onboard again to retry.")
+        time.sleep(10)
+
+    manifest = {"apiVersion": "v1", "kind": "List", "items": [{
+        "apiVersion": "v1", "kind": "Secret", "type": "kubernetes.io/tls",
+        "metadata": {"name": k["name"], "namespace": SEALED_NS,
+                     "labels": {KEY_LABEL: "active"}},
+        "data": {"tls.crt": k["crt"], "tls.key": k["key"]},
+    } for k in keys]}
+    out = kubectl(["apply", "-f", "-"], stdin=json.dumps(manifest))
+    if out.returncode != 0:
+        gw_log(f"Loading the sealing keys failed: {out.stderr.strip()[:300]}")
+        return "The cluster is running, but loading its sealing keys failed. See the log."
+    out = kubectl(["-n", SEALED_NS, "rollout", "restart", "deployment"])
+    if out.returncode != 0:
+        gw_log(f"Restarting Sealed Secrets failed: {out.stderr.strip()[:300]}")
+        return "The sealing keys are loaded, but Sealed Secrets did not restart. See the log."
+    gw_log(f"Loaded {len(keys)} sealing keys and restarted Sealed Secrets")
+    return None
+
+
+NODE_NAME = re.compile(r"^[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?$")
+
+
+def remove_node(node):
+    """Remove a dead gateway's node from this cluster, so a replacement
+    can join under the same hostname. On a control plane, K3s takes the
+    node out of etcd as well. K3s keeps a password for each node name,
+    and would refuse the replacement without its removal."""
+    if not isinstance(node, str) or not NODE_NAME.match(node):
+        raise RuntimeError("That is not a node name.")
+    if node == os.uname().nodename:
+        raise RuntimeError("A gateway cannot remove itself from its cluster.")
+    out = kubectl(["delete", "node", node, "--ignore-not-found", "--wait=true"])
+    if out.returncode != 0:
+        raise RuntimeError(f"Could not remove {node}: {out.stderr.strip()[:200]}")
+    out = kubectl(["-n", "kube-system", "delete", "secret", f"{node}.node-password.k3s",
+                   "--ignore-not-found"])
+    if out.returncode != 0:
+        raise RuntimeError(f"Could not remove the node password of {node}: {out.stderr.strip()[:200]}")
+    gw_log(f"Removed {node} from the cluster for its replacement")
+    return {}
+
+
+SERVER_TOKEN = "/var/lib/rancher/k3s/server/token"
+
+
+def set_update_time(job):
+    """Move the time this gateway installs updates, and reboots if one
+    needs it. The setup scripts write the timers, and run again safely
+    on a gateway in service."""
+    update = update_time_conf(job)
+    if not update:
+        raise ValueError("The job did not say what time to install updates.")
+    set_conf(update)
+    if run_quiet(["/bin/bash", f"{ROOT}/sh/configure.sh"]) != 0:
+        raise RuntimeError("Moving the update time failed. See the log.")
+    return {"update_time": update["UPDATE_TIME"]}
+
+
+def join_token(role="worker"):
+    """Give a token that lets one more gateway join this cluster, and
+    open the firewall for cluster traffic. A worker gets a short-lived
+    bootstrap token. K3s refuses those to a server, which has to read
+    the cluster's datastore, so a control plane gets the server token."""
     set_conf({"MULTI_NODE": "yes"})
     if run_quiet(["/bin/bash", f"{ROOT}/sh/configure.sh"]) != 0:
         raise RuntimeError("Could not open the firewall for another gateway. See the log.")
+    if role == "control-plane":
+        try:
+            with open(SERVER_TOKEN) as f:
+                token = f.read().strip()
+        except OSError as e:
+            raise RuntimeError(f"Could not read the K3s server token: {e}") from e
+        if not token:
+            raise RuntimeError("The K3s server token is empty.")
+        return {"token": token}
     out = subprocess.run(
         ["/usr/local/bin/k3s", "token", "create", "--ttl", "1h",
          "--description", "Gateway Depot join"],
@@ -291,15 +570,20 @@ class Job(threading.Thread):
                 if error is None:
                     open(f"{STATE}/onboarded", "w").close()
             elif self.job["type"] == "join-token":
-                done["result"] = join_token()
+                done["result"] = join_token(self.job.get("role", "worker"))
+                error = None
+            elif self.job["type"] == "remove-node":
+                done["result"] = remove_node(self.job.get("node"))
+                error = None
+            elif self.job["type"] == "update-time":
+                done["result"] = set_update_time(self.job)
                 error = None
             else:
                 error = f"This gateway does not know the job type {self.job['type']}."
         except Exception as err:  # pylint: disable=broad-except
             error = f"The gateway agent stopped with an error: {err}"
         if error is not None:
-            with open(LOG, "a") as log:
-                log.write(f"\nfplus-gw: job failed: {error}\n")
+            gw_log(f"job failed: {error}")
             done["error"] = error
         done["ok"] = error is None
         self.result = done

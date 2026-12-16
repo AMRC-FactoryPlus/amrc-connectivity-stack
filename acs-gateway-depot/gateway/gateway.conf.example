@@ -9,10 +9,21 @@
 ROLE=gateway
 
 # create: start a new single-node K3s cluster on this machine.
-# join:   join an existing cluster as an agent (needs K3S_URL and K3S_TOKEN).
+# join:   join an existing cluster (needs K3S_URL and K3S_TOKEN).
 K3S_MODE=create
 K3S_URL=
 K3S_TOKEN=
+
+# For join: agent joins as a worker. server joins as one more control
+# plane, which needs a cluster created with embedded etcd (every cluster
+# these scripts create has it). Use an odd number of control planes:
+# etcd needs more than half of them running, so an even number survives
+# no more failures than the odd number below it.
+K3S_ROLE=agent
+
+# For a new cluster (create): how many finished pods K3s keeps before it
+# deletes the oldest. Empty keeps the K3s default of 12500.
+K3S_POD_GC_THRESHOLD=
 
 # yes: set everything up except K3s. The Gateway Depot uses this so the
 # cluster is only created once the gateway is at the edge.
@@ -37,6 +48,23 @@ SOUTH_IF=auto
 # 192.168.1.200/24. Use dhcp if the machine network hands out addresses.
 # Either way the southbound port never gets a default route.
 SOUTH_ADDR=
+
+# yes: with SOUTH_ADDR=dhcp, also use the DNS servers and search domains
+# the southbound DHCP hands out. no: DNS comes from the northbound port only.
+SOUTH_DNS=no
+
+# The port K3s registers its node IP from: north or south. Keep north
+# unless the cluster talks over the machine network.
+NODE_IP_PORT=north
+
+# Extra ports to let in on the northbound port, separated by spaces, as
+# proto:port, proto:first-last or either with :source/prefix after it.
+# For example: udp:123 tcp:8000-8010:192.0.2.0/24
+FIREWALL_RULES=
+
+# Time servers (NTP), separated by spaces. Empty keeps Ubuntu's default,
+# ntp.ubuntu.com plus any server the northbound DHCP hands out.
+NTP_SERVERS=
 
 # The hostname is HOSTNAME_PREFIX-<serial number>. Set GW_HOSTNAME to
 # override the whole name.
@@ -65,6 +93,12 @@ APT_MIRROR_KEY_SHA256=
 # accept any package from the mirror's host, which suits a mirror whose
 # Release files have no Origin line.
 APT_MIRROR_ORIGIN=
+
+# The time of day, as HH:MM in the gateway's time zone, that the gateway
+# installs updates and reboots if an update needs it. It downloads them
+# 30 minutes before. Empty means 04:00. Give each control plane of a
+# cluster its own time, so they never all reboot together.
+UPDATE_TIME=
 
 # keep:   leave the admin password alone.
 # random: set a random password and show it once (interactive runs only).

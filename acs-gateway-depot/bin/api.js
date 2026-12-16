@@ -14,7 +14,7 @@ import { WebAPI }       from "@amrc-factoryplus/service-api";
 
 import { Clusters }         from "../lib/clusters.js";
 import { Service }          from "../lib/constants.js";
-import { Depot }            from "../lib/depot.js";
+import { Depot, server_list } from "../lib/depot.js";
 import { GIT_VERSION }      from "../lib/git-version.js";
 import { Mirror }           from "../lib/mirror.js";
 import { Payload }          from "../lib/payload.js";
@@ -44,6 +44,7 @@ const stick = new Stick({
     gateway_dir:    payload.gateway_dir,
     versions:       payload.versions,
     ca_file:        env.GATEWAY_CA_FILE,
+    boot_url:       env.BOOT_URL,
 });
 
 /* The Ubuntu packages the stick leaves out, from the same volume. */
@@ -68,6 +69,7 @@ const depot = new Depot({
         locale:                 env.GATEWAY_LOCALE || "en_GB.UTF-8",
         keyboard:               env.GATEWAY_KEYBOARD || "gb",
         timezone:               env.GATEWAY_TIMEZONE || "Europe/London",
+        ntp_servers:            server_list(env.NTP_SERVERS),
     },
 }).init();
 
@@ -87,6 +89,9 @@ const api = await new WebAPI({
     keytab:     env.SERVER_KEYTAB,
     http_port:  env.PORT,
     max_age:    env.CACHE_MAX_AGE,
+    /* A cluster's sealing keys, uploaded or sent by a gateway, are a few
+     * kilobytes each, and Sealed Secrets makes a new one every month. */
+    body_limit: "2mb",
     public:     PUBLIC,
     /* We check the caller's permission ourselves and then act with our
      * own rights, so don't pass a caller's JWT on to other services. */

@@ -118,7 +118,7 @@ Do not rename a cluster after it is bootstrapped, because its Kerberos principal
 
 ## Bootstrap script
 
-The Cluster Manager serves the script from the Bootstrap script entry in ConfigDB, with two files added: `self-link.yaml`, the cluster's own Flux manifests, and `flux-system.yaml`, the Flux install manifests from the `flux-system` directory of the edge Helm charts repository. The bootstrap script is a POSIX shell script that unpacks some manifests into a temporary directory and runs `kubectl` against the current kubeconfig context. The script runs these steps:
+The Cluster Manager serves the script from the Bootstrap script entry in ConfigDB, with three files added: `self-link.yaml`, the cluster's own Flux manifests, `flux-system.yaml`, the Flux install manifests from the `flux-system` directory of the edge Helm charts repository, and `edge-cluster.yaml`, the `helm-charts` GitRepository and the `edge-cluster` HelmRelease read from `edo/cluster` in the cluster's own repository. The bootstrap script is a POSIX shell script that unpacks some manifests into a temporary directory and runs `kubectl` against the current kubeconfig context. The script runs these steps:
 
 1. If `kubectl get nodes` fails, stops with `I don't appear to have access to a cluster. Maybe you need to set KUBECONFIG?`.
 2. Prints `Deploying to edge cluster:` and the node list, then waits for Return (not with a token).
@@ -127,7 +127,9 @@ The Cluster Manager serves the script from the Bootstrap script entry in ConfigD
 5. Prints `Joining edge cluster to central cluster...` and runs the Pod `edge-bootstrap` from the Kerberos Keys operator image. The Pod has cluster-admin rights in that namespace and a `krb5.conf` that points at `kdc.<baseUrl>` and `kadmin.<baseUrl>` over TCP. Without a token the script attaches to the Pod, which prompts `ACS admin user:` and `Password:`. With `ACS_ENROL_TOKEN` set, the script passes the token in the Secret `edge-enrol`, waits for the Pod to finish and then deletes the Secret.
 6. The Pod creates keys for `op1krbkeys/<cluster>` and `op1flux/<cluster>` and stores them in the Secrets `krb-keys-keytabs` and `flux-secrets` on the edge cluster. The Pod talks to kadmin directly, so no other central service sees the keys.
 7. If `flux-secrets` does not exist, stops with `Cluster join failed! (wrong password or expired token?)`.
-8. Prints `Installing Flux...` (unless Flux was already there), then `Installing edge cluster components...`, applies the `self-link` manifests, waits for the `self-link` Kustomization and prints `Done.`
+8. Prints `Installing Flux...` (unless Flux was already there), then `Installing edge cluster components...`.
+9. Applies `edge-cluster.yaml`, once the Flux CRDs are ready. This installs the edge cluster chart and the CRDs it ships, such as `SealedSecret` and `KerberosKey`. The `self-link` Kustomization checks every object in the repository before it applies any, so on a new Kubernetes cluster whose repository already holds a `SealedSecret` it would wait for a CRD that only the chart in that same repository installs.
+10. Applies the `self-link` manifests, waits for the `self-link` Kustomization and prints `Done.`
 
 Running the script again is safe, because the script first deletes anything a failed earlier run left behind.
 

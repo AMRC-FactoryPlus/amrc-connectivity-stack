@@ -43,6 +43,8 @@ import { useDeploymentStore } from '../src/store/useDeploymentStore.js'
 import { useHelmChartStore } from '../src/store/useHelmChartStore.js'
 import { useDepotGatewayStore } from '../src/store/useDepotGatewayStore.js'
 import * as clusterfx from './cluster-fixtures.js'
+import { depot_fixtures } from './depot-fixtures.js'
+import { useGatewayDepotStore } from '../src/store/useGatewayDepotStore.js'
 import * as homefx from './home-fixtures.js'
 import * as dsfx from './datasets-fixtures.js'
 import { useDatasetsStore } from '../src/store/useDatasetsStore.js'
@@ -254,6 +256,21 @@ const seed = () => {
 
   /* The Edge Scout surface mounts the real metric fields, which read
    * connections, drivers and units. */
+  /* The Gateway Depot onboarding form and in-service panel. `case`
+   * picks the fixture: join (a second gateway joining as a control
+   * plane), three (the third control plane), rejoin (a replacement for
+   * a dead control plane) or service (a control plane in service). */
+  if (surface.startsWith('depot')) {
+    const fx = depot_fixtures(query.get('case') ?? 'join')
+    const depot = useGatewayDepotStore()
+    Object.assign(depot, { start () {}, stop () {}, async loadClusters () {} })
+    depot.gateways = fx.gateways
+    depot.clusters = fx.clusters
+    depot.loaded = true
+    if (fx.form) depot.forms[fx.gateway.id] = { onboard: { cluster: '', url: '', podGc: '', updateTime: '', touchedCluster: false, ...fx.form } }
+    window.previewDepotGateway = fx.gateway
+  }
+
   if (surface === 'scout') {
     stub(useConnectionStore(), [])
     stub(useDriverStore(), [])

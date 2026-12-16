@@ -48,7 +48,7 @@ export const useGatewayDepotStore = defineStore('gateway-depot', {
     /* Two polls in a row have failed. */
     lost: false,
     users: 0,
-    /* { defaults: { admin_user }, k3s_version } */
+    /* { defaults: { admin_user, ntp_servers }, k3s_version } */
     settings: null,
     /* What GET v1/stick returned, or null before it answers. */
     stick: null,
@@ -68,6 +68,7 @@ export const useGatewayDepotStore = defineStore('gateway-depot', {
     groups: s => group_gateways(s.gateways),
     k3sVersion: s => clean(s.settings && s.settings.k3s_version),
     defaultAdminUser: s => clean(s.settings && s.settings.defaults && s.settings.defaults.admin_user),
+    defaultNtpServers: s => (s.settings && s.settings.defaults && Array.isArray(s.settings.defaults.ntp_servers) ? s.settings.defaults.ntp_servers.map(clean).filter(Boolean) : []),
   },
 
   actions: {
@@ -189,6 +190,14 @@ export const useGatewayDepotStore = defineStore('gateway-depot', {
       catch { /* optional, so say nothing */ }
     },
 
+    /**
+     * The hosts of an edge cluster, for the approve form. Asked for
+     * each time, as they change when a gateway is approved.
+     */
+    async clusterHosts (uuid) {
+      return await api.cluster_hosts(client(), uuid)
+    },
+
     /** The form state for a gateway, made on first use. */
     form (id) {
       if (!this.forms[id]) this.forms[id] = {}
@@ -219,6 +228,12 @@ export const useGatewayDepotStore = defineStore('gateway-depot', {
 
     async onboard (id, body) {
       const out = await api.onboard_gateway(client(), id, body)
+      this.putGateway(out && out.gateway)
+      this.poll()
+    },
+
+    async setUpdateTime (id, time) {
+      const out = await api.set_update_time(client(), id, time)
       this.putGateway(out && out.gateway)
       this.poll()
     },

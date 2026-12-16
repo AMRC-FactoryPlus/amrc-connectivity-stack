@@ -791,6 +791,11 @@ gatewayDepot:
     keyboard: gb
     # -- The timezone of the gateways
     timezone: Europe/London
+    # -- The time servers (NTP) the gateways use, as a list of host
+    # names or addresses. A gateway can be given its own when it is
+    # approved. Empty keeps Ubuntu's default, ntp.ubuntu.com plus any
+    # server the northbound DHCP hands out.
+    ntpServers: []
     # -- Set true if the depot stick was built with a CA certificate
     # (stick/build-stick.sh -C) because ACS uses a private CA.
     privateCA: false
@@ -814,6 +819,14 @@ gatewayDepot:
     # -- Where to download the Ubuntu Server image from, if not from
     # releases.ubuntu.com. It is checked against a pinned checksum.
     ubuntuIsoUrl: ""
+    # -- Whether to also build the small depot stick, about 120 MB, and
+    # the files stick/boot-from-disk.sh uses. A gateway started from them
+    # downloads the full stick at boot over plain HTTP, because the
+    # installer cannot use HTTPS, and checks it against a checksum it got
+    # over HTTPS. This serves /v1/boot/ on port 80 even when
+    # acs.secure is true. Turn it off if port 80 is closed or redirected
+    # to HTTPS, and use the full stick instead.
+    bootOverHttp: true
 
 userAdmin:
   # -- Whether or not to enable the User Admin component

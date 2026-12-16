@@ -16,7 +16,7 @@
       </AlertDescription>
     </Alert>
 
-    <div v-if="gateway.replaces" class="flex flex-col gap-2 rounded-lg bg-slate-100 p-4 text-sm">
+    <div v-if="(gateway.replaces || gateway.takes_over?.control_plane) && !gateway.onboard?.sealing_keys && gateway.onboard?.mode !== 'join'" class="flex flex-col gap-2 rounded-lg bg-slate-100 p-4 text-sm">
       <h3 class="font-semibold">Enter the connection secrets again</h3>
       <p>{{ redo }}</p>
     </div>
@@ -26,6 +26,9 @@
         <dt class="text-slate-500">Cluster</dt>
         <dd class="break-words">{{ cluster }}</dd>
       </template>
+      <dt class="text-slate-500">Role</dt>
+      <dd>{{ is_control_plane(gateway) ? 'Control plane' : 'Worker' }}</dd>
+      <UpdateTime :gateway="gateway"/>
       <dt class="text-slate-500">Factory+</dt>
       <dd class="font-medium" :class="reported ? 'text-green-700' : 'text-amber-700'">
         {{ reported ? 'Listed as a host of its cluster' : 'Waiting to be listed as a host of its cluster' }}
@@ -43,7 +46,7 @@
 
     <details v-if="gateway.log">
       <summary class="cursor-pointer py-1 text-sm font-medium">Log from onboarding</summary>
-      <GatewayLog class="mt-2" :text="gateway.log"/>
+      <GatewayLog class="mt-2" :text="gateway.log" label="Onboarding log" :name="name_of(gateway)"/>
     </details>
   </div>
 </template>
@@ -53,9 +56,10 @@ import { computed } from 'vue'
 import { useNow } from '@vueuse/core'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { useGatewayDepotStore } from '@store/useGatewayDepotStore.js'
-import { ago, can_be_replaced, clean, configured_ports, label_for, service_cluster_text } from '@/lib/gateway-depot/model.js'
+import { ago, can_be_replaced, clean, configured_ports, is_control_plane, label_for, name_of, service_cluster_text } from '@/lib/gateway-depot/model.js'
 import GatewayLog from './GatewayLog.vue'
 import PortTiles from './PortTiles.vue'
+import UpdateTime from './UpdateTime.vue'
 
 const props = defineProps({
   gateway: { type: Object, required: true },
@@ -69,9 +73,11 @@ const reported = computed(() => !!(props.gateway.onboard && props.gateway.onboar
 const k3s = computed(() => clean(props.gateway.report && props.gateway.report.k3s))
 const ports = computed(() => configured_ports(props.gateway))
 const replaceable = computed(() => can_be_replaced(props.gateway, null))
+
 const redo = computed(() => {
-  const from = depot.byId.get(props.gateway.replaces)
-  return 'This gateway replaced ' + (from ? label_for(from) : 'another gateway')
+  const from = props.gateway.takes_over ? null : depot.byId.get(props.gateway.replaces)
+  return 'This gateway ' + (props.gateway.takes_over ? 'took over ' + (clean(props.gateway.takes_over.cluster?.name) || 'its cluster') + ' without its sealing keys'
+    : 'replaced ' + (from ? label_for(from) : 'another gateway'))
     + ', so connection secrets entered for the old gateway, such as a driver’s password, must be entered again in the Factory+ admin tool.'
     + (clean(props.gateway.settings && props.gateway.settings.hostname) ? '' : ' The gateway also has a new hostname, so you must move each deployment to it by hand in another tool.')
 })

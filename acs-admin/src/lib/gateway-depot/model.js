@@ -206,6 +206,14 @@ export function relation_of (gw, gateways) {
       post: clean(gw.settings && gw.settings.hostname) ? ', keeping its hostname' : ', with a new hostname',
     }
   }
+  const t = gw.takes_over
+  if (t && t.host) {
+    return {
+      text: (gw.state === 'onboarded' ? 'Took the place of ' : 'Takes the place of ') + t.host
+        + (t.cluster && clean(t.cluster.name) ? ' in ' + clean(t.cluster.name) : '')
+        + (clean(gw.settings && gw.settings.hostname) ? ', keeping its hostname' : ', with a new hostname'),
+    }
+  }
   const by = (gateways ?? []).find(x => x.replaces === gw.id)
   return by ? { pre: 'Being replaced by ', id: by.id, post: '' } : null
 }
@@ -274,6 +282,18 @@ export function configured_ports (gw) {
   return { nics, role }
 }
 
+/**
+ * A warning when the gateway does not have exactly one default route,
+ * or '' when all is well or it has not said. Two routes mean traffic
+ * for the site network can leave by the southbound port.
+ */
+export function route_warning (gw) {
+  const n = gw?.report ? gw.report.default_routes : undefined
+  if (typeof n !== 'number' || n === 1) return ''
+  return n === 0 ? 'No default route. The gateway should have one, through the northbound port.'
+    : n + ' default routes. The gateway should have one, through the northbound port.'
+}
+
 /** A port chosen at approval, as "name<sep>mac", from its MAC address. */
 export function settings_port (gw, mac, sep = ' · ', prefix = '') {
   mac = clean(mac).toLowerCase()
@@ -290,6 +310,12 @@ export function settings_rows (gw) {
     ['Southbound port', settings_port(gw, s.south_mac) || 'None'],
   ]
   if (clean(s.south_mac)) rows.push(['Southbound address', clean(s.south_addr)])
+  if (clean(s.south_mac) && clean(s.south_addr) === 'dhcp') rows.push(['DNS from', s.south_dns ? 'Northbound and southbound DHCP' : 'Northbound DHCP'])
+  if (s.node_ip_port === 'north' || s.node_ip_port === 'south') rows.push(['K3s node address', s.node_ip_port === 'south' ? 'Southbound port' : 'Northbound port'])
+  if (Array.isArray(s.firewall_rules) && s.firewall_rules.length) {
+    rows.push(['Northbound firewall', s.firewall_rules.map(r => clean(r.proto) + ' ' + clean(r.port) + (clean(r.source) ? ' from ' + clean(r.source) : '')).join(', ')])
+  }
+  if (Array.isArray(s.ntp_servers)) rows.push(['Time servers', s.ntp_servers.map(clean).filter(Boolean).join(' ') || 'Ubuntu default'])
   rows.push(['Disk', clean(s.disk)], ['Admin user', clean(s.admin_user)])
   if (clean(s.label)) rows.push(['Note', clean(s.label)])
   return rows
@@ -332,7 +358,9 @@ export function onboarded_text (gw, by_id, now = Date.now()) {
   const o = gw.onboard || {}
   const server = o.server ? by_id.get(o.server) : null
   const what = o.mode === 'join' ? (server ? 'Joined the cluster of ' + label_for(server) : 'Joined an existing cluster')
-    : gw.replaces ? 'Took over the cluster of the gateway it replaced' : 'Created a new edge cluster'
+    : gw.replaces ? 'Took over the cluster of the gateway it replaced'
+    : gw.takes_over ? 'Took over the control plane of ' + (clean(gw.takes_over.cluster && gw.takes_over.cluster.name) || 'an existing cluster')
+    : 'Created a new edge cluster'
   return what + (o.by ? '. Started by ' + clean(o.by) + (o.started ? ', ' + clock(o.started, now) : '') : '') + '.'
 }
 
@@ -345,13 +373,47 @@ export function service_cluster_text (gw, by_id) {
     + (o.server ? ', joined through ' + (server ? label_for(server) : 'a gateway that is no longer in the list') : '')
 }
 
+/**
+ * True for a gateway that runs its cluster's control plane: the one that
+ * created the cluster, or one that joined it as a control plane.
+ */
+export const is_control_plane = gw => !!gw && !!gw.onboard
+  && (gw.onboard.mode === 'create' || gw.onboard.role === 'control-plane')
+
+/* ---------- updates ---------- */
+
+/** The time a gateway installs updates when nobody chose one. */
+export const UPDATE_TIME_DEFAULT = '04:00'
+
+/**
+ * True for a gateway whose agent was installed before update times could
+ * be chosen. It reports no update time, and installs updates at 04:00
+ * whatever it is sent.
+ */
+export const fixed_update_time = gw => !!gw && !!gw.report && !clean(gw.report.update_time)
+
+/** The time of day a gateway installs updates, and reboots if one needs it. */
+export const update_time_of = gw => (fixed_update_time(gw) ? UPDATE_TIME_DEFAULT
+  : clean(gw && gw.settings && gw.settings.update_time) || UPDATE_TIME_DEFAULT)
+
+/**
+ * How a move of a gateway's update time is going: null when there is
+ * none, else { to, error } where error is '' while the gateway works
+ * on it.
+ */
+export function update_change_of (gw) {
+  const c = gw && gw.update_change
+  if (!c || typeof c !== 'object') return null
+  return { to: clean(c.to), error: clean(c.error) }
+}
+
 /* ---------- replacing ---------- */
 
 /** True when a new gateway may take over from this one. */
 export function can_be_replaced (gw, for_id) {
   const o = gw.onboard || {}
   return gw.id !== for_id && (gw.state === 'onboarded' || gw.state === 'failed') && !gw.install_failed
-    && o.mode === 'create' && !!(o.cluster && o.cluster.uuid) && !gw.replaced_by
+    && is_control_plane(gw) && !!(o.cluster && o.cluster.uuid) && !gw.replaced_by
 }
 
 /** The gateways `for_id` could replace, those not in contact first. */

@@ -63,7 +63,7 @@ export async function list_gateways (client) {
     .map(g => (typeof g.id === 'string' ? g : { ...g, id: String(g.id) }))
 }
 
-/** { defaults: { admin_user }, k3s_version } */
+/** { defaults: { admin_user, ntp_servers }, k3s_version } */
 export const get_settings = client => depot_request(client, 'GET', 'v1/settings')
 
 /**
@@ -72,17 +72,34 @@ export const get_settings = client => depot_request(client, 'GET', 'v1/settings'
  */
 export const get_stick = client => depot_request(client, 'GET', 'v1/stick')
 
-/** The edge clusters: [{ uuid, name, reported, hosts, gateway }]. */
+/**
+ * The edge clusters: [{ uuid, name, reported, hosts, gateway,
+ * control_planes, etcd, update_time }].
+ */
 export async function list_clusters (client) {
   const list = await depot_request(client, 'GET', 'v1/cluster')
   return Array.isArray(list) ? list : []
 }
+
+/**
+ * The hosts of one edge cluster, for choosing which one a new gateway
+ * takes the place of: { uuid, name, hosts: [{ hostname, reported,
+ * ready, control_plane, deployments, gateway, taken_by }] }.
+ */
+export const cluster_hosts = (client, uuid) =>
+  depot_request(client, 'GET', 'v1/cluster/' + encodeURIComponent(uuid) + '/host')
 
 /** Approve a waiting gateway. Resolves with { gateway, admin_user, password }. */
 export const approve_gateway = (client, id, body) => depot_request(client, 'POST', path(id) + '/approve', body)
 
 /** Start onboarding. Resolves with { gateway }. */
 export const onboard_gateway = (client, id, body) => depot_request(client, 'POST', path(id) + '/onboard', body)
+
+/**
+ * Move the time a gateway installs updates. Resolves with { gateway } at
+ * once; the gateway's update_change says how the move is going.
+ */
+export const set_update_time = (client, id, time) => depot_request(client, 'POST', path(id) + '/update-time', { update_time: time })
 
 /** Remove a gateway's record. This does not change the gateway. */
 export const remove_gateway = (client, id) => depot_request(client, 'DELETE', path(id))

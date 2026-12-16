@@ -14,7 +14,7 @@ import { describe, it, expect } from 'vitest'
 
 import {
   DepotError, NO_ANSWER, approve_gateway, depot_request, get_settings, get_stick, list_clusters, list_gateways,
-  onboard_gateway, remove_gateway,
+  onboard_gateway, remove_gateway, set_update_time,
 } from '../src/lib/gateway-depot/api.js'
 import { GatewayDepot } from '../src/lib/gateway-depot/constants.js'
 
@@ -94,6 +94,15 @@ describe('the Gateway Depot API', () => {
       ['DELETE', 'v1/gateway/a%2Fb'],
     ])
     expect(client.calls[1]).not.toHaveProperty('body')
+  })
+
+  it('moves a gateway\'s update time with a JSON body', async () => {
+    const client = fake_client(json(200, { gateway: { id: 'a', update_change: { to: '02:30' } } }))
+    expect(await set_update_time(client, 'a', '02:30')).toEqual({ gateway: { id: 'a', update_change: { to: '02:30' } } })
+    expect(client.calls).toEqual([{
+      service: GatewayDepot.Service, url: 'v1/gateway/a/update-time', method: 'POST',
+      body: JSON.stringify({ update_time: '02:30' }), headers: { 'Content-Type': 'application/json' },
+    }])
   })
 
   it('carries no sign-in of its own', async () => {

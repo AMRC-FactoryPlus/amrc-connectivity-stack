@@ -125,3 +125,22 @@ test("the setup scripts stamp each line they write to the gateway log", () => {
     assert.ok(lines.slice(0, 3).every(l => STAMP.test(l)));
     assert.deepEqual(lines.map(l => l.replace(STAMP, "")), ["a", "", "last", ""]);
 });
+
+test("the agent takes an update time from a job, and refuses a bad one before it writes anything", () => {
+    assert.deepEqual(call("update_time_conf", { update_time: "05:30" }), { UPDATE_TIME: "05:30" });
+    assert.deepEqual(call("update_time_conf", { update_time: "" }), { UPDATE_TIME: "" });
+    /* A job from an older service leaves the setting alone. */
+    assert.deepEqual(call("update_time_conf", { type: "onboard" }), {});
+    for (const bad of ["5:30", "25:00", "05:30\n", "05:30\nK3S_MODE=join", "05:30'"])
+        assert.throws(() => call("update_time_conf", { update_time: bad }), /must be HH:MM/, bad);
+});
+
+test("the agent reads a setting from gateway.conf as the depot and set_conf write it", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "conf-test-"));
+    fs.writeFileSync(path.join(dir, "gateway.conf"),
+        "# Written by the Gateway Depot.\nROLE='gateway'\nUPDATE_TIME='05:30'\nNTP_SERVERS='a b'\n");
+    const script = `import json, sys; sys.path.insert(0, ${JSON.stringify(agent_dir)}); `
+        + `import agent; agent.ETC = ${JSON.stringify(dir)}; `
+        + `print(json.dumps([agent.conf_value("UPDATE_TIME"), agent.conf_value("NTP_SERVERS"), agent.conf_value("MISSING")]))`;
+    assert.deepEqual(JSON.parse(execFileSync("python3", ["-c", script])), ["05:30", "a b", ""]);
+});

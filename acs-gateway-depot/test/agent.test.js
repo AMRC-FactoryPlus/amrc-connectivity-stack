@@ -144,3 +144,46 @@ test("the agent reads a setting from gateway.conf as the depot and set_conf writ
         + `print(json.dumps([agent.conf_value("UPDATE_TIME"), agent.conf_value("NTP_SERVERS"), agent.conf_value("MISSING")]))`;
     assert.deepEqual(JSON.parse(execFileSync("python3", ["-c", script])), ["05:30", "a b", ""]);
 });
+
+/* Run a remove-node job through Job, with kubectl replaced by a fake
+ * that records its calls and fails with the given exit code. */
+function remove_node_job (node, kubectl_rc = 0) {
+    const { log, out } = with_log(`
+import json
+calls = []
+class Done:
+    def __init__(self, rc): self.returncode, self.stderr = rc, "refused"
+def fake_kubectl(args, stdin=None, timeout=120):
+    calls.append(args)
+    return Done(${kubectl_rc})
+agent.kubectl = fake_kubectl
+job = agent.Job({"id": "j1", "type": "remove-node", "node": ${JSON.stringify(node)}}, None)
+job.run()
+print(json.dumps({"result": job.result, "calls": calls}))
+`);
+    return { log, ...JSON.parse(out) };
+}
+
+test("a remove-node job removes the node and its K3s node password", () => {
+    const { result, calls, log } = remove_node_job("fpcgw-old1");
+    assert.deepEqual(result, { id: "j1", ok: true, result: {} });
+    assert.deepEqual(calls, [
+        ["delete", "node", "fpcgw-old1", "--ignore-not-found", "--wait=true"],
+        ["-n", "kube-system", "delete", "secret", "fpcgw-old1.node-password.k3s",
+            "--ignore-not-found"],
+    ]);
+    assert.match(log, /Removed fpcgw-old1 from the cluster for its replacement/);
+});
+
+test("a remove-node job refuses a name that is not a node name", () => {
+    const { result, calls } = remove_node_job("bad name; rm -rf /");
+    assert.equal(result.ok, false);
+    assert.match(result.error, /That is not a node name/);
+    assert.deepEqual(calls, []);
+});
+
+test("a remove-node job reports kubectl failing", () => {
+    const { result } = remove_node_job("fpcgw-old1", 1);
+    assert.equal(result.ok, false);
+    assert.match(result.error, /Could not remove fpcgw-old1: refused/);
+});

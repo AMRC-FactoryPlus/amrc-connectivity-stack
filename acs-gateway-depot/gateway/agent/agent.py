@@ -486,6 +486,29 @@ def restore_sealing_keys(keys, wait=30 * 60):
     return None
 
 
+NODE_NAME = re.compile(r"^[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?$")
+
+
+def remove_node(node):
+    """Remove a dead gateway's node from this cluster, so a replacement
+    can join under the same hostname. On a control plane, K3s takes the
+    node out of etcd as well. K3s keeps a password for each node name,
+    and would refuse the replacement without its removal."""
+    if not isinstance(node, str) or not NODE_NAME.match(node):
+        raise RuntimeError("That is not a node name.")
+    if node == os.uname().nodename:
+        raise RuntimeError("A gateway cannot remove itself from its cluster.")
+    out = kubectl(["delete", "node", node, "--ignore-not-found", "--wait=true"])
+    if out.returncode != 0:
+        raise RuntimeError(f"Could not remove {node}: {out.stderr.strip()[:200]}")
+    out = kubectl(["-n", "kube-system", "delete", "secret", f"{node}.node-password.k3s",
+                   "--ignore-not-found"])
+    if out.returncode != 0:
+        raise RuntimeError(f"Could not remove the node password of {node}: {out.stderr.strip()[:200]}")
+    gw_log(f"Removed {node} from the cluster for its replacement")
+    return {}
+
+
 SERVER_TOKEN = "/var/lib/rancher/k3s/server/token"
 
 

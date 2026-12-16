@@ -223,6 +223,7 @@
               :pick-connections="pickConnections"
               :agent-rules="agentRulesNow"
               :rule-users="selectedRuleUsers"
+              :device-uuid="device.uuid"
               @pick-from-scan="pickFromScan"
               @pick-input="pickInputFromScan"
               @add-connection="$emit('add-connection')"

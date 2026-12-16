@@ -10,13 +10,8 @@ import timers from "timers/promises";
 import type { Identity } from "@amrc-factoryplus/utilities";
 import { ServiceClient } from "@amrc-factoryplus/utilities";
 
-/* XXX These need to be incorporated into the main codebase. The config
- * rehashing just needs to go: the code which uses the config needs
- * adapting to accept the correct format. */
-
-import { reHashConf } from "../utils/FormatConfig.js";
-
-import { DataGroup, Device, DeviceConnection, deviceOptions } from "./device.js";
+import { ConnState, DataGroup, Device, DeviceConnection, deviceOptions } from "./device.js";
+import { devices_of, load_config, LoadedConfig } from "./edge-config.js";
 import { DriverBroker } from "./driverBroker.js";
 import { connection_hash, ScoutManager } from "./scout.js";
 import { SparkplugNode } from "./sparkplugNode.js";
@@ -117,7 +112,32 @@ export function hasSecretPlaceholder (root: unknown): boolean {
 
 export interface translatorConf {
     sparkplug: Partial<sparkplugConfig>,
-    deviceConnections?: any[]
+    /* The config as fetched, with its secrets filled in, or null. */
+    config?: any,
+    /* What the agent runs, from the config in either form. */
+    loaded: LoadedConfig,
+}
+
+/* How long a connection may take to report its first status after a
+ * start or a reload before it counts as down. CONNECTION_START_TIMEOUT_MS
+ * overrides it. See section 8.1 of
+ * docs/design/2026-12-01-multiple-connections-design.md. */
+const START_TIMEOUT = 30_000;
+
+function start_timeout () {
+    const ms = Number.parseInt(process.env.CONNECTION_START_TIMEOUT_MS ?? "", 10);
+    return ms > 0 ? ms : START_TIMEOUT;
+}
+
+/* A connection the agent runs, with its state and the devices that
+ * list it, in config order. */
+interface ConnLink {
+    key:        string,
+    entry:      any,
+    conn:       DeviceConnection,
+    state:      ConnState,
+    timer:      any,
+    devices:    string[],
 }
 
 interface deviceInfo {
@@ -164,6 +184,10 @@ export class Translator extends EventEmitter {
     configHashes: Map<string, string> = new Map()
     /* The clock handed to the node, the connections and the devices. */
     clock: Clock
+    /* Each connection run, by key (its UUID), with its state. */
+    links: Map<string, ConnLink> = new Map()
+    /* How long a connection may stay starting, in ms. */
+    startTimeout = start_timeout()
 
     constructor(fplus: ServiceClient, pollInt: number, broker: DriverBroker,
         clock: Clock = system_clock)
@@ -288,7 +312,8 @@ export class Translator extends EventEmitter {
             const conf = await this.fetchConfig(ids.uuid!);
             /* A connection the agent cannot run raises an alert on the
              * Node, so it shows without anyone reading the log. */
-            const notStarted = (conf.deviceConnections ?? [])
+            const notStarted = conf.loaded.connections
+                .map(c => c.entry)
                 .filter(c => !this.chooseDeviceInfo(c?.connType))
                 .map(c => connectionAlertName(c));
             const spConf = {
@@ -322,9 +347,9 @@ export class Translator extends EventEmitter {
             this.broker.on("message", m => this.driverRequest(m));
             await this.broker.start();
 
-            // Create a new device connection for each type listed in config file
+            // Create every connection, then every device
             log('Building up connections and devices...');
-            conf?.deviceConnections?.forEach(c => this.setupConnection(c));
+            this.runConfig(conf.loaded);
 
             // Setup Sparkplug node handlers
             this.setupSparkplug();
@@ -362,6 +387,9 @@ export class Translator extends EventEmitter {
             log(`Stopping device ${dev._name}`);
             dev.stop();
         }));
+        for (const link of this.links.values())
+            this.clock.clear_timeout(link.timer);
+        this.links.clear();
         log('Waiting for connections to close...');
         await Promise.all(this.allConnections.splice(0).map((connection) => {
             log(`Closing connection ${connection._type}`);
@@ -420,12 +448,70 @@ export class Translator extends EventEmitter {
         })
     }
 
-    async setupConnection(connection: any): Promise<void> {
+    /* Run a loaded config: every connection first, keyed by UUID, then
+     * every device, each given its connections. Then the connections
+     * open. */
+    runConfig (loaded: LoadedConfig) {
+        const made = new Map<string, { entry: any, conn: DeviceConnection }>();
+        for (const { key, entry } of loaded.connections) {
+            const readers = devices_of(loaded, key);
+            const conn = this.makeConnection(entry, readers);
+            if (!conn) continue;
+            made.set(key, { entry, conn });
+            this.checkPayloadFormat(entry, readers);
+        }
+
+        const listing = new Map<string, string[]>();
+        for (const d of loaded.devices) {
+            const sources = d.connections
+                .filter(k => made.has(k))
+                .map(k => {
+                    const { entry, conn } = made.get(k)!;
+                    return {
+                        key:            k,
+                        conn,
+                        pollInt:        entry.pollInt,
+                        payloadFormat:  entry.payloadFormat,
+                        delimiter:      entry.delimiter,
+                        uuid:           typeof entry.uuid == "string" ? entry.uuid : undefined,
+                        driverId:       entry.driverId ?? entry.name,
+                    };
+                });
+            if (!sources.length) continue;
+            try {
+                this.devices[d.deviceId] = new Device(this.sparkplugNode, null, {
+                    ...d,
+                    sources,
+                }, this.clock);
+            }
+            catch (err) {
+                log(`Error when trying to create device ${d.deviceId}: ${(err as Error).message}`);
+                continue;
+            }
+            for (const s of sources)
+                listing.set(s.key, [...listing.get(s.key) ?? [], d.deviceId]);
+        }
+        this.deviceGen++;
+
+        for (const [key, { entry, conn }] of made)
+            this.linkConnection(key, entry, conn, listing.get(key) ?? []);
+        for (const { entry, conn } of made.values()) {
+            log(`Opening connection ${entry.name ?? ""}`);
+            conn.open();
+        }
+    }
+
+    /* Make the connection object for an entry, or log why it can't
+     * run and return undefined. */
+    makeConnection (connection: any, devices: string[]): DeviceConnection | undefined {
         const cType = connection.connType;
         const deviceInfo = this.chooseDeviceInfo(cType);
 
         if (deviceInfo == undefined) {
-            console.error(unknownConnTypeMessage(connection));
+            console.error(unknownConnTypeMessage({
+                ...connection,
+                devices: devices.map(deviceId => ({ deviceId })),
+            }));
             return;
         }
 
@@ -451,108 +537,62 @@ export class Translator extends EventEmitter {
                 config_hash: this.configHashes.get(connection.uuid) ?? null,
             });
 
-        this.checkPayloadFormats(connection);
+        return newConn;
+    }
 
+    /* Set up one form 1 connection entry, with its devices nested in
+     * it, as the agent did before form 2. Kept for the tests that build
+     * a connection this way. */
+    async setupConnection(connection: any): Promise<void> {
+        const devices = (connection.devices ?? []).map((d: any) => d?.deviceId);
+        const newConn = this.makeConnection(connection, devices);
+        if (!newConn) return;
+        this.checkPayloadFormat(connection, devices);
         this.runDevices(connection, newConn);
     }
 
     /* Warn about a configuration that cannot ever produce data.
      *
      * An external driver publishes a payload for the Edge Agent to decode, so
-     * its devices must name a format. "Defined by Protocol" means the
+     * its connection must name a format. "Defined by Protocol" means the
      * opposite: the connection has already decoded the value itself, which
      * was true of the built-in connections and is never true of a driver. Left on that
      * setting the payload arrives, finds no parser, and is dropped, leaving
-     * every metric on the device empty with nothing logged.
+     * every metric read through it empty with nothing logged.
      *
      * Checked here rather than per read, so it is said once at startup where
      * someone will see it. */
-    checkPayloadFormats (connection: any) {
+    checkPayloadFormat (connection: any, devices: string[]) {
         if (connection.connType !== "Driver") return;
+        if (connection.payloadFormat !== serialisationType.ignored) return;
 
-        for (const device of connection.devices ?? []) {
-            if (device.payloadFormat !== serialisationType.ignored) continue;
-
-            log(`Device ${device.deviceId} on driver connection `
+        for (const device of devices)
+            log(`Device ${device} on driver connection `
                 + `${connection.name} has payload format `
                 + `"${serialisationType.ignored}". An external driver sends a `
                 + `payload for the Edge Agent to decode, so this device will `
-                + `produce no data. Set the device's payload format to the `
+                + `produce no data. Set the connection's payload format to the `
                 + `format the driver publishes, usually JSON.`);
-        }
     }
 
+    /* Run the devices nested in a form 1 connection entry on one
+     * connection, as the agent did before form 2. Each device reads
+     * through that connection only. */
     runDevices(connection: any, newConn: DeviceConnection, ){
         log(`Edge-Agent to be run in Default Mode for ${connection.name}`);
+        const key = typeof connection.uuid == "string" ? connection.uuid
+            : String(connection.name ?? "");
 
         try{
+            const ids: string[] = [];
             connection.devices?.forEach((devConf: deviceOptions) => {
                 this.devices[devConf.deviceId] = new Device(
-                    this.sparkplugNode, newConn, devConf, this.clock);
+                    this.sparkplugNode, newConn,
+                    { ...devConf, connection: key }, this.clock);
+                ids.push(devConf.deviceId);
             });
             this.deviceGen++;
-    
-            // What to do when the connection is open
-            newConn.on('open', () => {
-                connection.devices?.forEach((devConf: deviceOptions) => {
-                    this.devices[devConf.deviceId]?._deviceConnected();
-                })
-            });
-    
-            // What to do when the device connection has new data from a device.
-            // Only the devices that own one of the addresses in the message
-            // can use it, so call just those, in config order, with the
-            // whole message. Splitting the message per address would change
-            // what _handleData sees (it checks the number of keys). A split
-            // driver's connection gathers messages that arrive together and
-            // passes a DataGroup, which _handleData reads per address.
-            let routes: Map<string, number[]> = new Map();
-            let routeGen = -1;
-            newConn.on('data', (obj: { [index: string]: any }, parseVals = true, group?: DataGroup) => {
-                //log(util.format("Received data for %s: (%s) %O",
-                //    connection.name, parseVals, obj));
-                const confs: deviceOptions[] = connection.devices ?? [];
-                if (routeGen !== this.deviceGen) {
-                    routes = this.buildRoutes(confs);
-                    routeGen = this.deviceGen;
-                }
-                // Not a Set of one: avoid allocating on the common path
-                let owners: number[] | undefined;
-                let union: Set<number> | undefined;
-                for (const addr in obj) {
-                    const own = routes.get(addr);
-                    if (!own) continue;
-                    if (!owners) owners = own;
-                    else {
-                        union ??= new Set(owners);
-                        for (const i of own) union.add(i);
-                    }
-                }
-                if (union) owners = [...union].sort((a, b) => a - b);
-                if (!owners) return;
-                /* One device failing must not stop the others. Device
-                 * catches a payload it can't read; this catches the
-                 * rest, which on a split driver would otherwise be
-                 * uncaught and end the process. */
-                for (const i of owners) {
-                    try {
-                        this.devices[confs[i].deviceId]?._handleData(obj, parseVals, group);
-                    }
-                    catch (e) {
-                        console.error(`Device ${confs[i].deviceId} failed to handle data: ${(e as Error)?.message ?? e}`);
-                    }
-                }
-            })
-
-            // What to do when device connection dies. Every device is told,
-            // not just the owners of an address. If the death timer in
-            // Device is ever re-enabled, data must again go to every device
-            // as {} so that a silent device can be refreshed.
-            newConn.on('close', () => {
-                connection.devices?.forEach((devConf: deviceOptions) => {
-                    this.devices[devConf.deviceId]?._deviceDisconnected();
-                })
-            });
+            this.linkConnection(key, connection, newConn, ids);
             // Open the connection
             newConn.open();
         }
@@ -561,14 +601,103 @@ export class Translator extends EventEmitter {
         }
     }
 
-    /* Map each address to the indices (into confs) of the devices that
-     * read it, in ascending order. Addresses come from the devices as
-     * currently registered in this.devices. UDP data uses the
-     * address "". */
-    buildRoutes (confs: deviceOptions[]): Map<string, number[]> {
+    /* Follow a connection's state and hand its data to the devices
+     * that read through it. */
+    linkConnection (key: string, entry: any, conn: DeviceConnection, devices: string[]) {
+        const link: ConnLink = { key, entry, conn, state: "starting", timer: null, devices };
+        this.links.set(key, link);
+
+        /* A connection that has not reported in time is down. */
+        link.timer = this.clock.set_timeout(() => {
+            link.timer = null;
+            if (link.state == "starting")
+                log(`Connection ${entry.name ?? key} has not reported a `
+                    + `status in ${this.startTimeout} ms, so it is down`);
+            this.setState(link, "down");
+        }, this.startTimeout);
+        /* A test that never stops the agent must still be able to
+         * exit. The agent always has other handles. */
+        link.timer?.unref?.();
+
+        /* A driver's status. UP is up and anything else is down, except
+         * that READY while starting is part of a normal start: the
+         * driver is waiting for the conf the agent sends next. */
+        conn.on("status", (status: string) => {
+            if (status == "UP") this.setState(link, "up");
+            else if (!(link.state == "starting" && status == "READY"))
+                this.setState(link, "down");
+        });
+        /* A connection with no statuses says open and close. */
+        conn.on("open", () => this.setState(link, "up"));
+        conn.on("close", () => this.setState(link, "down"));
+
+        // What to do when the device connection has new data from a device.
+        // Only the devices that own one of the addresses on this
+        // connection can use it, so call just those, in config order, with
+        // the whole message. Splitting the message per address would change
+        // what _handleData sees (it checks the number of keys). A split
+        // driver's connection gathers messages that arrive together and
+        // passes a DataGroup, which _handleData reads per address.
+        let routes: Map<string, number[]> = new Map();
+        let routeGen = -1;
+        conn.on("data", (obj: { [index: string]: any }, parseVals = true, group?: DataGroup) => {
+            if (routeGen !== this.deviceGen) {
+                routes = this.buildRoutes(link.devices, key);
+                routeGen = this.deviceGen;
+            }
+            // Not a Set of one: avoid allocating on the common path
+            let owners: number[] | undefined;
+            let union: Set<number> | undefined;
+            for (const addr in obj) {
+                const own = routes.get(addr);
+                if (!own) continue;
+                if (!owners) owners = own;
+                else {
+                    union ??= new Set(owners);
+                    for (const i of own) union.add(i);
+                }
+            }
+            if (union) owners = [...union].sort((a, b) => a - b);
+            if (!owners) return;
+            /* One device failing must not stop the others. Device
+             * catches a payload it can't read; this catches the
+             * rest, which on a split driver would otherwise be
+             * uncaught and end the process. */
+            for (const i of owners) {
+                const id = link.devices[i];
+                try {
+                    this.devices[id]?._handleData(obj, parseVals, group, key);
+                }
+                catch (e) {
+                    console.error(`Device ${id} failed to handle data: ${(e as Error)?.message ?? e}`);
+                }
+            }
+        });
+    }
+
+    /* A connection's new state, told to every device that lists it. */
+    setState (link: ConnLink, state: ConnState) {
+        if (link.state == state) return;
+        if (link.timer) {
+            this.clock.clear_timeout(link.timer);
+            link.timer = null;
+        }
+        link.state = state;
+        for (const id of link.devices)
+            this.devices[id]?._connectionState(link.key, state);
+    }
+
+    /* Map each address read through a connection to the indices (into
+     * ids) of the devices that read it, in ascending order. Addresses
+     * come from the devices as currently registered in this.devices.
+     * UDP data uses the address "". */
+    buildRoutes (ids: (string | deviceOptions)[], key?: string): Map<string, number[]> {
         const routes = new Map<string, number[]>();
-        confs.forEach((conf, i) => {
-            const addrs: string[] = this.devices[conf.deviceId]?._metrics?.addresses ?? [];
+        ids.forEach((d, i) => {
+            const id = typeof d == "string" ? d : d.deviceId;
+            const metrics = this.devices[id]?._metrics;
+            const addrs: string[] = (key === undefined
+                ? metrics?.addresses : metrics?.addressesOn(key)) ?? [];
             for (const addr of addrs) {
                 const own = routes.get(addr);
                 if (own) own.push(i);
@@ -615,7 +744,8 @@ export class Translator extends EventEmitter {
         log(`Fetched config with etag [${etag}]`);
 
         /* Hash each connection before secrets are filled in. */
-        this.configHashes = new Map((config?.deviceConnections ?? [])
+        const entries = config?.version >= 2 ? config?.connections : config?.deviceConnections;
+        this.configHashes = new Map((Array.isArray(entries) ? entries : [])
             .filter((c: any) => typeof c?.uuid == "string")
             .map((c: any) => [c.uuid, connection_hash(c)]));
 
@@ -686,7 +816,7 @@ export class Translator extends EventEmitter {
             this.missingSecrets = [...missing];
         }
 
-        const conns = config && valid ? reHashConf(config).deviceConnections : [];
+        const loaded = load_config(config && valid ? config : null);
 
         if (!valid) log("Config is invalid or nonexistent, ignoring");
 
@@ -699,7 +829,8 @@ export class Translator extends EventEmitter {
                     configInvalid: !valid,
                 },
             },
-            deviceConnections: conns,
+            config: valid ? config : null,
+            loaded,
         };
     }
 

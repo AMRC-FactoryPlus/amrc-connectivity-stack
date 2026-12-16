@@ -48,6 +48,46 @@
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <!-- Move metrics: every metric of one connection onto another, in
+         - the editor's copy, saved with it. -->
+      <Dialog :open="moveOpen" @update:open="(open) => { if (!open) moveOpen = false }">
+        <DialogContent class="sm:max-w-[425px]">
+          <DialogHeader>
+            <DialogTitle>Move metrics</DialogTitle>
+            <DialogDescription>
+              The addresses are kept. They were written for the old connection's driver.
+            </DialogDescription>
+          </DialogHeader>
+          <div class="flex flex-col gap-3">
+            <div class="space-y-1">
+              <label class="text-sm font-medium">From</label>
+              <Select v-model="moveFrom">
+                <SelectTrigger><SelectValue placeholder="Select a connection"/></SelectTrigger>
+                <SelectContent>
+                  <SelectItem v-for="c in moveSources" :key="c.uuid" :value="c.uuid">
+                    {{ c.name }} ({{ c.metrics }})
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div class="space-y-1">
+              <label class="text-sm font-medium">To</label>
+              <Select v-model="moveTo">
+                <SelectTrigger><SelectValue placeholder="Select a connection"/></SelectTrigger>
+                <SelectContent>
+                  <SelectItem v-for="c in moveTargets" :key="c.uuid" :value="c.uuid">
+                    {{ c.name }}<span v-if="c.driverName" class="text-gray-500"> ({{ c.driverName }})</span>
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" @click="moveOpen = false">Cancel</Button>
+            <Button :disabled="!moveFrom || !moveTo || moveFrom === moveTo" @click="applyMove">Move</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <!-- Sidebar with fixed height and independent scrolling -->
       <Sidebar collapsible="none" class="flex flex-col ml-3 my-3 bg-gray-100/50 border rounded-lg">
         <SidebarContent class="flex flex-col h-auto">
@@ -90,6 +130,11 @@
             <Button v-if="canSave" variant="outline" class="shrink-0 mx-3 mt-1 mb-2" @click="$refs.csvFileInput.click()" :disabled="!schema">
               <Upload class="size-4 mr-1" />
               Upload CSV
+            </Button>
+            <Button v-if="canSave && connectionList.length" variant="outline" class="shrink-0 mx-3 mb-2"
+                :disabled="!schema" @click="openMove">
+              <i class="fa-solid fa-right-left text-xs mr-1"></i>
+              Move metrics
             </Button>
           <!-- </div> -->
 
@@ -167,12 +212,19 @@
           <SparkplugMetric :key="rerenderTrigger"
               :selected-metric="selectedMetric" :model="model"
               :schema="sparkplugMetricSchema.schema"
-              :connection="device.deviceInformation?.connection"
-              :can-pick="scoutVisible && !!scout.status.value?.current"
+              :connections="connectionChoices"
+              :default-connection="lastConnection"
+              :can-pick="canPick"
               @pick-from-scan="pickFromScan"
+              @add-connection="$emit('add-connection')"
+              @connection-chosen="rememberConnection"
               @input="metricDetailsEdited"
               @remove-metric="removeMetric">
           </SparkplugMetric>
+          <div v-if="selectedProblem"
+              class="mt-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
+            {{ selectedProblem }}
+          </div>
         </div>
         <div v-else class="flex items-center justify-center h-full">
           <div class="text-center">
@@ -209,8 +261,21 @@
           @keydown.left.prevent="resizeBy(24)" @keydown.right.prevent="resizeBy(-24)"></div>
       <div class="flex-1 min-w-0 flex flex-col border rounded-lg p-3"
           :class="scoutExpanded ? 'bg-white' : 'bg-white lg:bg-gray-50'">
-        <ScoutPanel ref="scoutPanel"
+        <!-- The scan shown is of one connection. With one connection there
+           - is nothing to choose. -->
+        <div v-if="scoutChoices.length > 1" class="mb-2">
+          <Select :model-value="scoutConnection" @update:model-value="v => scoutChoice = v">
+            <SelectTrigger aria-label="Connection"><SelectValue/></SelectTrigger>
+            <SelectContent>
+              <SelectItem v-for="c in scoutChoices" :key="c.uuid" :value="c.uuid">
+                {{ c.name }}<span v-if="c.driverName" class="text-gray-500"> ({{ c.driverName }})</span>
+              </SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        <ScoutPanel ref="scoutPanel" :key="scoutConnection ?? 'none'"
             :scout="scout" :driver="driverDef" :driver-name="driverName" :kind="scoutKind"
+            :connection="scoutConnection" :first="firstConnection"
             :model="model" :devices="scoutDevices" :selected-metric="selectedMetric"
             :pick-for="scoutPickFor ? scoutPickFor.join(' / ') : null"
             :popped-out="scoutExpanded"
@@ -233,17 +298,18 @@ import { dereference } from '@/utils/jsonSchemaRefParserWrapper';
 import { storeReady } from '@store/useStoreReady.js'
 import { Button } from '@/components/ui/button'
 import { toast } from 'vue-sonner'
-import { UUIDs } from '@amrc-factoryplus/service-client'
+import { UUIDs, device_connection_list } from '@amrc-factoryplus/service-client'
 import { useServiceClientStore } from '@store/serviceClientStore.js'
 import { useConnectionStore } from '@store/useConnectionStore.js'
 import _ from 'lodash'
 import NewObjectOverlayForm from './NewObjectOverlayForm.vue'
-import { updateEdgeAgentConfig } from '@/utils/edgeAgentConfigUpdater'
+import { saveDeviceInformation, saveErrorText } from '@/utils/edgeAgentConfigUpdater.js'
+import { metricCounts, moveMetrics, originMapPatch, resolveCsvConnections } from '@/lib/device-connections.js'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { generateCsv, downloadCsv, parseCsv, applyCsvToModel } from '@/composables/useOriginMapCsv.js'
 import { csv_unit_problems } from '@/lib/eng-units.js'
 import { useEngUnitStore } from '@store/useEngUnitStore.js'
-import Papa from 'papaparse'
 import Ajv from 'ajv'
 import addFormats from 'ajv-formats'
 
@@ -262,7 +328,7 @@ import { useNodeStore } from '@store/useNodeStore.js'
 import { useDriverStore } from '@store/useDriverStore.js'
 import { useDeviceStore } from '@store/useDeviceStore.js'
 import { apply_item, ensure_metric, schema_chain, set_at, value_at } from '@/lib/scout/ensure-metric.js'
-import { bulk_rows, is_split_driver, metric_status, proposal_for_item, when_text } from '@/lib/scout/model.js'
+import { bulk_rows, is_split_driver, metric_connection_of, metric_status, proposal_for_item, when_text } from '@/lib/scout/model.js'
 import { apply_proposal, ui_version, validate_proposal } from '@/lib/driver-ui/contract.js'
 import { EdgeSim } from '@/lib/edge-sim-uuids.js'
 import { computed, ref } from 'vue'
@@ -273,13 +339,28 @@ const SCOUT_WIDTH_MIN = 320
 const SCOUT_WIDTH_MAX = 1400
 
 const SparkplugMetricUUID = 'b16275f1-e443-4c41-a482-fcbdfbd20769'
+
+/* A plain copy of an origin map, to compare with on save. */
+const clone = v => (v == null ? v : JSON.parse(JSON.stringify(v)))
+
+/* The metric form's connection choice is remembered per device. */
+const LAST_CONNECTION_KEY = 'lastConnection-'
 export default {
 
   setup (props) {
     const conn = useConnectionStore()
     const nodes = useNodeStore()
 
-    const connection = computed(() => conn.data.find(c => c.uuid === props.device?.deviceInformation?.connection) ?? null)
+    /* The Addresses panel shows the scan of one of the device's
+     * connections that can scan: the one chosen, or the first. */
+    const scoutChoice = ref(null)
+    const scoutable = computed(() => device_connection_list(props.device?.deviceInformation ?? {})
+      .map(u => conn.data.find(c => c.uuid === u))
+      .filter(c => c && is_split_driver(c.configuration?.driver) && c.configuration.driver.scout !== false))
+    const scoutConnection = computed(() =>
+      scoutable.value.find(c => c.uuid === scoutChoice.value)?.uuid ?? scoutable.value[0]?.uuid ?? null)
+
+    const connection = computed(() => conn.data.find(c => c.uuid === scoutConnection.value) ?? null)
     const driverDef = computed(() => connection.value?.configuration?.driver ?? null)
     const nodeAddress = computed(() => {
       const addr = nodes.data.find(n => n.uuid === props.device?.deviceInformation?.node)?.sparkplugAddress
@@ -293,13 +374,16 @@ export default {
 
     const scout = useScout({
       node: () => props.device?.deviceInformation?.node ?? null,
-      connection: () => props.device?.deviceInformation?.connection ?? null,
+      connection: scoutConnection,
       address: nodeAddress,
       driver: driverDef,
       active: scoutActive,
     })
 
     return {
+      scoutChoice,
+      scoutable,
+      scoutConnection,
       sch: useSchemaStore(),
       s: useServiceClientStore(),
       conn,
@@ -320,10 +404,14 @@ export default {
    * scan. */
   provide () {
     return {
+      /* A driver's form asks about the scan of the metric's own
+       * connection. The panel follows the selected metric's connection
+       * while it is shut, so while it shows another one the form sees
+       * no scan. */
       driverUiScout: {
-        summary: () => this.scout.summary.value,
-        index: () => this.scout.current_index.value,
-        pick: filter => this.openPicker(filter),
+        summary: () => (this.scoutForSelected ? this.scout.summary.value : null),
+        index: () => (this.scoutForSelected ? this.scout.current_index.value : null),
+        pick: filter => (this.scoutForSelected ? this.openPicker(filter) : Promise.resolve(null)),
       },
     }
   },
@@ -376,6 +464,11 @@ export default {
     ScoutPanel,
     ScoutMapDialog,
     ScoutPicker,
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
   },
 
   mounted () {
@@ -426,9 +519,71 @@ export default {
      * and its hello says whether it can scan. A built-in driver has no
      * split DriverDef, and the agent cannot ask it to scan. */
     scoutVisible () {
-      return !!this.device?.deviceInformation?.connection
+      return !!this.scoutConnection
         && is_split_driver(this.driverDef)
         && this.driverDef.scout !== false
+    },
+
+    /* The device's connection keys as they will be saved: those stored,
+     * or those a Move metrics in this editor has changed. */
+    connectionInfoNow () {
+      return { ...(this.device?.deviceInformation ?? {}), ...(this.pendingKeys ?? {}) }
+    },
+
+    connectionList () {
+      return device_connection_list(this.connectionInfoNow)
+    },
+
+    firstConnection () {
+      return this.connectionList[0] ?? null
+    },
+
+    /* The device's connections for the metric form, first first. */
+    connectionChoices () {
+      return this.connectionList.map(uuid => this.connectionEntry(uuid))
+    },
+
+    scoutChoices () {
+      return this.scoutable.map(c => this.connectionEntry(c.uuid))
+    },
+
+    /* The selected metric's connection. */
+    selectedConnection () {
+      const m = this.selectedMetric?.model
+      return m ? metric_connection_of(m, this.firstConnection) : null
+    },
+
+    /* The panel shows the scan of the selected metric's connection. */
+    scoutForSelected () {
+      return !this.selectedMetric || this.selectedConnection === this.scoutConnection
+    },
+
+    /* Pick from scan opens the scan of the metric's connection, so it
+     * is offered when that connection can scan. */
+    canPick () {
+      const u = this.selectedConnection
+      if (!u || !this.scoutable.some(c => c.uuid === u)) return false
+      return u !== this.scoutConnection || !!this.scout.status.value?.current
+    },
+
+    /* The problem a refused save found with the selected metric. */
+    selectedProblem () {
+      const path = this.selectedMetric?.path?.join('/')
+      return path ? (this.saveProblems[path] ?? null) : null
+    },
+
+    /* Connections with metrics, for Move metrics. */
+    moveSources () {
+      const counts = metricCounts(this.connectionInfoNow, this.model)
+      return [...counts.entries()].map(([uuid, metrics]) => ({ ...this.connectionEntry(uuid), metrics }))
+    },
+
+    /* The node's connections, for Move metrics. */
+    moveTargets () {
+      const node = this.device?.deviceInformation?.node
+      return this.conn.data
+        .filter(c => c.configuration?.edgeAgent === node && c.uuid !== this.moveFrom)
+        .map(c => this.connectionEntry(c.uuid))
     },
 
     scoutCount () {
@@ -445,21 +600,28 @@ export default {
       return this.driverDef?.scout?.address_form === 'mqtt' ? 'mqtt' : null
     },
 
-    /* Every device on this connection, for "mapped to" and the Not
-     * mapped filter. This device uses the editor's live model, so unsaved
+    /* Every device on the node, for "mapped to" and the Not mapped
+     * filter, which count the metrics that read through the connection
+     * shown. This device uses the editor's live model, so unsaved
      * mappings count. */
     scoutDevices () {
-      const conn = this.device?.deviceInformation?.connection
+      const node = this.device?.deviceInformation?.node
       const others = this.devices.data
-        .filter(d => d.uuid !== this.device.uuid && d.deviceInformation?.connection === conn)
-        .map(d => ({ name: d.name, model: d.deviceInformation?.originMap ?? {} }))
-      return [{ name: this.device.name ?? 'This device', model: this.model }, ...others]
+        .filter(d => d.uuid !== this.device.uuid && d.deviceInformation?.node === node)
+        .map(d => ({
+          name: d.name,
+          model: d.deviceInformation?.originMap ?? {},
+          first: d.deviceInformation?.connection ?? null,
+        }))
+      return [{ name: this.device.name ?? 'This device', model: this.model, first: this.firstConnection }, ...others]
     },
 
     selectedScanStatus () {
       const index = this.scout.current_index.value
       const meta = this.scout.status.value?.current
       if (!index || !meta || !this.selectedMetric) return null
+      /* A metric is tested against the scan of its own connection. */
+      if (!this.scoutForSelected) return null
       return metric_status(this.selectedMetric.model, index, meta,
         this.driverDef?.scout?.address_form ?? 'exact')
     },
@@ -470,11 +632,31 @@ export default {
   },
   /* `scout-open` tells the device page the Addresses panel opened or
    * closed, so the page can give the panel its info sidebar's width. */
-  emits: ['scout-open'],
+  emits: ['scout-open', 'add-connection'],
 
   watch: {
     scoutOpen (open) {
       this.$emit('scout-open', open && this.scoutVisible)
+    },
+
+    /* While the panel is shut it follows the selected metric's
+     * connection, so it opens on that scan. */
+    selectedConnection (u) {
+      if (!this.scoutOpen && u && this.scoutable.some(c => c.uuid === u)) this.scoutChoice = u
+    },
+
+    'device.uuid': {
+      immediate: true,
+      handler (uuid) {
+        this.pendingKeys = null
+        this.saveProblems = {}
+        try {
+          this.lastConnection = uuid ? localStorage.getItem(LAST_CONNECTION_KEY + uuid) : null
+        }
+        catch {
+          this.lastConnection = null
+        }
+      },
     },
 
     // If the schema changes (including on load), build up the schema
@@ -509,6 +691,7 @@ export default {
           // Accept external updates (e.g. from the ISA-95 sidebar panel)
           // when there are no unsaved local changes in the editor.
           this.model = newOriginMap
+          this.loaded = clone(newOriginMap)
           this.groupRerenderTrigger = +new Date()
         }
       }
@@ -584,6 +767,7 @@ export default {
 
       // Load the model
       this.model = this.device.deviceInformation.originMap
+      this.loaded = clone(this.model)
 
       // Iterate through the model and create schema objects where they don't yet exist
       this.updateDynamicSchemaObjects()
@@ -1019,10 +1203,62 @@ export default {
       }
     },
 
+    /* Opens the scan of the metric's own connection. */
     pickFromScan () {
       if (!this.selectedMetric) return
+      if (this.selectedConnection) this.scoutChoice = this.selectedConnection
       this.scoutPickFor = [...this.selectedMetric.path]
       this.scoutOpen = true
+    },
+
+    /* A connection as the editor's lists show it. */
+    connectionEntry (uuid) {
+      const c = this.conn.data.find(x => x.uuid === uuid)
+      return {
+        uuid,
+        name: c?.name ?? uuid,
+        driverName: this.drivers.data.find(d => d.uuid === c?.configuration?.driver_uuid)?.name ?? null,
+      }
+    },
+
+    rememberConnection (uuid) {
+      this.lastConnection = uuid
+      try {
+        localStorage.setItem(LAST_CONNECTION_KEY + this.device.uuid, uuid)
+      }
+      catch {
+        /* Not remembering it is fine. */
+      }
+    },
+
+    /* Put a metric on the connection the scan is of. The first
+     * connection is no key. */
+    stampConnection (metric) {
+      if (!metric || !this.scoutConnection) return
+      if (this.scoutConnection === this.firstConnection) delete metric.Connection
+      else metric.Connection = this.scoutConnection
+    },
+
+    openMove () {
+      this.moveFrom = this.moveSources[0]?.uuid ?? null
+      this.moveTo = null
+      this.moveOpen = true
+    },
+
+    applyMove () {
+      const { moved, keys } = moveMetrics(this.model, this.connectionInfoNow, this.moveFrom, this.moveTo)
+      const now = this.device.deviceInformation ?? {}
+      const changed = ['connection', 'connections', 'requiredConnections']
+        .some(k => JSON.stringify(keys[k] ?? null) !== JSON.stringify(now[k] ?? null))
+      this.pendingKeys = changed ? keys : null
+      this.moveOpen = false
+      this.markDirty('Metrics moved')
+      this.groupRerenderTrigger = +new Date()
+      this.rerenderTrigger = +new Date()
+      toast.warning(`${moved} metric${moved === 1 ? '' : 's'} moved`, {
+        description: 'The addresses were written for the old connection\'s driver. Save to keep the move.',
+        pauseOnHover: true,
+      })
     },
 
     /* Enter, Use, or a click in pick mode. */
@@ -1074,6 +1310,10 @@ export default {
         return
       }
 
+      /* The metric reads through the connection the scan is of. */
+      this.stampConnection(value_at(this.model, res.path))
+      this.rememberConnection(this.scoutConnection)
+
       this.markDirty('Address from scan')
       this.rerenderTrigger = +new Date()
       this.groupRerenderTrigger = +new Date()
@@ -1093,6 +1333,8 @@ export default {
     applyScoutMap (choices) {
       const rows = bulk_rows(choices.map(c => ({ ...c, metric: value_at(this.model, c.path) ?? null })), {
         resolve_unit: this.units.ready ? this.units.resolve : undefined,
+        connection: this.scoutConnection,
+        first: this.firstConnection,
       })
       const result = this.applyRows(rows)
       this.mapOpen = false
@@ -1238,6 +1480,7 @@ export default {
     resetModel() {
       // Reset the model to an empty object
       this.model = {}
+      this.loaded = null
       // Clear the selected metric
       this.selectedMetric = null
       // Reset the dirty state
@@ -1329,19 +1572,19 @@ export default {
       }
     },
 
-    getDriverPresentation () {
-      const connectionUuid = this.device.deviceInformation?.connection
-      if (!connectionUuid) return null
-      const connectionInfo = this.conn.data.find(c => c.uuid === connectionUuid)
-      return connectionInfo?.configuration?.driver?.presentation || null
+    /* The presentations of the drivers of the device's connections, so
+     * an import accepts a file headed with a driver's own titles. */
+    getDriverPresentations () {
+      return this.connectionList
+        .map(u => this.conn.data.find(c => c.uuid === u)?.configuration?.driver?.presentation)
+        .filter(Boolean)
     },
 
     handleDownloadCsv () {
-      const driverPresentation = this.getDriverPresentation()
       const schemaInfo = this.sch.data.find(s => s.uuid === this.schema.properties.Schema_UUID.const)
       // Add Schema Type from schema.schemaInformation.name
       const schemaType = schemaInfo?.schemaInformation?.name || ''
-      const csvString = generateCsv(this.model, this.schema, driverPresentation, schemaType)
+      const csvString = generateCsv(this.model, this.schema, schemaType, this.connectionChoices)
       const deviceName = this.device.name || this.device.uuid || 'device'
       const safeName = deviceName.replace(/[^a-zA-Z0-9_-]/g, '_')
       downloadCsv(csvString, `${safeName}_origin_map.csv`)
@@ -1363,22 +1606,19 @@ export default {
       }
       reader.onload = (e) => {
         const csvString = e.target.result
-        const driverPresentation = this.getDriverPresentation()
-        // Parse CSV and extract schema type from header/rows
-        const { rows } = parseCsv(csvString, driverPresentation)
+        // Parse CSV. The Schema_Type column names the file's schema.
+        const { rows: parsedRows, schemaType: csvSchemaType } =
+          parseCsv(csvString, this.getDriverPresentations())
 
-        // Find Schema_Type column in CSV header
-        const parsed = Papa.parse(csvString, { header: true, skipEmptyLines: true })
-        const schemaTypeCol = (parsed.meta.fields || []).find(f => f === 'Schema_Type')
-        let csvSchemaType = ''
-        if (schemaTypeCol && parsed.data.length > 0) {
-          // Find the first non-empty Schema_Type value
-          for (const row of parsed.data) {
-            if (row['Schema_Type'] && row['Schema_Type'].trim() !== '') {
-              csvSchemaType = row['Schema_Type'].trim()
-              break
-            }
-          }
+        /* Connection names become UUIDs. A row naming no connection of
+         * the device, or more than one, is not applied. */
+        const { rows, problems } = resolveCsvConnections(parsedRows, this.connectionChoices)
+        if (problems.length > 0) {
+          const listed = problems.slice(0, 5).map(p => p.message).join('. ')
+          toast.warning(`${problems.length} row${problems.length === 1 ? '' : 's'} not applied`, {
+            description: `${listed}${problems.length > 5 ? '. ...' : ''}`,
+            pauseOnHover: true,
+          })
         }
 
         // Get current device schema type
@@ -1547,23 +1787,32 @@ export default {
         return;
       }
 
-      // Patch the Device Information application
+      /* A merge patch keeps every key it does not mention, so each key
+       * that has gone since the map was loaded is sent as an explicit
+       * null, Connection included (design section 5.2). A Move metrics
+       * may have changed the device's connections, which are saved in
+       * the same patch. */
+      const saved = clone(this.model)
+      const patch = { originMap: originMapPatch(this.loaded, saved), ...(this.pendingKeys ?? {}) }
+      const info = { ...this.connectionInfoNow, originMap: saved }
+      for (const [k, v] of Object.entries(info)) if (v === null) delete info[k]
+
       try {
-        await this.s.client.ConfigDB.patch_config(UUIDs.App.DeviceInformation, this.device.uuid, "merge", { originMap: this.model })
+        this.saveProblems = {}
+        await saveDeviceInformation(this.device, patch, { info })
 
-        // BUG HERE - USES OLD CONFIG. MAKE SURE THAT updateEdgeAgentConfig refreshes all stores when it's called
-
-        await updateEdgeAgentConfig({
-          deviceId: this.device.uuid
-        })
-
+        this.loaded = saved
+        this.pendingKeys = null
         this.loading = false
         this.isDirty = false
         toast.success('Origin Map updated successfully', { pauseOnHover: true })
       }
       catch (err) {
         this.loading = false
-        toast.error('Unable to update Origin Map', { pauseOnHover: true })
+        /* A refusal names its metrics; each is shown on its metric. */
+        for (const p of err?.problems ?? [])
+          if (p.metric) this.saveProblems[p.metric] = p.message
+        toast.error('Unable to update Origin Map', { description: saveErrorText(err), pauseOnHover: true })
         console.error(err)
       }
     },
@@ -1589,6 +1838,18 @@ export default {
 
       csvDialogOpen: false,
       csvParsedData: null,
+
+      /* The origin map as loaded, to send nulls for removed keys. */
+      loaded: null,
+      /* Connection keys a Move metrics changed, saved with the map. */
+      pendingKeys: null,
+      /* Problems of a refused save, by metric path. */
+      saveProblems: {},
+      /* The connection last used on this device. */
+      lastConnection: null,
+      moveOpen: false,
+      moveFrom: null,
+      moveTo: null,
 
       /* Edge Scout */
       /* The panel replaces the device page's info sidebar while it is

@@ -1,0 +1,53 @@
+{
+    "description": "A device id under two entries: the later one is kept, as the Edge Agent ran it, and the other is reported",
+    "old": {
+        "sparkplug": {},
+        "deviceConnections": [
+            {
+                "uuid": "c0000000-0000-4000-8000-000000000001",
+                "name": "Old",
+                "connType": "Driver",
+                "DriverDetails": {},
+                "payloadFormat": "JSON",
+                "devices": [
+                    { "deviceId": "Moved", "templates": [], "pubInterval": 0,
+                      "tags": [ { "Name": "A", "type": "Int32", "method": "GET",
+                                  "address": "old", "recordToDB": true } ] },
+                    { "deviceId": "Stays", "templates": [], "pubInterval": 0,
+                      "tags": [] }
+                ]
+            },
+            {
+                "uuid": "c0000000-0000-4000-8000-000000000002",
+                "name": "New",
+                "connType": "Driver",
+                "DriverDetails": {},
+                "payloadFormat": "JSON",
+                "devices": [
+                    { "deviceId": "Moved", "templates": [], "pubInterval": 0,
+                      "tags": [ { "Name": "A", "type": "Int32", "method": "GET",
+                                  "address": "new", "recordToDB": true } ] }
+                ]
+            }
+        ]
+    },
+    "form2": {
+        "version": 2,
+        "sparkplug": {},
+        "connections": [
+            { "uuid": "c0000000-0000-4000-8000-000000000001", "name": "Old",
+              "connType": "Driver", "DriverDetails": {}, "payloadFormat": "JSON" },
+            { "uuid": "c0000000-0000-4000-8000-000000000002", "name": "New",
+              "connType": "Driver", "DriverDetails": {}, "payloadFormat": "JSON" }
+        ],
+        "devices": [
+            { "deviceId": "Stays", "templates": [], "pubInterval": 0, "tags": [],
+              "connection": "c0000000-0000-4000-8000-000000000001" },
+            { "deviceId": "Moved", "templates": [], "pubInterval": 0,
+              "tags": [ { "Name": "A", "type": "Int32", "method": "GET",
+                          "address": "new", "recordToDB": true } ],
+              "connection": "c0000000-0000-4000-8000-000000000002" }
+        ]
+    },
+    "problems": ["duplicate-device"]
+}

@@ -23,6 +23,13 @@ export const DEFAULT_TIME_ALLOWANCE_MS = process.env.CI ? 250 : 100;
  * how long a driver takes to start and not on the data, so they are
  * not compared. */
 
+/* NBIRTH metrics the agent has published since the built-in runs were
+ * recorded. A recording cannot have them, so one missing from a
+ * recorded run is not a difference. Config_Format says which Edge Agent
+ * config form the agent reads (docs/design/2026-12-01-multiple-
+ * connections-design.md, section 10). */
+export const SINCE_RECORDING = new Set(["Config_Format"]);
+
 export interface Run {
     label:  string,
     output: Output,
@@ -79,6 +86,9 @@ export function compare (a: Run, b: Run, opts: { allowance_ms?: number } = {}): 
             for (const n of names) {
                 const x = ma.get(n), y = mb.get(n);
                 const where = `${key}${la.length > 1 ? ` #${i + 1}` : ""} metric "${n}"`;
+                const added = key == "NBIRTH" && SINCE_RECORDING.has(n);
+                if (!x && added && a.output.recorded) continue;
+                if (!y && added && b.output.recorded) continue;
                 if (!x) { diffs.push(`${where}: only in ${b.label}`); continue; }
                 if (!y) { diffs.push(`${where}: only in ${a.label}`); continue; }
                 if (x.type != y.type)

@@ -140,6 +140,12 @@ describe("Translator.fetchConfig", () => {
         return new Translator(fplus, 1, {} as any);
     }
 
+    /* The connections of the config fetchConfig returns, in the shape
+     * the agent read before form 2, to compare with main's pipeline. */
+    function conns (got: { config?: any }): any[] {
+        return got.config ? reHashConf(got.config).deviceConnections : [];
+    }
+
     function deviceConfig (extra: any = {}) {
         return {
             sparkplug: { groupId: "g" },
@@ -159,7 +165,7 @@ describe("Translator.fetchConfig", () => {
         const main = mainPipeline(cfg, dir);
         const got = await translatorFor(cfg).fetchConfig(uuid);
         expect(main.valid).toBe(true);
-        expect(got.deviceConnections).toEqual(reHashConf(main.config).deviceConnections);
+        expect(conns(got)).toEqual(reHashConf(main.config).deviceConnections);
         expect(got.sparkplug.nodeControl).toEqual(cfg.sparkplug);
         expect(got.sparkplug.alerts).toEqual({ configFetchFailed: false, configInvalid: false });
     });
@@ -171,7 +177,7 @@ describe("Translator.fetchConfig", () => {
             const main = mainPipeline(cfg, dir);
             const got = await translatorFor(cfg).fetchConfig(uuid);
             expect(got.sparkplug.nodeControl).toEqual(main.config.sparkplug);
-            expect(got.deviceConnections).toEqual(reHashConf(main.config).deviceConnections);
+            expect(conns(got)).toEqual(reHashConf(main.config).deviceConnections);
         }
     });
 
@@ -188,9 +194,12 @@ describe("Translator.fetchConfig", () => {
         const main = mainPipeline(cfg, dir);
         const got = await translatorFor(cfg).fetchConfig(uuid);
         expect(main.valid).toBe(true);
-        expect(got.deviceConnections).toEqual(reHashConf(main.config).deviceConnections);
-        expect(got.deviceConnections![0].password).toBe(main.config.deviceConnections[0].password);
-        expect(got.deviceConnections![0].url).toBe("http://u:plain@host/");
+        expect(conns(got)).toEqual(reHashConf(main.config).deviceConnections);
+        expect(conns(got)[0].password).toBe(main.config.deviceConnections[0].password);
+        expect(conns(got)[0].url).toBe("http://u:plain@host/");
+        /* What the agent runs has the secrets too. */
+        expect(got.loaded.connections[0].entry.password).toBe("pass word");
+        expect(got.loaded.connections[0].entry.url).toBe("http://u:plain@host/");
         expect(got.sparkplug.alerts!.configInvalid).toBe(false);
     });
 
@@ -200,7 +209,7 @@ describe("Translator.fetchConfig", () => {
         const cfg = deviceConfig({ password: t });
         expect(() => mainPipeline(cfg, dir)).toThrow();
         const got = await translatorFor(cfg).fetchConfig(uuid);
-        expect(got.deviceConnections).toEqual([]);
+        expect(conns(got)).toEqual([]);
         expect(got.sparkplug.alerts!.configInvalid).toBe(true);
     });
 
@@ -209,7 +218,7 @@ describe("Translator.fetchConfig", () => {
         const main = mainPipeline(cfg, dir);
         const got = await translatorFor(cfg).fetchConfig(uuid);
         expect(main.valid).toBe(false);
-        expect(got.deviceConnections).toEqual([]);
+        expect(conns(got)).toEqual([]);
         expect(got.sparkplug.alerts).toEqual({ configFetchFailed: false, configInvalid: true });
     });
 
@@ -245,14 +254,14 @@ describe("Translator.fetchConfig", () => {
         fs.writeFileSync(`${dir}/${t}`, "renamed");
         const cfg = deviceConfig({ headers: { [t]: "v" } });
         const got = await translatorFor(cfg).fetchConfig(uuid);
-        expect((got.deviceConnections![0] as any).headers).toEqual({ renamed: "v" });
+        expect((conns(got)[0] as any).headers).toEqual({ renamed: "v" });
     });
 
     it("reports a missing config as before", async () => {
         const fplus: any = { ConfigDB: { get_config_with_etag: async () => [null, "e"] } };
         const got = await new Translator(fplus, 1, {} as any).fetchConfig(uuid);
         expect(got.sparkplug.alerts).toEqual({ configFetchFailed: true, configInvalid: false });
-        expect(got.deviceConnections).toEqual([]);
+        expect(conns(got)).toEqual([]);
     });
 });
 

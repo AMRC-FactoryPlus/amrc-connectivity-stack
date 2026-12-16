@@ -94,6 +94,12 @@ APT_MIRROR_KEY_SHA256=
 # Release files have no Origin line.
 APT_MIRROR_ORIGIN=
 
+# The time of day, as HH:MM in the gateway's time zone, that the gateway
+# installs updates and reboots if an update needs it. It downloads them
+# 30 minutes before. Empty means 04:00. Give each control plane of a
+# cluster its own time, so they never all reboot together.
+UPDATE_TIME=
+
 # keep:   leave the admin password alone.
 # random: set a random password and show it once (interactive runs only).
 ADMIN_PASSWORD=keep

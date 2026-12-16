@@ -13,8 +13,9 @@
 #   report  Runs at the end of the install to say it finished.
 #   agent   Runs on the installed gateway. Checks in with the service and
 #           runs the jobs it hands over: onboarding, making a join token
-#           so another gateway can join this one's cluster, and removing
-#           a dead gateway's node so its replacement can take its place.
+#           so another gateway can join this one's cluster, removing a
+#           dead gateway's node so its replacement can take its place,
+#           and moving the time it installs updates.
 #
 # Standard library only, because it has to run in the installer.
 
@@ -22,6 +23,7 @@ import json
 import os
 import re
 import secrets
+import shlex
 import signal
 import socket
 import ssl
@@ -287,6 +289,18 @@ def default_routes():
     return len([l for l in out.stdout.splitlines() if l.strip()])
 
 
+def conf_value(name):
+    """One setting from gateway.conf, or "" if it is not there."""
+    for line in read(f"{ETC}/gateway.conf").splitlines():
+        key, _, value = line.partition("=")
+        if key == name:
+            try:
+                return " ".join(shlex.split(value))
+            except ValueError:
+                return ""
+    return ""
+
+
 def gateway_report():
     ports = dict(line.split("=", 1) for line in read(f"{STATE}/ports").splitlines() if "=" in line)
     k3s = run(["/usr/local/bin/k3s", "--version"]).split()
@@ -297,6 +311,8 @@ def gateway_report():
         "south": ports.get("ENS", ""),
         "default_routes": default_routes(),
         "k3s": k3s[2] if len(k3s) > 2 else "",
+        # Saying it also tells the service this agent can move it.
+        "update_time": conf_value("UPDATE_TIME") or "04:00",
     }
 
 
@@ -376,19 +392,36 @@ def run_logged(cmd, env, timeout):
     return None if killed.is_set() else code
 
 
+UPDATE_TIME = re.compile(r"([01][0-9]|2[0-3]):[0-5][0-9]")
+
+
+def update_time_conf(job):
+    """The UPDATE_TIME setting a job carries, as a dict for set_conf. A
+    job from a service that does not send one leaves the setting alone.
+    A bad value is refused here, because gateway.conf with a bad value
+    stops every later run of the setup scripts."""
+    if "update_time" not in job:
+        return {}
+    value = str(job["update_time"] or "")
+    if value and not UPDATE_TIME.fullmatch(value):
+        raise ValueError(f"The update time must be HH:MM, not {value!r}.")
+    return {"UPDATE_TIME": value}
+
+
 def onboard(job, svc):
     k3s = job.get("k3s") or {}
     gc = k3s.get("terminated_pod_gc_threshold", "")
+    update = update_time_conf(job)
     if job["mode"] == "join":
         # A control plane joins as a K3s server, with the settings the
         # cluster was created with.
         role = "server" if job.get("role") == "control-plane" else "agent"
         set_conf({"K3S_DEFER": "no", "K3S_MODE": "join", "K3S_ROLE": role,
                   "K3S_POD_GC_THRESHOLD": gc if role == "server" else "",
-                  "K3S_URL": job["k3s_url"], "K3S_TOKEN": job["k3s_token"]})
+                  "K3S_URL": job["k3s_url"], "K3S_TOKEN": job["k3s_token"], **update})
     else:
         set_conf({"K3S_DEFER": "no", "K3S_MODE": "create",
-                  "K3S_POD_GC_THRESHOLD": gc})
+                  "K3S_POD_GC_THRESHOLD": gc, **update})
 
     if run_quiet(["/bin/bash", f"{ROOT}/sh/configure.sh"]) != 0:
         return "Setting up K3s failed. See the log."
@@ -456,6 +489,19 @@ def restore_sealing_keys(keys, wait=30 * 60):
 SERVER_TOKEN = "/var/lib/rancher/k3s/server/token"
 
 
+def set_update_time(job):
+    """Move the time this gateway installs updates, and reboots if one
+    needs it. The setup scripts write the timers, and run again safely
+    on a gateway in service."""
+    update = update_time_conf(job)
+    if not update:
+        raise ValueError("The job did not say what time to install updates.")
+    set_conf(update)
+    if run_quiet(["/bin/bash", f"{ROOT}/sh/configure.sh"]) != 0:
+        raise RuntimeError("Moving the update time failed. See the log.")
+    return {"update_time": update["UPDATE_TIME"]}
+
+
 def join_token(role="worker"):
     """Give a token that lets one more gateway join this cluster, and
     open the firewall for cluster traffic. A worker gets a short-lived
@@ -506,6 +552,8 @@ class Job(threading.Thread):
             elif self.job["type"] == "remove-node":
                 done["result"] = remove_node(self.job.get("node"))
                 error = None
+            elif self.job["type"] == "update-time":
+                done["result"] = set_update_time(self.job)
                 error = None
             else:
                 error = f"This gateway does not know the job type {self.job['type']}."

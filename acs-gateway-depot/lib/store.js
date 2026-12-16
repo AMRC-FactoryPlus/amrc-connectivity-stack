@@ -37,6 +37,7 @@ function record (box) {
         replaces:       box.replaces,
         replaced_by:    box.replaced_by,
         onboard:        box.onboard,
+        update_change:  box.update_change,
         /* Which port is which and what address it has, but not whether
          * a cable is in, which flaps. */
         report:         box.report && {
@@ -44,6 +45,7 @@ function record (box) {
             north:      box.report.north,
             south:      box.report.south,
             k3s:        box.report.k3s,
+            update_time: box.report.update_time,
             nics:       box.report.nics?.map(n =>
                 ({ name: n.name, mac: n.mac, ipv4: n.ipv4 })),
         },

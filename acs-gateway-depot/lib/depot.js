@@ -101,6 +101,60 @@ export function k3s_options (body) {
     return opts;
 }
 
+/* The time a gateway installs updates, and reboots if one needs it,
+ * when nobody chose one. */
+export const DEFAULT_UPDATE_TIME = "04:00";
+/* The control planes of one cluster install updates at least this many
+ * minutes apart, so one is back up before the next reboots. */
+const UPDATE_GAP = 30;
+const DAY = 24 * 60;
+
+const minutes = t => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
+const hhmm = m => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+
+/* A time of day for a gateway's updates, from a form: "" when none was
+ * given, otherwise HH:MM. The gateway reads it in its own time zone. */
+export function update_time (value) {
+    const text = String(value ?? "").trim();
+    if (!text) return "";
+    const m = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(text);
+    if (!m)
+        throw new DepotError(400,
+            "Give the update time as a time of day from 00:00 to 23:59.");
+    return `${m[1].padStart(2, "0")}:${m[2]}`;
+}
+
+/* A time for a control plane's updates that is at least UPDATE_GAP
+ * minutes from each of `taken`, the times of the cluster's other
+ * control planes: `prefer` if it is clear of them, or else the first of
+ * 04:00, 04:30, 05:00 and so on round the clock. */
+export function free_update_time (taken, prefer = "") {
+    const used = taken.map(minutes);
+    const clear = t => used.every(u => {
+        const d = Math.abs(t - u);
+        return Math.min(d, DAY - d) >= UPDATE_GAP;
+    });
+    if (prefer && clear(minutes(prefer))) return prefer;
+    const start = minutes(DEFAULT_UPDATE_TIME);
+    for (let i = 0; i < DAY / UPDATE_GAP; i++) {
+        const t = (start + i * UPDATE_GAP) % DAY;
+        if (clear(t)) return hhmm(t);
+    }
+    return prefer || DEFAULT_UPDATE_TIME;
+}
+
+/* True for a gateway whose agent was installed before update times
+ * could be chosen. Such an agent reports no update time, ignores one
+ * sent to it, and installs updates at 04:00. */
+export const fixed_update_time = box => !!box?.report && !box.report.update_time;
+
+const FIXED_UPDATE_TIME = "This gateway was installed before its update time could be chosen, so it installs updates at 04:00. Reinstall it to choose another time.";
+
+/* The update time a gateway has: the one it was given, or the
+ * default. */
+export const update_time_of = box => (fixed_update_time(box) ? DEFAULT_UPDATE_TIME
+    : box?.settings?.update_time || DEFAULT_UPDATE_TIME);
+
 function sha256 (text) {
     return crypto.createHash("sha256").update(text).digest("hex");
 }
@@ -147,6 +201,12 @@ export class Depot {
      * nobody is left to finish it, so say so and let the person retry. */
     init () {
         for (const box of this.store.list()) {
+            /* The same goes for moving a gateway's update time. */
+            if (box.update_change && !box.update_change.error) {
+                box.update_change = { ...box.update_change, error:
+                    "The Gateway Depot restarted while it was moving the update time. Try again." };
+                this.store.put(box);
+            }
             if (box.state != State.Onboarding) continue;
             box.state = State.Failed;
             box.onboard = { ...box.onboard, error:
@@ -439,6 +499,35 @@ export class Depot {
             .map(b => b.onboard.k3s).find(Boolean) ?? {};
     }
 
+    /* The update times of a cluster's control plane gateways, those in
+     * service and those onboarding now, leaving out the gateways named
+     * in `except`. */
+    update_times (uuid, except = [], boxes = this.store.list()) {
+        return boxes.filter(b => !except.includes(b.id)
+            && [State.Onboarded, State.Onboarding].includes(b.state)
+            && is_control_plane(b) && b.onboard?.cluster?.uuid == uuid)
+            .map(update_time_of);
+    }
+
+    /* Choose the time a gateway being onboarded installs updates, and
+     * keep it in its settings. A time the person gave wins. Otherwise a
+     * control plane keeps the time it has if no other control plane of
+     * its cluster is within half an hour of it, and takes the first
+     * clear time if one is. A worker keeps its time, or 04:00. */
+    choose_update_time (box, given, uuid, control_plane) {
+        if (fixed_update_time(box)) {
+            box.settings = { ...box.settings, update_time: DEFAULT_UPDATE_TIME };
+            return DEFAULT_UPDATE_TIME;
+        }
+        const have = box.settings?.update_time ?? "";
+        const time = given
+            || (control_plane && uuid
+                ? free_update_time(this.update_times(uuid, [box.id, box.replaces]), have)
+                : have || DEFAULT_UPDATE_TIME);
+        box.settings = { ...box.settings, update_time: time };
+        return time;
+    }
+
     /* The northbound address of a gateway, for K3s to reach. */
     k3s_url (server) {
         const north = server.report?.nics
@@ -467,7 +556,8 @@ export class Depot {
      * list, if any, another gateway would join (one of its control
      * planes, preferring one in contact), and how many control plane
      * gateways it has. A cluster with a depot control plane was created
-     * with embedded etcd, so it can take more control planes. */
+     * with embedded etcd, so it can take more control planes, and
+     * `update_time` is the time a new one would install updates. */
     async list_clusters () {
         const boxes = this.store.list();
         return (await this.clusters.list()).map(cluster => {
@@ -477,6 +567,8 @@ export class Depot {
                 gateway:        this.join_server(cluster.uuid, boxes)?.id,
                 control_planes: cps.length,
                 etcd:           cps.length > 0,
+                update_time:    free_update_time(
+                    this.update_times(cluster.uuid, [], boxes)),
             };
         });
     }
@@ -629,6 +721,9 @@ export class Depot {
             replaces = old.id;
             if (body.keep_hostname !== false && old.report?.hostname)
                 s.hostname = old.report.hostname;
+            /* It takes the old gateway's turn for updates. */
+            if (old.settings?.update_time)
+                s.update_time = old.settings.update_time;
         }
         /* A gateway can also take the place of a host in an edge
          * cluster that this depot did not build, so that clusters set
@@ -680,6 +775,9 @@ export class Depot {
         if (Date.now() - box.last_seen > ONLINE)
             throw new DepotError(409,
                 "This gateway is not in contact. Power it on and wait until it is in contact.");
+        if (box.update_change && !box.update_change.error)
+            throw new DepotError(409,
+                "The update time of this gateway is being changed. Wait until it has changed.");
 
         const mode = body.mode == "join" ? "join" : "create";
         const role = mode == "create" ? "control-plane"
@@ -690,6 +788,9 @@ export class Depot {
         /* The K3s settings only apply to the gateway that creates the
          * cluster. */
         const k3s = mode == "create" ? k3s_options(body) : {};
+        const given = update_time(body.update_time);
+        if (fixed_update_time(box) && given && given != DEFAULT_UPDATE_TIME)
+            throw new DepotError(409, FIXED_UPDATE_TIME);
         let work;
 
         if (mode == "join" && body.server) {
@@ -715,6 +816,7 @@ export class Depot {
             /* A control plane must match the settings the cluster was
              * created with. */
             if (role == "control-plane") ob.k3s = this.cluster_k3s(uuid);
+            this.choose_update_time(box, given, uuid, role == "control-plane");
             work = () => this.join_with_server(box, server, k3s_url, role, ob.k3s);
         }
         else if (mode == "join") {
@@ -727,7 +829,8 @@ export class Depot {
                 throw new DepotError(400,
                     "Choose the gateway to join, or give the cluster's address (https://host:6443) and its join token.");
             const job = { type: "onboard", mode,
-                k3s_url: body.k3s_url, k3s_token: body.k3s_token };
+                k3s_url: body.k3s_url, k3s_token: body.k3s_token,
+                update_time: this.choose_update_time(box, given) };
             work = async () => {
                 this.step(box, "Waiting for the gateway to join the cluster");
                 await this.run_job(box, job, 30 * 60 * 1000);
@@ -759,6 +862,7 @@ export class Depot {
                 ob.server = via.id;
                 ob.cluster = old.onboard.cluster;
                 ob.k3s = this.cluster_k3s(ob.cluster.uuid);
+                this.choose_update_time(box, given, ob.cluster.uuid, true);
                 box.onboard = { ...ob, step: "Starting" };
                 box.state = State.Onboarding;
                 this.store.put(box);
@@ -788,6 +892,7 @@ export class Depot {
                     : { ...await this.clusters.create(name), name_given: name };
             }
             ob.cluster = cluster;
+            this.choose_update_time(box, given, cluster.uuid, true);
             ob.sealing_keys = keys.length;
             ob.k3s = k3s;
             work = () => this.create_and_bootstrap(box, cluster, keys, k3s);
@@ -822,6 +927,7 @@ export class Depot {
             await this.run_job(box,
                 { type: "onboard", mode: "create", k3s,
                     bootstrap_url: bootstrap, token,
+                    update_time: update_time_of(box),
                     ...(keys.length ? { sealing_keys: keys } : {}) },
                 45 * 60 * 1000);
         }
@@ -859,6 +965,7 @@ export class Depot {
             : `The gateway is joining the cluster of ${name}`);
         await this.run_job(box,
             { type: "onboard", mode: "join", role, k3s_url, k3s_token: token,
+                update_time: update_time_of(box),
                 ...(role == "control-plane" ? { k3s } : {}) },
             30 * 60 * 1000);
         this.finish_onboard(box, false);
@@ -909,6 +1016,55 @@ export class Depot {
                 return;
             }
         }
+    }
+
+    /* Move the time an installed gateway installs updates. A gateway
+     * that has not collected its settings yet takes the new time with
+     * them. One that is installed is sent a job, and keeps its old time
+     * until it says it has moved. This returns at once; the gateway's
+     * update_change says how the move is going, as onboard says how
+     * onboarding is going. */
+    set_update_time (id, body, who) {
+        const box = this.get(id);
+        const time = update_time(body.update_time);
+        if (!time) throw new DepotError(400, "Give the update time.");
+
+        if (box.state == State.Approved) {
+            box.settings = { ...box.settings, update_time: time };
+            this.store.put(box);
+            this.log("%s set the update time of %s to %s", who, box.id, time);
+            return { gateway: this.view(box) };
+        }
+        if (![State.Ready, State.Onboarded].includes(box.state))
+            throw new DepotError(409,
+                "The update time can be changed once the gateway is ready to onboard.");
+        if (fixed_update_time(box))
+            throw new DepotError(409, FIXED_UPDATE_TIME);
+        if (box.update_change && !box.update_change.error)
+            throw new DepotError(409, "The update time of this gateway is already being changed.");
+        if (!this.online(box))
+            throw new DepotError(409,
+                "This gateway is not in contact, so its update time cannot be changed.");
+
+        box.update_change = { to: time, by: who, started: Date.now() };
+        this.store.put(box);
+        this.log("%s is moving the update time of %s to %s", who, box.id, time);
+        this.run_job(box, { type: "update-time", update_time: time }, 10 * 60 * 1000)
+            .then(() => {
+                box.settings = { ...box.settings, update_time: time };
+                delete box.update_change;
+                this.store.put(box);
+            })
+            .catch(err => {
+                this.log("Moving the update time of %s failed: %s", box.id, err.message);
+                /* A gateway installed before this job existed says it
+                 * does not know it. */
+                const error = /does not know the job type/.test(err.message)
+                    ? FIXED_UPDATE_TIME : err.message;
+                box.update_change = { ...box.update_change, error };
+                this.store.put(box);
+            });
+        return { gateway: this.view(box) };
     }
 
     async forget (id, who) {

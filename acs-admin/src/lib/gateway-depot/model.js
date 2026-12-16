@@ -380,6 +380,33 @@ export function service_cluster_text (gw, by_id) {
 export const is_control_plane = gw => !!gw && !!gw.onboard
   && (gw.onboard.mode === 'create' || gw.onboard.role === 'control-plane')
 
+/* ---------- updates ---------- */
+
+/** The time a gateway installs updates when nobody chose one. */
+export const UPDATE_TIME_DEFAULT = '04:00'
+
+/**
+ * True for a gateway whose agent was installed before update times could
+ * be chosen. It reports no update time, and installs updates at 04:00
+ * whatever it is sent.
+ */
+export const fixed_update_time = gw => !!gw && !!gw.report && !clean(gw.report.update_time)
+
+/** The time of day a gateway installs updates, and reboots if one needs it. */
+export const update_time_of = gw => (fixed_update_time(gw) ? UPDATE_TIME_DEFAULT
+  : clean(gw && gw.settings && gw.settings.update_time) || UPDATE_TIME_DEFAULT)
+
+/**
+ * How a move of a gateway's update time is going: null when there is
+ * none, else { to, error } where error is '' while the gateway works
+ * on it.
+ */
+export function update_change_of (gw) {
+  const c = gw && gw.update_change
+  if (!c || typeof c !== 'object') return null
+  return { to: clean(c.to), error: clean(c.error) }
+}
+
 /* ---------- replacing ---------- */
 
 /** True when a new gateway may take over from this one. */

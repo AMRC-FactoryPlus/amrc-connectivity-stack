@@ -46,7 +46,7 @@ The gateway side is a set of shell scripts and one Python script in `acs-gateway
 | Part | Runs | Does |
 | --- | --- | --- |
 | Scout (`agent/agent.py scout`) | In the Ubuntu installer, before the install | Reports hardware, waits for approval, writes the installer settings |
-| Setup scripts (`sh/`) | On first boot, and again at onboarding | Hostname, network, firewall, package updates, K3s |
+| Setup scripts (`sh/`) | On first boot, and again at onboarding and when a job changes a setting | Hostname, network, firewall, package updates, K3s |
 | Agent (`agent/agent.py agent`) | On the installed gateway | Calls the service, runs the jobs it is given |
 
 The agent only ever calls out, and nothing connects in to the gateway.
@@ -75,7 +75,20 @@ The firewall lets only SSH and the Kubernetes API in on the northbound port, plu
 
 ### Package updates
 
-Each gateway installs Ubuntu updates by itself every night. The gateway downloads updates at 03:30, installs them at 04:00 and reboots if an update needs a reboot. Gateways take both security fixes and bug fixes, which Ubuntu publishes as the `-security` and `-updates` suites.
+Each gateway installs Ubuntu updates by itself every night. At its *update time* the gateway installs the updates it downloaded 30 minutes earlier, and reboots straight away if an update needs a reboot. Gateways take both security fixes and bug fixes, which Ubuntu publishes as the `-security` and `-updates` suites.
+
+The update time is a time of day, as `HH:MM` in the gateway's own time zone, and each gateway has its own. A cluster loses etcd's quorum while more than half of its control planes are down, so control planes that rebooted together would stop the cluster for a few minutes. The service therefore keeps the control planes of a cluster at least 30 minutes apart.
+
+* A gateway that creates a cluster, and a worker, install updates at 04:00.
+* A control plane that joins a cluster takes the first of 04:00, 04:30, 05:00 and so on, round the clock, that is at least 30 minutes from the update time of every other control plane gateway of that cluster, counting those onboarding at the same moment.
+* A replacement takes the update time of the gateway it replaces. When it rejoins its cluster, it keeps that time unless another control plane is now within 30 minutes of it.
+* The person onboarding a gateway can type a time under **Update time**. A time they type is used as it is, even if it is close to another control plane's. The field shows the time the service would choose.
+
+The service only knows the update times of its own gateways. Hosts that the depot did not install keep their own update settings, and the service does not count them.
+
+A gateway in service shows its update time on its page, with **Change** to move it. The service sends the new time to the gateway as a job, and the gateway runs its setup scripts again to move its timers. The page shows the old time with the new one beside it until the gateway says it has moved, and shows the gateway's message if it could not. The agent reports the gateway's update time with each check-in. An agent installed before update times existed reports none and ignores a time sent to it, so the service counts that gateway as 04:00 when it chooses times for the other control planes, refuses a time typed for it at onboarding, and the Admin offers no **Change**. Reinstalling the gateway is the way to give it another time.
+
+On the gateway, `UPDATE_TIME` in `/etc/fplus-gw/gateway.conf` holds the time, and empty means 04:00. `gateway/sh/apt.sh` writes the times into systemd drop-ins for `apt-daily.timer` (the download) and `apt-daily-upgrade.timer` (the install), each with up to 2 minutes of random delay. A systemd timer works out its next run from its last one, so a timer moved later in the day would otherwise run at once. When a time changes, the script stops the timer, marks it as last run now, and starts it again, so the first run at the new time is the next one.
 
 With an apt mirror set, the gateway uses the release suite and whichever of the `-updates` and `-security` suites the mirror carries. A mirror that carries only the release still works, but its gateways get no updates, and setup prints a warning for each missing suite.
 
@@ -104,10 +117,11 @@ The routes for people need the **Provision gateways** permission with a wildcard
 | `GET` | `gateway` | Lists the gateways, newest first |
 | `GET` | `settings` | Returns `{ defaults: { admin_user, ntp_servers }, k3s_version }` |
 | `GET` | `stick` | Says whether the depot stick is built: `{ state }`, where `state` is `ready`, `building` or `none`. A ready stick also has `{ url, name, arch, size, ubuntu, built_at, building, current }`, and `{ boot_url, boot_name, boot_size }` for the small stick when the service builds boot files. `current` is false when the stick was built from another service address, scout, build script, CA certificate or Ubuntu version than the service has now |
-| `GET` | `cluster` | Lists edge clusters: `{ uuid, name, reported, hosts, gateway, control_planes, etcd }`. `gateway` is the id of the control plane gateway a new gateway joins through, for a cluster the depot built. It is the gateway that created the cluster if that one is in contact, or another control plane that is. `control_planes` is the number of control plane gateways. `etcd` is true when the cluster can take another |
+| `GET` | `cluster` | Lists edge clusters: `{ uuid, name, reported, hosts, gateway, control_planes, etcd, update_time }`. `gateway` is the id of the control plane gateway a new gateway joins through, for a cluster the depot built. It is the gateway that created the cluster if that one is in contact, or another control plane that is. `control_planes` is the number of control plane gateways. `etcd` is true when the cluster can take another. `update_time` is the update time the service would give a new control plane of the cluster |
 | `GET` | `cluster/:uuid/host` | Lists a cluster's hosts: `{ uuid, name, hosts }`. Each host is `{ hostname, reported, ready, control_plane, deployments, gateway, taken_by }`. A host is one the cluster reports or one a deployment is pinned to. `control_plane` is true when the cluster reports the host as a control plane, or when the host is a depot control plane gateway. `gateway` is the depot gateway that is this host, and `taken_by` is the gateway approved to take its place |
 | `POST` | `gateway/:id/approve` | Approves a gateway that is waiting. Returns `{ gateway, admin_user, password }`. This is the only time the password is available |
 | `POST` | `gateway/:id/onboard` | Starts onboarding. Returns `{ gateway }` at once, and progress follows in the gateway's state |
+| `POST` | `gateway/:id/update-time` | Moves a gateway's update time. Takes `{ "update_time": "02:30" }`. A gateway that is approved but has not collected its settings takes the new time with them. A gateway that is ready or onboarded, and in contact, is sent a job. Returns `{ gateway }` at once, and `update_change` on the record follows the job |
 | `DELETE` | `gateway/:id` | Removes the record. Does not change the gateway |
 
 `approve` takes a body like this.
@@ -136,12 +150,12 @@ The routes for people need the **Provision gateways** permission with a wildcard
 `onboard` takes one of these bodies.
 
 ```json
-{ "mode": "create", "cluster_name": "Line 1", "terminated_pod_gc_threshold": 500 }
+{ "mode": "create", "cluster_name": "Line 1", "terminated_pod_gc_threshold": 500, "update_time": "04:00" }
 { "mode": "join", "server": "id of a control plane gateway of the cluster", "role": "worker" }
 { "mode": "join", "k3s_url": "https://host:6443", "k3s_token": "..." }
 ```
 
-`role` is `worker` (the default) or `control-plane`. Only a join through a depot gateway can be `control-plane`. A replacement gateway, or one that takes the place of a cluster's control plane, takes `{ "mode": "create" }` with no cluster name, because it takes over an existing cluster. Such a gateway may add `"sealing_key"`, the text of the cluster's sealing keys as `kubectl ... -o json` prints them. A gateway that takes the place of a worker must join a gateway of that cluster. A replacement that rejoins through another control plane (named in `rejoin_via` on its record) sends the same `{ "mode": "create" }`. The service joins it to the cluster, and refuses sealing keys, which the cluster still has. `terminated_pod_gc_threshold` is optional, a whole number from 1 to 9999999, and only applies to a gateway that creates a cluster.
+`role` is `worker` (the default) or `control-plane`. Only a join through a depot gateway can be `control-plane`. A replacement gateway, or one that takes the place of a cluster's control plane, takes `{ "mode": "create" }` with no cluster name, because it takes over an existing cluster. Such a gateway may add `"sealing_key"`, the text of the cluster's sealing keys as `kubectl ... -o json` prints them. A gateway that takes the place of a worker must join a gateway of that cluster. A replacement that rejoins through another control plane (named in `rejoin_via` on its record) sends the same `{ "mode": "create" }`. The service joins it to the cluster, and refuses sealing keys, which the cluster still has. `terminated_pod_gc_threshold` is optional, a whole number from 1 to 9999999, and only applies to a gateway that creates a cluster. `update_time` is optional in every body, a time of day from `00:00` to `23:59`, and without it the service chooses the time as [Package updates](#package-updates) describes.
 
 A gateway record looks like this, with fields appearing as the gateway progresses. All the values are examples.
 
@@ -172,8 +186,9 @@ A gateway record looks like this, with fields appearing as the gateway progresse
     "nics": [ { "name": "enp1s0", "mac": "02:00:00:00:00:01", "link": true, "speed": "1000", "driver": "igc", "ipv4": "192.0.2.10/24" } ],
     "disks": [ { "path": "/dev/nvme0n1", "size": 256060514304, "model": "Example NVMe", "serial": "S0000", "transport": "nvme" } ]
   },
-  "settings": { "north_mac": "...", "south_mac": "...", "south_addr": "...", "south_dns": false, "ntp_servers": ["ntp1.example.org"], "node_ip_port": "north", "firewall_rules": [], "disk": "...", "admin_user": "fplusadmin", "label": "line-1", "hostname": "only for a replacement that keeps a hostname" },
-  "report": { "hostname": "fpcgw-abc12345", "north": "enp1s0", "south": "enp2s0", "default_routes": 1, "k3s": "v1.34.13+k3s1", "nics": [] },
+  "settings": { "north_mac": "...", "south_mac": "...", "south_addr": "...", "south_dns": false, "ntp_servers": ["ntp1.example.org"], "node_ip_port": "north", "firewall_rules": [], "disk": "...", "admin_user": "fplusadmin", "label": "line-1", "hostname": "only for a replacement that keeps a hostname", "update_time": "04:30" },
+  "update_change": { "to": "02:30", "by": "alice@ACS.EXAMPLE.COM", "started": 1795090000000, "error": "only when the move failed" },
+  "report": { "hostname": "fpcgw-abc12345", "north": "enp1s0", "south": "enp2s0", "default_routes": 1, "k3s": "v1.34.13+k3s1", "update_time": "04:30", "nics": [] },
   "onboard": {
     "mode": "create", "role": "control-plane", "by": "alice@ACS.EXAMPLE.COM", "started": 1795084865618,
     "k3s": { "terminated_pod_gc_threshold": 500 },
@@ -191,6 +206,8 @@ A gateway record looks like this, with fields appearing as the gateway progresse
 Each line of `log` starts with the UTC time it was written, to the second, and a space, as in `2026-12-16T08:16:54Z ==> Installing packages`. An installer line takes the time in the installer's event. A gateway's line takes the time the agent or a setup script wrote it, and a line from a gateway agent that does not stamp its lines takes the time the service received it. Lines from before the service stamped them have no time, and `install_journal` keeps the installer's own text, so the Admin UI shows a line with no time with an empty time column.
 
 `onboard.role` is `control-plane` for a gateway that created its cluster or joined it as a control plane, and `worker` otherwise. Records from before roles existed have no `role`. A record with `mode` `create` is a control plane. `rejoin_via` is on a replacement that is ready to onboard, and holds the hostname of the control plane it joins through.
+
+`settings.update_time` is the gateway's update time once the gateway is onboarded, or once a person sets it, and a record without it means 04:00. `update_change` is on a gateway whose update time is moving, and holds `error` if the move failed. A failed move can be tried again.
 
 `id` is the gateway's own identifier and is what the API paths use. `uuid` is its ConfigDB object and is absent until the gateway is approved. `online` means the gateway called in within the last 90 seconds.
 

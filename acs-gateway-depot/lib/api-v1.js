@@ -98,6 +98,7 @@ export class APIv1 {
         api.get("/stick", this.person(this.stick_status));
         api.post("/gateway/:id/approve", this.person(this.approve));
         api.post("/gateway/:id/onboard", this.person(this.onboard));
+        api.post("/gateway/:id/update-time", this.person(this.update_time));
         api.delete("/gateway/:id", this.person(this.forget));
     }
 
@@ -184,6 +185,10 @@ export class APIv1 {
 
     onboard (req) {
         return this.depot.onboard(req.params.id, req.body ?? {}, req.auth);
+    }
+
+    update_time (req) {
+        return this.depot.set_update_time(req.params.id, req.body ?? {}, req.auth);
     }
 
     async forget (req, res) {

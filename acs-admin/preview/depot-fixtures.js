@@ -15,7 +15,7 @@ const gateway = (id, host, over = {}) => ({
   inventory: { serial: host.slice(6).toUpperCase(), vendor: 'Example', model: 'Edge PC', arch: 'amd64', memory: 8e9, cpus: 4, nics: [], disks: [] },
   settings: { north_mac: '02:00:00:00:00:01', south_mac: '02:00:00:00:00:02', south_addr: 'dhcp' },
   report: {
-    hostname: host, north: 'enp1s0', south: 'enp2s0', default_routes: 1, k3s: 'v1.34.13+k3s1',
+    hostname: host, north: 'enp1s0', south: 'enp2s0', default_routes: 1, k3s: 'v1.34.13+k3s1', update_time: '04:00',
     nics: [nic('enp1s0', '02:00:00:00:00:01', '192.0.2.10/24'), nic('enp2s0', '02:00:00:00:00:02', '198.51.100.20/24')],
   },
   onboard: { mode: 'create', role: 'control-plane', cluster: { uuid: 'c-line1', name: 'Line_1' }, reported: true, step: 'Factory+ can see the gateway' },
@@ -25,17 +25,21 @@ const gateway = (id, host, over = {}) => ({
 const joined = role => ({ mode: 'join', role, server: 'g-cp1', cluster: { uuid: 'c-line1', name: 'Line_1' }, reported: true, step: 'Factory+ can see the gateway' })
 
 export function depot_fixtures (which) {
+  const at = (g, update_time) => ({ ...g.settings, update_time })
   const cp1 = gateway('g-cp1', 'fpcgw-cp1')
+  cp1.settings = at(cp1, '04:00')
   const cp2 = gateway('g-cp2', 'fpcgw-cp2', { onboard: joined('control-plane') })
+  cp2.settings = at(cp2, '04:30')
   const cp3 = gateway('g-cp3', 'fpcgw-cp3', { onboard: joined('control-plane'), online: false, last_seen: NOW - 3 * 3600000 })
+  cp3.settings = at(cp3, '05:00')
   const w1 = gateway('g-w1', 'fpcgw-w1', { onboard: joined('worker') })
   const fresh = gateway('g-new', 'fpcgw-new', { state: 'ready', onboard: undefined })
   const other = gateway('g-other', 'fpcgw-other', { onboard: { mode: 'create', role: 'control-plane', cluster: { uuid: 'c-line2', name: 'Line_2' }, reported: true } })
 
   const gateways = [cp1, w1, other, fresh]
   let clusters = [
-    { uuid: 'c-line1', name: 'Line_1', reported: true, hosts: ['fpcgw-cp1', 'fpcgw-w1'], gateway: 'g-cp1', control_planes: 1, etcd: true },
-    { uuid: 'c-line2', name: 'Line_2', reported: true, hosts: ['fpcgw-other'], gateway: 'g-other', control_planes: 1, etcd: true },
+    { uuid: 'c-line1', name: 'Line_1', reported: true, hosts: ['fpcgw-cp1', 'fpcgw-w1'], gateway: 'g-cp1', control_planes: 1, etcd: true, update_time: '04:30' },
+    { uuid: 'c-line2', name: 'Line_2', reported: true, hosts: ['fpcgw-other'], gateway: 'g-other', control_planes: 1, etcd: true, update_time: '04:30' },
     { uuid: 'c-legacy', name: 'Legacy_Cell', reported: true, hosts: ['edge-01'], gateway: null },
   ]
   let gw = fresh
@@ -43,7 +47,7 @@ export function depot_fixtures (which) {
 
   if (which === 'three') {
     gateways.push(cp2)
-    clusters[0] = { ...clusters[0], hosts: ['fpcgw-cp1', 'fpcgw-cp2', 'fpcgw-w1'], control_planes: 2 }
+    clusters[0] = { ...clusters[0], hosts: ['fpcgw-cp1', 'fpcgw-cp2', 'fpcgw-w1'], control_planes: 2, update_time: '05:00' }
   }
   if (which === 'rejoin') {
     gw = { ...fresh, replaces: 'g-cp3', rejoin_via: 'fpcgw-cp1', settings: { ...fresh.settings, hostname: 'fpcgw-cp3' } }
@@ -53,6 +57,12 @@ export function depot_fixtures (which) {
   if (which === 'service') {
     gw = cp2
     gateways.push(cp2)
+    form = null
+  }
+  /* A gateway in service moving its update time. */
+  if (which === 'moving') {
+    gw = { ...cp2, update_change: { to: '02:30', by: 'alice@EXAMPLE.COM', started: NOW - 20000 } }
+    gateways.push(gw)
     form = null
   }
   return { gateways, clusters, gateway: gw, form }

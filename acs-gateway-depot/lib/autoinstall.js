@@ -48,6 +48,8 @@ export function gateway_conf (settings) {
             ? Buffer.from(settings.apt_mirror_key).toString("base64") : "",
         APT_MIRROR_KEY_SHA256: settings.apt_mirror_key_sha256 ?? "",
         APT_MIRROR_ORIGIN: settings.apt_mirror_origin ?? "",
+        /* Empty keeps 04:00. A replacement takes the old gateway's. */
+        UPDATE_TIME:    settings.update_time ?? "",
     };
     return "# Written by the Gateway Depot.\n"
         + Object.entries(lines).map(([k, v]) => `${k}=${shell_quote(v)}`).join("\n") + "\n";

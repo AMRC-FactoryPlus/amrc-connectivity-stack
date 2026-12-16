@@ -28,6 +28,7 @@
       </template>
       <dt class="text-slate-500">Role</dt>
       <dd>{{ is_control_plane(gateway) ? 'Control plane' : 'Worker' }}</dd>
+      <UpdateTime :gateway="gateway"/>
       <dt class="text-slate-500">Factory+</dt>
       <dd class="font-medium" :class="reported ? 'text-green-700' : 'text-amber-700'">
         {{ reported ? 'Listed as a host of its cluster' : 'Waiting to be listed as a host of its cluster' }}
@@ -58,6 +59,7 @@ import { useGatewayDepotStore } from '@store/useGatewayDepotStore.js'
 import { ago, can_be_replaced, clean, configured_ports, is_control_plane, label_for, name_of, service_cluster_text } from '@/lib/gateway-depot/model.js'
 import GatewayLog from './GatewayLog.vue'
 import PortTiles from './PortTiles.vue'
+import UpdateTime from './UpdateTime.vue'
 
 const props = defineProps({
   gateway: { type: Object, required: true },

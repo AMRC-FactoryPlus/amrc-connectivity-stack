@@ -1323,12 +1323,15 @@ export class ObjectTree {
     /**
      * Keys in the originMap that are metadata, not metric/container nodes.
      * These should be skipped when building the object tree.
+     *
+     * Value is not one of them. A plain `Value: "AMRC"` is skipped
+     * because it is not an object, and a schema can name a metric
+     * Value (Sin/Value), which is a metric like any other.
      */
     private static readonly METADATA_KEYS = new Set([
         "Schema_UUID", "Instance_UUID", "Method", "Address", "Path",
         "Documentation", "Sparkplug_Type", "Record_To_Historian",
         "Eng_Unit", "Eng_Low", "Eng_High", "Deadband", "Tooltip",
-        "Value", "value",
     ]);
 
     /**

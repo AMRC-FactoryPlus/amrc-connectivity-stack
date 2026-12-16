@@ -1152,12 +1152,13 @@ export function device_status (status, last, now = Date.now(), quiet_after = QUI
  * down. This follows buildTreeFromOriginMap in acs-i3x/lib/object-tree.ts.
  * ------------------------------------------------------------------ */
 
-// Keys i3X treats as metadata, not as objects.
+// Keys i3X treats as metadata, not as objects. Value is not one: a
+// plain `Value: 'AMRC'` is skipped for not being an object, and a
+// schema can name a metric Value (Sin/Value).
 export const I3X_METADATA_KEYS = new Set([
     'Schema_UUID', 'Instance_UUID', 'Method', 'Address', 'Path',
     'Documentation', 'Sparkplug_Type', 'Record_To_Historian',
     'Eng_Unit', 'Eng_Low', 'Eng_High', 'Deadband', 'Tooltip',
-    'Value', 'value',
 ])
 
 /** Whether i3X walks into an origin map entry, as an object. */

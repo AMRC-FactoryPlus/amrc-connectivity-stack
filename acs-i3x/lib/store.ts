@@ -38,8 +38,10 @@ function isCorrupt(err: unknown): boolean {
  * 6, 7: i3X 1.0. A leaf metric takes its object type from its Sparkplug
  * type, where it was "unknown" or the Factory+ Metric schema, and an
  * ISA-95 level is no longer a composition. (6 was a test build that
- * kept a metric's Schema_UUID.) */
-export const SCHEMA_VERSION = 8;
+ * kept a metric's Schema_UUID.)
+ * 9: a metric named Value is a metric, where it was skipped as metadata
+ * with everything under its parent. */
+export const SCHEMA_VERSION = 9;
 
 const TABLES = `
     -- The object tree. seq gives Map insertion order: an upsert keeps

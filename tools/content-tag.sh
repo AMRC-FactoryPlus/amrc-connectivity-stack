@@ -60,7 +60,7 @@ set -e
 # anyway.
 images () {
     cat <<IMAGES
-acs-admin lib/js-json-schema-ref-parser lib/js-rx-client lib/js-rx-util lib/js-service-client lib/js-sparkplug-app
+acs-admin lib/js-derived-metrics lib/js-json-schema-ref-parser lib/js-rx-client lib/js-rx-util lib/js-service-client lib/js-sparkplug-app
 acs-auth lib/js-gssapi lib/js-pg-client lib/js-rx-client lib/js-rx-util lib/js-service-api lib/js-service-client
 acs-briefcase lib/js-gssapi lib/js-rx-client lib/js-rx-util lib/js-service-client
 acs-cluster-manager lib/js-gssapi lib/js-rx-client lib/js-rx-util lib/js-service-api lib/js-service-client
@@ -82,7 +82,7 @@ acs-identity
 acs-krb-keys-operator lib/py-python-kadmv lib/py-service-client
 acs-krb-utils
 acs-ingest lib/ex-service-client lib/ex-sparkplug lib/erl-kerlberos
-acs-edge lib/edge-scout-schemas lib/js-service-client
+acs-edge lib/edge-scout-schemas lib/js-derived-metrics lib/js-service-client
 acs-edge-sync lib/js-gssapi lib/js-rx-client lib/js-rx-util lib/js-service-client
 acs-monitor lib/js-gssapi lib/js-rx-util lib/js-service-client lib/js-sparkplug-app
 acs-opcua-server-edge lib/js-gssapi lib/js-service-client

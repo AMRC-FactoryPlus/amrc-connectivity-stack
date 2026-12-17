@@ -160,7 +160,7 @@ export function useChartSeries (record, entries, { view = null, width = 600, str
   }
   // Counts not read yet for the time in view. The newest few minutes
   // are left to the count tail.
-  async function loadCounts () {
+  async function loadCounts (signal) {
     const n = Date.now()
     const want = countSpan(n)
     if (!want) return
@@ -168,7 +168,7 @@ export function useChartSeries (record, entries, { view = null, width = 600, str
     if (!need) return
     const src = source.value
     const to = Math.min(need.to, bucket_end(bucket_start(n, COUNT_EVERY), COUNT_EVERY))
-    const ans = await fetch_series(sc.client, countRequest(need.from, to, need.keys))
+    const ans = await fetch_series(sc.client, countRequest(need.from, to, need.keys), { signal })
     if (src !== source.value || cachedFor !== src) return
     book.put(need.keys, need.from, to, ans)
     tick.value++
@@ -177,11 +177,19 @@ export function useChartSeries (record, entries, { view = null, width = 600, str
   // One request at a time: a slow one is never stacked under newer ones.
   const loads = serial()
   const load = () => loads.run(loadNow)
+  // Stops the retries of a busy service's refusals once the view
+  // changes, so a waiting retry never holds up the new view's load.
+  let retries = new AbortController()
+  function cancelRetries () {
+    retries.abort()
+    retries = new AbortController()
+  }
 
   let gen = 0
   async function loadNow () {
     const rec = toValue(record)
     const my = ++gen
+    const signal = retries.signal
     if (!rec || !means.value.length) { error.value = null; loadingNow.value = false; return }
     const e = every.value
     const cache = cacheFor(e)
@@ -200,10 +208,10 @@ export function useChartSeries (record, entries, { view = null, width = 600, str
     const at = `${e}|${chunk}`
     const noPrior = rec.uuid ? [] : charted.value.filter(x => priors.value.get(x.key)?.at !== at)
     // Counts go alongside the means; a failure shows like any other.
-    const counts = loadCounts().catch(err => err)
+    const counts = loadCounts(signal).catch(err => err)
     if (!fetch.length && !gap && !noPrior.length) {
       const failed = await counts
-      if (failed instanceof Error) console.warn('Datasets: counts did not load', failed)
+      if (failed instanceof Error && !signal.aborted) console.warn('Datasets: counts did not load', failed)
       loadingNow.value = false
       plan()
       return
@@ -215,7 +223,7 @@ export function useChartSeries (record, entries, { view = null, width = 600, str
        * per metric. A newer load only stops this one going further. */
       // The values before the window go at the same time as the means.
       const leads = noPrior.length
-        ? fetch_series(sc.client, request(chunk, chunk + s, e, { prior: true, count: false }, noPrior)).then(ans => {
+        ? fetch_series(sc.client, request(chunk, chunk + s, e, { prior: true, count: false }, noPrior), { signal }).then(ans => {
             if (cachedFor !== source.value) return
             const next = new Map(priors.value)
             noPrior.forEach((x, i) => next.set(x.key, { at, value: ans?.metrics?.[i]?.prior ?? null }))
@@ -226,7 +234,7 @@ export function useChartSeries (record, entries, { view = null, width = 600, str
         // Past now there is nothing yet: the chunk is fetched again once it ends.
         const to = Math.min(p.to, edgeEnd)
         if (to <= p.from) continue
-        const ans = await fetch_series(sc.client, request(p.from, to, e, {}, fetch))
+        const ans = await fetch_series(sc.client, request(p.from, to, e, {}, fetch), { signal })
         if (cache !== caches.get(e)) return
         cache.put(p.from, to, ans, { keys: fetch.map(x => x.key), hi: to < p.to ? Infinity : to })
         tick.value++
@@ -235,11 +243,11 @@ export function useChartSeries (record, entries, { view = null, width = 600, str
       const failed = await leads
       if (failed instanceof Error) throw failed
       const countFailed = await counts
-      if (countFailed instanceof Error) console.warn('Datasets: counts did not load', countFailed)
+      if (countFailed instanceof Error && !signal.aborted) console.warn('Datasets: counts did not load', countFailed)
       if (my !== gen) return
       const edge = cache.stale(range.value.to, Date.now())
       for (const p of edge ? cache.pieces(edge.from, edge.to) : []) {
-        const ans = await fetch_series(sc.client, request(p.from, p.to, e))
+        const ans = await fetch_series(sc.client, request(p.from, p.to, e), { signal })
         if (cache !== caches.get(e)) return
         cache.put(p.from, p.to, ans, { keys: keys.value, final: false })
         tick.value++
@@ -248,7 +256,8 @@ export function useChartSeries (record, entries, { view = null, width = 600, str
       error.value = null
     }
     catch (err) {
-      if (my !== gen) return
+      // A changed view stopped this load's retries: the next load runs.
+      if (my !== gen || signal.aborted) return
       // A pinned device left the dataset: chart the rest.
       const d = stray_mean_device(err)
       if (d && !stray.value.has(d)) {
@@ -295,14 +304,15 @@ export function useChartSeries (record, entries, { view = null, width = 600, str
     const from = Math.max(range.value.from - LEAD_BUCKETS * STEP_MS[e], Math.min(bucket_start(cur - 1, e), behind?.from ?? Infinity))
     const to = bucket_end(cur, e)
     if (bucket_total(from, to, e) > LIMITS.buckets - 1) { load(); return }
+    const signal = retries.signal
     try {
-      const ans = await fetch_series(sc.client, request(from, to, e))
+      const ans = await fetch_series(sc.client, request(from, to, e), { signal })
       if (my !== gen || cache !== caches.get(e)) return
       cache.put(from, to, ans, { keys: keys.value, final: false })
       tick.value++
     }
     catch (err) {
-      console.warn('Datasets: refreshing the newest buckets failed', err)
+      if (!signal.aborted) console.warn('Datasets: refreshing the newest buckets failed', err)
     }
     if (my === gen) plan()
   }
@@ -335,8 +345,9 @@ export function useChartSeries (record, entries, { view = null, width = 600, str
     else if (edge.length) {
       const ask = toValue(record)?.uuid ? edge : edge.filter(k => quiet.has(k))
       const from = since - COUNT_OVERLAP_MS
+      const signal = retries.signal
       try {
-        const ans = await fetch_series(sc.client, countRequest(from, n, ask))
+        const ans = await fetch_series(sc.client, countRequest(from, n, ask), { signal })
         if (src === source.value && cachedFor === src) {
           book.put(ask, from, n, ans)
           book.extend(edge.filter(k => !ask.includes(k)), since, n)
@@ -344,7 +355,7 @@ export function useChartSeries (record, entries, { view = null, width = 600, str
         }
       }
       catch (err) {
-        console.warn('Datasets: refreshing the newest counts failed', err)
+        if (!signal.aborted) console.warn('Datasets: refreshing the newest counts failed', err)
       }
     }
     countBusy = false
@@ -387,6 +398,7 @@ export function useChartSeries (record, entries, { view = null, width = 600, str
   const loadingNow = ref(false)
   let debounce = null
   function schedule () {
+    cancelRetries()
     loadingNow.value = true
     clearTimeout(debounce)
     debounce = setTimeout(load, LOAD_DEBOUNCE_MS)
@@ -415,6 +427,7 @@ export function useChartSeries (record, entries, { view = null, width = 600, str
   onBeforeUnmount(() => {
     loads.stop()
     gen++
+    retries.abort()
     clearTimeout(timer)
     clearTimeout(countTimer)
     clearTimeout(debounce)

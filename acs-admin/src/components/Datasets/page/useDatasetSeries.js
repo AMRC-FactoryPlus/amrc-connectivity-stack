@@ -100,6 +100,13 @@ export function useDatasetSeries (record, entries, { width = 600, count = false,
   // One request at a time: a slow one is never stacked under newer ones.
   const loads = serial()
   const load = () => loads.run(loadNow)
+  // Stops the retries of a busy service's refusals once the view
+  // changes, so a waiting retry never holds up the new view's load.
+  let retries = new AbortController()
+  function cancelRetries () {
+    retries.abort()
+    retries = new AbortController()
+  }
 
   // A window with no end reaches to now when it loads.
   const reqTo = () => win.value.open ? Math.max(win.value.to, Date.now()) : win.value.to
@@ -122,6 +129,7 @@ export function useDatasetSeries (record, entries, { width = 600, count = false,
     const rec = toValue(record)
     clearTimeout(timer)
     const my = ++gen
+    const signal = retries.signal
     if (!rec?.uuid || (!means.value.length && !count && !last)) {
       series.value = null
       error.value = null
@@ -133,14 +141,15 @@ export function useDatasetSeries (record, entries, { width = 600, count = false,
     }
     loading.value = true
     try {
-      const s = await fetch_series(sc.client, body())
+      const s = await fetch_series(sc.client, body(), { signal })
       if (my !== gen) return
       series.value = s
       error.value = null
       plan()
     }
     catch (err) {
-      if (my !== gen) return
+      // A changed view stopped this load's retries: the next load runs.
+      if (my !== gen || signal.aborted) return
       // A pinned device left the dataset: chart the rest. Changing
       // `means` loads again.
       const d = stray_mean_device(err)
@@ -167,14 +176,15 @@ export function useDatasetSeries (record, entries, { width = 600, count = false,
     const from = win.value.from, to = reqTo()
     const every = coverage_every(from, to, { max: LONG_COUNT_BUCKETS })
     longAt = Date.now()
+    const signal = retries.signal
     try {
-      const s = await fetch_series(sc.client, series_request({ dataset: rec.uuid, from, to, every, count: true }))
+      const s = await fetch_series(sc.client, series_request({ dataset: rec.uuid, from, to, every, count: true }), { signal })
       if (my !== longGen) return
       longCounts.value = s
       countNote.value = null
     }
     catch (err) {
-      if (my !== longGen) return
+      if (my !== longGen || signal.aborted) return
       longCounts.value = null
       if (coverage_not_ready(err)) countNote.value = COVERAGE_NOTE
       else {
@@ -213,19 +223,20 @@ export function useDatasetSeries (record, entries, { width = 600, count = false,
     // An ongoing window moves its end along with now.
     const to = win.value.open ? Math.max(s.to, bucket_end(bucket_start(now, s.every), s.every)) : s.to
     const t = tail_window({ ...s, to }, now)
+    const signal = retries.signal
     try {
       const tail = await fetch_series(sc.client, body({
         from: t.from,
         to,
         every: s.every,
         last: last ? '1d' : null,
-      }))
+      }), { signal })
       if (my !== gen || !series.value) return
       series.value = replace_tail({ ...series.value, to }, tail)
     }
     catch (err) {
       // The next refresh tries again; live values keep coming.
-      console.warn('Datasets: refreshing the newest buckets failed', err)
+      if (!signal.aborted) console.warn('Datasets: refreshing the newest buckets failed', err)
     }
     if (my !== gen) return
     plan()
@@ -258,6 +269,7 @@ export function useDatasetSeries (record, entries, { width = 600, count = false,
   watch(
     [() => toValue(record)?.uuid, () => win.value.from, () => win.value.to, () => JSON.stringify(means.value)],
     () => {
+      cancelRetries()
       clearTimeout(debounce)
       debounce = setTimeout(load, RELOAD_DEBOUNCE_MS)
     },
@@ -267,6 +279,7 @@ export function useDatasetSeries (record, entries, { width = 600, count = false,
   // the resizing has settled.
   watch(every, (e, old) => {
     if (e === old || !toValue(record)?.uuid) return
+    cancelRetries()
     clearTimeout(debounce)
     debounce = setTimeout(load, RESIZE_DEBOUNCE_MS)
   })
@@ -286,6 +299,7 @@ export function useDatasetSeries (record, entries, { width = 600, count = false,
     loads.stop()
     gen++
     longGen++
+    retries.abort()
     clearTimeout(timer)
     clearTimeout(debounce)
     clearInterval(anchorTimer)

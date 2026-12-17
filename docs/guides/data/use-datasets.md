@@ -157,7 +157,7 @@ A device's default dataset has a UUID that follows from the device's UUID (the U
 - A download needs a time window, from the dataset or from the request.
 - A request can name at most 100 metrics.
 - Charts in the Data Explorer and on dataset pages are limited to 500 devices and 50 metrics a request, and to 14 days of point counts at steps under one hour. The [limits and errors](../../services/data-access.md#limits-and-errors) table has the rest.
-- Day and week steps on the timelines start at UK midnight (`Europe/London`) on every site.
+- Day and week steps on the timelines start at midnight in the site's calendar time zone, which is UK time (`Europe/London`) unless the site sets `dataAccess.timeZone`.
 - A dataset has no data from before its devices were on the UNS.
 
 ## Next steps

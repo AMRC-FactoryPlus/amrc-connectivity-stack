@@ -228,7 +228,7 @@ To use the backups, follow [Back up and restore](../guides/operate/back-up-and-r
 
 ### Data Access
 
-`dataAccess.coverage.*` controls the coverage summary that timelines read, and `dataAccess.series.*` sets the limits on series reads. Each key is passed to Data Access as the environment variable named in its comment in `values.yaml`, and [Data Access](../services/data-access.md) explains each setting.
+`dataAccess.timeZone` (default `Europe/London`) is the time zone whose calendar day and week steps follow. `dataAccess.coverage.*` controls the coverage summary that timelines read, and `dataAccess.series.*` sets the limits on series reads. Each key is passed to Data Access as the environment variable named in its comment in `values.yaml`, and [Data Access](../services/data-access.md) explains each setting.
 
 ### Briefcase
 

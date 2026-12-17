@@ -114,6 +114,8 @@ spec:
             - name: SERIES_QUERY_TIMEOUT_MS
               value: {{ .queryTimeoutMs | int64 | quote }}
             {{- end }}
+            - name: CALENDAR_TIME_ZONE
+              value: {{ .Values.dataAccess.timeZone | default "Europe/London" | quote }}
           volumeMounts:
             - mountPath: /config/krb5-conf
               name: krb5-conf

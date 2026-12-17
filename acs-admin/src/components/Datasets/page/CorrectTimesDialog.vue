@@ -2,7 +2,7 @@
   - Copyright (c) University of Sheffield AMRC 2026.
   -->
 
-<!-- Correct a run's start or end time, in London time. This edits the
+<!-- Correct a run's start or end time, in the calendar zone. This edits the
      dataset definition, and the change is logged on the run. Call
      open(record) through a ref. -->
 <template>
@@ -10,7 +10,7 @@
     <DialogContent class="sm:max-w-lg">
       <DialogHeader>
         <DialogTitle>Correct start or end time</DialogTitle>
-        <DialogDescription>Times are in UK time. Seconds are kept from the current times unless you change the minute.</DialogDescription>
+        <DialogDescription>Times are in {{ calendar_zone() }} time. Seconds are kept from the current times unless you change the minute.</DialogDescription>
       </DialogHeader>
 
       <div class="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-800">
@@ -53,7 +53,7 @@ import { Label } from '@/components/ui/label'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useServiceClientStore } from '@store/serviceClientStore.js'
 import { correct_times } from '@/lib/datasets/api.js'
-import { ms_to_london_local, london_local_to_ms, validate_window } from '@/lib/datasets/model.js'
+import { calendar_zone, ms_to_zone_local, zone_local_to_ms, validate_window } from '@/lib/datasets/model.js'
 
 const field = 'h-10 rounded-md border border-slate-200 bg-white px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950 focus-visible:ring-offset-2'
 
@@ -69,7 +69,7 @@ let original = { from: '', to: '' }
 // opening and saving does not drop seconds.
 function instant (local, which) {
   if (local === original[which] && target.value?.[which]) return Date.parse(target.value[which])
-  return london_local_to_ms(local)
+  return zone_local_to_ms(local)
 }
 
 const invalid = computed(() => {
@@ -83,8 +83,8 @@ const problem = computed(() => error.value ?? (from.value && to.value ? invalid.
 function open (record) {
   target.value = record
   original = {
-    from: record.from ? ms_to_london_local(Date.parse(record.from)) : '',
-    to: record.to ? ms_to_london_local(Date.parse(record.to)) : '',
+    from: record.from ? ms_to_zone_local(Date.parse(record.from)) : '',
+    to: record.to ? ms_to_zone_local(Date.parse(record.to)) : '',
   }
   from.value = original.from
   to.value = original.to

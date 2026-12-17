@@ -5,10 +5,46 @@
  * service, so all of it is unit-tested in test/datasets-model.test.js.
  */
 
+import { shallowRef } from 'vue'
 import { v5 as uuidv5 } from 'uuid'
 import { DA, STRUCTURE, KINDS, is_device_structure, is_metrics_structure } from './constants.js'
 
-export const TZ = 'Europe/London'
+/* ------------------------------------------------------------------
+ * The calendar time zone
+ * ------------------------------------------------------------------ */
+
+/** The browser's time zone, or UTC if it has none. */
+export function browser_zone () {
+    try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' }
+    catch { return 'UTC' }
+}
+
+/** Whether `zone` is an IANA time zone this browser knows. */
+export function valid_zone (zone) {
+    if (typeof zone !== 'string' || !zone) return false
+    try { new Intl.DateTimeFormat('en-GB', { timeZone: zone }); return true }
+    catch { return false }
+}
+
+/* Days, weeks and the times people type are in the zone Data Access
+ * uses for its calendar steps, so a day here is the day it sums. A ref,
+ * so what was drawn before Data Access answered draws again. */
+const zone = shallowRef(browser_zone())
+
+/** The calendar time zone: Data Access's, or the browser's until it says. */
+export function calendar_zone () {
+    return zone.value
+}
+
+/**
+ * Use `name` (GET v1/coverage/status's `timeZone`) for days, weeks and
+ * typed times. A missing or unknown zone means the browser's. Returns
+ * the zone now in use.
+ */
+export function set_calendar_zone (name) {
+    zone.value = valid_zone(name) ? name : browser_zone()
+    return zone.value
+}
 
 /* ------------------------------------------------------------------
  * Merging what Data Access returns
@@ -318,9 +354,10 @@ export function validate_window (from, to) {
 
 const fmt_cache = new Map()
 function fmt (opts) {
-    const key = JSON.stringify(opts)
+    const tz = zone.value
+    const key = `${tz}|${JSON.stringify(opts)}`
     if (!fmt_cache.has(key)) {
-        fmt_cache.set(key, new Intl.DateTimeFormat('en-GB', { timeZone: TZ, ...opts }))
+        fmt_cache.set(key, new Intl.DateTimeFormat('en-GB', { timeZone: tz, ...opts }))
     }
     return fmt_cache.get(key)
 }
@@ -331,7 +368,7 @@ function parts_of (t, opts) {
     return o
 }
 
-/** "Wed 7 Oct, 09:12" in London time. Adds the year if not this year. */
+/** "Wed 7 Oct, 09:12" in the calendar zone. Adds the year if not this year. */
 export function fmt_time (t, now = Date.now()) {
     if (t == null) return '—'
     const p = parts_of(t, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
@@ -340,13 +377,13 @@ export function fmt_time (t, now = Date.now()) {
     return `${p.weekday} ${p.day} ${p.month}${y}, ${p.hour}:${p.minute}`
 }
 
-/** "09:12" or "09:12:05" in London time. */
+/** "09:12" or "09:12:05" in the calendar zone. */
 export function fmt_clock (t, seconds = false) {
     const p = parts_of(t, { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
     return seconds ? `${p.hour}:${p.minute}:${p.second}` : `${p.hour}:${p.minute}`
 }
 
-/** "Wed 7 Oct" in London time. */
+/** "Wed 7 Oct" in the calendar zone. */
 export function fmt_day (t) {
     const p = parts_of(t, { weekday: 'short', day: 'numeric', month: 'short' })
     return `${p.weekday} ${p.day} ${p.month}`
@@ -357,7 +394,7 @@ export function fmt_window (from, to, now = Date.now()) {
     if (!from && !to) return 'Ongoing, no time window'
     if (!from) return `Until ${fmt_time(to, now)}`
     if (!to) return `From ${fmt_time(from, now)}`
-    if (london_date_key(from) === london_date_key(to)) {
+    if (zone_date_key(from) === zone_date_key(to)) {
         return `${fmt_time(from, now)} – ${fmt_clock(to)}`
     }
     return `${fmt_time(from, now)} – ${fmt_time(to, now)}`
@@ -388,42 +425,42 @@ export function fmt_elapsed (ms) {
     return [h, m, sec].map(n => String(n).padStart(2, '0')).join(':')
 }
 
-/** YYYY-MM-DD of an instant in London. */
-export function london_date_key (t) {
+/** YYYY-MM-DD of an instant in the calendar zone. */
+export function zone_date_key (t) {
     const p = parts_of(t, { year: 'numeric', month: '2-digit', day: '2-digit' })
     return `${p.year}-${p.month}-${p.day}`
 }
 
-/** The UTC offset of London at an instant, in minutes (0 or 60). */
-export function london_offset_min (t) {
+/** The calendar zone's UTC offset at an instant, in minutes. */
+export function zone_offset_min (t) {
     const p = parts_of(t, { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
     const asUtc = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second)
     return Math.round((asUtc - Math.floor(new Date(t).getTime() / 1000) * 1000) / 60000)
 }
 
 /**
- * Turn a London wall-clock value from <input type="datetime-local">
+ * Turn a wall-clock value in the calendar zone from <input type="datetime-local">
  * ("2026-10-07T09:12") into an instant (ms).
  */
-export function london_local_to_ms (local) {
+export function zone_local_to_ms (local) {
     const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?/.exec(local ?? '')
     if (!m) return NaN
     const guess = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] ?? 0))
     // Correct by the offset at the guess, then once more near a change.
-    let t = guess - london_offset_min(guess) * 60000
-    t = guess - london_offset_min(t) * 60000
+    let t = guess - zone_offset_min(guess) * 60000
+    t = guess - zone_offset_min(t) * 60000
     return t
 }
 
-/** The reverse: an instant to "2026-10-07T09:12" in London. */
-export function ms_to_london_local (t) {
+/** The reverse: an instant to "2026-10-07T09:12" in the calendar zone. */
+export function ms_to_zone_local (t) {
     const p = parts_of(t, { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
     return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`
 }
 
-/** Midnight in London on the day of `t`, as ms. */
-export function london_start_of_day (t) {
-    return london_local_to_ms(`${london_date_key(t)}T00:00`)
+/** Midnight in the calendar zone on the day of `t`, as ms. */
+export function zone_start_of_day (t) {
+    return zone_local_to_ms(`${zone_date_key(t)}T00:00`)
 }
 
 /** Round ms to the nearest step (default 5 minutes). */
@@ -433,15 +470,15 @@ export function snap (ms, step = 5 * 60 * 1000) {
 
 /**
  * Quick windows for the builder. Each returns { from, to } in ms. A
- * window is [from, to), so a day ends at the next London midnight and
+ * window is [from, to), so a day ends at the next midnight and
  * adjacent days meet exactly.
  */
 export function quick_window (id, now = Date.now()) {
-    const today = london_start_of_day(now)
+    const today = zone_start_of_day(now)
     switch (id) {
-        case 'today':     return { from: today, to: london_local_to_ms(`${london_date_key(today + 36 * 3600e3)}T00:00`) }
+        case 'today':     return { from: today, to: zone_local_to_ms(`${zone_date_key(today + 36 * 3600e3)}T00:00`) }
         case 'yesterday': {
-            const y = london_start_of_day(today - 12 * 3600e3)
+            const y = zone_start_of_day(today - 12 * 3600e3)
             return { from: y, to: today }
         }
         case 'last24':    return { from: now - 24 * 3600e3, to: now }
@@ -479,8 +516,8 @@ export const TREE_ZOOMS = {
 /** The track's time range and scale around a centre time. */
 export function track_range (zoom, centre) {
     const z = TREE_ZOOMS[zoom] ?? ZOOMS.hours
-    const start = z.fine ? Math.floor((centre - z.span) / HOUR) * HOUR : london_start_of_day(centre - z.span)
-    const end = z.fine ? Math.ceil((centre + z.span) / HOUR) * HOUR : london_start_of_day(centre + z.span + DAY)
+    const start = z.fine ? Math.floor((centre - z.span) / HOUR) * HOUR : zone_start_of_day(centre - z.span)
+    const end = z.fine ? Math.ceil((centre + z.span) / HOUR) * HOUR : zone_start_of_day(centre + z.span + DAY)
     const px_per_ms = z.px_per_hour / HOUR
     return { start, end, px_per_ms, width: Math.round((end - start) * px_per_ms) }
 }
@@ -507,16 +544,17 @@ export function ticks (zoom, range) {
     }
     else if (zoom === 'hours' || zoom === 'days') {
         const every = zoom === 'hours' ? 1 : 6
-        // Step through real hours (London is a whole number of hours from
-        // UTC) and label each with the London clock. On a clock-change
-        // day that gives 23 or 25 ticks, with 01:00 missing or repeated.
+        // Step through real hours and label each with the calendar zone's
+        // clock (Data Access's zones are a whole number of hours from
+        // UTC). On a clock-change day that gives 23 or 25 ticks, with
+        // 01:00 missing or repeated.
         for (let t = Math.ceil(range.start / HOUR) * HOUR; t < range.end; t += HOUR) {
             const p = parts_of(t, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
             const h = +p.hour
             if (h % every) continue
             out.push(h === 0
                 ? { t, x: x(t), label: fmt_day(t), major: true }
-                : { t, x: x(t), label: `${p.hour}:00`, major: false })
+                : { t, x: x(t), label: `${p.hour}:${p.minute}`, major: false })
         }
     }
     else if (zoom === 'weeks') {
@@ -524,14 +562,14 @@ export function ticks (zoom, range) {
             const p = parts_of(d, { weekday: 'short', day: 'numeric', month: 'short' })
             const major = p.weekday === 'Mon'
             out.push({ t: d, x: x(d), label: major ? `${p.day} ${p.month}` : p.day, major })
-            d = london_local_to_ms(`${london_date_key(d + 30 * HOUR)}T00:00`)
+            d = zone_local_to_ms(`${zone_date_key(d + 30 * HOUR)}T00:00`)
         }
     }
     else {
         const p = parts_of(range.start, { year: 'numeric', month: 'numeric' })
         let y = +p.year, m = +p.month
         for (;;) {
-            const t = london_local_to_ms(`${y}-${String(m).padStart(2, '0')}-01T00:00`)
+            const t = zone_local_to_ms(`${y}-${String(m).padStart(2, '0')}-01T00:00`)
             if (t >= range.end) break
             if (t >= range.start) {
                 const label = m === 1 ? String(y) : fmt({ month: 'short' }).format(new Date(t))
@@ -546,16 +584,16 @@ export function ticks (zoom, range) {
 /** Label for the centre of the view, following the zoom. */
 export function centre_label (zoom, centre, now = Date.now()) {
     if (zoom === 'hours' || zoom === 'minutes' || zoom === 'seconds') {
-        const key = london_date_key(centre)
-        if (key === london_date_key(now)) return `Today, ${fmt_day(centre)}`
-        if (key === london_date_key(now - DAY)) return `Yesterday, ${fmt_day(centre)}`
+        const key = zone_date_key(centre)
+        if (key === zone_date_key(now)) return `Today, ${fmt_day(centre)}`
+        if (key === zone_date_key(now - DAY)) return `Yesterday, ${fmt_day(centre)}`
         return fmt_day(centre)
     }
     if (zoom === 'days' || zoom === 'weeks') {
         // Monday of that week.
-        let d = london_start_of_day(centre)
+        let d = zone_start_of_day(centre)
         for (let i = 0; i < 7 && parts_of(d, { weekday: 'short' }).weekday !== 'Mon'; i++) {
-            d = london_start_of_day(d - 12 * HOUR)
+            d = zone_start_of_day(d - 12 * HOUR)
         }
         return `Week of ${fmt_day(d)}`
     }

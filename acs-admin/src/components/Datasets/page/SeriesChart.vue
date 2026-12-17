@@ -46,7 +46,7 @@ const props = defineProps({
 })
 
 const AXIS = { color: '#64748b', fontSize: 11 }
-// London clock time for spans under two days, else the day.
+// Calendar zone clock time for spans under two days, else the day.
 function axis_time (t) {
   const span = props.to - props.from
   if (span > 2 * 24 * 3600e3) return fmt_day(t)

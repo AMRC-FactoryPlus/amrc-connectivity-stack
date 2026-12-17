@@ -12,7 +12,7 @@
  */
 
 import { v5 as uuidv5 } from 'uuid'
-import { fmt_clock, fmt_time, london_date_key, london_local_to_ms, london_start_of_day } from './model.js'
+import { calendar_zone, fmt_clock, fmt_time, zone_date_key, zone_local_to_ms, zone_start_of_day } from './model.js'
 
 const SEC = 1000
 const MIN = 60 * SEC
@@ -335,16 +335,17 @@ export function series_error (status, body) {
 
 /**
  * The start of the bucket holding `t`. Steps up to 6 h align to UTC.
- * 1d and 1w align to London midnight and Monday, as the service does.
+ * 1d and 1w align to midnight and Monday in the calendar zone, as the
+ * service does.
  */
 export function bucket_start (t, every) {
-    if (every === '1d') return london_start_of_day(t)
+    if (every === '1d') return zone_start_of_day(t)
     if (every === '1w') {
-        let d = london_start_of_day(t)
+        let d = zone_start_of_day(t)
         for (let i = 0; i < 7; i++) {
-            const day = new Date(london_local_to_ms(`${london_date_key(d)}T12:00`)).getUTCDay()
+            const day = new Date(zone_local_to_ms(`${zone_date_key(d)}T12:00`)).getUTCDay()
             if (day === 1) break
-            d = london_start_of_day(d - 12 * HOUR)
+            d = zone_start_of_day(d - 12 * HOUR)
         }
         return d
     }
@@ -354,8 +355,8 @@ export function bucket_start (t, every) {
 
 /** The end of the bucket that starts at `start`. */
 export function bucket_end (start, every) {
-    if (every === '1d') return london_start_of_day(start + 36 * HOUR)
-    if (every === '1w') return london_start_of_day(start + 7 * DAY + 12 * HOUR)
+    if (every === '1d') return zone_start_of_day(start + 36 * HOUR)
+    if (every === '1w') return zone_start_of_day(start + 7 * DAY + 12 * HOUR)
     return start + STEP_MS[every]
 }
 
@@ -1033,7 +1034,7 @@ export function sum_counts (lists) {
 
 /**
  * The chunk each strip step is cached in. A chunk always starts on a
- * bucket boundary: fixed lengths for steps that align to UTC, London
+ * bucket boundary: fixed lengths for steps that align to UTC, calendar
  * weeks for days and weeks.
  */
 export const STRIP_CHUNK = { '5m': HOUR, '1h': DAY, '6h': DAY, '1d': '1w', '1w': '1w' }
@@ -1243,7 +1244,7 @@ export function usable_windows (windows, pending, from, to) {
 
 /** "08:51" today, "Wed 7 Oct, 08:51" on another day. */
 export function fmt_since (t, now = Date.now()) {
-    return london_date_key(t) === london_date_key(now) ? fmt_clock(t) : fmt_time(t, now)
+    return zone_date_key(t) === zone_date_key(now) ? fmt_clock(t) : fmt_time(t, now)
 }
 
 /**
@@ -1472,7 +1473,7 @@ export function device_metric_labels (metrics) {
 const TICK_STEPS = [MIN, 5 * MIN, 10 * MIN, 15 * MIN, 30 * MIN, HOUR, 2 * HOUR, 3 * HOUR, 6 * HOUR, 12 * HOUR]
 
 /**
- * Ticks for a time axis over [from, to] in London time, at most `n`.
+ * Ticks for a time axis over [from, to] in the calendar zone, at most `n`.
  * Each: { t, frac (0 to 1), label, major }. Midnights are major and
  * show the day.
  */
@@ -1481,36 +1482,37 @@ export function axis_ticks (from, to, n = 8) {
     if (!(span > 0)) return []
     const out = []
     const push = t => {
-        const midnight = london_start_of_day(t) === t
+        const midnight = zone_start_of_day(t) === t
         out.push({ t, frac: (t - from) / span, label: midnight ? fmt_day_short(t) : fmt_clock(t), major: midnight })
     }
     const step = TICK_STEPS.find(s => Math.floor(span / s) + 1 <= n)
     if (step) {
-        // London is a whole number of hours from UTC, so steps up to an
-        // hour align the same in both. Longer steps align to the London clock.
+        // Data Access's zones are a whole number of hours from UTC, so
+        // steps up to an hour align the same in both. Longer steps align
+        // to the zone's clock.
         const base = step <= HOUR ? step : HOUR
         for (let t = Math.ceil(from / base) * base; t <= to; t += base) {
-            if (step > HOUR && london_hour(t) % (step / HOUR)) continue
+            if (step > HOUR && zone_hour(t) % (step / HOUR)) continue
             push(t)
         }
         return out
     }
-    // Days: every k-th London midnight.
+    // Days: every k-th midnight.
     const days = Math.ceil(span / DAY)
     const k = Math.max(1, Math.ceil(days / n))
     let i = 0
-    for (let d = london_start_of_day(from); d <= to; d = london_start_of_day(d + 36 * HOUR), i++) {
+    for (let d = zone_start_of_day(from); d <= to; d = zone_start_of_day(d + 36 * HOUR), i++) {
         if (d >= from && i % k === 0) push(d)
     }
     return out
 }
 
-function london_hour (t) {
+function zone_hour (t) {
     return +fmt_clock(t).slice(0, 2)
 }
 
 function fmt_day_short (t) {
-    return new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(t)).replace(',', '')
+    return new Intl.DateTimeFormat('en-GB', { timeZone: calendar_zone(), weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(t)).replace(',', '')
 }
 
 /* ------------------------------------------------------------------

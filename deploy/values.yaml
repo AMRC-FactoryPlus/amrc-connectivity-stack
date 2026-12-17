@@ -976,7 +976,8 @@ i3x:
   history:
     # -- Most values one request returns for each element: its earliest
     # values in the range. A client reads the rest by asking again from
-    # just after the last timestamp it was sent.
+    # the last timestamp it was sent, which that read includes, leaving
+    # out the values it already has at that timestamp.
     maxValues: 10000
     # -- Longest time range, in ms, that one request reads. A longer
     # range is read from its start for this long, and the client reads
@@ -990,6 +991,13 @@ i3x:
     # is refused with HTTP 503 and a Retry-After header, in the i3X
     # error shape, rather than joining a queue that only grows.
     maxQueued: 256
+    # -- Elements whose values one InfluxDB count query counts before a
+    # history request is read. A request for 100 elements makes 5 counts
+    # at the default. If a count fails or times out, i3X counts each of
+    # its elements on its own instead, so lower this if counts of a
+    # chunk often time out (sites with many fast metrics and long
+    # ranges).
+    planChunk: 20
   # -- Exit (so Kubernetes restarts the pod) if no UNS message has been
   # received for this many seconds, once data has started to flow.
   # This catches an i3X whose live values stop updating and do not

@@ -107,6 +107,8 @@ const history = new History({
     // History counts allowed to wait for a query slot; past this a
     // history request is refused with 503 and Retry-After.
     historyQueueMax: positiveInt("I3X_HISTORY_QUEUE_MAX", 256),
+    // Elements one history count query plans together.
+    historyPlanChunk: positiveInt("I3X_HISTORY_PLAN_CHUNK", 20),
     // Current values read from InfluxDB are kept for the next read.
     valueCache,
 });

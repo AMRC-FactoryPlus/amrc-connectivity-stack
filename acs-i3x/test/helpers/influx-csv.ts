@@ -60,25 +60,87 @@ export function csvTransport(
     };
 }
 
+/** The Flux string literal at the start of `s`, unquoted, and its length. */
+function fluxLiteral(s: string): [string, number] {
+    let out = "";
+    let i = 1;
+    for (; i < s.length && s[i] !== '"'; i++) {
+        if (s[i] === "\\") i++;
+        out += s[i];
+    }
+    return [out, i + 1];
+}
+
+/**
+ * The leaves a grouped count (History.planHistoryBatch) asks for, each
+ * as its measurement, device and path, or null for any other query.
+ */
+export function batchLeaves(query: string): Array<{ measurement: string; tli: string; path: string }> | null {
+    if (!query.includes(" or ") && !/\(r\["_measurement"\] == "[^\n]* and r\["topLevelInstance"\]/.test(query))
+        return null;
+    const out = [];
+    const re = /\(r\["_measurement"\] == /g;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(query))) {
+        let at = m.index + m[0].length;
+        const [measurement, n1] = fluxLiteral(query.slice(at));
+        at += n1 + ' and r["topLevelInstance"] == '.length;
+        const [tli, n2] = fluxLiteral(query.slice(at));
+        at += n2 + ' and r["path"] == '.length;
+        const [path] = fluxLiteral(query.slice(at));
+        out.push({ measurement, tli, path });
+    }
+    return out.length ? out : null;
+}
+
+/** The one-leaf count query (History.buildCountQuery) for a leaf. */
+function leafCountQuery(query: string, leaf: { measurement: string; tli: string; path: string }): string {
+    const q = (v: string) => JSON.stringify(v);
+    const lines = query.split("\n");
+    return [
+        lines[0], lines[1],
+        `  |> filter(fn: (r) => r["_measurement"] == ${q(leaf.measurement)})`,
+        `  |> filter(fn: (r) => r["topLevelInstance"] == ${q(leaf.tli)})`,
+        `  |> filter(fn: (r) => r["path"] == ${q(leaf.path)})`,
+        `  |> filter(fn: (r) => r["_field"] == "value")`,
+        `  |> count()`,
+    ].join("\n");
+}
+
 /**
  * A stand-in for the QueryApi that History plans history reads with:
  * collectRows answers a count() query with one row per series. By
  * default a query has one series holding the rows `rows(query)` gives,
  * or none if that is empty; `series(query)` gives other series, as
- * their tags and counts.
+ * their tags and counts. A grouped count for several leaves is
+ * answered as InfluxDB does, with each leaf's rows labelled with its
+ * measurement, device and path; `rows` and `series` are asked about
+ * each leaf with its own one-leaf count query.
  */
 export function countQueryApi(
     rows: (query: string) => HistoryRow[] | Promise<HistoryRow[]>,
     series?: (query: string) => Array<Record<string, unknown>> | undefined,
 ) {
+    const one = async (query: string): Promise<Array<Record<string, unknown>>> => {
+        const given = series?.(query);
+        if (given) return given;
+        const n = (await rows(query)).length;
+        return n ? [{ result: "_result", table: 0, _value: n }] : [];
+    };
     return {
         async collectRows(query: string): Promise<Array<Record<string, unknown>>> {
             if (!query.includes("|> count()"))
                 throw new Error(`Not a count query: ${query}`);
-            const given = series?.(query);
-            if (given) return given;
-            const n = (await rows(query)).length;
-            return n ? [{ result: "_result", table: 0, _value: n }] : [];
+            const leaves = batchLeaves(query);
+            if (!leaves) return one(query);
+            const out: Array<Record<string, unknown>> = [];
+            for (const leaf of leaves) {
+                for (const row of await one(leafCountQuery(query, leaf))) {
+                    out.push({ ...row, _measurement: leaf.measurement,
+                        topLevelInstance: leaf.tli, path: leaf.path });
+                }
+            }
+            return out;
         },
     };
 }

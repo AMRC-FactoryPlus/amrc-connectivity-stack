@@ -298,8 +298,9 @@ describe("POST /v1/objects/history limits", () => {
                 title: "Partial Content",
                 status: 206,
                 detail: "1 of the elements had more than 100 values in the range, so each returned "
-                    + "its first 100. Read the rest of an element by asking again from just after "
-                    + "the last timestamp it returned.",
+                    + "its first 100. Read the rest of an element by asking again from the last "
+                    + "timestamp it returned, which that read includes, and leaving out the values "
+                    + "already received at that timestamp.",
             },
         });
         expect(SEMAPHORE(history).running).toBe(0);

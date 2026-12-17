@@ -131,6 +131,8 @@ spec:
               value: {{ .Values.i3x.history.maxRangeMs | int | toString | quote }}
             - name: I3X_HISTORY_QUEUE_MAX
               value: {{ .Values.i3x.history.maxQueued | default 256 | int | toString | quote }}
+            - name: I3X_HISTORY_PLAN_CHUNK
+              value: {{ .Values.i3x.history.planChunk | default 20 | int | toString | quote }}
             - name: STALL_TIMEOUT
               value: {{ .Values.i3x.stallTimeout | default 0 | quote }}
             - name: CONNECT_TIMEOUT

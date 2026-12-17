@@ -58,6 +58,7 @@ The service reads these environment variables (`bin/api.ts`):
 | `I3X_INFLUX_CONCURRENCY` | Not set (default `4`) | The most InfluxDB queries in flight at once |
 | `I3X_HISTORY_MAX_VALUES`, `I3X_HISTORY_MAX_RANGE_MS` | `i3x.history.maxValues`, `i3x.history.maxRangeMs` | The most values one history request returns for each element (default 10,000), and the longest range it reads (default 7 days) |
 | `I3X_HISTORY_QUEUE_MAX` | `i3x.history.maxQueued` | History queries that may wait for an InfluxDB query slot before a history request is refused with 503 (default 256) |
+| `I3X_HISTORY_PLAN_CHUNK` | `i3x.history.planChunk` | Elements one history count query counts before a request is read (default 20) |
 | `I3X_ACL_TIMEOUT_MS` | Not set (default `10000`) | How long to wait for a caller's ACL from Auth |
 | `I3X_STREAM_IDLE_MS` | Not set (default `60000`) | How long a streamed response waits for a slow client |
 | `STALL_TIMEOUT`, `CONNECT_TIMEOUT` | `i3x.stallTimeout`, `i3x.connectTimeout` | Seconds before the service exits so Kubernetes restarts it, when the UNS goes quiet or MQTT cannot connect |

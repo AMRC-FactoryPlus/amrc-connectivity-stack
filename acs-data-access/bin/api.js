@@ -13,7 +13,9 @@ import {DataFlow} from '../lib/dataflow.js';
 import { APIv1 } from '../lib/api-v1.js';
 import {DataAccessNotify} from '../lib/notify.js';
 import { InfluxReader } from '../lib/influx-reader.js';
-import { SeriesReader, SERIES_DEFAULTS } from '../lib/series-reader.js';
+import { SERIES_DEFAULTS } from '../lib/series-reader.js';
+import { ObservedSeriesReader, request_log } from '../lib/request-log.js';
+import { json_compression, env_flag } from '../lib/compress.js';
 import { series_influx } from '../lib/series-query.js';
 import { Coverage, InfluxAdmin } from '../lib/coverage-service.js';
 import { COVERAGE_DEFAULTS } from '../lib/coverage.js';
@@ -116,7 +118,9 @@ const seriesInflux = series_influx({
   token: env.INFLUXDB_TOKEN,
   timeout: series_query_ms + 5000,
 });
-const seriesReader = new SeriesReader({
+// Its queries report to the request that made them, for the request
+// log line and the Server-Timing header.
+const seriesReader = new ObservedSeriesReader({
   debug,
   influx_client: seriesInflux,
   influx_org: env.INFLUXDB_ORG,
@@ -170,6 +174,15 @@ const api = await new WebAPI({
   // ConfigDB with its own rights, so it never forwards a caller's JWT.
   forward_jwt: false,
   routes: app => {
+    // One log line per request. It comes before compression, so it
+    // counts the bytes that go on the wire.
+    app.use(request_log({ debug }));
+    // JSON answers go out compressed when the client accepts it.
+    // HTTP_COMPRESSION=false turns this off, for a site whose proxy
+    // compresses already.
+    app.use(json_compression({
+      enabled: env_flag(env.HTTP_COMPRESSION, true),
+    }));
     app.use("/v1", apiv1.routes);
     // Malformed or oversized bodies get a JSON 400 or 413, not a 500.
     app.use(body_errors);

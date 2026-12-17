@@ -1234,14 +1234,16 @@ influxdb2:
   # out of memory, taking everything else on the node with it. These
   # make InfluxDB refuse such a query and keep running.
   #
-  # Flux queries (i3X history): at most 512 MiB each and 1.5 GiB for
-  # all at once, 10 running and 100 waiting. The starting allowance
-  # must be set, because InfluxDB will not start unless 10 queries'
-  # starting allowance fits in the total.
+  # Flux queries (Data Access, i3X, Grafana's Flux data source and
+  # InfluxDB's own tasks): at most 512 MiB each and 1.5 GiB for all at
+  # once, 10 running and 100 waiting. The starting allowance must be
+  # set, because InfluxDB will not start unless 10 queries' starting
+  # allowance fits in the total.
   #
-  # InfluxQL queries (Data Access, Grafana): at most 100 million points
-  # read by one SELECT. InfluxDB checks this once a second, so a query
-  # stops shortly after it passes the limit.
+  # InfluxQL queries (Grafana's default data source): at most 100
+  # million points read by one SELECT. InfluxDB checks this once a
+  # second, so a query stops shortly after it passes the limit. None of
+  # the Flux limits above apply to InfluxQL.
   #
   # This is a list, so a site's own `env` replaces it rather than adding
   # to it: copy these into a site's values if it sets `env`.
@@ -1258,6 +1260,30 @@ influxdb2:
       value: "1610612736"
     - name: INFLUXD_INFLUXQL_MAX_SELECT_POINT
       value: "100000000"
+  # Health checks. InfluxDB opens every shard before it answers
+  # /health, which takes minutes on a large database. The startup
+  # probe gives it up to 10 minutes (10 s, then 60 checks 10 s apart)
+  # before Kubernetes restarts it, and the liveness and readiness
+  # probes only start once it has passed. Without the startup probe
+  # the liveness probe killed InfluxDB 30 s into a start that was
+  # still opening shards. The 5 s timeouts stop a busy InfluxDB, slow
+  # to answer under heavy queries, from failing its checks and
+  # restarting. The subchart turns a 0 into its own default, so set
+  # each value to at least 1.
+  startupProbe:
+    enabled: true
+    initialDelaySeconds: 10
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 60
+  livenessProbe:
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3
+  readinessProbe:
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3
   adminUser:
     organization: default
     existingSecret: influxdb-auth

@@ -292,6 +292,7 @@ To use the backups, follow [Back up and restore](../guides/operate/back-up-and-r
 | `grafana.image.tag` | `12.4.5` | The Grafana version. The comment in `values.yaml` explains why it is not 13. |
 | `grafana.grafana.ini.auth.disable_login_form` | `true` | Hides Grafana's own login form, so the only way in is through Keycloak. To get in when Keycloak is down, set it to `false` and restart the Grafana pod. |
 | `influxdb2.resources` | requests 250m CPU, 1Gi memory | Requests only, so InfluxDB is not the first pod evicted under memory pressure. |
+| `influxdb2.startupProbe`, `influxdb2.livenessProbe`, `influxdb2.readinessProbe` | startup up to 10 minutes, 5 s timeouts | Lets a large InfluxDB open its shards at start-up before the liveness probe can restart it, and stops a busy InfluxDB failing its checks. The subchart treats a `0` as unset, so give each value at least `1`. |
 | `influxdb2.env` | InfluxDB's query limits | Makes InfluxDB refuse a query that grows too big: 512 MiB for each Flux query and 1.5 GiB for all of them, 10 running and 100 waiting, and 100 million points for one InfluxQL `SELECT`. The value is a list, so a list of your own replaces these entries. Copy them from `values.yaml` into your list. |
 
 ## Logging and watchdogs

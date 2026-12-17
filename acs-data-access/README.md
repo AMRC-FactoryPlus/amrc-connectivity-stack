@@ -33,7 +33,7 @@ The chart template is `deploy/templates/data-access/data-access.yaml`. The servi
 | `INFLUXDB_BUCKET` | Yes, `default` | The Sparkplug historian's bucket (the `sparkplug` store) |
 | `INFLUXDB_UNS_BUCKET` | `uns`, only when `historians.uns.enabled` | The UNS historian's bucket (the `uns` store). Without it the UNS kinds answer `503 uns_unavailable` and no default datasets are made |
 | `COVERAGE_*` | Most, from `dataAccess.coverage` | Coverage summary settings, see the reference |
-| `SERIES_*` | Yes, from `dataAccess.series` | Series route limits and shared answers, see the reference |
+| `SERIES_*` | Yes, from `dataAccess.series` | Series route limits, query queue and shared answers, see the reference |
 | `HTTP_COMPRESSION` | Yes, from `dataAccess.compression` | `false` sends JSON answers uncompressed. Default on, see the reference |
 | `CALENDAR_TIME_ZONE` | Yes, from `dataAccess.timeZone`, default `Europe/London` | The IANA time zone of `1d` and `1w` steps, the coverage summary's days and the daily repair (`lib/calendar.js`). Read when `lib/series.js` loads, so an unknown zone or one that is not a whole number of hours from UTC stops the service at start-up |
 | `WRITE_WAIT_MS` | No | How long a write waits for the index to show it, default 2000 |
@@ -113,13 +113,27 @@ When a query fails after InfluxDB has begun to answer, InfluxDB reports the fail
 
 The series route's InfluxDB client waits 5 seconds longer than `SERIES_QUERY_TIMEOUT_MS`. InfluxDB sends an aggregate's rows only when it has them all, so without the extra time the client's own default timeout would end slow queries first.
 
+### Query queue internals
+
+`lib/fair-queue.js` holds the series queries that wait for one of the `SERIES_CONCURRENCY` slots. Each caller (the principal the request authenticated as) has its own line, and the lines are served in turn: one query from each caller with a query waiting, then round again. Within a line, queries run in the order they came. The route runs `SeriesReader#run_stores` inside `within_request({ caller, deadline })`, an `AsyncLocalStorage`, so `SeriesReader#query_rows` finds its caller without the route passing it down. Each task runs in the async context it was queued in (`AsyncResource.bind`), so the request log still finds the request a query waited for. A waiting query whose request aborts leaves its line at once.
+
+The queue learns how long each kind of query (`counts`, `means`, `last`, `prior`) runs, as a moving average (`Durations`, each new time weighted 0.2). Queries stopped by their request teach it nothing. Before a query is queued, `FairQueue#refuse` estimates its wait:
+
+1. The queries that would start before it: if it would be its caller's k-th waiting query, every caller served before it in the turns has up to k queries ahead of it, every caller served after it up to k - 1, and its own caller k - 1.
+2. If a slot would be free for it, the wait is 0.
+3. Otherwise the wait is the work ahead divided by the number of slots: what each running query has left (its kind's average less the time it has run, at least 0), plus the average of each query that would start before it.
+
+The query is refused, and the request answers `503` with `Retry-After`, when that wait plus the query's own average is more than the time the request has left. `Retry-After` is the seconds by which it misses, between 1 and 30. A query is never refused when no query is waiting, when the queue has not yet seen a query finish, or outside a request (no deadline), so an idle Data Access always takes a request. The estimate assumes no new caller arrives ahead of the query, so it can be low but rarely high. `SERIES_REFUSE_EARLY=false` turns refusal off. The `SERIES_MAX_QUEUE` check comes first and still answers `503` with `Retry-After: 5`.
+
+A query joined through `SharedAnswers#query` never reaches the queue, so it takes no place and is never refused. `tests/current/fair_queue.test.js` covers the turns, the estimate, the refusals and the interplay with shared queries on fake time.
+
 ### Shared answers internals
 
 `lib/shared-answers.js` shares series work between requests, and `SeriesReader` calls it at two levels. `SeriesReader#query_rows` passes every query through `SharedAnswers#query`, so identical queries (store and Flux text) in flight run once. `SeriesReader#counts` and the means in `SeriesReader#run` pass through `SharedAnswers#piece`, so identical shaped pieces in flight are built once and, for a closed range, kept in `AnswerCache`. The `last` and `prior` reads depend on the request time or are small, so they share queries only.
 
 Every key is a SHA-256 of the Flux text the piece runs, plus the shaping inputs (store, step, the `mean` list, the count source and `pending`). The reader builds the Flux only after the route's permission check and scope, so a key names exactly the devices, metrics and windows the caller may read. That is what makes sharing safe, and it also means a changed dataset makes new keys at once: the invalidation from `DataFlow#changes` (`SharedAnswers#follow`) only frees memory early. Entries are tagged with the requested dataset for that.
 
-`InFlight` counts the callers of each piece of work. A caller whose signal aborts leaves on its own, and the work's own signal aborts only when the last caller leaves, so one closed browser tab does not cancel a query others wait for. Sharing wraps the query queue (`p-limit`) without touching it: a joined query takes no slot and no queue place.
+`InFlight` counts the callers of each piece of work. A caller whose signal aborts leaves on its own, and the work's own signal aborts only when the last caller leaves, so one closed browser tab does not cancel a query others wait for. Sharing wraps the query queue (`FairQueue`) without touching it: a joined query takes no slot and no queue place.
 
 The request log learns how each request's work came through `SeriesReader#note_shared`, which `ObservedSeriesReader` overrides. `tests/current/shared_answers.test.js` covers coalescing, the cache rules, permission safety and a replay of the load-test pattern on fake time.
 

@@ -462,6 +462,7 @@ The response has `Cache-Control: private, max-age=300` when `to` is more than tw
 | Time for one query, from when it starts running | 90 seconds (`SERIES_QUERY_TIMEOUT_MS`) |
 | Queries running at once | 4 (`SERIES_CONCURRENCY`) |
 | Queries waiting to run, across all requests | 400 (`SERIES_MAX_QUEUE`) |
+| Refuse at once a request that could not finish in time | On (`SERIES_REFUSE_EARLY`) |
 
 The chart always sets the `SERIES_*` variables from the Helm values below, so a value you set in your values file survives an upgrade. Do not set the variables with `kubectl set env`, because the next Helm upgrade replaces them.
 
@@ -471,11 +472,18 @@ The chart always sets the `SERIES_*` variables from the Helm values below, so a 
 | `dataAccess.series.maxQueue` | `SERIES_MAX_QUEUE` | `400` |
 | `dataAccess.series.timeoutMs` | `SERIES_TIMEOUT_MS` | `120000` |
 | `dataAccess.series.queryTimeoutMs` | `SERIES_QUERY_TIMEOUT_MS` | `90000` |
+| `dataAccess.series.refuseEarly` | `SERIES_REFUSE_EARLY` | `true` |
 | `dataAccess.series.shareQueries` | `SERIES_SHARE_QUERIES` | `true` |
 | `dataAccess.series.cache` | `SERIES_CACHE` | `true` |
 | `dataAccess.series.cacheTtlMs` | `SERIES_CACHE_TTL_MS` | `300000` |
 | `dataAccess.series.cacheMaxMb` | `SERIES_CACHE_MAX_MB` | `256` |
 | `dataAccess.series.cacheSettleMs` | `SERIES_CACHE_SETTLE_MS` | `600000` |
+
+#### Waiting for a query slot
+
+Queries that find every slot taken wait in a queue, and each caller (the principal a request authenticated as) has its own line in it. The lines are served in turn, one query from each caller with a query waiting, so one person's page of many charts delays another person's single chart by at most one of their queries. A caller's own queries run in the order they came.
+
+Data Access keeps a moving average of how long each kind of query (counts, means, last times, prior values) takes. When a request's query arrives and others are waiting, Data Access estimates when it would start, from the queries ahead of it in turn and those running. If the query would then not finish before the request's 120 seconds run out, the request is answered `503` at once, with a `Retry-After` header of 1 to 30 seconds, instead of waiting to fail with `504`. A request is never refused this way when no query is waiting, or before Data Access has timed any query. Set `dataAccess.series.refuseEarly` to `false` (`SERIES_REFUSE_EARLY`) to turn early refusal off. A query that a request shares with another request (see below) takes no place in the queue and is never refused.
 
 #### Shared answers
 
@@ -502,7 +510,7 @@ The zone must always be a whole number of hours from UTC, because the coverage s
 
 InfluxDB works out windows in its storage engine only in UTC, so Data Access reads a `1d` or `1w` step with UTC windows that start at local midnight. A range that crosses a clock change is read in one part for each side of the change, and the parts of a day that the change splits are added together, so the buckets are the same as local calendar days.
 
-Keep `queryTimeoutMs` below `timeoutMs`. The series route has its own query limiter, so a long `POST v1/data` download does not delay a series request. A request never fails for having too many windows, because windows that do not fit the per-request query budget are read together in one slower query.
+Keep `queryTimeoutMs` below `timeoutMs`. The series route has its own query queue, so a long `POST v1/data` download does not delay a series request. A request never fails for having too many windows, because windows that do not fit the per-request query budget are read together in one slower query.
 
 | Status | When |
 |---|---|
@@ -511,7 +519,7 @@ Keep `queryTimeoutMs` below `timeoutMs`. The series route has its own query limi
 | `404` | The dataset does not exist or is invalid |
 | `413` | Too many devices or `mean` metrics, or the body is too large. The body names the limit |
 | `422` | Both or neither of `devices` and `dataset`. A bad UUID, date, `every` or `store`. `store` with `dataset`. `from` not before `to`. More than 2000 buckets (the body suggests the smallest valid `every`). A span over its limit, including a long count when the coverage summary of a store the dataset reads is not ready. A `mean` device outside the request or the dataset. A dataset with more than 100 distinct window sets across its stores |
-| `503` | InfluxDB or the Auth service is unreachable, or too many queries are waiting (with `Retry-After: 5`). A request that reads the `uns` bucket on a site with no UNS historian gets `uns_unavailable` |
+| `503` | InfluxDB or the Auth service is unreachable, or too many queries are waiting (with `Retry-After: 5`), or the queries waiting ahead mean the request could not finish in time (with `Retry-After` of 1 to 30 seconds, see [Waiting for a query slot](#waiting-for-a-query-slot)). A request that reads the `uns` bucket on a site with no UNS historian gets `uns_unavailable` |
 | `500` | InfluxDB failed a query part way through, for a reason other than time. The service log has InfluxDB's message |
 | `504` | The request or one of its queries took longer than its time limit, or InfluxDB ended a query early because it ran out of time or was cancelled |
 

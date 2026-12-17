@@ -2,11 +2,10 @@
  * ACS Data Access Service
  * Runs the Flux queries for POST /v1/series.
  *
- * The series route has its own concurrency limiter, separate from the
- * CSV export one, so a long download does not stall the timeline.
+ * The series route has its own query queue, separate from the CSV
+ * export's limiter, so a long download does not stall the timeline.
+ * The queue serves callers in turn: see FairQueue.
  */
-
-import pLimit from "p-limit";
 
 import {
     count_query, mean_query, last_query, prior_query,
@@ -20,6 +19,7 @@ import {
 import { is_missing_bucket } from "./influx-reader.js";
 import { SeriesQuery } from "./series-query.js";
 import { SharedAnswers, work_key } from "./shared-answers.js";
+import { FairQueue, within_request } from "./fair-queue.js";
 
 /* The store a source reads when it names none. See Constants.Store. */
 const DEFAULT_STORE = "sparkplug";
@@ -44,11 +44,14 @@ export const SERIES_DEFAULTS = {
     timeout_ms: 120000,
 };
 
-/** Why a series request stopped early. */
+/** Why a series request stopped early. `busy`: too many queries
+ * waiting. `overloaded`: the queue ahead is too long for the query to
+ * finish in time, with `retry_after` in seconds. */
 export class SeriesAbort extends Error {
-    constructor(reason) {
+    constructor(reason, extra = {}) {
         super(`Series query aborted: ${reason}`);
         this.reason = reason;
+        if (extra.retry_after != null) this.retry_after = extra.retry_after;
     }
 }
 
@@ -87,6 +90,11 @@ export class SeriesReader {
      *   included (default 120 s).
      * @param opts.max_queue Queries that may wait for a slot, across
      *   all requests (default 400). More fail with 503.
+     * @param opts.refuse_early Refuse a query at once when it could not
+     *   finish before its request's deadline (default true). See
+     *   FairQueue#refuse.
+     * @param opts.clock The clock for request deadlines and the
+     *   queue's estimates, in ms (default Date.now).
      * @param opts.coverage The `sparkplug` store's Coverage, or null to
      *   count raw data only.
      * @param opts.coverages The Coverage of each store, `{ sparkplug,
@@ -101,10 +109,13 @@ export class SeriesReader {
         /* Not the client's own query API: that cannot stop a query
          * in InfluxDB. See SeriesQuery. */
         this.query_api = opts.query_api ?? new SeriesQuery(opts);
-        this.limit = pLimit(Number(opts.concurrency) || 4);
+        this.clock = opts.clock ?? (() => Date.now());
+        /* Queries wait here for a slot, each caller in turn. */
+        this.queue = new FairQueue({ concurrency: opts.concurrency, now: this.clock });
         this.query_timeout_ms = Number(opts.query_timeout_ms) || SERIES_DEFAULTS.query_timeout_ms;
         this.timeout_ms = Number(opts.timeout_ms) || SERIES_DEFAULTS.timeout_ms;
         this.max_queue = Number(opts.max_queue) || 400;
+        this.refuse_early = opts.refuse_early !== false;
         this.coverages = opts.coverages ?? { [DEFAULT_STORE]: opts.coverage ?? null };
         this.shared = opts.shared ?? SharedAnswers.off();
         /* The UNS bucket may not exist yet when Data Access starts. */
@@ -168,7 +179,7 @@ export class SeriesReader {
             tags: share.tags,
         }, async s => {
             const parts = await Promise.all(
-                queries.map(q => this.query_rows(q, s, store)));
+                queries.map(q => this.query_rows(q, s, store, "counts")));
             return { counts: shape_counts(parts.flat(), every), source, pending };
         });
     }
@@ -251,9 +262,11 @@ export class SeriesReader {
         promise.then(end, end);
     }
 
-    /** Returns an AbortController that aborts after the timeout. */
+    /** Returns an AbortController that aborts after the timeout. Its
+     * `deadline` is when, on the reader's clock. */
     controller() {
         const ctl = new AbortController();
+        ctl.deadline = this.clock() + this.timeout_ms;
         const timer = setTimeout(
             () => ctl.abort(new SeriesAbort("timeout")), this.timeout_ms);
         ctl.signal.addEventListener("abort", () => clearTimeout(timer), { once: true });
@@ -264,7 +277,10 @@ export class SeriesReader {
     /** Runs one Flux query and collects its rows as objects. Rows carry
      * a `result` column naming their yield. The query's own timeout
      * starts when it gets a slot. If too many queries are waiting, it
-     * fails with SeriesAbort("busy") without queueing. If InfluxDB
+     * fails with SeriesAbort("busy") without queueing. If the queue
+     * ahead of it is too long for it to finish before its request's
+     * deadline, it fails with SeriesAbort("overloaded") without
+     * queueing: see FairQueue#refuse. If InfluxDB
      * ends the query with an error table, it fails with
      * SeriesQueryError. However a query fails or is abandoned, its
      * request to InfluxDB is closed, so InfluxDB stops running it.
@@ -274,33 +290,40 @@ export class SeriesReader {
      * than failing the request.
      *
      * The same query (Flux text and store) asked for while it runs is
-     * not run again: the callers share its rows. See SharedAnswers. */
-    query_rows(query, signal, store = DEFAULT_STORE) {
+     * not run again: the callers share its rows, and the callers that
+     * join it take no place in the queue. See SharedAnswers.
+     * @param kind What the query reads (`counts`, `means`, `last`,
+     *   `prior`), so the queue can learn how long each kind takes. */
+    query_rows(query, signal, store = DEFAULT_STORE, kind = "query") {
         const key = work_key(["query", store, String(query)]);
         const { promise, how } = this.shared.query(key, signal,
-            s => this.#query_store(query, s, store));
+            s => this.#query_store(query, s, store, kind));
         this.watch_shared(how, promise);
         return promise;
     }
 
     /* Runs one query in its store, with no sharing. */
-    #query_store(query, signal, store) {
-        if (this.limit.pendingCount >= this.max_queue)
+    #query_store(query, signal, store, kind) {
+        if (this.queue.waiting >= this.max_queue)
             return Promise.reject(new SeriesAbort("busy"));
+        const refused = this.refuse_early && this.queue.refuse(kind);
+        if (refused)
+            return Promise.reject(new SeriesAbort("overloaded",
+                { retry_after: refused.retry_after }));
 
         if (store == UNS)
-            return this.#query_rows(query, signal).catch(err => {
+            return this.#query_rows(query, signal, kind).catch(err => {
                 if (!is_missing_bucket(err)) throw err;
                 if (!this.warned_missing)
                     this.log("The UNS bucket does not exist yet; reading it as empty");
                 this.warned_missing = true;
                 return [];
             });
-        return this.#query_rows(query, signal);
+        return this.#query_rows(query, signal, kind);
     }
 
-    #query_rows(query, signal) {
-        return this.limit(() => new Promise((resolve, reject) => {
+    #query_rows(query, signal, kind) {
+        return this.queue.run(() => new Promise((resolve, reject) => {
             if (signal.aborted) return reject(signal.reason);
 
             const rows = [];
@@ -339,7 +362,7 @@ export class SeriesReader {
                 complete: () => { finish(); resolve(rows); },
                 useCancellable: c => { cancellable = c; },
             }, request.signal);
-        }));
+        }), { kind, signal });
     }
 
     /** The newest data time per device. For a dataset, only data
@@ -359,7 +382,7 @@ export class SeriesReader {
             const devices = [...last_windows.keys()];
             if (!devices.length) return new Map();
             return shape_last(await this.query_rows(
-                last_query({ bucket, devices, start }), signal, store));
+                last_query({ bucket, devices, start }), signal, store, "last"));
         }
 
         const groups = group_by_windows(last_windows)
@@ -369,7 +392,7 @@ export class SeriesReader {
             }))
             .filter(g => g.windows.length);
         const parts = await Promise.all(split_windows(groups, ranges).map(g =>
-            this.query_rows(last_query({ bucket, start, ...g }), signal, store)));
+            this.query_rows(last_query({ bucket, start, ...g }), signal, store, "last")));
         return shape_last(parts.flat());
     }
 
@@ -424,7 +447,7 @@ export class SeriesReader {
                 { signal, ...share },
                 async s => {
                     const rows = await Promise.all(
-                        mean_queries.map(q => this.query_rows(q, s, store)));
+                        mean_queries.map(q => this.query_rows(q, s, store, "means")));
                     return shape_means(rows.flat(), req.mean, every, store);
                 });
 
@@ -439,7 +462,7 @@ export class SeriesReader {
             metrics: req.mean.filter(m => windows.has(m.device)),
         }) : null;
         const prior_rows = prior_query_text
-            ? this.query_rows(prior_query_text, signal, store) : [];
+            ? this.query_rows(prior_query_text, signal, store, "prior") : [];
 
         const [c, m, l, p] = await Promise.all([counts, means, last, prior_rows]);
         /* The series may be shared with other requests: copy them
@@ -463,14 +486,19 @@ export class SeriesReader {
      * @param by_store Map of store to `{ windows, last_windows }`.
      * @param states Each store's coverage state, read once for the
      *   request: store => state or null.
+     * @param who `{ caller, deadline }`: the principal the request
+     *   authenticated as, whose line its queries wait in, and when its
+     *   time runs out (see controller). Without it the queries wait in
+     *   one anonymous line and are never refused early.
      * The stores share the budget of single-window queries.
      * @returns As run(). */
-    async run_stores(req, by_store, as_of, signal, states) {
+    async run_stores(req, by_store, as_of, signal, states, who = null) {
         const ranges = Math.floor(LIMITS.ranges / Math.max(1, by_store.size));
-        const results = await Promise.all([...by_store].map(
+        const all = () => Promise.all([...by_store].map(
             ([store, { windows, last_windows }]) => this.run(
                 req, windows, as_of, signal, states[store] ?? null,
                 last_windows, store, ranges)));
+        const results = await (who ? within_request(who, all) : all());
         return merge_runs(results);
     }
 }

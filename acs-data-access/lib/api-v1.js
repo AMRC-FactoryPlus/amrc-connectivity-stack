@@ -1060,8 +1060,12 @@ export class APIv1 {
         datasets: parsed.dataset ? [parsed.dataset] : [],
       };
 
+      /* The queries wait in the caller's own line of the queue, and
+       * are refused at once if they could not finish before the
+       * request's deadline. */
       const result = await this.seriesReader.run_stores(
-        run, scope.by_store, as_of, ctl.signal, coverage);
+        run, scope.by_store, as_of, ctl.signal, coverage,
+        { caller: req.auth, deadline: ctl.deadline });
 
       const iso = t => new Date(t).toISOString();
       const devices = {};
@@ -1122,6 +1126,12 @@ export class APIv1 {
     if (reason == "busy") {
       res.set("Retry-After", "5");
       return fail(this.log, 503, `Too many series queries waiting`);
+    }
+    /* The queries ahead would take longer than the request has left:
+     * say so now, rather than with 504 when the time runs out. */
+    if (reason == "overloaded") {
+      res.set("Retry-After", String(err.retry_after ?? 5));
+      return fail(this.log, 503, `Series queries would not finish in time`);
     }
 
     /* The InfluxDB client's own timeout. The query was slow, not the

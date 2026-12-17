@@ -705,14 +705,91 @@ export async function download_csv (client, uuid, streamSaver, { metrics = null,
     await pipe_with_stall_timeout(stream, out)
 }
 
+/** How fetch_series tries again when Data Access is busy. */
+export const SERIES_RETRY = {
+    // Tries in all, the first included.
+    tries: 4,
+    // The first wait; each later one doubles, up to max_ms.
+    base_ms: 1000,
+    max_ms: 30 * 1000,
+    // Each wait is up to this much longer, at random, so pages that
+    // were refused together do not all come back together.
+    jitter: 0.25,
+}
+
+/**
+ * The seconds a Retry-After header asks for, or null. The header is
+ * seconds or an HTTP date.
+ */
+export function retry_after_s (value, now = Date.now()) {
+    if (value == null || value === '') return null
+    const text = String(value).trim()
+    if (/^\d+$/.test(text)) return Number(text)
+    const at = Date.parse(text)
+    return Number.isFinite(at) ? Math.max(0, Math.ceil((at - now) / 1000)) : null
+}
+
+/**
+ * How long to wait before try `attempt + 1` (0 for the first retry), in
+ * ms: the exponential backoff or the Retry-After, whichever is longer,
+ * plus jitter.
+ */
+export function retry_delay (attempt, after_s, random = Math.random) {
+    const { base_ms, max_ms, jitter } = SERIES_RETRY
+    const backoff = Math.min(max_ms, base_ms * 2 ** attempt)
+    const wait = Math.max(backoff, Math.min(max_ms, (after_s ?? 0) * 1000))
+    return Math.round(wait * (1 + jitter * random()))
+}
+
+/* Waits `ms`, or rejects with the signal's reason when it aborts. */
+function pause (ms, signal) {
+    return new Promise((resolve, reject) => {
+        if (signal?.aborted) return reject(signal.reason)
+        const on_abort = () => { clearTimeout(timer); reject(signal.reason) }
+        const timer = setTimeout(() => {
+            signal?.removeEventListener('abort', on_abort)
+            resolve()
+        }, ms)
+        signal?.addEventListener('abort', on_abort, { once: true })
+    })
+}
+
+/* The JSON of a streamed answer, or null. */
+async function json_of (stream) {
+    if (stream == null || typeof stream.getReader !== 'function') return stream ?? null
+    try { return JSON.parse(await new Response(stream).text()) }
+    catch { return null }
+}
+
 /**
  * POST v1/series with a body from series_request(). Returns the parsed
  * answer, or throws a DatasetError people can read.
+ *
+ * When Data Access is busy it answers 503 or 429 with Retry-After.
+ * Then this tries again, up to SERIES_RETRY.tries in all, waiting the
+ * longer of Retry-After and an exponential backoff, with jitter. The
+ * page keeps showing that it is loading meanwhile.
+ *
+ * @param opts.signal An AbortSignal that stops the retries, for a view
+ *   that has changed. A request already sent still finishes. When it
+ *   aborts, this rejects with its reason.
  */
-export async function fetch_series (client, body) {
-    const [st, res] = await client.DataAccess.fetch({ url: 'v1/series', method: 'POST', body })
-    if (st !== 200) throw new DatasetError(series_error(st, res), { status: st, detail: res?.message })
-    return parse_series(res)
+export async function fetch_series (client, body, { signal = null, random = Math.random } = {}) {
+    for (let attempt = 0; ; attempt++) {
+        if (signal?.aborted) throw signal.reason
+        const [st, stream, , headers] = await client.DataAccess.fetch({
+            url: 'v1/series', method: 'POST', body, response_type: 'stream',
+        })
+        const res = await json_of(stream)
+        if (st === 200) return parse_series(res)
+
+        const after = (st === 503 || st === 429) ? retry_after_s(headers?.get?.('Retry-After')) : null
+        if (after == null || attempt + 1 >= SERIES_RETRY.tries) {
+            const message = after == null ? series_error(st, res) : 'The service is busy. Try again shortly.'
+            throw new DatasetError(message, { status: st, detail: res?.message })
+        }
+        await pause(retry_delay(attempt, after, random), signal)
+    }
 }
 
 /* ------------------------------------------------------------------

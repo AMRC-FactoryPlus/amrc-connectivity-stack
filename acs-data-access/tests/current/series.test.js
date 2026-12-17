@@ -791,7 +791,7 @@ describe("series fan-out limits", () => {
         const { api } = make_api({ query_api: hang });
         const reader = api.seriesReader;
         reader.max_queue = 1;
-        reader.limit.concurrency = 1;
+        reader.queue.concurrency = 1;
         const ctl = new AbortController();
         const first = reader.query_rows("a", ctl.signal).catch(() => {});
         const second = reader.query_rows("b", ctl.signal).catch(() => {});

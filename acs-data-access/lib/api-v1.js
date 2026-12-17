@@ -1051,10 +1051,13 @@ export class APIv1 {
           `The dataset's devices have more than ${SeriesLimits.groups} distinct window sets.`,
           { limit: SeriesLimits.groups });
 
-      /* `mean` and `last` entries inherit the check of their device. */
+      /* `mean` and `last` entries inherit the check of their device.
+       * `datasets` tags cached answers, so a change to the dataset
+       * drops them. */
       const run = {
         ...parsed,
         mean: parsed.mean.filter(m => scope.windows.has(m.device)),
+        datasets: parsed.dataset ? [parsed.dataset] : [],
       };
 
       const result = await this.seriesReader.run_stores(

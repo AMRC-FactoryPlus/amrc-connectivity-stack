@@ -19,6 +19,7 @@ import {
 } from "./coverage.js";
 import { is_missing_bucket } from "./influx-reader.js";
 import { SeriesQuery } from "./series-query.js";
+import { SharedAnswers, work_key } from "./shared-answers.js";
 
 /* The store a source reads when it names none. See Constants.Store. */
 const DEFAULT_STORE = "sparkplug";
@@ -91,6 +92,8 @@ export class SeriesReader {
      * @param opts.coverages The Coverage of each store, `{ sparkplug,
      *   uns }`, in place of `coverage`. A store without one counts raw
      *   data only.
+     * @param opts.shared The SharedAnswers that identical queries and
+     *   answer pieces go through (default: no sharing).
      */
     constructor(opts) {
         this.log = opts.debug.bound("series");
@@ -103,6 +106,7 @@ export class SeriesReader {
         this.timeout_ms = Number(opts.timeout_ms) || SERIES_DEFAULTS.timeout_ms;
         this.max_queue = Number(opts.max_queue) || 400;
         this.coverages = opts.coverages ?? { [DEFAULT_STORE]: opts.coverage ?? null };
+        this.shared = opts.shared ?? SharedAnswers.off();
         /* The UNS bucket may not exist yet when Data Access starts. */
         this.warned_missing = false;
     }
@@ -141,20 +145,48 @@ export class SeriesReader {
      * the rest (the newest hours, and old hours the backfill has not
      * reached, if they fit within the raw count limit).
      * Raw data is counted one window per query: see split_windows.
+     * The counts are one shared piece: see SharedAnswers#piece. They do
+     * not depend on the metrics charted, so requests for different
+     * metrics of the same devices share them.
      * @param state The coverage state read once for this request.
      * @param store The store to count.
      * @param ranges The most raw count queries to make.
+     * @param share `{ cacheable, tags }` for the shared piece.
      * @returns {counts: Map, source, pending: [[a, b]]} */
     async counts(req, groups, signal, state, store = DEFAULT_STORE,
-            ranges = LIMITS.ranges) {
+            ranges = LIMITS.ranges, share = {}) {
+        const { every } = req;
+        const { queries, source, pending } = this.count_plan(
+            req, groups, state, store, ranges);
+
+        const key = work_key(["counts", store, every, source, pending,
+            ...queries.map(String)]);
+        return this.piece(key, {
+            signal,
+            /* Pending hours fill in as the backfill runs. */
+            cacheable: share.cacheable && pending.length == 0,
+            tags: share.tags,
+        }, async s => {
+            const parts = await Promise.all(
+                queries.map(q => this.query_rows(q, s, store)));
+            return { counts: shape_counts(parts.flat(), every), source, pending };
+        });
+    }
+
+    /** The queries that count a request, and where the counts come
+     * from. Runs nothing.
+     * @returns {queries, source, pending} */
+    count_plan(req, groups, state, store = DEFAULT_STORE, ranges = LIMITS.ranges) {
         const { every } = req;
         const bucket = this.buckets[store];
 
-        if (!this.uses_coverage(req, state)) {
-            const parts = await Promise.all(split_windows(groups, ranges).map(g =>
-                this.query_rows(count_query({ bucket, every, ...g }), signal, store)));
-            return { counts: shape_counts(parts.flat(), every), source: "raw", pending: [] };
-        }
+        if (!this.uses_coverage(req, state))
+            return {
+                queries: split_windows(groups, ranges)
+                    .map(g => count_query({ bucket, every, ...g })),
+                source: "raw",
+                pending: [],
+            };
 
         const plan = plan_count({ from: req.from, to: req.to, state });
         const cov_bucket = this.coverages[store].bucket;
@@ -189,12 +221,34 @@ export class SeriesReader {
         for (const g of split_windows(raw_groups, ranges))
             queries.push(count_query({ bucket, every, ...g }));
 
-        const parts = await Promise.all(queries.map(q => this.query_rows(q, signal, store)));
         return {
-            counts: shape_counts(parts.flat(), every),
+            queries,
             source: edge_raw && plan.raw.length == 0 ? "mixed" : plan_source(plan),
             pending: plan.pending,
         };
+    }
+
+    /** Gives one answer piece through the shared answers, and tells the
+     * request log how it came. See SharedAnswers#piece. */
+    piece(key, opts, build) {
+        const { promise, how } = this.shared.piece(key, opts, build);
+        /* A piece this request builds itself reports its queries. */
+        if (how == "hit" || how == "joined") this.watch_shared(how, promise);
+        return promise;
+    }
+
+    /** Tells the request log that this request's work came from the
+     * cache (`hit`), from work another request had in flight
+     * (`joined`), or from its own query (`miss`), and when the wait
+     * for it ended. The request log overrides this. */
+    note_shared(how) {
+        return () => {};
+    }
+
+    watch_shared(how, promise) {
+        if (!how) return;
+        const end = this.note_shared(how);
+        promise.then(end, end);
     }
 
     /** Returns an AbortController that aborts after the timeout. */
@@ -217,8 +271,20 @@ export class SeriesReader {
      *
      * historian-uns creates the UNS bucket when it starts, which may be
      * after Data Access. Until then a `uns` query reads nothing, rather
-     * than failing the request. */
+     * than failing the request.
+     *
+     * The same query (Flux text and store) asked for while it runs is
+     * not run again: the callers share its rows. See SharedAnswers. */
     query_rows(query, signal, store = DEFAULT_STORE) {
+        const key = work_key(["query", store, String(query)]);
+        const { promise, how } = this.shared.query(key, signal,
+            s => this.#query_store(query, s, store));
+        this.watch_shared(how, promise);
+        return promise;
+    }
+
+    /* Runs one query in its store, with no sharing. */
+    #query_store(query, signal, store) {
         if (this.limit.pendingCount >= this.max_queue)
             return Promise.reject(new SeriesAbort("busy"));
 
@@ -328,8 +394,15 @@ export class SeriesReader {
         const bucket = this.buckets[store];
         const groups = group_by_windows(windows);
 
+        /* Closed answers may be cached. `datasets` names the datasets
+         * the request reads, so a change to one drops its answers. */
+        const share = {
+            cacheable: this.shared.closed(req, as_of),
+            tags: req.datasets ?? [],
+        };
+
         const counts = req.count
-            ? this.counts(req, groups, signal, state, store, ranges) : null;
+            ? this.counts(req, groups, signal, state, store, ranges, share) : null;
 
         /* Only the groups that have a metric to read use the budget. */
         const mean_groups = groups
@@ -338,11 +411,22 @@ export class SeriesReader {
                 return { ...g, metrics: req.mean.filter(m => in_group.has(m.device)) };
             })
             .filter(g => g.metrics.length);
-        const mean_rows = Promise.all(split_windows(mean_groups, ranges).map(g => {
-            const query = mean_query({
-                bucket, metrics: g.metrics, windows: g.windows, every, store });
-            return query ? this.query_rows(query, signal, store) : [];
-        }));
+        const mean_queries = split_windows(mean_groups, ranges)
+            .map(g => mean_query({
+                bucket, metrics: g.metrics, windows: g.windows, every, store }))
+            .filter(q => q);
+        /* The shaped means are one shared piece, for this list of
+         * metrics. With no query there is nothing worth sharing. */
+        const means = !mean_queries.length
+            ? shape_means([], req.mean, every, store)
+            : this.piece(
+                work_key(["means", store, every, req.mean, ...mean_queries.map(String)]),
+                { signal, ...share },
+                async s => {
+                    const rows = await Promise.all(
+                        mean_queries.map(q => this.query_rows(q, s, store)));
+                    return shape_means(rows.flat(), req.mean, every, store);
+                });
 
         const last = req.last
             ? this.last(req, last_windows, as_of, signal, store, ranges) : null;
@@ -357,8 +441,10 @@ export class SeriesReader {
         const prior_rows = prior_query_text
             ? this.query_rows(prior_query_text, signal, store) : [];
 
-        const [c, m, l, p] = await Promise.all([counts, mean_rows, last, prior_rows]);
-        const metrics = shape_means(m.flat(), req.mean, every, store);
+        const [c, m, l, p] = await Promise.all([counts, means, last, prior_rows]);
+        /* The series may be shared with other requests: copy them
+         * before adding to them. */
+        const metrics = m.map(s => ({ ...s }));
         if (req.prior) {
             const priors = shape_prior(p, req.mean, store);
             metrics.forEach((s, i) => { s.prior = priors[i]; });

@@ -113,6 +113,16 @@ spec:
               value: {{ .timeoutMs | int64 | quote }}
             - name: SERIES_QUERY_TIMEOUT_MS
               value: {{ .queryTimeoutMs | int64 | quote }}
+            - name: SERIES_SHARE_QUERIES
+              value: {{ .shareQueries | toString | quote }}
+            - name: SERIES_CACHE
+              value: {{ .cache | toString | quote }}
+            - name: SERIES_CACHE_TTL_MS
+              value: {{ .cacheTtlMs | int64 | quote }}
+            - name: SERIES_CACHE_MAX_MB
+              value: {{ .cacheMaxMb | int64 | quote }}
+            - name: SERIES_CACHE_SETTLE_MS
+              value: {{ .cacheSettleMs | int64 | quote }}
             {{- end }}
             - name: CALENDAR_TIME_ZONE
               value: {{ .Values.dataAccess.timeZone | default "Europe/London" | quote }}

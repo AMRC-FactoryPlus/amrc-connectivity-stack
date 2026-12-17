@@ -703,7 +703,8 @@ const stripRows = computed(() => shownRows.value.flatMap(r => {
   if (levelDevices.value[r.id]) return [{ kind: 'equipment', uuid: r.id, open: false }]
   return []
 }))
-const data = useTimelineData({ zoom, range, xWindow, rows: stripRows, eqDevices: levelDevices })
+// A level adds up to STRIP_DEVICES devices: hourly cells, from the coverage summary.
+const data = useTimelineData({ zoom, range, xWindow, rows: stripRows, eqDevices: levelDevices, groupEvery: '1h' })
 
 function stripOf (row) {
   if (row.kind === 'device') return data.deviceCells(row.device)

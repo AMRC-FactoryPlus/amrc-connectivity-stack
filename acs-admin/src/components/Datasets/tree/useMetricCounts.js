@@ -21,6 +21,11 @@ export const COUNT_MAX = 400
  * device. Data Access gives the counts with bucket means, at most
  * LIMITS.mean metrics a request, so the metrics go in batches.
  *
+ * What was read is kept while the bucket size and metrics stay the
+ * same: a scroll reads only the part not read yet, and while the view
+ * reaches now the refresh each minute reads only the newest two
+ * buckets.
+ *
  * @param entries  ref or getter: [{ device, path, type }] to read, at
  *                 most COUNT_MAX
  * @param view     ref or getter: { from, to } in ms
@@ -33,7 +38,8 @@ export const COUNT_MAX = 400
 export function useMetricCounts (entries, view, cells) {
     const sc = useServiceClientStore()
     const visibility = useDocumentVisibility()
-    const data = shallowRef({ key: null, step: 0, metrics: {} })
+    // `sig` is the bucket size and metrics; [from, to) what was read.
+    const data = shallowRef({ sig: null, step: 0, from: 0, to: 0, metrics: {} })
     // A load is waiting or running, for the loading placeholders.
     const loadingNow = ref(false)
 
@@ -51,27 +57,58 @@ export function useMetricCounts (entries, view, cells) {
         const from = Math.floor(v.from / step) * step
         const to = Math.ceil(v.to / step) * step
         const keys = list.map(e => series_key(e.device, e.path))
-        return { list, every, step, from, to, keys, key: `${every}|${from}|${to}|${keys.join(',')}` }
+        const sig = `${every}|${keys.join(',')}`
+        return { list, every, step, from, to, keys, sig, key: `${sig}|${from}|${to}` }
     }
 
-    async function load (force = false) {
+    // Every metric over [from, to), in batches at once, as key -> points.
+    async function read (w, from, to) {
+        const answers = await Promise.all(chunk(w.list, LIMITS.mean).map(batch => fetch_series(sc.client, series_request({
+            devices: batch.map(e => e.device),
+            store: DEVICE_STORE,
+            from, to, every: w.every,
+            mean: batch.map(e => mean_entry(e.device, e)),
+        }))))
+        const metrics = {}
+        for (const ans of answers) {
+            for (const [k, m] of Object.entries(ans.metrics)) metrics[k] = m.points
+        }
+        return metrics
+    }
+
+    /* Read what the view needs. `tail` reads the newest two buckets
+     * again as well, since they were still filling when read. */
+    async function load (tail = false) {
         const w = want()
-        if (!w) { data.value = { key: null, step: 0, metrics: {} }; loadingNow.value = false; return }
-        if (!force && w.key === data.value.key) { loadingNow.value = false; return }
+        if (!w) { data.value = { sig: null, step: 0, from: 0, to: 0, metrics: {} }; loadingNow.value = false; return }
+        const d = data.value
+        const keep = d.sig === w.sig && w.from <= d.to && w.to >= d.from
+        const parts = []
+        if (!keep) parts.push([w.from, w.to])
+        else {
+            if (w.from < d.from) parts.push([w.from, d.from])
+            const edge = tail ? Math.min(d.to, Math.floor(Date.now() / w.step) * w.step - w.step) : d.to
+            if (w.to > edge) parts.push([Math.max(edge, w.from), Math.max(w.to, d.to)])
+        }
+        if (!parts.length) { loadingNow.value = false; return }
         const my = ++gen
         try {
-            const answers = await Promise.all(chunk(w.list, LIMITS.mean).map(batch => fetch_series(sc.client, series_request({
-                devices: batch.map(e => e.device),
-                store: DEVICE_STORE,
-                from: w.from, to: w.to, every: w.every,
-                mean: batch.map(e => mean_entry(e.device, e)),
-            }))))
+            const got = await Promise.all(parts.map(([a, b]) => read(w, a, b)))
             if (my !== gen) return
+            const base = keep ? data.value : { metrics: {}, from: w.from, to: w.to }
+            // Keep at most one more view's width before the view.
+            const from = Math.max(Math.min(base.from, ...parts.map(p => p[0])), w.from - (w.to - w.from))
+            const to = Math.max(base.to, ...parts.map(p => p[1]))
             const metrics = {}
-            for (const ans of answers) {
-                for (const [k, m] of Object.entries(ans.metrics)) metrics[k] = m.points
+            for (const k of w.keys) {
+                let pts = base.metrics[k] ?? []
+                parts.forEach(([a, b], i) => {
+                    pts = [...pts.filter(p => p[0] < a || p[0] >= b), ...(got[i][k] ?? [])]
+                })
+                if (pts.length || got.some(g => g[k]) || base.metrics[k])
+                    metrics[k] = pts.filter(p => p[0] >= from).sort((x, y) => x[0] - y[0])
             }
-            data.value = { key: w.key, step: w.step, from: w.from, to: w.to, metrics }
+            data.value = { sig: w.sig, step: w.step, from, to, metrics }
         }
         catch (err) {
             if (my !== gen) return
@@ -88,7 +125,7 @@ export function useMetricCounts (entries, view, cells) {
         timer = setTimeout(() => load(), DEBOUNCE_MS)
     }, { immediate: true })
 
-    // While the view reaches now, read again each minute.
+    // While the view reaches now, read the newest buckets again each minute.
     refresh = setInterval(() => {
         const v = toValue(view)
         if (visibility.value === 'hidden' || !v || v.to < Date.now() - REFRESH_MS) return

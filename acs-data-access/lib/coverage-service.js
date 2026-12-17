@@ -154,11 +154,23 @@ export class InfluxAdmin {
         return res?.buckets?.find(b => b.name == name) ?? null;
     }
 
-    create_bucket(org_id, name, shard_group_seconds, description) {
+    /** Creates a bucket. `every_seconds` is its retention: 0 keeps data
+     * for ever. */
+    create_bucket(org_id, name, shard_group_seconds, description, every_seconds = 0) {
         return this.call("POST", "/api/v2/buckets", { json: {
             orgID: org_id, name, description,
             retentionRules: [{
-                type: "expire", everySeconds: 0,
+                type: "expire", everySeconds: every_seconds,
+                shardGroupDurationSeconds: shard_group_seconds,
+            }],
+        } });
+    }
+
+    /** Sets a bucket's retention and shard group duration. */
+    update_bucket(id, every_seconds, shard_group_seconds) {
+        return this.call("PATCH", `/api/v2/buckets/${encodeURIComponent(id)}`, { json: {
+            retentionRules: [{
+                type: "expire", everySeconds: every_seconds,
                 shardGroupDurationSeconds: shard_group_seconds,
             }],
         } });
@@ -281,15 +293,40 @@ export class Coverage {
      * @param opts.sleep A sleep function (for tests).
      */
     constructor(opts) {
-        const env = opts.env ?? {};
-        const suffix = opts.suffix ?? "";
-        this.log = opts.debug.bound(suffix ? `coverage-${suffix}` : "coverage");
         this.admin = opts.admin;
         this.org = opts.org;
         this.raw_bucket = opts.raw_bucket;
         this.wait_for_raw = opts.wait_for_raw ?? false;
         this.now = opts.now ?? Date.now;
         this.sleep = opts.sleep ?? sleep;
+        this.configure(opts);
+
+        this.ids = null;
+        this.marker = null;
+        this.newest = null;
+        this.task_stop = null;
+        this.task_info = null;
+        /* The detail stays in the log; status() reports only the code. */
+        this.last_error = null;
+        this.stopped = false;
+        this.timers = new Set();
+        /* AbortControllers of the queries in flight, for stop(). */
+        this.inflight = new Set();
+        /* Aborts the pauses and backoff waits on stop(). */
+        this.stopping = new AbortController();
+        this.failures = 0;
+        /* Backfill and repair chunks run one at a time on this chain. */
+        this.chain = Promise.resolve();
+    }
+
+    /** Reads the settings from `opts.env` (the COVERAGE_* variables).
+     * Rollups override this with their own. */
+    configure(opts) {
+        const env = opts.env ?? {};
+        const suffix = opts.suffix ?? "";
+        this.log = opts.debug.bound(suffix ? `coverage-${suffix}` : "coverage");
+        this.label = "Coverage";
+        this.repair_hour = COVERAGE_DEFAULTS.repair_hour;
 
         this.enabled = env_bool(env.COVERAGE_ENABLED, true);
         this.bucket = (env.COVERAGE_BUCKET || COVERAGE_DEFAULTS.bucket)
@@ -324,23 +361,6 @@ export class Coverage {
             this.log("Ignoring COVERAGE_MIN_TIME: not a date");
             this.min_time = COVERAGE_DEFAULTS.min_time;
         }
-
-        this.ids = null;
-        this.marker = null;
-        this.newest = null;
-        this.task_stop = null;
-        this.task_info = null;
-        /* The detail stays in the log; status() reports only the code. */
-        this.last_error = null;
-        this.stopped = false;
-        this.timers = new Set();
-        /* AbortControllers of the queries in flight, for stop(). */
-        this.inflight = new Set();
-        /* Aborts the pauses and backoff waits on stop(). */
-        this.stopping = new AbortController();
-        this.failures = 0;
-        /* Backfill and repair chunks run one at a time on this chain. */
-        this.chain = Promise.resolve();
     }
 
     /** The Flux the task should run. */
@@ -362,20 +382,13 @@ export class Coverage {
         if (this.wait_for_raw && !await admin.find_bucket(org_id, this.raw_bucket))
             throw new Error(`Raw bucket ${this.raw_bucket} does not exist yet`);
 
-        let bucket = await admin.find_bucket(org_id, this.bucket);
-        if (!bucket) {
-            this.log("Creating bucket %s", this.bucket);
-            bucket = await admin.create_bucket(org_id, this.bucket,
-                COVERAGE_DEFAULTS.shard_group_seconds,
-                "Hourly and daily data-arrival counts per device (ACS Data Access).");
-        }
+        const bucket = await this.ensure_bucket(org_id);
 
         const flux = this.task_flux();
         let tasks = await admin.find_tasks(org_id, this.task_name);
         if (!tasks.length) {
             this.log("Creating task %s", this.task_name);
-            await admin.create_task(org_id, flux,
-                "ACS coverage summary. Managed by Data Access: edits are replaced on restart.");
+            await admin.create_task(org_id, flux, this.task_description());
             /* Another replica may have created one at the same time. */
             tasks = await admin.find_tasks(org_id, this.task_name);
         }
@@ -396,6 +409,21 @@ export class Coverage {
         this.ids = { org_id, bucket_id: bucket.id, task_id: task.id };
         this.task_info = { id: task.id, status: task.status ?? null };
         return this.ids;
+    }
+
+    /** Creates the summary's bucket if it is missing.
+     * @returns The bucket. */
+    async ensure_bucket(org_id) {
+        const bucket = await this.admin.find_bucket(org_id, this.bucket);
+        if (bucket) return bucket;
+        this.log("Creating bucket %s", this.bucket);
+        return this.admin.create_bucket(org_id, this.bucket,
+            COVERAGE_DEFAULTS.shard_group_seconds,
+            "Hourly and daily data-arrival counts per device (ACS Data Access).");
+    }
+
+    task_description() {
+        return "ACS coverage summary. Managed by Data Access: edits are replaced on restart.";
     }
 
     /** Runs a query and collects its rows. After `timeout_ms`, at the
@@ -434,6 +462,21 @@ export class Coverage {
     async write_marker(state) {
         await this.admin.write(this.ids.org_id, this.bucket, state_lines(state));
         this.marker = { ...state };
+    }
+
+    /** A marker for a backfill that starts now. */
+    fresh_marker() {
+        return fresh_state(this.now(), this.rebuild);
+    }
+
+    /** Whether a stored marker must be thrown away. See needs_rebuild. */
+    stale_marker(state) {
+        return needs_rebuild(state, this.rebuild);
+    }
+
+    /** The query for the newest raw data in a probe window. */
+    probe_query(win) {
+        return previous_query({ raw_bucket: this.raw_bucket, ...win });
     }
 
     /** The oldest time the backfill summarises. */
@@ -492,9 +535,10 @@ export class Coverage {
      * chunk that fails is repeated on the next try. */
     async backfill() {
         let state = await step("reading the marker", () => this.read_marker());
-        if (needs_rebuild(state, this.rebuild)) {
-            state = fresh_state(this.now(), this.rebuild);
-            this.log("Starting the coverage backfill below %s", day_iso(state.upper));
+        if (this.stale_marker(state)) {
+            state = this.fresh_marker();
+            this.log("Starting the %s backfill below %s",
+                this.label.toLowerCase(), day_iso(state.upper));
             await step("writing the marker", () => this.write_marker(state));
         }
         this.marker = state;
@@ -526,7 +570,7 @@ export class Coverage {
                 const win = probe_window(state.backfilled_to, floor);
                 const rows = await step(
                     `looking for data from ${day_iso(win.start)} to ${day_iso(win.stop)}`,
-                    () => this.rows(previous_query({ raw_bucket: this.raw_bucket, ...win })));
+                    () => this.rows(this.probe_query(win)));
                 const t = rows.length ? Date.parse(rows[0]._time) : NaN;
                 const found = Number.isNaN(t) ? null : t;
                 await save(t1, { backfilled_to: after_probe(win, found) });
@@ -537,8 +581,8 @@ export class Coverage {
 
         state = { ...state, complete: true };
         await step("writing the marker", () => this.write_marker(state));
-        this.log("Coverage backfill complete: summarised down to %s; oldest data found %s",
-            day_iso(state.backfilled_to),
+        this.log("%s backfill complete: down to %s; oldest data found %s",
+            this.label, day_iso(state.backfilled_to),
             state.oldest_data == null ? "none" : day_iso(state.oldest_data));
         return state;
     }
@@ -553,7 +597,7 @@ export class Coverage {
                 () => this.run_chunk(chunk));
             await this.pause(this.now() - t0);
         }
-        this.log("Coverage repair of %d days done", this.repair_days);
+        this.log("%s repair of %d days done", this.label, this.repair_days);
     }
 
     /** Queues work on the chain, so chunks never run in parallel. A
@@ -567,7 +611,7 @@ export class Coverage {
     /** One log line for a failed backfill or repair. */
     log_failure(name, err, retry_ms) {
         const when = retry_ms == null ? "" : `; retrying in ${Math.round(retry_ms / MINUTE)} min`;
-        this.log("Coverage %s failed while %s: %s%s",
+        this.log(`${this.label} %s failed while %s: %s%s`,
             name, err.step ?? "starting", short_message(err), when);
     }
 
@@ -632,6 +676,11 @@ export class Coverage {
         };
     }
 
+    /** How far the summary reaches, for the log. */
+    reached() {
+        return this.status().summarisedTo;
+    }
+
     /** Whether the newest summarised hour is more than 3 hours old. */
     stale() {
         const s = this.read_state();
@@ -690,7 +739,7 @@ export class Coverage {
      * throws; the series route works without the summary. */
     async run() {
         if (!this.enabled) {
-            this.log("Coverage summary disabled");
+            this.log("%s disabled", this.label);
             return;
         }
 
@@ -702,8 +751,8 @@ export class Coverage {
             }
             catch (err) {
                 this.last_error = "provisioning_failed";
-                this.log("Coverage provisioning failed, retrying in %ds: %s",
-                    wait / 1000, short_message(err));
+                this.log("%s provisioning failed, retrying in %ds: %s",
+                    this.label, wait / 1000, short_message(err));
                 await this.sleep(wait, this.stopping.signal);
             }
         }
@@ -712,12 +761,11 @@ export class Coverage {
         const refresh = () => this.refresh()
             .then(() => {
                 if (this.read_state() && this.stale())
-                    this.log("Coverage summary is stale: newest hour %s",
-                        this.status().summarisedTo);
+                    this.log("%s is stale: up to %s", this.label, this.reached());
             })
-            .catch(err => this.log("Coverage refresh failed: %s", short_message(err)));
+            .catch(err => this.log("%s refresh failed: %s", this.label, short_message(err)));
         await refresh();
-        this.every(5 * MINUTE, refresh);
+        this.every(this.refresh_ms ?? 5 * MINUTE, refresh);
 
         if (this.backfill_enabled) {
             const backfill = () => this.enqueue("backfill", () => this.backfill())
@@ -733,7 +781,7 @@ export class Coverage {
         }
 
         const schedule_repair = () => {
-            const at = next_local_hour(this.now(), COVERAGE_DEFAULTS.repair_hour);
+            const at = next_local_hour(this.now(), this.repair_hour);
             this.at(at - this.now(), () => {
                 this.enqueue("repair", () => this.repair()).then(refresh,
                     err => this.stopped || this.log_failure("repair", err));

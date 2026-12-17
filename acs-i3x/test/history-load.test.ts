@@ -143,16 +143,29 @@ describe("History requests and the InfluxDB query slots", () => {
 
     it("an element larger than the buffer streams at the client's pace, holding one slot", async () => {
         const { history, reads } = makeHistory(10_000);
+        /* The most reads that ever held a slot at once. How far the
+         * paused client gets depends on the socket buffers, so the
+         * test counts slots held together, not reads started. */
+        const sem = SEMAPHORE(history);
+        let peak = 0;
+        const acquire = sem.acquire.bind(sem);
+        sem.acquire = async (...args: any[]) => {
+            const release = await acquire(...args);
+            peak = Math.max(peak, sem.running);
+            return release;
+        };
         const client = await slowClient(app(history, 1000), IDS.slice(0, 4));
-        await until(() => SEMAPHORE(history).running === 1);
-        /* None of the later elements was read ahead. */
-        expect(reads).toHaveLength(1);
-        expect(SEMAPHORE(history).running).toBe(1);
+        await until(() => sem.running === 1);
+        expect(sem.running).toBe(1);
+        /* No later element was read ahead while an earlier one held
+         * its slot. */
+        expect(reads.length).toBeLessThan(4);
 
         const body = await client.rest();
         body.results.forEach((r: any, i: number) =>
             expect(r.result.values).toEqual(vqts(rows(10_000, i * 1_000_000))));
         expect(reads).toHaveLength(4);
+        expect(peak).toBe(1);
         expect(SEMAPHORE(history).running).toBe(0);
     });
 

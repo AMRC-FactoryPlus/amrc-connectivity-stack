@@ -251,7 +251,9 @@ describe("points read for a one-day page", () => {
         console.log(`one-day page: raw ${day_raw} points, rollups+raw ${day_mixed} `
             + `(${(100 * day_mixed / day_raw).toFixed(2)}%)`);
         expect(day_mixed / day_raw).toBeLessThan(0.02);
-    });
+    /* A large in-memory model: slow CI runners need more than the
+     * default 5 s to compute it. The limit only bounds a failure. */
+    }, 60_000);
 });
 
 describe("with the coverage summary", () => {

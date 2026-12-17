@@ -46,8 +46,12 @@ const STRIP_PARALLEL = 4
  * @param p.xWindow   ref: visible_x() of the track
  * @param p.rows      ref: the rows in view
  * @param p.eqDevices ref: equipment uuid -> [{ device }]
+ * @param p.groupEvery the step for collapsed equipment rows at Hours
+ *                  zoom, or null for the lanes' step. A row that adds
+ *                  up hundreds of devices costs far less at 1 h, which
+ *                  the coverage summary answers for every closed hour.
  */
-export function useTimelineData ({ zoom, range, xWindow, rows, eqDevices }) {
+export function useTimelineData ({ zoom, range, xWindow, rows, eqDevices, groupEvery = null }) {
   const sc = useServiceClientStore()
   const visibility = useDocumentVisibility()
   const caches = new Map()
@@ -65,12 +69,11 @@ export function useTimelineData ({ zoom, range, xWindow, rows, eqDevices }) {
 
   const hours = computed(() => toValue(zoom) === 'hours')
 
-  // Devices with a lane in view, and those under collapsed equipment.
-  const devices = computed(() => {
+  // Devices under collapsed equipment in view.
+  const groupDevices = computed(() => {
     const out = new Set()
     for (const r of toValue(rows)) {
-      if (r.kind === 'device') out.add(r.device)
-      else if (r.kind === 'equipment' && !r.open) {
+      if (r.kind === 'equipment' && !r.open) {
         for (const x of toValue(eqDevices)[r.uuid] ?? []) out.add(x.device)
       }
     }
@@ -90,6 +93,16 @@ export function useTimelineData ({ zoom, range, xWindow, rows, eqDevices }) {
 
   // The strip step for this zoom and span.
   const every = computed(() => strip_every(toValue(zoom), span.value.from, span.value.to, MAX_BUCKETS))
+  // The step for collapsed equipment rows.
+  const groupStep = computed(() => hours.value && groupEvery ? groupEvery : every.value)
+
+  // Devices with a lane in view, and those under collapsed equipment.
+  const devices = computed(() => [...new Set([...laneDevices.value, ...groupDevices.value])].sort())
+
+  // The devices each strip step reads: one list when the steps match.
+  const sets = computed(() => groupStep.value === every.value
+    ? [[every.value, devices.value]]
+    : [[every.value, laneDevices.value], [groupStep.value, groupDevices.value]])
 
   // Strips are off while long-range data waits for the coverage summary.
   const waiting = computed(() => !hours.value && noCoverageUntil.value > 0)
@@ -147,8 +160,8 @@ export function useTimelineData ({ zoom, range, xWindow, rows, eqDevices }) {
     }
   }
 
-  function loadStrips () {
-    return fill(cacheFor(every.value), devices.value, span.value.from, span.value.to)
+  async function loadStrips () {
+    for (const [e, list] of sets.value) await fill(cacheFor(e), list, span.value.from, span.value.to)
   }
 
   async function loadLasts (force = false) {
@@ -170,17 +183,27 @@ export function useTimelineData ({ zoom, range, xWindow, rows, eqDevices }) {
     lasts.value = { ...lasts.value, ...got }
   }
 
-  // The newest two buckets, for the lanes in view, when now is in view.
+  /* The newest buckets, for the lanes in view, when now is in view.
+   * At Hours zoom the 5 minute lanes read their newest two buckets each
+   * minute; other steps read every 10 minutes. Steps of an hour or more
+   * read from the start of the bucket the last read was in, not the
+   * bucket before, so a closed hour is not read again each time. */
   const tailAt = new Map()
   async function pollTail () {
     const now = Date.now()
-    const e = every.value
-    if (waiting.value || !devices.value.length) return
-    if (now < span.value.from || now > span.value.to + STEP_MS[e]) return
-    if (!hours.value && now - (tailAt.get(e) ?? 0) < LONG_TAIL_MS) return
-    const cur = bucket_start(now, e)
-    tailAt.set(e, now)
-    await counts(cacheFor(e), devices.value, bucket_start(cur - 1, e), bucket_end(cur, e))
+    if (waiting.value) return
+    for (const [e, list] of sets.value) {
+      if (!list.length) continue
+      if (now < span.value.from || now > span.value.to + STEP_MS[e]) continue
+      const last = tailAt.get(e)
+      if (!(hours.value && e === HOURS_EVERY) && now - (last ?? 0) < LONG_TAIL_MS) continue
+      const cur = bucket_start(now, e)
+      const from = STEP_MS[e] >= STEP_MS['1h'] && last != null
+        ? Math.min(cur, bucket_start(last, e))
+        : bucket_start(cur - 1, e)
+      tailAt.set(e, now)
+      await counts(cacheFor(e), list, from, bucket_end(cur, e))
+    }
   }
 
   let busy = false
@@ -216,7 +239,7 @@ export function useTimelineData ({ zoom, range, xWindow, rows, eqDevices }) {
     debounce = setTimeout(() => run([loadStrips, loadSelection, () => loadLasts()]), DEBOUNCE_MS)
   }
 
-  watch([devices, laneDevices, span, every], schedule, { immediate: true })
+  watch([devices, laneDevices, span, every, groupStep], schedule, { immediate: true })
 
   // Ask the coverage summary again after a while.
   let coverageTimer = null
@@ -255,7 +278,7 @@ export function useTimelineData ({ zoom, range, xWindow, rows, eqDevices }) {
   function equipmentCells (uuid) {
     void tick.value
     if (waiting.value) return null
-    const e = every.value
+    const e = groupStep.value
     const cache = cacheFor(e)
     const r = toValue(range), w = toValue(xWindow)
     const lists = (toValue(eqDevices)[uuid] ?? []).map(x => cache.get(x.device, span.value.from - STEP_MS[e], span.value.to))
@@ -298,13 +321,13 @@ export function useTimelineData ({ zoom, range, xWindow, rows, eqDevices }) {
   const strips = computed(() => !waiting.value)
 
   /** Where a device's strip (or a collapsed level's) is still loading: [from, to] spans. */
-  function loadingSpans (device) {
+  function loadingSpans (device, e = every.value) {
     void tick.value
     if (!loadingNow.value || waiting.value) return []
-    return cacheFor(every.value).unloaded(device, span.value.from, span.value.to)
+    return cacheFor(e).unloaded(device, span.value.from, span.value.to)
   }
   function equipmentLoading (uuid) {
-    const all = (toValue(eqDevices)[uuid] ?? []).flatMap(x => loadingSpans(x.device))
+    const all = (toValue(eqDevices)[uuid] ?? []).flatMap(x => loadingSpans(x.device, groupStep.value))
     return merge_spans(all)
   }
 

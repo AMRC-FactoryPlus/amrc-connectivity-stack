@@ -144,6 +144,9 @@ const seriesReader = new ObservedSeriesReader({
   timeout_ms: env.SERIES_TIMEOUT_MS,
   query_timeout_ms: series_query_ms,
   max_queue: env.SERIES_MAX_QUEUE,
+  // Queries that could not finish in time are refused at once with
+  // 503 and Retry-After. See lib/fair-queue.js.
+  refuse_early: env_flag(env.SERIES_REFUSE_EARLY, true),
   shared,
   coverages: {
     sparkplug: coverage.enabled ? coverage : null,

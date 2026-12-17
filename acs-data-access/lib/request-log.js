@@ -6,7 +6,7 @@
  * The middleware keeps a RequestStats for each request in an
  * AsyncLocalStorage, so the series reader can add its queries to the
  * request that made them without the route passing anything down.
- * p-limit queues a function in its caller's async context, so a query
+ * The query queue runs a function in its caller's async context, so a query
  * that waits for a slot still finds its request.
  *
  * The line goes to the `request` debug tag. The caller's principal goes

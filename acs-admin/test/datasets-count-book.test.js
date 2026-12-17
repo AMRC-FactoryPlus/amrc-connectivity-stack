@@ -1,0 +1,117 @@
+/*
+ * Copyright (c) University of Sheffield AMRC 2026.
+ *
+ * The hourly counts charts use (CountBook), and chart chunks held from
+ * part way through (StripCache with `clip` and `partial`).
+ */
+
+import { describe, it, expect } from 'vitest'
+import { CountBook, SeriesCache, StripCache, COUNT_EVERY } from '../src/lib/datasets/series.js'
+
+const MIN = 60e3
+const HOUR = 60 * MIN
+const T0 = Date.parse('2026-12-16T00:00:00Z')
+const D1 = '00000000-0000-4000-8000-000000000001'
+const D2 = '00000000-0000-4000-8000-000000000002'
+
+const counts = (asOf, rows) => ({ asOf, devices: Object.fromEntries(Object.entries(rows).map(([d, c]) => [d, { count: c }])) })
+
+describe('hourly counts for charts', () => {
+    it('reads at the coverage summary step', () => {
+        expect(COUNT_EVERY).toBe('1h')
+    })
+
+    it('asks for whole hours, and only what no key has yet', () => {
+        const b = new CountBook()
+        expect(b.missing(['*'], T0 + 10 * MIN, T0 + 5 * HOUR + 10 * MIN)).toEqual({ keys: ['*'], from: T0, to: T0 + 6 * HOUR })
+        b.put(['*'], T0, T0 + 6 * HOUR, counts(T0 + 6 * HOUR, { [D1]: [[T0, 4]] }))
+        expect(b.missing(['*'], T0 + 10 * MIN, T0 + 5 * HOUR)).toBe(null)
+        expect(b.missing(['*'], T0 - 2 * HOUR, T0 + 5 * HOUR)).toEqual({ keys: ['*'], from: T0 - 2 * HOUR, to: T0 })
+    })
+
+    it('knows only up to the answer asOf', () => {
+        const b = new CountBook()
+        b.put([D1], T0, T0 + 2 * HOUR, counts(T0 + 90 * MIN, {}))
+        expect(b.through(D1)).toBe(T0 + 90 * MIN)
+        expect(b.covered(D1, T0, T0 + 90 * MIN)).toBe(true)
+        expect(b.covered(D1, T0, T0 + 100 * MIN)).toBe(false)
+        b.extend([D1], T0 + 90 * MIN, T0 + 100 * MIN)
+        expect(b.covered(D1, T0, T0 + 100 * MIN)).toBe(true)
+    })
+
+    it('books device requests per device', () => {
+        const b = new CountBook()
+        b.put([D1], T0, T0 + HOUR, counts(T0 + HOUR, { [D1]: [[T0, 1]] }))
+        expect(b.missing([D1, D2], T0, T0 + HOUR)).toEqual({ keys: [D2], from: T0, to: T0 + HOUR })
+    })
+
+    it('says a device was active across any bucket that touches a counted hour', () => {
+        const b = new CountBook()
+        b.put([D1], T0, T0 + 4 * HOUR, counts(T0 + 4 * HOUR, { [D1]: [[T0 + HOUR, 3], [T0 + 2 * HOUR, 0]] }))
+        expect(b.active(D1, T0 + HOUR + 5 * MIN, T0 + HOUR + 10 * MIN)).toBe(true)
+        expect(b.active(D1, T0 + 2 * HOUR + 5 * MIN)).toBe(false)
+        // A 6 hour bucket holding the hour.
+        expect(b.active(D1, T0, T0 + 6 * HOUR)).toBe(true)
+        expect(b.active(D2, T0, T0 + 6 * HOUR)).toBe(false)
+        expect(b.newest(D1)).toBe(T0 + 2 * HOUR)
+        expect(b.newest(D2)).toBe(null)
+    })
+
+    it('adds a part-hour answer to the hour it falls in', () => {
+        const b = new CountBook()
+        b.put(['*'], T0, T0 + 20 * MIN, counts(T0 + 20 * MIN, {}))
+        expect(b.active(D1, T0)).toBe(false)
+        // Data Access labels a part-hour count with the hour's start.
+        b.put(['*'], T0 + 19 * MIN, T0 + 25 * MIN, counts(T0 + 25 * MIN, { [D1]: [[T0, 2]] }))
+        expect(b.active(D1, T0 + 50 * MIN)).toBe(true)
+        expect(b.covered('*', T0, T0 + 25 * MIN)).toBe(true)
+    })
+})
+
+describe('chart chunks held from part way through', () => {
+    const chunk = 250 * 5 * MIN
+    const start = Math.ceil(T0 / chunk) * chunk
+    const answer = asOf => ({ asOf, devices: {}, metrics: {} })
+
+    it('asks from the view, not the chunk start', () => {
+        const c = new SeriesCache('5m')
+        const from = start + 100 * 5 * MIN
+        const need = c.missing(from, start + chunk, start + 3 * chunk, ['k'])
+        expect(need.from).toBe(from)
+        c.put(need.from, need.to, answer(start + 3 * chunk), { keys: ['k'] })
+        expect(c.missing(from, start + chunk, start + 3 * chunk, ['k'])).toBe(null)
+        expect(c.missing(from + 5 * MIN, start + chunk, start + 3 * chunk, ['k'])).toBe(null)
+        // Further back: only the part before.
+        const back = c.missing(start + 50 * 5 * MIN, start + chunk, start + 3 * chunk, ['k'])
+        expect(back).toEqual({ devices: ['k'], from: start + 50 * 5 * MIN, to: from })
+        c.put(back.from, back.to, answer(start + 3 * chunk), { keys: ['k'] })
+        expect(c.missing(start + 50 * 5 * MIN, start + chunk, start + 3 * chunk, ['k'])).toBe(null)
+        expect(c.unloaded('k', start, start + chunk, start + 3 * chunk)).toEqual([[start, start + 50 * 5 * MIN]])
+    })
+
+    it('holds the open chunk to its end when the answer reaches now, and reads it again once it ends', () => {
+        const c = new SeriesCache('5m')
+        const now = start + chunk / 2
+        const need = c.missing(start, now + 5 * MIN, now, ['k'])
+        const to = now + 5 * MIN
+        expect(need.to).toBe(start + chunk)
+        c.put(need.from, to, answer(now), { keys: ['k'], hi: Infinity })
+        expect(c.missing(start, now, now + MIN, ['k'])).toBe(null)
+        expect(c.missing(start, start + chunk, start + chunk + MIN, ['k'])).not.toBe(null)
+    })
+
+    it('does not book a chunk an answer stops short of', () => {
+        const c = new SeriesCache('5m')
+        const now = start + 3 * chunk
+        c.put(start, start + chunk / 2, answer(now), { keys: ['k'] })
+        expect(c.missing(start, start + chunk, now, ['k'])).not.toBe(null)
+    })
+
+    it('leaves the timeline strips on whole chunks', () => {
+        const s = new StripCache({ every: '5m' })
+        const now = T0 + 10 * HOUR
+        expect(s.missing([D1], T0 + 10 * MIN, T0 + 50 * MIN, now)).toEqual({ devices: [D1], from: T0, to: T0 + HOUR })
+        s.put([D1], T0 + 10 * MIN, T0 + HOUR, { asOf: now, devices: {} })
+        expect(s.missing([D1], T0 + 10 * MIN, T0 + 50 * MIN, now)).not.toBe(null)
+    })
+})

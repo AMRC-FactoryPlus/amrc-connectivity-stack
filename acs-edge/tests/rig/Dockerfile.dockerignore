@@ -2,8 +2,12 @@
 # needs.
 *
 !lib/js-service-client
+!lib/js-derived-metrics
+!lib/edge-scout-schemas
 !acs-edge
 **/node_modules
+lib/js-derived-metrics/dist
+lib/js-derived-metrics/build
 acs-edge/build
 acs-edge/coverage
 acs-edge/config

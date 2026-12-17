@@ -9,6 +9,7 @@
     "include": [],
     "files": [
         "run-mocks.ts", "make-rig.ts", "load.ts", "remove.ts",
-        "check.ts", "scenario.ts", "local.ts", "write.ts", "batched.ts"
+        "check.ts", "scenario.ts", "local.ts", "write.ts", "batched.ts",
+        "load-demo.ts", "demo-run.ts", "demo/manifests.ts"
     ]
 }

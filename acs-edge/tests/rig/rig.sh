@@ -6,16 +6,20 @@
 #   rig <command> [args...]
 #
 # Commands: run-mocks, make-rig, load, remove, check, scenario, local,
-# write, batched. See
-# acs-edge/tests/rig/RUNBOOK.md.
+# write, batched, and for the Edge Agent demo load-demo, demo and
+# demo-manifests. See acs-edge/tests/rig/RUNBOOK.md.
 
 set -e
 cmd="$1"
 case "$cmd" in
-    run-mocks|make-rig|load|remove|check|scenario|local|write|batched) shift ;;
+    run-mocks|make-rig|load|remove|check|scenario|local|write|batched|load-demo)
+        file="$cmd" ;;
+    demo)           file=demo-run ;;
+    demo-manifests) file=demo/manifests ;;
     *)
-        echo "Usage: rig run-mocks|make-rig|load|remove|check|scenario|local|write|batched [args...]" >&2
+        echo "Usage: rig run-mocks|make-rig|load|remove|check|scenario|local|write|batched|load-demo|demo|demo-manifests [args...]" >&2
         exit 2
         ;;
 esac
-exec node /usr/app/build/tests/rig/"$cmd".js "$@"
+shift
+exec node /usr/app/build/tests/rig/"$file".js "$@"

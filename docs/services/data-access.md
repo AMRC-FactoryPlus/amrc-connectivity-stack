@@ -934,7 +934,7 @@ With the backfill off, Data Access does not use the summary until a backfill has
 ## Known limitations
 
 - Minute rollups lag late data. Data that arrives more than 15 minutes after its minute is missing from means and counts at `1m` or coarser until the task or the daily repair rolls that minute up again. See [When rollups lag](#when-rollups-lag).
-- One time zone for days and weeks. `1d` and `1w` series buckets, the coverage summary's days and the daily repair follow one [calendar time zone](#calendar-time-zone) for the whole site, and it must be a whole number of hours from UTC. The Admin's dataset builder shows times in UK time whatever the setting.
+- One time zone for days and weeks. `1d` and `1w` series buckets, the coverage summary's days and the daily repair follow one [calendar time zone](#calendar-time-zone) for the whole site, and it must be a whole number of hours from UTC. The Admin UI reads the zone from `timeZone` in [`GET v1/coverage/status`](#get-v1coveragestatus) for its days, weeks and typed times, and uses the browser's zone when the field is missing.
 - Only metric filters on download. A download can be limited to a list of metric paths or names, but not by device, schema or type, and a download cannot be subsampled.
 - No history before a device joined the UNS. The UNS kinds read only the `uns` bucket and never fall back to the `default` bucket.
 - Metrics sources and schema changes. Changing a device's schema gives its sub-objects new `Instance_UUID`s, so references to the old ones read nothing until the dataset is edited. A `Sub-device` reference is read by the metric's current path, so points recorded before an enclosing object was renamed are not returned.

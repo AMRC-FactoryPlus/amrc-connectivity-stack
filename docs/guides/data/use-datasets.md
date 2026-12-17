@@ -50,7 +50,7 @@ Administrators have full access to every dataset already.
 
 5. Under **3. Time window**, choose **No time window** or **Limit to a time window**. For a window, pick **Today**, **Yesterday**, **Last 24 hours** or **Last 7 days**, or set **From** and **To** yourself.
 
-   The builder shows times in UK time (`Europe/London`) and stores them in UTC. A window includes its start and leaves out its end, so two windows that meet never share a reading. A **Run** must have a window.
+   The builder shows times in the site's calendar time zone (`Europe/London` unless the site sets `dataAccess.timeZone`) and stores them in UTC. When Data Access does not report its zone to you, the builder uses your browser's. A window includes its start and leaves out its end, so two windows that meet never share a reading. A **Run** must have a window.
 
 6. Select **Create dataset**.
 

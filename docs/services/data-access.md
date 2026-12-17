@@ -536,7 +536,7 @@ The UNS historian creates the `uns` bucket when it starts, which may be after Da
 
 ### `GET v1/coverage/status`
 
-Returns the state of the [coverage summary](#coverage-summary). Any authenticated caller may read `enabled`, `ready`, `stale` and `error`. The other fields describe data across all devices, so the route includes them only for a caller with `Build datasets from device` on every device (a wildcard grant).
+Returns the state of the [coverage summary](#coverage-summary). Any authenticated caller may read `enabled`, `ready`, `stale`, `error` and `timeZone`. The other fields describe data across all devices, so the route includes them only for a caller with `Build datasets from device` on every device (a wildcard grant).
 
 The top level describes the summary of the `default` bucket. When the site has a UNS historian, `uns` holds the state of the `uns` bucket's summary in the same shape.
 

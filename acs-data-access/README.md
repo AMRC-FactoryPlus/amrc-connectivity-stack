@@ -34,6 +34,7 @@ The chart template is `deploy/templates/data-access/data-access.yaml`. The servi
 | `INFLUXDB_UNS_BUCKET` | `uns`, only when `historians.uns.enabled` | The UNS historian's bucket (the `uns` store). Without it the UNS kinds answer `503 uns_unavailable` and no default datasets are made |
 | `COVERAGE_*` | Most, from `dataAccess.coverage` | Coverage summary settings, see the reference |
 | `SERIES_*` | Yes, from `dataAccess.series` | Series route limits, see the reference |
+| `HTTP_COMPRESSION` | Yes, from `dataAccess.compression` | `false` sends JSON answers uncompressed. Default on, see the reference |
 | `WRITE_WAIT_MS` | No | How long a write waits for the index to show it, default 2000 |
 | `REALM`, `HOSTNAME`, `SERVER_KEYTAB`, `CLIENT_KEYTAB`, `PORT`, `DIRECTORY_URL`, `ROOT_PRINCIPAL`, `VERBOSE`, `OIDC_DISCOVERY_URL` | Yes | The standard ACS service settings used by `RxClient` and `WebAPI` |
 

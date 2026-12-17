@@ -5,7 +5,7 @@
  * The coverage summary is a small InfluxDB bucket that holds, for each
  * device, the number of data points that arrived in each hour
  * (measurement `coverage`) and each local calendar day (measurement
- * `coverage_daily`). Timelines read it for counts at 1h or coarser,
+ * `coverage_daily`) in the site's calendar time zone (see calendar.js). Timelines read it for counts at 1h or coarser,
  * so long spans do not have to count the raw bucket.
  *
  * This module builds the Flux for the InfluxDB task, the backfill
@@ -19,6 +19,7 @@ import {
     BIRTH_METADATA, TIME_ZONE, LIMITS, COVERAGE_STEPS,
     bucket_start, next_bucket,
 } from "./series.js";
+import { DEFAULT_TIME_ZONE } from "./calendar.js";
 
 const HOUR = 3600 * 1000;
 
@@ -81,8 +82,8 @@ export const prev_day = t => floor_day(floor_day(t) - 1);
 /** The next instant after `now` that is `hour`:00 local time. */
 export function next_local_hour(now, hour) {
     for (let d = floor_day(now); ; d = next_bucket(d, "1d")) {
-        /* Clock changes happen at 01:00 UTC, so add the hours as wall
-         * time by asking for the bucket start of a guess. */
+        /* A clock change between midnight and the hour moves it: add
+         * the hours, then correct by the local hour that gives. */
         const t = floor_hour(d + hour * HOUR);
         const fixed = local_hour_of(t) == hour ? t
             : floor_hour(t + (hour - local_hour_of(t)) * HOUR);
@@ -154,7 +155,9 @@ function written(name, { nonzero = false } = {}) {
  * The count's window runs in UTC. The scripts set a local `location`
  * for the daily sums, and InfluxDB does not run a windowed count in its
  * storage engine under a non-UTC location: it would stream every raw
- * point to Flux instead. Hours are the same in UTC and local time.
+ * point to Flux instead. Hours are the same in UTC and local time,
+ * because the calendar zone must be a whole number of hours from UTC
+ * (see site_calendar).
  *
  * Hours the summary already holds in the range come back as 0 unless
  * they still have raw data, so a recount zeroes an hour that lost all
@@ -351,6 +354,9 @@ export function state_query({ bucket }) {
  *                  then takes backfilled_to, so the run starts there.
  *   rule           RULE_VERSION when the backfill started.
  *   rebuild        The rebuild request that started it ("" if none).
+ *   zone           The calendar time zone of its daily sums. A marker
+ *                  written before this field existed has none; its
+ *                  days are Europe/London, the only zone then.
  * ---------------------------------------------------------------
  */
 
@@ -366,6 +372,7 @@ export function parse_state(rows) {
         rule: num(f.rule),
         rebuild: f.rebuild == null ? "" : String(f.rebuild),
         oldest_data: num(f.oldest_data),
+        zone: f.zone == null || f.zone === "" ? DEFAULT_TIME_ZONE : String(f.zone),
     };
     if (state.oldest_data != null && state.oldest_data < 0) state.oldest_data = null;
     /* An older marker: count the empty run from where it got to, not
@@ -378,17 +385,21 @@ export function parse_state(rows) {
 
 /** A fresh marker for a backfill that starts now. The first chunk is
  * the current local day, which the task only partly covers. */
-export function fresh_state(now, rebuild = "") {
+export function fresh_state(now, rebuild = "", zone = TIME_ZONE) {
     const upper = next_bucket(floor_day(now), "1d");
     return { upper, backfilled_to: upper, complete: false, rule: RULE_VERSION, rebuild,
-        oldest_data: null };
+        oldest_data: null, zone };
 }
 
 /** Whether a stored marker must be thrown away and the backfill run
- * again: no marker, a new count rule, or a new rebuild request. */
-export function needs_rebuild(state, rebuild = "") {
+ * again: no marker, a new count rule, a new rebuild request, or a new
+ * calendar time zone (the stored days start at the old zone's
+ * midnight). Each rebuilt day writes 0 over the old daily points inside
+ * it, and reads use only what the new backfill has covered. */
+export function needs_rebuild(state, rebuild = "", zone = TIME_ZONE) {
     if (!state) return true;
     if (state.rule != RULE_VERSION) return true;
+    if (state.zone != zone) return true;
     return rebuild != "" && rebuild != state.rebuild;
 }
 

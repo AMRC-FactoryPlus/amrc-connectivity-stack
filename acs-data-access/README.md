@@ -35,6 +35,7 @@ The chart template is `deploy/templates/data-access/data-access.yaml`. The servi
 | `COVERAGE_*` | Most, from `dataAccess.coverage` | Coverage summary settings, see the reference |
 | `SERIES_*` | Yes, from `dataAccess.series` | Series route limits, see the reference |
 | `HTTP_COMPRESSION` | Yes, from `dataAccess.compression` | `false` sends JSON answers uncompressed. Default on, see the reference |
+| `CALENDAR_TIME_ZONE` | Yes, from `dataAccess.timeZone`, default `Europe/London` | The IANA time zone of `1d` and `1w` steps, the coverage summary's days and the daily repair (`lib/calendar.js`). Read when `lib/series.js` loads, so an unknown zone or one that is not a whole number of hours from UTC stops the service at start-up |
 | `WRITE_WAIT_MS` | No | How long a write waits for the index to show it, default 2000 |
 | `REALM`, `HOSTNAME`, `SERVER_KEYTAB`, `CLIENT_KEYTAB`, `PORT`, `DIRECTORY_URL`, `ROOT_PRINCIPAL`, `VERBOSE`, `OIDC_DISCOVERY_URL` | Yes | The standard ACS service settings used by `RxClient` and `WebAPI` |
 
@@ -102,10 +103,11 @@ One query per window means more queries, so each request has a budget. Of each k
 
 InfluxDB works out each bucket of a `mean` in its storage engine, for any number of metrics in one request, when every part of the metric filter is a test that storage can run. A test of a tag against the empty string is not such a test, so a metric at the device root is matched with `not exists r.path`. The storage engine has no sum of booleans, so the mean of a boolean metric is worked out from two counts that storage can run: its number of true points over its number of points.
 
+Steps of `1d` and `1w` follow the local calendar of `CALENDAR_TIME_ZONE`, but InfluxDB makes windows in its storage engine only in UTC: under a local `location` it streams every raw point through Flux, about 100 times slower. So the query never sets a location. `Calendar#segments` splits its range at each clock change, and each part reads with its own `from()` and UTC windows shifted by that part's offset (`every: 1d, offset: 23h` for British Summer Time, `every: 1w, offset: 3d23h` for its weeks), joined with `union()`. Within a part the offset is fixed, so every local midnight inside the part is a window boundary. A day that a clock change splits comes back as two rows, and `shape_counts` and `shape_means` add them up under the day's start. `tests/current/calendar.test.js` runs the Flux through a model of InfluxDB's windows and checks the answers against local days from `Intl`, across both UK clock changes and in Tokyo, Sydney and Santiago.
+
 These cases still read raw points and are slower:
 
 - windows that do not fit the budget
-- a `mean` (or a `count` that reads raw data) at `1d` or `1w`, because those steps follow the calendar in `Europe/London` and InfluxDB makes windows in storage only in UTC
 
 When a query fails after InfluxDB has begun to answer, InfluxDB reports the failure inside the result, as a table with the columns `error` and `reference`. The route reads that table as a failure, so a query that does not finish never answers `200`.
 
@@ -120,7 +122,7 @@ The summary bucket (`acs_coverage`, or `acs_coverage_uns` for the `uns` bucket) 
 | Measurement | Field | Tags | One point per |
 |---|---|---|---|
 | `coverage` | `count` (integer) | `topLevelInstance` | Device per hour with data |
-| `coverage_daily` | `count` (integer) | `topLevelInstance` | Device per `Europe/London` day with data |
+| `coverage_daily` | `count` (integer) | `topLevelInstance` | Device per local day (`CALENDAR_TIME_ZONE`) with data |
 | `coverage_state` | Backfill marker | None | One point at time 0 |
 
 The count rule is the same one `POST v1/series` uses on raw data: every point of the `value` field counts, except birth metadata (`Schema_UUID:s` and `Instance_UUID:s`). Each series is counted on its own and the counts are summed per device. Device names are not stored, because a renamed device would split its series.
@@ -135,13 +137,13 @@ The task runs as the owner of `INFLUXDB_TOKEN`, and an inactive task is left ina
 
 The task runs every hour at 5 minutes past. Each run recounts the last `COVERAGE_RECOUNT_HOURS` (6) closed hours and overwrites them. The run then rewrites the daily sums for the days those hours touch. A recount writes 0 for an hour or day the summary holds that no longer has any raw data, and reads skip zeros.
 
-The **backfill** summarises one `Europe/London` day at a time, from today backwards. After each day the backfill writes the marker, so a restart resumes where it stopped and a day that failed runs again. A day too large to count in one query is counted an hour at a time and then summed.
+The **backfill** summarises one local day at a time, from today backwards. After each day the backfill writes the marker, so a restart resumes where it stopped and a day that failed runs again. A day too large to count in one query is counted an hour at a time and then summed. The marker records the calendar time zone. A marker with another zone (or a newer count rule, or a new `COVERAGE_REBUILD` value) starts the backfill again from today, and while the marker names another zone the read path does not use the summary. A marker written before the zone was recorded counts as `Europe/London`, so an upgrade with the default zone does not rebuild. Each rebuilt day writes 0 over the old zone's daily points inside it.
 
 The backfill never looks up the oldest raw point, because that query reads every series over the whole history. Instead, when a day has no data, the backfill looks for the newest data in the 30 days below that day, with one `last()` query that InfluxDB runs in its storage engine. If the query finds data, the backfill jumps to that day. If not, the backfill skips the 30 days and looks in the next 30. The backfill stops after `COVERAGE_BACKFILL_EMPTY_DAYS` (365) empty days in a row below the oldest data it has found, or when it reaches `COVERAGE_BACKFILL_FROM` or `COVERAGE_MIN_TIME`. Each backfill query covers one day or 30 days, so its cost does not grow with the length of the history.
 
 The backfill runs one query at a time, outside the series route's limiter. After each day, the backfill waits at least as long as that day took (and at least `COVERAGE_PAUSE_MS`), so the backfill uses no more than half of one query slot. Each backfill or repair query has a time limit (`COVERAGE_TIMEOUT_MS`), after which Data Access closes the connection so InfluxDB can cancel the query. A day counted hour by hour must finish within three times `COVERAGE_TIMEOUT_MS` in total, or the backfill gives the day up and tries again later.
 
-The **daily repair** runs at 03:00 `Europe/London` and re-summarises the last `COVERAGE_REPAIR_DAYS` (7) full days, to catch store-and-forward data that arrived after the task's recount.
+The **daily repair** runs at 03:00 local time and re-summarises the last `COVERAGE_REPAIR_DAYS` (7) full days, to catch store-and-forward data that arrived after the task's recount.
 
 When `count` is requested at `1h`, `6h`, `1d` or `1w` and the summary is ready, the series route reads the summary like this:
 

@@ -318,9 +318,11 @@ describe("mean_query for the uns bucket", () => {
         expect(q).not.toContain("[^/]");
     });
 
-    test("puts the time zone option first on calendar steps", () => {
+    test("calendar steps keep UTC windows, with the uns path form", () => {
         const q = mean_query({ bucket: "uns", metrics, windows, every: "1d", store: "uns" });
-        expect(q.startsWith(`import "timezone"\noption location`)).toBe(true);
+        expect(q).not.toContain("timezone");
+        expect(q).toContain(String.raw`r.path =~ /^[^\/]+\/Axes\/X$/`);
+        expect(q).toContain("aggregateWindow(every: 1d");
     });
 
     test("the default bucket's query is unchanged", () => {

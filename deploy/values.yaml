@@ -268,6 +268,11 @@ dataAccess:
   # the client accepts it. Set false if a proxy in front of Data Access
   # compresses them already.
   compression: true
+  # -- (CALENDAR_TIME_ZONE) The IANA time zone whose calendar `1d` and
+  # `1w` steps, the coverage summary's days and the daily repair follow,
+  # for example "America/Chicago". It must always be a whole number of
+  # hours from UTC. Changing it rebuilds the coverage summary.
+  timeZone: Europe/London
   # The coverage summary: hourly and daily data-arrival counts per device
   # that timelines read instead of counting raw data. See
   # docs/services/data-access.md#coverage-summary. Each setting is
@@ -297,7 +302,7 @@ dataAccess:
     # InfluxDB can cancel the query.
     timeoutMs: 600000
     # -- (COVERAGE_REPAIR_DAYS) Full days the daily repair recounts at
-    # 03:00 Europe/London. 0 turns the repair off.
+    # 03:00 in `timeZone`. 0 turns the repair off.
     repairDays: 7
     # -- (COVERAGE_REBUILD) Any new value starts the backfill again from
     # today, once per value. Empty: no rebuild.

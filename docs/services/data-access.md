@@ -391,7 +391,7 @@ A device request reads the bucket its `store` names. A dataset request reads eac
 | `prior` | `true` to return, for each `mean` metric, its newest raw point before `from`, within 30 days. A chart can then start at its left edge with the value that held there, rather than at the first change inside the window. Strings and booleans need their `type`. Only with `devices` |
 | `last` | `true`, or `{"lookback": "<n>m", "<n>h", "<n>d" or "<n>w"}` (default `30d`, at most `90d`), to return each device's newest data time. Birth metadata does not count. In a dataset request only data inside the device's windows counts, and a device whose windows all end before the lookback gets `null` |
 
-Steps up to `6h` align to UTC. `1d` and `1w` buckets start at midnight and on Monday in `Europe/London`, so a day is 23 or 25 hours long when the clocks change.
+Steps up to `6h` align to UTC. `1d` and `1w` buckets start at midnight and on Monday in the site's [calendar time zone](#calendar-time-zone) (`Europe/London` unless the site sets another), so a day is 23 or 25 hours long when the clocks change.
 
 #### Response
 
@@ -472,6 +472,18 @@ The chart always sets the four `SERIES_*` variables from the Helm values below, 
 | `dataAccess.series.timeoutMs` | `SERIES_TIMEOUT_MS` | `120000` |
 | `dataAccess.series.queryTimeoutMs` | `SERIES_QUERY_TIMEOUT_MS` | `90000` |
 
+#### Calendar time zone
+
+`1d` and `1w` buckets, the coverage summary's days and the daily repair follow the calendar of one IANA time zone, which the chart sets from `dataAccess.timeZone`:
+
+| Helm value | Variable | Default |
+|---|---|---|
+| `dataAccess.timeZone` | `CALENDAR_TIME_ZONE` | `Europe/London` |
+
+The zone must always be a whole number of hours from UTC, because the coverage summary keeps UTC hours and adds them up into local days. Data Access refuses to start with a zone it does not know or one such as `Asia/Kolkata` (UTC+05:30). When you change the zone, Data Access rebuilds the coverage summary from today backwards, and until the rebuild reaches them, counts over more than 14 days are read from raw data or listed in `pending`.
+
+InfluxDB works out windows in its storage engine only in UTC, so Data Access reads a `1d` or `1w` step with UTC windows that start at local midnight. A range that crosses a clock change is read in one part for each side of the change, and the parts of a day that the change splits are added together, so the buckets are the same as local calendar days.
+
 Keep `queryTimeoutMs` below `timeoutMs`. The series route has its own query limiter, so a long `POST v1/data` download does not delay a series request. A request never fails for having too many windows, because windows that do not fit the per-request query budget are read together in one slower query.
 
 | Status | When |
@@ -510,6 +522,7 @@ The top level describes the summary of the `default` bucket. When the site has a
   },
   "newestHour": "2026-10-08T08:00:00.000Z",
   "summarisedTo": "2026-10-08T09:00:00.000Z",
+  "timeZone": "Europe/London",
   "recountHours": 6,
   "repairDays": 7,
   "backfillEmptyDays": 365,
@@ -525,7 +538,8 @@ The top level describes the summary of the `default` bucket. When the site has a
 
 - `stale` is `true` when the newest summarised hour is more than 3 hours old, and Data Access also logs a warning then.
 - `error` is `null`, or a code for the last failure (`provisioning_failed`, `backfill_failed` or `repair_failed`). The Data Access log has the detail.
-- `backfill.oldestData` is the start of the oldest `Europe/London` day with raw data that the backfill has found so far, or `null` if the backfill has found none.
+- `timeZone` is the calendar time zone of the summary's days.
+- `backfill.oldestData` is the start of the oldest local day with raw data that the backfill has found so far, or `null` if the backfill has found none.
 - `backfill.backfilledTo` is where the summary's coverage ends. The value can be up to about `backfillEmptyDays` below `oldestData`, because the backfill stops only after that many empty days. Reads older than `backfilledTo` never come from the summary.
 
 ### `GET v1/structure`
@@ -742,7 +756,7 @@ The summary needs no setup. On every start, Data Access creates the bucket and t
 Data Access keeps the summary current like this:
 
 - The task runs every hour at 5 minutes past and recounts the last 6 closed hours, which absorbs late data from batching and short store-and-forward.
-- A daily repair at 03:00 `Europe/London` recounts the last 7 full days.
+- A daily repair at 03:00 in the calendar time zone recounts the last 7 full days.
 - The backfill stops after 365 days in a row with no data below the oldest data it has found, or at `COVERAGE_BACKFILL_FROM`. Raw data below a longer gap (such as points from a device with a wrong clock) is not summarised until you raise `backfillEmptyDays` or set `backfillFrom`.
 
 If the backfill fails, Data Access logs one line that names the step that failed. Data Access tries again after 15 minutes, 30 minutes, 1 hour, 2 hours and 4 hours, then every 6 hours, and keeps its progress between tries. `GET v1/coverage/status` shows how far the backfill has got. The [Data Access README](../../acs-data-access/README.md#coverage-summary-internals) describes the algorithm.
@@ -791,7 +805,7 @@ With the backfill off, Data Access does not use the summary until a backfill has
 
 ## Known limitations
 
-- One time zone for days and weeks. `1d` and `1w` series buckets, the coverage summary's days and the daily repair follow `Europe/London`, which the code fixes (`TIME_ZONE` in `acs-data-access/lib/series.js`). The Admin's dataset builder also shows times in UK time. Sites in other time zones see days that start at UK midnight.
+- One time zone for days and weeks. `1d` and `1w` series buckets, the coverage summary's days and the daily repair follow one [calendar time zone](#calendar-time-zone) for the whole site, and it must be a whole number of hours from UTC. The Admin's dataset builder shows times in UK time whatever the setting.
 - Only metric filters on download. A download can be limited to a list of metric paths or names, but not by device, schema or type, and a download cannot be subsampled.
 - No history before a device joined the UNS. The UNS kinds read only the `uns` bucket and never fall back to the `default` bucket.
 - Metrics sources and schema changes. Changing a device's schema gives its sub-objects new `Instance_UUID`s, so references to the old ones read nothing until the dataset is edited. A `Sub-device` reference is read by the metric's current path, so points recorded before an enclosing object was renamed are not returned.

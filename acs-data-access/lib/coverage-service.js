@@ -28,6 +28,7 @@ import {
     probe_window, after_probe, retry_delay, written_hours,
     floor_hour, next_local_hour,
 } from "./coverage.js";
+import { TIME_ZONE } from "./series.js";
 
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
@@ -248,6 +249,7 @@ export function state_lines(state) {
         `rule=${Math.trunc(state.rule)}i`,
         `rebuild="${esc(state.rebuild ?? "")}"`,
         `oldest_data=${Math.trunc(state.oldest_data ?? -1)}i`,
+        `zone="${esc(state.zone ?? TIME_ZONE)}"`,
     ];
     return `${MEASUREMENT.state} ${fields.join(",")} 0`;
 }
@@ -612,10 +614,14 @@ export class Coverage {
         return m.backfilled_to;
     }
 
-    /** What the read path may use, or null if the summary is not ready.
+    /** What the read path may use, or null if the summary is not ready,
+     * or was built for another calendar time zone.
      * @returns {covered_from, summary_to} in ms. */
     read_state() {
         if (!this.enabled || !this.ids || !this.marker) return null;
+        /* Days summarised in another time zone start at the wrong
+         * midnight. The backfill replaces this marker when it starts. */
+        if (this.marker.zone != TIME_ZONE) return null;
         const now_hour = floor_hour(this.now());
         const candidates = [this.task_stop, this.newest == null ? null : this.newest + HOUR]
             .filter(t => t != null);
@@ -654,6 +660,7 @@ export class Coverage {
             task: this.task_info ? { name: this.task_name, ...this.task_info } : null,
             newestHour: iso(this.newest),
             summarisedTo: iso(s?.summary_to),
+            timeZone: TIME_ZONE,
             recountHours: this.recount_hours,
             repairDays: this.repair_days,
             backfillEmptyDays: this.empty_days,

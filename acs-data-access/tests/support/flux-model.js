@@ -68,14 +68,14 @@ const time_literal = s => {
 export function predicate(body) {
     let js = body
         .replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, m => String(Date.parse(m)))
+        .replace(/!=/g, "!==")
+        .replace(/(?<![!=<>])==(?!=)/g, "===")
         .replace(/not exists r\.(\w+)/g, '(r["$1"] === undefined)')
         .replace(/exists r\.(\w+)/g, '(r["$1"] !== undefined)')
         .replace(/r\.(\w+) =~ (\/(?:[^/\\]|\\.)+\/)/g, '$2.test(r["$1"] ?? "")')
         .replace(/\bnot\b/g, "!")
         .replace(/ and /g, " && ")
         .replace(/ or /g, " || ")
-        .replace(/!=/g, "!==")
-        .replace(/(?<![!=<>])==(?!=)/g, "===")
         .replace(/\br\.(\w+)/g, 'r["$1"]');
     return new Function("r", `return (${js});`);
 }
@@ -238,14 +238,16 @@ export class FluxModel {
                     filters.push(predicate(named_args(op.args).fn.replace(/^\(r\) =>\s*/, "")));
                 else break;
             }
-            tables = this.scan(source.bucket, range, filters);
+            /* last() straight after the filters runs in storage, which
+             * reads one point per series. */
+            tables = this.scan(source.bucket, range, filters, ops[k]?.name == "last");
             ops = ops.slice(k);
         }
         for (const op of ops) tables = this.apply(op, tables, on_yield);
         return tables;
     }
 
-    scan (bucket, range, filters) {
+    scan (bucket, range, filters, last = false) {
         if (!range) throw new Error("model: from() without range()");
         const [start, stop] = range;
         const out = [];
@@ -253,12 +255,18 @@ export class FluxModel {
         for (const s of this.bucket(bucket).values()) {
             if (!s.sorted) s.sorted = [...s.points].sort((a, b) => a[0] - b[0]);
             const rows = [];
-            for (const [t, v] of s.sorted) {
-                if (t < start || t >= stop) continue;
+            const pts = s.sorted;
+            let lo = 0, hi = pts.length;
+            while (lo < hi) {
+                const mid = (lo + hi) >> 1;
+                if (pts[mid][0] < start) lo = mid + 1; else hi = mid;
+            }
+            for (let i = lo; i < pts.length && pts[i][0] < stop; i++) {
+                const [t, v] = pts[i];
                 const r = { ...s.meta, _start: start, _stop: stop, _time: t, _value: v };
                 if (filters.every(f => f(r))) rows.push(r);
             }
-            read += rows.length;
+            read += last ? Math.min(rows.length, 1) : rows.length;
             if (rows.length) out.push({ rows });
         }
         this.reads.set(bucket, (this.reads.get(bucket) ?? 0) + read);

@@ -12,6 +12,7 @@ import { describe, expect, test } from "vitest";
 
 import { Rollup, Lane } from "../../lib/rollup-service.js";
 import { floor_day } from "../../lib/coverage.js";
+import { APIv1 } from "../../lib/api-v1.js";
 import {
     ROLLUP_RULE_VERSION, ROLLUP_DEFAULTS, ROLLUP_MEASUREMENT,
     task_script, chunk_script, written_minutes, run_interval, advance,
@@ -677,5 +678,34 @@ describe("read state", () => {
         expect(floor_minute(T("2026-10-08T10:30:59.999Z"))).toBe(T("2026-10-08T10:30:00Z"));
         expect(ceil_minute(T("2026-10-08T10:30:00.001Z"))).toBe(T("2026-10-08T10:31:00Z"));
         expect(pieces([0, 2.5 * HOUR]).map(p => p[1] - p[0])).toEqual([HOUR, HOUR, HOUR / 2]);
+    });
+});
+
+
+describe("GET v1/rollup/status", () => {
+    function call(rollups, may_read_all) {
+        const res = { body: null, code: null,
+            status(c) { this.code = c; return this; }, json(b) { this.body = b; return this; } };
+        const self = { seriesReader: { rollups }, may_read_all_devices: async () => may_read_all };
+        return APIv1.prototype.rollup_status.call(self, { auth: "someone" }, res).then(() => res);
+    }
+
+    test("gives each store's state; the detail only to callers who may read every device", async () => {
+        const main = make_rollup();
+        const uns = make_rollup({ suffix: "uns" });
+        await main.r.ensure();
+        await uns.r.ensure();
+        const open = await call({ sparkplug: main.r, uns: uns.r }, false);
+        expect(open.code).toBe(200);
+        expect(Object.keys(open.body).sort()).toEqual(["enabled", "error", "reads", "ready", "stale", "uns"]);
+        expect(open.body.uns.ready).toBe(false);
+        const full = await call({ sparkplug: main.r, uns: uns.r }, true);
+        expect(full.body.bucket).toBe("acs_rollup");
+        expect(full.body.uns.bucket).toBe("acs_rollup_uns");
+        expect(full.body.task.name).toBe("acs-rollup");
+    });
+
+    test("a site with rollups off says so", async () => {
+        expect((await call({}, true)).body).toEqual({ enabled: false });
     });
 });

@@ -1,0 +1,42 @@
+Tag_Path,Sparkplug_Type,Allowed_Sparkplug_Types,Connection,Address,Path,Preferred_Connection,Preferred_Address,Preferred_Path,Value,Derived,Eng_Unit,Eng_Low,Eng_High,Deadband,Record_To_Historian,Schema_Type
+Axes/1/Position_rad,Double,Double,,ns=2;s=R1.J1.Pos,,R1-Stream,cell4/r1/joints,$.q[0],,,rad,-3.2,3.2,,true,Demo_Six_Axis_Robot
+Axes/1/Position_deg,Double,Double,,,,,,,,"{""Kind"":""Scale"",""Inputs"":{""rad"":{""Metric"":""Axes/1/Position_rad""}},""Scale"":57.29577951308232,""Group"":""Pose"",""Trigger"":{""On"":""Change"",""Wait"":50}}",deg,,,,true,Demo_Six_Axis_Robot
+Axes/2/Position_rad,Double,Double,,ns=2;s=R1.J2.Pos,,R1-Stream,cell4/r1/joints,$.q[1],,,rad,-3.2,3.2,,true,Demo_Six_Axis_Robot
+Axes/2/Position_deg,Double,Double,,,,,,,,"{""Kind"":""Scale"",""Inputs"":{""rad"":{""Metric"":""Axes/2/Position_rad""}},""Scale"":57.29577951308232,""Group"":""Pose"",""Trigger"":{""On"":""Change"",""Wait"":50}}",deg,,,,true,Demo_Six_Axis_Robot
+Axes/3/Position_rad,Double,Double,,ns=2;s=R1.J3.Pos,,R1-Stream,cell4/r1/joints,$.q[2],,,rad,-3.2,3.2,,true,Demo_Six_Axis_Robot
+Axes/3/Position_deg,Double,Double,,,,,,,,"{""Kind"":""Scale"",""Inputs"":{""rad"":{""Metric"":""Axes/3/Position_rad""}},""Scale"":57.29577951308232,""Group"":""Pose"",""Trigger"":{""On"":""Change"",""Wait"":50}}",deg,,,,true,Demo_Six_Axis_Robot
+Axes/4/Position_rad,Double,Double,,ns=2;s=R1.J4.Pos,,R1-Stream,cell4/r1/joints,$.q[3],,,rad,-3.2,3.2,,true,Demo_Six_Axis_Robot
+Axes/4/Position_deg,Double,Double,,,,,,,,"{""Kind"":""Scale"",""Inputs"":{""rad"":{""Metric"":""Axes/4/Position_rad""}},""Scale"":57.29577951308232,""Group"":""Pose"",""Trigger"":{""On"":""Change"",""Wait"":50}}",deg,,,,true,Demo_Six_Axis_Robot
+Axes/5/Position_rad,Double,Double,,ns=2;s=R1.J5.Pos,,R1-Stream,cell4/r1/joints,$.q[4],,,rad,-3.2,3.2,,true,Demo_Six_Axis_Robot
+Axes/5/Position_deg,Double,Double,,,,,,,,"{""Kind"":""Scale"",""Inputs"":{""rad"":{""Metric"":""Axes/5/Position_rad""}},""Scale"":57.29577951308232,""Group"":""Pose"",""Trigger"":{""On"":""Change"",""Wait"":50}}",deg,,,,true,Demo_Six_Axis_Robot
+Axes/6/Position_rad,Double,Double,,ns=2;s=R1.J6.Pos,,R1-Stream,cell4/r1/joints,$.q[5],,,rad,-3.2,3.2,,true,Demo_Six_Axis_Robot
+Axes/6/Position_deg,Double,Double,,,,,,,,"{""Kind"":""Scale"",""Inputs"":{""rad"":{""Metric"":""Axes/6/Position_rad""}},""Scale"":57.29577951308232,""Group"":""Pose"",""Trigger"":{""On"":""Change"",""Wait"":50}}",deg,,,,true,Demo_Six_Axis_Robot
+Gripper/Closed,Boolean,Boolean,R1-Ctrl,ns=2;s=R1.Gripper.Closed,,R1-Stream,cell4/r1/joints,$.gripper,,,,,,,true,Demo_Six_Axis_Robot
+Status/Word,UInt16,UInt16,,ns=2;s=R1.Status,,,,,,,,,,,true,Demo_Six_Axis_Robot
+Status/Running,Boolean,Boolean,,,,,,,,"{""Kind"":""Bit"",""Inputs"":{""w"":{""Metric"":""Status/Word""}},""Bit"":0}",,,,,true,Demo_Six_Axis_Robot
+Status/Homed,Boolean,Boolean,,,,,,,,"{""Kind"":""Bit"",""Inputs"":{""w"":{""Metric"":""Status/Word""}},""Bit"":1}",,,,,true,Demo_Six_Axis_Robot
+Status/Fault,Boolean,Boolean,,,,,,,,"{""Kind"":""Bit"",""Inputs"":{""w"":{""Metric"":""Status/Word""}},""Bit"":3}",,,,,true,Demo_Six_Axis_Robot
+Status/Program,UInt8,UInt8,,,,,,,,"{""Kind"":""Bit"",""Inputs"":{""w"":{""Metric"":""Status/Word""}},""Bit"":8,""Count"":4}",,,,,true,Demo_Six_Axis_Robot
+Cell/Guard_Closed,Boolean,Boolean,Cell4-PLC,cell4/plc/state,$.guard_closed,,,,,,,,,,true,Demo_Six_Axis_Robot
+Motion/TCP_Speed_mm_s,Double,Double,,,,,,,,"{""Kind"":""Scale"",""Inputs"":{""v"":{""Address"":""ns=2;s=R1.TCP.Speed"",""Type"":""Double""}},""Scale"":1000}",mm/s,,,,true,Demo_Six_Axis_Robot
+Safety/Cell_Safe,Boolean,Boolean,,,,,,,,"{""Kind"":""Formula"",""Inputs"":{""guard"":{""Metric"":""Cell/Guard_Closed""},""w"":{""Metric"":""Status/Word""}},""Formula"":""guard or not bit(w, 0)"",""Trigger"":{""On"":""Change"",""Wait"":200}}",,,,,true,Demo_Six_Axis_Robot
+Production/Loads,UInt32,UInt32,,,,,,,,"{""Kind"":""Count"",""Inputs"":{""g"":{""Metric"":""Gripper/Closed""}}}",,,,,true,Demo_Six_Axis_Robot
+---,,,,,,,,,,,,,,,,
+Column Descriptions,,,,,,,,,,,,,,,,
+Tag_Path,"Hierarchical path to the metric in the schema tree, using / as separator.",,,,,,,,,,,,,,,
+Sparkplug_Type,The Sparkplug B data type for this metric.,,,,,,,,,,,,,,,
+Allowed_Sparkplug_Types,"Pipe-separated list of valid Sparkplug types for this metric (informational only, not used on import).",,,,,,,,,,,,,,,
+Connection,The name of the connection the metric reads through. Empty for the device's first connection.,,,,,,,,,,,,,,,
+Address,"The address of the metric, in the form the driver of its connection takes.",,,,,,,,,,,,,,,
+Path,"The path to the value within what the address returns, in the form the driver of its connection takes.",,,,,,,,,,,,,,,
+Preferred_Connection,The name of the connection of the metric's preferred source. Empty for a metric with none.,,,,,,,,,,,,,,,
+Preferred_Address,"The address of the metric's preferred source, in the form the driver of its connection takes.",,,,,,,,,,,,,,,
+Preferred_Path,"The path of the metric's preferred source, in the form the driver of its connection takes.",,,,,,,,,,,,,,,
+Value,Static value for the metric (used instead of Address/Path when the metric has a fixed value).,,,,,,,,,,,,,,,
+Derived,"The rule of a derived metric, as JSON. A direct read in it names its connection by UUID, so a file with one loads only on the node it came from.",,,,,,,,,,,,,,,
+Eng_Unit,"Engineering unit: a symbol or alias from the Units page (e.g. kWh, °C). Leave empty for none.",,,,,,,,,,,,,,,
+Eng_Low,Low engineering limit.,,,,,,,,,,,,,,,
+Eng_High,High engineering limit.,,,,,,,,,,,,,,,
+Deadband,Change threshold before a new value is reported.,,,,,,,,,,,,,,,
+Record_To_Historian,Whether this metric should be recorded to the historian (true/false).,,,,,,,,,,,,,,,
+Schema_Type,The type of the schema used for this origin map.,,,,,,,,,,,,,,,

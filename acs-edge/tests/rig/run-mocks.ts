@@ -6,10 +6,16 @@
  *   run-mocks --rig <rig.json[.gz]> --protocol <OPC UA|MQTT|REST|UDP>
  *       [--only <id,...>] [--advertise <host>] [--udp-target <host>]
  *       [--control-port <n>]
+ *   run-mocks --demo cell4 --advertise <host> [--only <id,...>]
+ *       [--control-port <n>]
  *
  * Synthesises each connection's fixture from its config, starts one
  * mock per connection of the protocol, and serves a small control API
- * on the control port:
+ * on the control port. With `--demo cell4` it runs every mock of the
+ * Edge Agent demo's plant instead (see mocks/live.ts), with no rig.
+ * `--advertise` is then required, because the OPC UA servers would
+ * otherwise advertise the pod's host name, which the OPC UA client
+ * cannot resolve. The control API is:
  *
  *   GET  /status            every mock's status as JSON
  *   POST /mocks/<id>/stop   stop one mock (its device goes offline)
@@ -25,11 +31,22 @@
  *   POST /mocks/<id>/drop?seconds=n  cut the clients' connections and
  *                                    refuse new ones for n seconds
  *                                    (default 30), server left running
+ *
+ * and, for the demo:
+ *
+ *   POST /mocks/<id>/tweak  the body holds any of capture, offset,
+ *                           skew_ms, flicker, fail and reset
+ *   POST /model             inject an event into the plant model; the
+ *                           body is {"event": <name>, "seconds": n}
+ *                           with the events cnc_alarm, estop,
+ *                           guard_open and oven_fault
+ *   GET  /model             the model's values now, and the events
  */
 
 import http from "http";
 
 import { MockOpts, control, make_mock } from "./mocks/index.js";
+import { ControlRoutes, DemoPlant, demo_routes } from "./mocks/live.js";
 import type { Mock } from "./mocks/mock.js";
 import { CONTROL_PORT, Protocol, PROTOCOLS, Rig, RigConnection, read_rig } from "./rig.js";
 
@@ -42,8 +59,11 @@ function read_body (req: http.IncomingMessage): Promise<string> {
     });
 }
 
-/* Serve the control API. Returns the server. */
-export function control_server (mocks: Mock[], port: number): Promise<http.Server> {
+/* Serve the control API, trying `routes` first if given. Returns the
+ * server. */
+export function control_server (mocks: Mock[], port: number,
+    routes?: ControlRoutes): Promise<http.Server>
+{
     const by_id = new Map(mocks.map(m => [m.conn.id, m]));
     const srv = http.createServer(async (req, res) => {
         const reply = (st: number, body: any) => {
@@ -52,6 +72,9 @@ export function control_server (mocks: Mock[], port: number): Promise<http.Serve
         };
         try {
             const url = req.url ?? "";
+            const body = req.method == "POST" ? await read_body(req) : "";
+            const extra = await routes?.(req.method ?? "", url, body);
+            if (extra) return reply(extra.status, extra.body);
             if (req.method == "GET" && url == "/status")
                 return reply(200, mocks.map(m => m.status()));
             if (req.method != "POST") return reply(404, { error: "not found" });
@@ -60,8 +83,7 @@ export function control_server (mocks: Mock[], port: number): Promise<http.Serve
             if (one) {
                 const x = by_id.get(one[1]);
                 if (!x) return reply(404, { error: "not found" });
-                await control(x, one[2], new URLSearchParams(one[3] ?? ""),
-                    await read_body(req));
+                await control(x, one[2], new URLSearchParams(one[3] ?? ""), body);
                 return reply(200, [x.status()]);
             }
 
@@ -115,12 +137,37 @@ function parse_args (argv: string[]) {
     return opts;
 }
 
+/* Run the demo plant until a signal stops it. */
+async function demo (args: { [k: string]: string }) {
+    if (args.demo != "cell4" || !args.advertise) {
+        console.error("Usage: run-mocks --demo cell4 --advertise <host> "
+            + "[--only id,...] [--control-port n]");
+        process.exit(2);
+    }
+    const plant = new DemoPlant({ advertise: args.advertise });
+    await plant.start(args.only?.split(","));
+    const port = Number(args["control-port"] ?? CONTROL_PORT);
+    const mocks = plant.mocks.filter(m => m.running);
+    await control_server(mocks, port, demo_routes(plant));
+    console.log("Demo plant running %d mocks; control API on port %d", mocks.length, port);
+
+    const shutdown = async () => {
+        console.log("Stopping");
+        await plant.stop();
+        process.exit(0);
+    };
+    process.on("SIGTERM", shutdown);
+    process.on("SIGINT", shutdown);
+}
+
 async function main () {
     const args = parse_args(process.argv.slice(2));
+    if (args.demo != undefined) return demo(args);
     const proto = args.protocol as Protocol;
     if (!args.rig || !PROTOCOLS.includes(proto)) {
         console.error("Usage: run-mocks --rig <rig.json> --protocol <OPC UA|MQTT|REST|UDP> "
-            + "[--only id,...] [--advertise host] [--udp-target host] [--control-port n]");
+            + "[--only id,...] [--advertise host] [--udp-target host] [--control-port n]\n"
+            + "       run-mocks --demo cell4 --advertise <host> [--only id,...] [--control-port n]");
         process.exit(2);
     }
     const rig = read_rig(args.rig);
@@ -146,5 +193,9 @@ async function main () {
     process.on("SIGINT", shutdown);
 }
 
+/* Not a top-level await, so the tests can import this module. */
 if (process.argv[1]?.match(/run-mocks\.[jt]s$/))
-    await main();
+    main().catch(e => {
+        console.error(e);
+        process.exit(1);
+    });

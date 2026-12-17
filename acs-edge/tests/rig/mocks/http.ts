@@ -25,7 +25,19 @@ import { Mock, MockStatus, Sockets, record_write } from "./mock.js";
  * records it and answers 200.
  *
  * `freeze` keeps serving the events current when it was called, and
- * `set` replaces one path's body until the mock is thawed. */
+ * `set` replaces one path's body until the mock is thawed.
+ *
+ * A `live` hook, if given, answers a GET first: it gets the path after
+ * the base path and returns a response, or nothing to fall back on the
+ * fixture. The demo's plant model serves its REST mocks this way. */
+export interface LiveResponse {
+    status:         number,
+    content_type:   string,
+    body:           string,
+}
+
+export type LiveHook = (path: string) => LiveResponse | undefined;
+
 export class HttpMock implements Mock {
     conn:       RigConnection
     fixture:    Fixture
@@ -41,10 +53,12 @@ export class HttpMock implements Mock {
     /* Bodies given by `set`. */
     bodies:     Map<string, string> = new Map()
     writes:     NonNullable<MockStatus["writes"]> = []
+    live?:      LiveHook
 
-    constructor (conn: RigConnection, fixture: Fixture) {
+    constructor (conn: RigConnection, fixture: Fixture, opts: { live?: LiveHook } = {}) {
         this.conn = conn;
         this.fixture = fixture;
+        this.live = opts.live;
         for (const ev of fixture.events) {
             if (ev.type != "http") continue;
             const list = this.paths.get(ev.path) ?? [];
@@ -101,6 +115,16 @@ export class HttpMock implements Mock {
                 res.writeHead(200, { "Content-Type": "application/json" })
                     .end("{}");
             });
+            return;
+        }
+
+        const base = this.conn.base_path ?? "";
+        const live = this.live && url.startsWith(base)
+            ? this.live(url.slice(base.length)) : undefined;
+        if (live) {
+            this.delivered++;
+            res.writeHead(live.status, { "Content-Type": live.content_type });
+            res.end(live.body);
             return;
         }
 

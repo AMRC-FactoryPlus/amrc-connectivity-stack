@@ -479,6 +479,11 @@ The chart always sets the `SERIES_*` variables from the Helm values below, so a 
 | `dataAccess.series.cacheTtlMs` | `SERIES_CACHE_TTL_MS` | `300000` |
 | `dataAccess.series.cacheMaxMb` | `SERIES_CACHE_MAX_MB` | `256` |
 | `dataAccess.series.cacheSettleMs` | `SERIES_CACHE_SETTLE_MS` | `600000` |
+| `dataAccess.series.chunkCache` | `SERIES_CHUNK_CACHE` | `true` |
+| `dataAccess.series.chunkCacheTtlMs` | `SERIES_CHUNK_CACHE_TTL_MS` | `3600000` |
+| `dataAccess.series.chunkCacheMaxMb` | `SERIES_CHUNK_CACHE_MAX_MB` | `256` |
+| `dataAccess.series.workers` | `SERIES_WORKERS` | empty: one per CPU after the first, 1 to 2 |
+| `dataAccess.series.workerMinKb` | `SERIES_WORKER_MIN_KB` | `256` |
 
 #### Waiting for a query slot
 
@@ -491,13 +496,27 @@ Data Access keeps a moving average of how long each kind of query (counts, means
 When several people load the same chart, Data Access does the work once. Two things are shared:
 
 - Identical InfluxDB queries that run at the same time run once, and every request that asked for one gets its rows. The counts and the means of an answer are also worked out once and shared, so the time Data Access spends turning rows into an answer is shared too. Counts do not depend on which metrics a chart shows, so two charts of the same devices share their counts even when they show different metrics.
-- Answers for time ranges that have ended are kept for 5 minutes (`SERIES_CACHE_TTL_MS`), so a request that comes a little later is answered without asking InfluxDB again. A range counts as ended when it ends at least 10 minutes (`SERIES_CACHE_SETTLE_MS`) before the request. An answer that reaches later than that, such as a chart that ends now, is never kept, and neither are counts with `pending` ranges. The cache holds up to 256 MB (`SERIES_CACHE_MAX_MB`) by Data Access's estimate, and the least recently used answers go first.
+- Answers for time ranges that have ended are kept for 5 minutes (`SERIES_CACHE_TTL_MS`), so a request that comes a little later is answered without asking InfluxDB again. A range counts as ended when it ends at least 10 minutes (`SERIES_CACHE_SETTLE_MS`) before the request. An answer that reaches later than that, such as a chart that ends now, is never kept whole (its closed hours are: see [Closed chunks](#closed-chunks)), and neither are counts with `pending` ranges. The cache holds up to 256 MB (`SERIES_CACHE_MAX_MB`) by Data Access's estimate, and the least recently used answers go first.
 
 Each request's permission check runs first, every time, including when the answer then comes from the cache. The shared work is keyed by the exact InfluxDB queries the request makes, and those name every device, metric and time window that the request's own permissions allow. Two requests share work only when their permissions gave them the same queries, so a caller never receives data its own permissions do not cover. When a dataset's definition changes, its kept answers are dropped, and its next request makes new queries.
 
 A request that goes away stops waiting, but a query that other requests still wait for keeps running. InfluxDB stops a query when the last request waiting for it goes away.
 
 Data that arrives late, for example from an edge device that stored data while it was offline, can be missing from a kept answer for up to 5 minutes. Set `dataAccess.series.cache` to `false` (`SERIES_CACHE`) to turn the cache off, or `dataAccess.series.shareQueries` to `false` (`SERIES_SHARE_QUERIES`) to stop sharing queries in flight.
+
+#### Closed chunks
+
+A chart that reaches now, such as the Data tab's live day view, asks for the same history every time it refreshes. Data Access splits the counts and means of such a request at the hour: the hours that ended at least 10 minutes (`SERIES_CACHE_SETTLE_MS`) before the request are closed, and the rest is the open tail. Where a step reads the [minute rollups](#minute-rollups-in-reads), an hour is closed only once the rollups hold all of it. Data Access keeps the answer for each closed hour, so a refresh reads the open tail from InfluxDB and nothing else, and when the next hour closes it reads that hour and the tail. Another window, or another user, whose query covers the same hour reuses it too. The first read of a range is still one read, as before: Data Access splits the answer after it arrives.
+
+Every bucket lies inside one hour, so the joined answer is the same as a single read of the whole range, including each metric's unit, which comes from its newest point. `1d` and `1w` steps follow the [calendar time zone](#calendar-time-zone) and are never split, and steps of `6h` split at 6 hours. Counts that come from the coverage summary are not split either.
+
+The closed hours follow the same rules as [shared answers](#shared-answers): each hour is keyed by the exact InfluxDB query that reads it, built after the request's permission check, so two callers share an hour only when their permissions gave them the same query. When a dataset's definition changes, its kept hours are dropped. Closed hours are kept for an hour (`SERIES_CHUNK_CACHE_TTL_MS`), within up to 256 MB (`SERIES_CHUNK_CACHE_MAX_MB`) by Data Access's estimate, and the least recently used go first. Data that arrives more than 10 minutes late can be missing from a kept hour until it expires. Set `dataAccess.series.chunkCache` to `false` (`SERIES_CHUNK_CACHE`) to read every request whole.
+
+#### Worker threads
+
+Turning InfluxDB's answer into a series answer costs Data Access CPU: about 300 ms for one day of 50 metrics at `1m`, most of it decoding InfluxDB's CSV and shaping the rows. On the main thread that work holds up every other request and notify session, and shaping alone is one block of over 100 ms. Data Access does this work for large answers on a small pool of worker threads instead, so the main thread stays free and a pod with more than one CPU uses more than one. Answers smaller than 256 kB of CSV (`SERIES_WORKER_MIN_KB`) are decoded on the main thread, where they cost less than the trip to a worker. A request that goes away takes its work off the pool: work that has not started is dropped, and a worker in the middle of it is stopped and replaced.
+
+The pool has one worker per CPU after the first, at least 1 and at most 2 (`SERIES_WORKERS`). Set `dataAccess.series.workers` to a number to choose it, or to `0` to do all the work on the main thread. Compression already runs off the main thread, in Node's own thread pool.
 
 #### Minute rollups in reads
 
@@ -704,6 +723,7 @@ Data Access logs one line per `v1` request on the `request` debug tag, with the 
 | `influx` | The time at least one query was running |
 | `shared` | How the answer's work came: `miss` (it ran queries of its own), `joined` (it shared work another request had in flight) or `hit` (the cache answered it) |
 | `joined` | For `joined`, the time it waited for the other request's work |
+| `chunks` | For a chart that reaches now, the closed hours the [chunk cache](#closed-chunks) held, out of those it read, for example `chunks=25/26` |
 
 For example:
 

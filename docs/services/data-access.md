@@ -463,7 +463,7 @@ The response has `Cache-Control: private, max-age=300` when `to` is more than tw
 | Queries running at once | 4 (`SERIES_CONCURRENCY`) |
 | Queries waiting to run, across all requests | 400 (`SERIES_MAX_QUEUE`) |
 
-The chart always sets the four `SERIES_*` variables from the Helm values below, so a value you set in your values file survives an upgrade. Do not set the variables with `kubectl set env`, because the next Helm upgrade replaces them.
+The chart always sets the `SERIES_*` variables from the Helm values below, so a value you set in your values file survives an upgrade. Do not set the variables with `kubectl set env`, because the next Helm upgrade replaces them.
 
 | Helm value | Variable | Default |
 |---|---|---|
@@ -471,6 +471,24 @@ The chart always sets the four `SERIES_*` variables from the Helm values below, 
 | `dataAccess.series.maxQueue` | `SERIES_MAX_QUEUE` | `400` |
 | `dataAccess.series.timeoutMs` | `SERIES_TIMEOUT_MS` | `120000` |
 | `dataAccess.series.queryTimeoutMs` | `SERIES_QUERY_TIMEOUT_MS` | `90000` |
+| `dataAccess.series.shareQueries` | `SERIES_SHARE_QUERIES` | `true` |
+| `dataAccess.series.cache` | `SERIES_CACHE` | `true` |
+| `dataAccess.series.cacheTtlMs` | `SERIES_CACHE_TTL_MS` | `300000` |
+| `dataAccess.series.cacheMaxMb` | `SERIES_CACHE_MAX_MB` | `256` |
+| `dataAccess.series.cacheSettleMs` | `SERIES_CACHE_SETTLE_MS` | `600000` |
+
+#### Shared answers
+
+When several people load the same chart, Data Access does the work once. Two things are shared:
+
+- Identical InfluxDB queries that run at the same time run once, and every request that asked for one gets its rows. The counts and the means of an answer are also worked out once and shared, so the time Data Access spends turning rows into an answer is shared too. Counts do not depend on which metrics a chart shows, so two charts of the same devices share their counts even when they show different metrics.
+- Answers for time ranges that have ended are kept for 5 minutes (`SERIES_CACHE_TTL_MS`), so a request that comes a little later is answered without asking InfluxDB again. A range counts as ended when it ends at least 10 minutes (`SERIES_CACHE_SETTLE_MS`) before the request. An answer that reaches later than that, such as a chart that ends now, is never kept, and neither are counts with `pending` ranges. The cache holds up to 256 MB (`SERIES_CACHE_MAX_MB`) by Data Access's estimate, and the least recently used answers go first.
+
+Each request's permission check runs first, every time, including when the answer then comes from the cache. The shared work is keyed by the exact InfluxDB queries the request makes, and those name every device, metric and time window that the request's own permissions allow. Two requests share work only when their permissions gave them the same queries, so a caller never receives data its own permissions do not cover. When a dataset's definition changes, its kept answers are dropped, and its next request makes new queries.
+
+A request that goes away stops waiting, but a query that other requests still wait for keeps running. InfluxDB stops a query when the last request waiting for it goes away.
+
+Data that arrives late, for example from an edge device that stored data while it was offline, can be missing from a kept answer for up to 5 minutes. Set `dataAccess.series.cache` to `false` (`SERIES_CACHE`) to turn the cache off, or `dataAccess.series.shareQueries` to `false` (`SERIES_SHARE_QUERIES`) to stop sharing queries in flight.
 
 #### Calendar time zone
 
@@ -658,7 +676,7 @@ The wait does not cover these, because they do not come from the index:
 
 JSON answers are compressed with gzip or Brotli when the request's `Accept-Encoding` allows it, and the answer then has `Content-Encoding` and `Vary: Accept-Encoding`. Answers under 1 kB and the CSV download of `POST v1/data/:uuid` are sent uncompressed. A one-day, one-minute `POST v1/series` answer for 50 metrics is about 3 MB of JSON and about a third of that compressed. Browsers and most HTTP clients decompress without being asked. Set `dataAccess.compression` to `false` (`HTTP_COMPRESSION`) if a proxy in front of Data Access compresses answers already.
 
-Every `v1` answer has a `Server-Timing` header with times in milliseconds. `total` is the time from the request arriving to the answer starting. A `POST v1/series` answer that ran InfluxDB queries also has `queue`, the longest any of its queries waited for one of the `SERIES_CONCURRENCY` slots, and `influx`, the time at least one of its queries was running. A browser's developer tools show these on the request's Timing tab.
+Every `v1` answer has a `Server-Timing` header with times in milliseconds. `total` is the time from the request arriving to the answer starting. A `POST v1/series` answer that ran InfluxDB queries also has `queue`, the longest any of its queries waited for one of the `SERIES_CONCURRENCY` slots, and `influx`, the time at least one of its queries was running. A `POST v1/series` answer also has `shared`, which says how its work came (see [Shared answers](#shared-answers)): `desc=miss` when it ran queries of its own, `desc=joined` with the time it waited when it shared work another request had in flight, or `desc=hit` when the cache answered it. A browser's developer tools show these on the request's Timing tab.
 
 Data Access logs one line per `v1` request on the `request` debug tag, with the method, path, status (or `closed` when the client went away first), time taken, bytes sent and, for a compressed answer, its size before compression. A `POST v1/series` line adds:
 
@@ -671,11 +689,13 @@ Data Access logs one line per `v1` request on the `request` debug tag, with the 
 | `rows` | Rows InfluxDB sent back for them |
 | `queue` | The longest any query waited for a slot |
 | `influx` | The time at least one query was running |
+| `shared` | How the answer's work came: `miss` (it ran queries of its own), `joined` (it shared work another request had in flight) or `hit` (the cache answered it) |
+| `joined` | For `joined`, the time it waited for the other request's work |
 
 For example:
 
 ```
-request  : POST /v1/series 200 2140ms source=mixed points=82500 raw=8550000 queries=12 rows=176500 queue=310ms influx=1650ms bytes=951663 gzip=2986914
+request  : POST /v1/series 200 2140ms source=mixed points=82500 raw=8550000 queries=12 rows=176500 queue=310ms influx=1650ms shared=miss bytes=951663 gzip=2986914
 ```
 
 The caller's principal is logged on a separate line on the `caller` tag, which the chart's default `dataAccess.verbosity` leaves off.

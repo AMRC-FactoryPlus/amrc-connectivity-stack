@@ -33,7 +33,7 @@ The chart template is `deploy/templates/data-access/data-access.yaml`. The servi
 | `INFLUXDB_BUCKET` | Yes, `default` | The Sparkplug historian's bucket (the `sparkplug` store) |
 | `INFLUXDB_UNS_BUCKET` | `uns`, only when `historians.uns.enabled` | The UNS historian's bucket (the `uns` store). Without it the UNS kinds answer `503 uns_unavailable` and no default datasets are made |
 | `COVERAGE_*` | Most, from `dataAccess.coverage` | Coverage summary settings, see the reference |
-| `SERIES_*` | Yes, from `dataAccess.series` | Series route limits, see the reference |
+| `SERIES_*` | Yes, from `dataAccess.series` | Series route limits and shared answers, see the reference |
 | `HTTP_COMPRESSION` | Yes, from `dataAccess.compression` | `false` sends JSON answers uncompressed. Default on, see the reference |
 | `CALENDAR_TIME_ZONE` | Yes, from `dataAccess.timeZone`, default `Europe/London` | The IANA time zone of `1d` and `1w` steps, the coverage summary's days and the daily repair (`lib/calendar.js`). Read when `lib/series.js` loads, so an unknown zone or one that is not a whole number of hours from UTC stops the service at start-up |
 | `WRITE_WAIT_MS` | No | How long a write waits for the index to show it, default 2000 |
@@ -112,6 +112,16 @@ These cases still read raw points and are slower:
 When a query fails after InfluxDB has begun to answer, InfluxDB reports the failure inside the result, as a table with the columns `error` and `reference`. The route reads that table as a failure, so a query that does not finish never answers `200`.
 
 The series route's InfluxDB client waits 5 seconds longer than `SERIES_QUERY_TIMEOUT_MS`. InfluxDB sends an aggregate's rows only when it has them all, so without the extra time the client's own default timeout would end slow queries first.
+
+### Shared answers internals
+
+`lib/shared-answers.js` shares series work between requests, and `SeriesReader` calls it at two levels. `SeriesReader#query_rows` passes every query through `SharedAnswers#query`, so identical queries (store and Flux text) in flight run once. `SeriesReader#counts` and the means in `SeriesReader#run` pass through `SharedAnswers#piece`, so identical shaped pieces in flight are built once and, for a closed range, kept in `AnswerCache`. The `last` and `prior` reads depend on the request time or are small, so they share queries only.
+
+Every key is a SHA-256 of the Flux text the piece runs, plus the shaping inputs (store, step, the `mean` list, the count source and `pending`). The reader builds the Flux only after the route's permission check and scope, so a key names exactly the devices, metrics and windows the caller may read. That is what makes sharing safe, and it also means a changed dataset makes new keys at once: the invalidation from `DataFlow#changes` (`SharedAnswers#follow`) only frees memory early. Entries are tagged with the requested dataset for that.
+
+`InFlight` counts the callers of each piece of work. A caller whose signal aborts leaves on its own, and the work's own signal aborts only when the last caller leaves, so one closed browser tab does not cancel a query others wait for. Sharing wraps the query queue (`p-limit`) without touching it: a joined query takes no slot and no queue place.
+
+The request log learns how each request's work came through `SeriesReader#note_shared`, which `ObservedSeriesReader` overrides. `tests/current/shared_answers.test.js` covers coalescing, the cache rules, permission safety and a replay of the load-test pattern on fake time.
 
 ### Coverage summary internals
 

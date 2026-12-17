@@ -496,14 +496,20 @@ function birth_filter() {
 }
 
 /** Count of data points per device per bucket.
- * @param calendar The Calendar for 1d and 1w; the site's by default. */
-export function count_query({ bucket, devices, windows, every, calendar = CALENDAR }) {
+ * @param calendar The Calendar for 1d and 1w; the site's by default.
+ * @param rollup Read a rollup bucket (see rollup.js): add up its
+ *   minute counts, which keep the raw series' tags, instead of counting
+ *   raw points. The windows must then be whole minutes. */
+export function count_query({ bucket, devices, windows, every, calendar = CALENDAR,
+        rollup = false }) {
+    const field = rollup ? "count" : "value";
+    const fn = fluxExpression(rollup ? "sum" : "count");
     const parts = window_parts(windows, every, calendar).map(p => String(flux`from(bucket: ${bucket})
   |> range(start: ${new Date(p.start)}, stop: ${new Date(p.stop)})
   |> filter(fn: (r) => ${device_filter(devices)})
-  |> filter(fn: (r) => r._field == "value")
+  |> filter(fn: (r) => r._field == ${field})
   |> filter(fn: (r) => ${birth_filter()})${time_filter(windows)}
-  |> aggregateWindow(${p.args}, fn: count, createEmpty: false, timeSrc: "_start")`));
+  |> aggregateWindow(${p.args}, fn: ${fn}, createEmpty: false, timeSrc: "_start")`));
     return String(flux`${union_of(parts)}
   |> group(columns: ["topLevelInstance", "_time"])
   |> sum()
@@ -557,23 +563,32 @@ const KEEP_UNIT = `["topLevelInstance", "path", "_measurement", "_time", "unit"]
  * keeps the aggregate in Flux. The sum of a boolean read as 0 and 1 is
  * its number of true points, and storage can count those: it runs a
  * test of `_value` against a literal, and a count of any type. A bucket
- * with no true point has no sum row, which shape_means reads as 0. */
-function mean_branch({ bucket, metrics, types, windows, every, bool, suffix, store, calendar }) {
+ * with no true point has no sum row, which shape_means reads as 0.
+ *
+ * A rollup bucket (see rollup.js) holds each raw series' sum (the count
+ * of true points for a boolean) and count per minute, under the raw
+ * series' measurement and tags. Its branches add those up instead, and
+ * give the same rows. */
+function mean_branch({ bucket, metrics, types, windows, every, bool, suffix, store, calendar,
+        rollup = false }) {
     const clauses = paren(join(metrics.map(m => metric_clause(m, types(m), store)), "or"));
     const y = n => flux`${n + suffix}`;
-    const source = (start, stop) => String(flux`from(bucket: ${bucket})
+    const source = (start, stop, field) => String(flux`from(bucket: ${bucket})
   |> range(start: ${new Date(start)}, stop: ${new Date(stop)})
-  |> filter(fn: (r) => r._field == "value")
+  |> filter(fn: (r) => r._field == ${field})
   |> filter(fn: (r) => ${clauses})${time_filter(windows)}`);
-    const sum_fn = fluxExpression(bool ? "count" : "sum");
-    const bool_filter = bool ? `\n  |> filter(fn: (r) => r._value == true)` : "";
+    const sum_field = rollup ? "sum" : "value";
+    const count_field = rollup ? "count" : "value";
+    const sum_fn = fluxExpression(rollup ? "sum" : bool ? "count" : "sum");
+    const count_fn = fluxExpression(rollup ? "sum" : "count");
+    const bool_filter = bool && !rollup ? `\n  |> filter(fn: (r) => r._value == true)` : "";
 
     const parts = window_parts(windows, every, calendar);
-    const sums = union_of(parts.map(p => source(p.start, p.stop) + bool_filter + String(flux`
+    const sums = union_of(parts.map(p => source(p.start, p.stop, sum_field) + bool_filter + String(flux`
   |> aggregateWindow(${p.args}, fn: ${sum_fn}, createEmpty: false, timeSrc: "_start")`)));
-    const counts = union_of(parts.map(p => source(p.start, p.stop) + String(flux`
-  |> aggregateWindow(${p.args}, fn: count, createEmpty: false, timeSrc: "_start")`)));
-    const all = fluxExpression(source(windows[0][0], windows[windows.length - 1][1]));
+    const counts = union_of(parts.map(p => source(p.start, p.stop, count_field) + String(flux`
+  |> aggregateWindow(${p.args}, fn: ${count_fn}, createEmpty: false, timeSrc: "_start")`)));
+    const all = fluxExpression(source(windows[0][0], windows[windows.length - 1][1], count_field));
 
     return String(flux`${sums}
   |> keep(columns: ${fluxExpression(KEEP)}) |> yield(name: ${y("sum")})
@@ -593,9 +608,11 @@ ${all}
  * @param store The store the bucket holds; `uns` reads the UNS form of
  *   `path` (see uns_folder).
  * @param calendar The Calendar for 1d and 1w; the site's by default.
+ * @param rollup Read a rollup bucket: see mean_branch. The windows must
+ *   then be whole minutes.
  * @returns The Flux script, or null if nothing needs querying. */
 export function mean_query({ bucket, metrics, windows, every, store = null,
-        calendar = CALENDAR }) {
+        calendar = CALENDAR, rollup = false }) {
     const numeric = metrics.filter(m => m.type == null || NUMERIC_TYPES.includes(m.type));
     const bools = metrics.filter(m => m.type == "b");
     if (!numeric.length && !bools.length) return null;
@@ -605,13 +622,13 @@ export function mean_query({ bucket, metrics, windows, every, store = null,
         script += mean_branch({
             bucket, metrics: numeric, windows, every,
             types: m => m.type ? [m.type] : NUMERIC_TYPES,
-            bool: false, suffix: "", store, calendar,
+            bool: false, suffix: "", store, calendar, rollup,
         });
     if (bools.length)
         script += mean_branch({
             bucket, metrics: bools, windows, every,
             types: () => ["b"],
-            bool: true, suffix: "_b", store, calendar,
+            bool: true, suffix: "_b", store, calendar, rollup,
         });
     return script;
 }

@@ -68,6 +68,9 @@ export class RequestStats {
         this.shared = { hit: 0, joined: 0, miss: 0 };
         /* [start, end] of each wait for another request's work. */
         this.joined_spans = [];
+        /* Closed chunks the chunk cache held, of those the request
+         * read. See SeriesReader#read_chunked. */
+        this.chunks = { hit: 0, closed: 0 };
     }
 
     /** Records shared work. Returns a function to call when the wait
@@ -173,6 +176,8 @@ export class RequestStats {
             if (this.joined_spans.length)
                 out.push(`joined=${ms(this.joined_ms(now))}ms`);
         }
+        if (this.chunks.closed)
+            out.push(`chunks=${this.chunks.hit}/${this.chunks.closed}`);
         out.push(`bytes=${this.bytes}`);
         if (encoding && this.body_bytes != null)
             out.push(`${encoding}=${this.body_bytes}`);
@@ -316,6 +321,12 @@ export class ObservedSeriesReader extends SeriesReader {
         if (stats) stats.rows += rows;
     }
 
+    note_chunks (hit, closed) {
+        const stats = current_stats();
+        if (!stats) return;
+        stats.chunks.hit += hit;
+        stats.chunks.closed += closed;
+    }
 
     note_shared (how) {
         const stats = current_stats();

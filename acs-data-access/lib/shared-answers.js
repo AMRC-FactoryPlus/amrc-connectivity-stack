@@ -19,6 +19,11 @@
  * already gave them exactly the same query. A caller is never handed
  * something its permissions did not give it.
  *
+ * It also holds the closed-chunk cache: the answers of the closed
+ * hours of a range that reaches now, which the series reader joins with
+ * a fresh read of the open tail. See chunks.js. Its keys are made the
+ * same way, from the Flux text that reads the chunk.
+ *
  * This module knows nothing of the query queue: the series reader calls
  * it around its queue, so the queue can change without changing this.
  */
@@ -38,6 +43,11 @@ export const SHARED_DEFAULTS = {
     /* How long after a range ends it counts as closed. Data that
      * arrives later than this is missed for at most ttl_ms. */
     settle_ms: 10 * 60 * 1000,
+    /* How long a closed chunk stays in the chunk cache. Data that
+     * arrives later than settle_ms is missed for at most this long. */
+    chunk_ttl_ms: 60 * 60 * 1000,
+    /* The most memory the chunk cache may use. */
+    chunk_max_bytes: 256 * MB,
 };
 
 /** A key for a piece of work, from its parts. The parts hold whole
@@ -66,6 +76,7 @@ export function size_of (value) {
         default: return 8;
     }
     if (value == null) return 8;
+    if (ArrayBuffer.isView(value)) return 64 + value.byteLength;
     if (Array.isArray(value)) {
         let n = 32 + value.length * 8;
         for (const v of value)
@@ -265,7 +276,8 @@ export class AnswerCache {
 }
 
 /** Shared answers for the series reader: query coalescing, piece
- * coalescing and the closed-range cache, each of which can be off. */
+ * coalescing, the closed-range cache and the closed-chunk cache, each
+ * of which can be off. */
 export class SharedAnswers {
     /**
      * @param opts.debug The service's Debug (optional).
@@ -274,6 +286,10 @@ export class SharedAnswers {
      * @param opts.ttl_ms How long a cached answer lives.
      * @param opts.max_bytes The cache's memory budget.
      * @param opts.settle_ms How long after its end a range is closed.
+     * @param opts.chunks Keep closed chunks of ranges that reach now
+     *   (default true).
+     * @param opts.chunk_ttl_ms How long a closed chunk lives.
+     * @param opts.chunk_max_bytes The chunk cache's memory budget.
      * @param opts.now The clock, in ms (default Date.now).
      */
     constructor (opts = {}) {
@@ -285,6 +301,11 @@ export class SharedAnswers {
             max_bytes: num(opts.max_bytes, SHARED_DEFAULTS.max_bytes),
             now: opts.now,
         });
+        this.chunks = opts.chunks === false ? null : new AnswerCache({
+            ttl_ms: num(opts.chunk_ttl_ms, SHARED_DEFAULTS.chunk_ttl_ms),
+            max_bytes: num(opts.chunk_max_bytes, SHARED_DEFAULTS.chunk_max_bytes),
+            now: opts.now,
+        });
         this.queries = new InFlight();
         this.pieces = new InFlight();
         this.subscription = null;
@@ -292,7 +313,7 @@ export class SharedAnswers {
 
     /** Sharing that does nothing: every call runs its own work. */
     static off () {
-        return new SharedAnswers({ coalesce: false, cache: false });
+        return new SharedAnswers({ coalesce: false, cache: false, chunks: false });
     }
 
     /** Whether a request's range is closed: it ends settle_ms or more
@@ -345,25 +366,38 @@ export class SharedAnswers {
         return { promise, how: joined ? "joined" : "miss" };
     }
 
-    /** Drops the cached answers of these datasets, or every cached
-     * answer for null. */
+    /** A closed chunk from the chunk cache, or undefined. */
+    chunk_get (key) {
+        return this.chunks?.get(key);
+    }
+
+    /** Keeps a closed chunk.
+     * @param tags The datasets it answers, for invalidation. */
+    chunk_set (key, value, tags = []) {
+        this.chunks?.set(key, value, tags);
+    }
+
+    /** Drops the cached answers and chunks of these datasets, or every
+     * cached answer and chunk for null. */
     invalidate (datasets) {
-        if (!this.cache) return;
-        if (datasets == null) {
-            if (this.cache.size) this.log("Dropping all %d cached answers", this.cache.size);
-            this.cache.clear();
-            return;
+        for (const [name, cache] of [["answers", this.cache], ["chunks", this.chunks]]) {
+            if (!cache) continue;
+            if (datasets == null) {
+                if (cache.size) this.log("Dropping all %d cached %s", cache.size, name);
+                cache.clear();
+                continue;
+            }
+            let n = 0;
+            for (const d of datasets) n += cache.invalidate(d);
+            if (n) this.log("Dropped %d cached %s of changed datasets", n, name);
         }
-        let n = 0;
-        for (const d of datasets) n += this.cache.invalidate(d);
-        if (n) this.log("Dropped %d cached answers of changed datasets", n);
     }
 
     /** Drops cached answers whenever datasets change.
      * @param changes DataFlow#changes: `{ changed }` values, `changed`
      *   being a Set of dataset UUIDs, or null when any may differ. */
     follow (changes) {
-        if (!this.cache || this.subscription) return;
+        if ((!this.cache && !this.chunks) || this.subscription) return;
         this.subscription = changes.pipe(
             rx.retry({ delay: 5000 }),
         ).subscribe(({ changed }) => this.invalidate(changed ?? null));

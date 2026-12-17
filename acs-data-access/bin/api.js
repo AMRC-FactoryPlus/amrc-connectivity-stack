@@ -168,6 +168,12 @@ const shared = new SharedAnswers({
   ttl_ms: env.SERIES_CACHE_TTL_MS,
   max_bytes: env.SERIES_CACHE_MAX_MB ? Number(env.SERIES_CACHE_MAX_MB) * MB : undefined,
   settle_ms: env.SERIES_CACHE_SETTLE_MS,
+  // A chart that reaches now reads its closed hours from here and only
+  // the open tail from InfluxDB. See lib/chunks.js.
+  chunks: env_flag(env.SERIES_CHUNK_CACHE, true),
+  chunk_ttl_ms: env.SERIES_CHUNK_CACHE_TTL_MS,
+  chunk_max_bytes: env.SERIES_CHUNK_CACHE_MAX_MB
+    ? Number(env.SERIES_CHUNK_CACHE_MAX_MB) * MB : undefined,
 });
 
 // Large series answers are decoded and shaped on worker threads, so

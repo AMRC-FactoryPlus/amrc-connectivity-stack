@@ -8,12 +8,13 @@
  *
  * Counts and means keep InfluxDB's bytes as they arrive and decode and
  * shape them in one job, on a worker thread when the answer is large:
- * see WorkerPool.
+ * see WorkerPool. A request that reaches now reads its closed hours
+ * from the closed-chunk cache where it can: see chunks.js.
  */
 
 import {
     count_query, mean_query, last_query, prior_query,
-    shape_means, shape_last, shape_prior, merge_runs,
+    shape_means, finish_means, shape_last, shape_prior, merge_runs,
     group_by_windows, split_windows, COVERAGE_STEPS, LIMITS,
 } from "./series.js";
 import {
@@ -25,6 +26,7 @@ import { SeriesQuery } from "./series-query.js";
 import { SharedAnswers, work_key } from "./shared-answers.js";
 import { FairQueue, within_request } from "./fair-queue.js";
 import { rollup_step, rollup_groups } from "./rollup.js";
+import { chunk_plan, split_piece, join_piece } from "./chunks.js";
 import { raw_rows } from "./series-decode.js";
 import { WorkerPool } from "./worker-pool.js";
 
@@ -41,6 +43,13 @@ function merge_spans(spans) {
         else out.push([a, b]);
     }
     return out;
+}
+
+/* Groups with their windows cut to a span, dropping those left empty. */
+function clip_groups(groups, { a, b }) {
+    return groups
+        .map(g => ({ ...g, windows: intersect(g.windows, [[a, b]]) }))
+        .filter(g => g.windows.length);
 }
 
 /** Default time limits. The InfluxDB client the reader uses must
@@ -213,6 +222,19 @@ export class SeriesReader {
         }));
     }
 
+    /** Counts per device per bucket from raw data (or the rollups), read
+     * slice by slice through the closed-chunk cache. See read_chunked.
+     * @returns As counts(), or null if the slices cannot be joined. */
+    async chunked_counts(req, groups, signal, store, ranges, rstate, slices, tags) {
+        const { every } = req;
+        const counts = await this.read_chunked({
+            kind: "counts", slices, ranges, tags, params: { every },
+            queries: (span, budget = ranges) =>
+                this.raw_count_queries(clip_groups(groups, span), every, store, budget, rstate),
+        }, signal, store);
+        return counts && { counts, source: "raw", pending: [] };
+    }
+
     /** The queries that count groups from raw data, reading whole
      * rolled-up minutes from the rollups. One window per query: see
      * split_windows. */
@@ -373,6 +395,10 @@ export class SeriesReader {
      * log overrides this. */
     note_rows(rows) {}
 
+    /** Tells the request log how many closed chunks a piece found in
+     * the chunk cache, of how many. The request log overrides this. */
+    note_chunks(hit, closed) {}
+
     /* Runs one query in its store, with no sharing. */
     #query_store(query, signal, store, kind, raw = false) {
         if (this.queue.waiting >= this.max_queue)
@@ -506,8 +532,16 @@ export class SeriesReader {
 
         /* What the rollups hold, read once for this store. */
         const rstate = this.rollup_state(store);
-        const counts = req.count
-            ? this.counts(req, groups, signal, state, store, ranges, share, rstate) : null;
+        /* A range that reaches now reads its closed hours through the
+         * chunk cache. Counts from the coverage summary do not. */
+        const slices = this.chunk_slices(req, as_of, share, rstate);
+        const whole_counts = () =>
+            this.counts(req, groups, signal, state, store, ranges, share, rstate);
+        const counts = !req.count ? null
+            : slices && !this.uses_coverage(req, state)
+                ? this.chunked_counts(req, groups, signal, store, ranges, rstate,
+                    slices, share.tags).then(c => c ?? whole_counts())
+                : whole_counts();
 
         /* Only the groups that have a metric to read use the budget. */
         const mean_groups = groups
@@ -519,13 +553,21 @@ export class SeriesReader {
         const mean_queries = this.mean_queries(mean_groups, every, store, ranges, rstate);
         /* The shaped means are one shared piece, for this list of
          * metrics. With no query there is nothing worth sharing. */
+        const whole_means = () => this.piece(
+            work_key(["means", store, every, req.mean, ...mean_queries.map(String)]),
+            { signal, ...share },
+            s => this.decode("means", mean_queries, s, store,
+                { metrics: req.mean, every, store }));
         const means = !mean_queries.length
             ? shape_means([], req.mean, every, store)
-            : this.piece(
-                work_key(["means", store, every, req.mean, ...mean_queries.map(String)]),
-                { signal, ...share },
-                s => this.decode("means", mean_queries, s, store,
-                    { metrics: req.mean, every, store }));
+            : slices
+                ? this.read_chunked({
+                    kind: "means", slices, ranges, tags: share.tags,
+                    params: { metrics: req.mean, every, store },
+                    queries: (span, budget = ranges) => this.mean_queries(
+                        clip_groups(mean_groups, span), every, store, budget, rstate),
+                }, signal, store).then(m => m ? finish_means(m, req.mean) : whole_means())
+                : whole_means();
 
         const last = req.last
             ? this.last(req, last_windows, as_of, signal, store, ranges) : null;
@@ -565,6 +607,90 @@ export class SeriesReader {
                 bucket: this.bucket_of(g, store), metrics: g.metrics, windows: g.windows,
                 every, store, rollup: !!g.rollup }))
             .filter(q => q);
+    }
+
+    /** The slices of a request that reaches now: closed chunks, then
+     * the open tail. See chunks.js chunk_plan. A chunk is closed when it
+     * ends settle_ms or more before the request and, where the rollups
+     * answer this step, at or before the end of the rollups. Null for a
+     * closed request, which the answer cache serves whole, and where
+     * nothing is closed yet.
+     * @param share The request's `{ cacheable }`. */
+    chunk_slices(req, as_of, share, rstate) {
+        if (share.cacheable || !this.shared.chunks) return null;
+        let final_to = as_of - this.shared.settle_ms;
+        if (rstate && rollup_step(req.every))
+            final_to = Math.min(final_to, rstate.rolled_to);
+        return chunk_plan({ from: req.from, to: req.to, every: req.every, final_to });
+    }
+
+    /** Reads a piece (counts or means) slice by slice. A closed slice
+     * comes from the chunk cache if it holds it. The other slices are
+     * read in runs: each run of neighbouring slices is one read, whose
+     * answer is split at the slice edges, and its closed slices are
+     * kept. A live view refreshed within the hour then reads its open
+     * tail and nothing more, and the first read of a range is one read,
+     * as without the cache.
+     *
+     * A chunk's key is the Flux text that would read that chunk alone,
+     * built after the permission check. It names every device, metric,
+     * window and bucket the chunk reads, so a chunk is shared only
+     * between callers whose own permissions give them exactly the same
+     * query, as in SharedAnswers.
+     * @param spec.kind `counts` or `means`.
+     * @param spec.slices From chunk_slices.
+     * @param spec.queries `(span, budget) => [Flux]`: the queries that
+     *   read the piece within `{ a, b }`.
+     * @param spec.ranges The most single-window queries the reads may
+     *   make, shared between the runs.
+     * @param spec.params The decode job's other fields.
+     * @param spec.tags The datasets the piece answers, for invalidation.
+     * @returns The joined value (for means, collect_means' form), or
+     *   null if the slices cannot be joined: the caller reads whole. */
+    async read_chunked(spec, signal, store) {
+        const { kind, slices, params, tags } = spec;
+        const key_of = span => work_key(["chunk", kind, store, params.every,
+            params.metrics ?? null, span.a, span.b, ...spec.queries(span).map(String)]);
+
+        const parts = slices.map(sl => ({ ...sl, key: sl.closed ? key_of(sl) : null }));
+        let hit = 0;
+        for (const p of parts) {
+            if (!p.key) continue;
+            p.value = this.shared.chunk_get(p.key);
+            if (p.value !== undefined) hit++;
+        }
+        this.note_chunks(hit, parts.filter(p => p.closed).length);
+
+        /* Neighbouring slices the cache does not hold. */
+        const runs = [];
+        parts.forEach((p, i) => {
+            if (p.value !== undefined) return;
+            const run = runs[runs.length - 1];
+            if (run && run.end == i) {
+                run.parts.push(p);
+                run.end++;
+            }
+            else runs.push({ parts: [p], end: i + 1 });
+        });
+        const budget = Math.max(1, Math.floor(spec.ranges / Math.max(1, runs.length)));
+
+        await Promise.all(runs.map(async ({ parts: run }) => {
+            const span = { a: run[0].a, b: run[run.length - 1].b };
+            const queries = spec.queries(span, budget);
+            const edges = run.map(p => [p.a, p.b]);
+            const values = await this.piece(
+                work_key(["run", kind, store, params.metrics ?? null, edges, ...queries.map(String)]),
+                { signal },
+                async s => split_piece(kind,
+                    await this.decode(kind, queries, s, store, { ...params, partial: true }),
+                    run));
+            run.forEach((p, i) => {
+                p.value = values[i];
+                if (p.key) this.shared.chunk_set(p.key, values[i], tags);
+            });
+        }));
+
+        return join_piece(kind, parts.map(p => p.value), params.metrics);
     }
 
     /** Runs a request against each store it reads, and merges the

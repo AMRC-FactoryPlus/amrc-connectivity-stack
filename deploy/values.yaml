@@ -327,6 +327,29 @@ dataAccess:
     # closes the connection, so InfluxDB stops the query. Keep it below
     # `timeoutMs`.
     queryTimeoutMs: 90000
+    # Shared answers. Identical series queries that run at the same time
+    # run once and share their rows, and answers for time ranges that
+    # have ended are kept for a few minutes, so users loading the same
+    # chart share the InfluxDB work. Callers share only queries that
+    # their own permissions gave them. See
+    # docs/services/data-access.md#shared-answers.
+    # -- (SERIES_SHARE_QUERIES) Run identical series queries in flight
+    # once. false runs every request's queries on their own.
+    shareQueries: true
+    # -- (SERIES_CACHE) Keep answers for ended time ranges. false turns
+    # the cache off.
+    cache: true
+    # -- (SERIES_CACHE_TTL_MS) How long a cached answer is kept, in
+    # milliseconds. Data that arrives late is missed for at most this
+    # long.
+    cacheTtlMs: 300000
+    # -- (SERIES_CACHE_MAX_MB) The most memory the cache may use, in
+    # MB. The least recently used answers go first.
+    cacheMaxMb: 256
+    # -- (SERIES_CACHE_SETTLE_MS) How long after its end a time range
+    # counts as ended, in milliseconds. Answers that reach later than
+    # this are never cached.
+    cacheSettleMs: 600000
 
 briefcase:
   # -- Run the briefcase exporter, which builds a briefcase of each

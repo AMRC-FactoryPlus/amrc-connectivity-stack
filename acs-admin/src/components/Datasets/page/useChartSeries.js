@@ -11,7 +11,7 @@ import { raw_store, splice_raw, thin_rows } from '@/lib/datasets/raw-history.js'
 import {
   LIMITS, STEP_MS, SeriesCache, CountBook, COUNT_EVERY, series_request, mean_entry, count_too_long,
   dataset_window, window_is_live, bucket_start, bucket_end, every_for_width,
-  append_live_items, display_rows, live_mode, stray_mean_device, TAIL_REFRESH_MS, bucket_total, serial,
+  append_live_items, display_rows, measured_hold, live_mode, stray_mean_device, TAIL_REFRESH_MS, bucket_total, serial,
   DEVICE_STORE,
 } from '@/lib/datasets/series.js'
 
@@ -47,8 +47,10 @@ const COUNT_SLACK_MS = 2 * COUNT_TAIL_MS + COUNT_OVERLAP_MS
  *    while any charted metric is not streaming, as each newest bucket
  *    closes (at least every 5 minutes).
  * 4. Metrics sent on change hold their value between changes while the
- *    device is sending (display_rows). Whether a device sent anything
- *    is read per hour (CountBook), once for the time in view: pins,
+ *    device is sending (display_rows, measured_hold): in an hour the
+ *    device sent in, up to its last charted data in that hour, so a
+ *    line breaks at the first bucket after a device stops. Whether a
+ *    device sent anything is read per hour (CountBook), once for the time in view: pins,
  *    zooms and refreshes of the means do not read it again. While the
  *    view includes now, the newest hour is read again only while a
  *    charted device has sent nothing in it yet.
@@ -449,20 +451,25 @@ export function useChartSeries (record, entries, { view = null, width = 600, str
     if (!m) return { rows: [], step: false }
     const cache = caches.get(s.every)
     const n = now.value
-    // The device's newest data: its newest counted hour, raw value or mean.
-    let newest = book.newest(m.device)
+    // The device's newest data and every time it has any, from the
+    // charted metrics' means and raw values: only measured data.
+    let newest = null
+    const times = []
     for (const x of Object.values(s.metrics)) {
       if (x.device !== m.device) continue
+      for (const p of x.points) times.push(p[0])
+      for (const r of x.tail ?? []) times.push(r[0])
       const t = x.tail?.at(-1)?.[0]
       if (t != null && (newest == null || t > newest)) newest = t
       const p = x.points.at(-1)?.[0]
       if (p != null && (newest == null || bucket_end(p, s.every) > newest)) newest = bucket_end(p, s.every)
     }
+    times.sort((a, b) => a - b)
     const until = Math.min(n, range.value.to, newest ?? -Infinity)
     const counted = book.covered(countKey(m.device), range.value.from - LEAD_BUCKETS * step.value,
       Math.min(range.value.to, n - COUNT_SLACK_MS))
     const active = counted
-      ? t => book.active(m.device, t, bucket_end(t, s.every))
+      ? measured_hold(book, m.device, times, s.every)
       : t => newest != null && t < newest
     const from = range.value.from - LEAD_BUCKETS * step.value
     const out = display_rows(m, s.every, { active, until, prior: leadOf(cache, key, from), from })

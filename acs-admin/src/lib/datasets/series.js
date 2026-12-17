@@ -828,6 +828,32 @@ export class SeriesCache {
 
 }
 
+/**
+ * Whether a chart line holds its value across the bucket at `t`, for
+ * a metric with no mean there. Only what was measured holds: the
+ * device sent something in that bucket's hour (`book`), and a charted
+ * metric of the same device has data later in that hour (`times`,
+ * sorted bucket starts and raw times). A device that stops part way
+ * through an hour breaks at the first bucket after its last data, not
+ * at the hour's end.
+ */
+export function measured_hold (book, device, times, every) {
+    const h = STEP_MS[COUNT_EVERY]
+    return t => {
+        const end = bucket_end(t, every)
+        if (!book.active(device, t, end)) return false
+        const limit = Math.max(end, Math.floor(t / h) * h + h)
+        // The first time at or after t.
+        let lo = 0, hi = times.length
+        while (lo < hi) {
+            const mid = (lo + hi) >> 1
+            if (times[mid] < t) lo = mid + 1
+            else hi = mid
+        }
+        return lo < times.length && times[lo] < limit
+    }
+}
+
 /* ------------------------------------------------------------------
  * Device counts for charts
  * ------------------------------------------------------------------ */

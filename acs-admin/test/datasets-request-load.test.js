@@ -27,6 +27,8 @@ const DS_DEVICES = [DEV(1), DEV(2), DEV(3)]
 /* The fake Data Access: every request, and an answer with a point in
  * every bucket up to now. */
 const sent = []
+// device -> the time it stopped sending, for some tests.
+const stopped = new Map()
 function answer (body) {
     const from = Date.parse(body.from), to = Date.parse(body.to)
     const every = body.every, step = STEP_MS[every]
@@ -35,11 +37,12 @@ function answer (body) {
     for (let t = bucket_start(from, every); t < Math.min(to, now); t += step) buckets.push(t)
     const devices = {}
     for (const d of body.dataset ? DS_DEVICES : body.devices) {
-        devices[d] = { count: body.count ? buckets.map(t => [t, 10]) : [] }
+        const live = buckets.filter(t => t < (stopped.get(d) ?? Infinity))
+        devices[d] = { count: body.count ? live.map(t => [t, 10]) : [] }
     }
     const metrics = (body.mean ?? []).map(m => ({
         device: m.device, metric: m.metric, type: m.type ?? null, unit: null,
-        points: buckets.map(t => [t, 1.5, 10]),
+        points: buckets.filter(t => t < (stopped.get(m.device) ?? Infinity)).map(t => [t, 1.5, 10]),
     }))
     return parse_series({ from: body.from, to: body.to, every, asOf: new Date(now).toISOString(), devices, metrics })
 }
@@ -75,6 +78,7 @@ function run (setup) {
 
 beforeEach(() => {
     sent.length = 0
+    stopped.clear()
     vi.useFakeTimers({ now: NOW })
 })
 afterEach(() => {
@@ -232,6 +236,24 @@ describe('Data tab counts at the newest edge', () => {
         const first = counted(take())
         expect(first.length).toBe(1)
         expect(first[0].devices).toEqual([DEV(1), DEV(2)])
+    })
+})
+
+describe('lines show only measured data', () => {
+    it('breaks at the bucket after a device stops part way through a closed hour', async () => {
+        // A finished run from 06:00 to 12:00; the device stops at 10:20.
+        const record = { uuid: DS, from: '2026-12-15T06:00:00Z', to: '2026-12-15T12:00:00Z' }
+        stopped.set(DS_DEVICES[0], Date.parse('2026-12-15T10:20:00Z'))
+        const m = metric(0)
+        const data = run(() => useChartSeries(() => record, ref([m]), { width: 900 }))
+        await settle()
+        // No count requests apart from the one at 1 hour.
+        expect(counted(take()).map(b => b.every)).toEqual(['1h'])
+        const rows = data.display(m.key).rows
+        const last = rows.filter(r => r[1] != null).at(-1)
+        // The 10:15 bucket is the last with data: its level ends at 10:20.
+        expect(new Date(last[0]).toISOString()).toBe('2026-12-15T10:20:00.000Z')
+        expect(rows.some(r => r[1] != null && r[0] > Date.parse('2026-12-15T10:20:00Z'))).toBe(false)
     })
 })
 

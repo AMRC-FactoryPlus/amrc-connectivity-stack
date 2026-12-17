@@ -6,7 +6,7 @@
  */
 
 import { describe, it, expect } from 'vitest'
-import { CountBook, SeriesCache, StripCache, COUNT_EVERY } from '../src/lib/datasets/series.js'
+import { CountBook, SeriesCache, StripCache, COUNT_EVERY, measured_hold, display_rows } from '../src/lib/datasets/series.js'
 
 const MIN = 60e3
 const HOUR = 60 * MIN
@@ -113,5 +113,39 @@ describe('chart chunks held from part way through', () => {
         expect(s.missing([D1], T0 + 10 * MIN, T0 + 50 * MIN, now)).toEqual({ devices: [D1], from: T0, to: T0 + HOUR })
         s.put([D1], T0 + 10 * MIN, T0 + HOUR, { asOf: now, devices: {} })
         expect(s.missing([D1], T0 + 10 * MIN, T0 + 50 * MIN, now)).not.toBe(null)
+    })
+})
+
+describe('holds drawn only from measured data', () => {
+    const at = hm => Date.parse(`2026-12-16T${hm}:00Z`)
+    const book = new CountBook()
+    book.put([D1], at('09:00'), at('12:00'), counts(at('12:00'), { [D1]: [[at('09:00'), 50], [at('10:00'), 20]] }))
+
+    it('holds a value sent on change while the device has charted data later in the hour', () => {
+        // A metric that changed at 09:05, and another of the device with data to 09:55.
+        const times = [at('09:05'), at('09:30'), at('09:55')]
+        const hold = measured_hold(book, D1, times, '5m')
+        expect(hold(at('09:10'))).toBe(true)
+        expect(hold(at('09:50'))).toBe(true)
+        const rows = display_rows({ points: [[at('09:05'), 7, 1]] }, '5m', { active: hold, until: at('10:00') })
+        expect(rows.rows.filter(r => r[1] != null).at(-1)[0]).toBe(at('10:00'))
+    })
+
+    it('breaks at the bucket after a device stops part way through a closed hour', () => {
+        // Data every 5 minutes up to the 10:15 bucket, then nothing.
+        const pts = []
+        for (let t = at('10:00'); t <= at('10:15'); t += 5 * MIN) pts.push([t, 3, 1])
+        const hold = measured_hold(book, D1, pts.map(p => p[0]), '5m')
+        expect(hold(at('10:20'))).toBe(false)
+        expect(hold(at('10:55'))).toBe(false)
+        const rows = display_rows({ points: pts }, '5m', { active: hold, until: at('12:00') }).rows
+        // The line breaks at 10:20 and draws nothing after.
+        expect(rows).toContainEqual([at('10:20'), null])
+        expect(rows.some(r => r[1] != null && r[0] >= at('10:20'))).toBe(false)
+    })
+
+    it('never holds in an hour the device sent nothing in', () => {
+        const hold = measured_hold(book, D1, [at('11:30')], '5m')
+        expect(hold(at('11:10'))).toBe(false)
     })
 })

@@ -22,6 +22,7 @@ import type { MetricMeta, ObjectTree, Visible } from "./object-tree.js";
 import type { I3xVqt, I3xValueResponse } from "./types/i3x.js";
 import type { InfluxValue } from "./value-cache.js";
 import { Semaphore } from "./semaphore.js";
+import type { AcquireOpts } from "./semaphore.js";
 import { Slicer } from "./slicer.js";
 
 interface HistoryOpts {
@@ -53,6 +54,14 @@ interface HistoryOpts {
      * `semaphore` is given.
      */
     influxConcurrency?: number;
+    /**
+     * Most history counts (see planHistory) allowed to wait for a
+     * query slot. A count past this is refused with QueueFullError
+     * (HTTP 503), so a burst of history requests cannot queue without
+     * end. Other queries always wait. Default 256. Ignored if
+     * `semaphore` is given.
+     */
+    historyQueueMax?: number;
     /** A semaphore to share with other users of InfluxDB. */
     semaphore?: Semaphore;
     /**
@@ -208,7 +217,8 @@ export class History {
         this.bucket = opts.influxBucket;
         this.org = opts.influxOrg;
         this.objectTree = opts.objectTree;
-        this.semaphore = opts.semaphore ?? new Semaphore(opts.influxConcurrency ?? 4);
+        this.semaphore = opts.semaphore ?? new Semaphore(opts.influxConcurrency ?? 4,
+            { maxWaiting: opts.historyQueueMax ?? 256 });
         this.valueCache = opts.valueCache;
         this.bulkChunkSize = opts.bulkChunkSize ?? 100;
         this.bulkConcurrency = opts.bulkConcurrency ?? 4;
@@ -235,8 +245,8 @@ export class History {
     }
 
     /** Run one Flux query, waiting for a slot under the process-wide cap. */
-    private query<T>(flux: string): Promise<T[]> {
-        return this.semaphore.run(() => this.queryApi.collectRows<T>(flux));
+    private query<T>(flux: string, opts: AcquireOpts = {}): Promise<T[]> {
+        return this.semaphore.run(() => this.queryApi.collectRows<T>(flux), opts);
     }
 
     /**
@@ -691,7 +701,10 @@ export class History {
      * reads any value: how many values the range holds, whether that
      * is more than one read returns, and the series they are in.
      * Null for a composition or an id without MetricMeta, which have
-     * no history to read. A failure rejects.
+     * no history to read. A failure rejects, with QueueFullError at
+     * once when too many counts already wait for a query slot: the
+     * count is the first InfluxDB work of a history request, so a
+     * request the server is too busy for is refused before it starts.
      *
      * A leaf has several series when a tag of its values changed over
      * time, such as its unit, its schema or its device's place in the
@@ -703,7 +716,7 @@ export class History {
         const query = this.buildCountQuery(elementId, startTime, endTime);
         if (query === null) return null;
 
-        const rows = await this.query<Record<string, unknown>>(query);
+        const rows = await this.query<Record<string, unknown>>(query, { bounded: true });
         /* Every tag any series has, so a filter for one series can say
          * which tags it does not have. */
         const tags = new Set<string>();

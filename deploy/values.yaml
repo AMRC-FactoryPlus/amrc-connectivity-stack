@@ -951,10 +951,17 @@ i3x:
     # just after the last timestamp it was sent.
     maxValues: 10000
     # -- Longest time range, in ms, that one request reads. A longer
-    # range is read from its start for this long. 0 means no limit,
-    # which maxValues makes safe; set one to bound how much data
-    # InfluxDB scans to count and read a request.
-    maxRangeMs: 0
+    # range is read from its start for this long, and the client reads
+    # on from there. i3X counts each element's values over the whole
+    # range before it reads them, so this bounds how much data
+    # InfluxDB scans for one request. 7 days by default; 0 means no
+    # limit.
+    maxRangeMs: 604800000
+    # -- Most history requests' InfluxDB queries that may wait for one
+    # of i3X's query slots. A request that arrives when this many wait
+    # is refused with HTTP 503 and a Retry-After header, in the i3X
+    # error shape, rather than joining a queue that only grows.
+    maxQueued: 256
   # -- Exit (so Kubernetes restarts the pod) if no UNS message has been
   # received for this many seconds, once data has started to flow.
   # This catches an i3X whose live values stop updating and do not

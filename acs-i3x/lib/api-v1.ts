@@ -14,6 +14,8 @@ import { GIT_VERSION } from "./git-version.js";
 import { i3xEnvelope, i3xErrorHandler } from "./middleware/envelope.js";
 import { responseDetail } from "./mapping.js";
 import { Slicer } from "./slicer.js";
+import { Prefetch } from "./prefetch.js";
+import { QueueFullError } from "./semaphore.js";
 import type { ObjectTree, Visible } from "./object-tree.js";
 import type { Grants } from "./access.js";
 import type { ValueCache, LazyValue } from "./value-cache.js";
@@ -47,6 +49,14 @@ interface APIv1Opts {
      * for this long, and the response is returned with HTTP 206.
      */
     historyMaxRangeMs?: number;
+    /**
+     * Values of one history element read into memory ahead of the
+     * client, so a slow client does not hold an InfluxDB query slot.
+     * An element with more streams at the client's pace instead,
+     * holding its slot. Default 20,000, twice the default
+     * `historyMaxValues`.
+     */
+    historyBufferValues?: number;
     /**
      * The service-client Debug object. Used to build the module
      * logger; omitted in tests, where logging is silenced.
@@ -317,12 +327,26 @@ function closeSignal(res: Response): AbortSignal {
 }
 
 /**
- * Later ids whose history queries start while one id's history is
- * sent, so a request for many short histories does not wait for each
- * query's round trip in turn. Each holds an InfluxDB slot, paused,
- * until its turn, so this stays small.
+ * Later ids whose history is read while one id's history is sent, so a
+ * request for many short histories does not wait for each query's
+ * round trip in turn. Each is read into memory and frees its InfluxDB
+ * slot when read, so a client that reads slowly holds no slot for it.
  */
 const HISTORY_LOOKAHEAD = 2;
+
+/**
+ * History counts (History.planHistory) one request runs at once. The
+ * counts of a request for many ids then queue on the request, not on
+ * the process's InfluxDB slots, where they would crowd out every
+ * other request and fill the bounded queue.
+ */
+const HISTORY_PLAN_CONCURRENCY = 2;
+
+/** Default for APIv1Opts.historyBufferValues. */
+const HISTORY_BUFFER_VALUES = 20_000;
+
+/** Values sent in one piece of an element's JSON. */
+const HISTORY_SEND_BATCH = 1000;
 
 /** A length of time in ms in words, in the largest whole unit. */
 function duration(ms: number): string {
@@ -338,14 +362,49 @@ function duration(ms: number): string {
 type PlanResult = { plan: HistoryPlan | null } | { error: any };
 
 /**
+ * The plans of a history request's ids, at most
+ * HISTORY_PLAN_CONCURRENCY at once. Undefined for an id not shown. A
+ * QueueFullError stops the planning and rejects, as the request is
+ * then refused whole; any other failure is that id's.
+ */
+async function planAll(
+    history: History,
+    ids: string[],
+    shown: Array<I3xObject | undefined>,
+    startTime: string,
+    endTime: string,
+): Promise<Array<PlanResult | undefined>> {
+    const plans: Array<PlanResult | undefined> = new Array(ids.length);
+    let next = 0;
+    let busy: QueueFullError | undefined;
+    const worker = async () => {
+        while (next < ids.length && !busy) {
+            const i = next++;
+            if (!shown[i]) continue;
+            try {
+                plans[i] = { plan: await history.planHistory(ids[i], startTime, endTime) };
+            } catch (error) {
+                if (error instanceof QueueFullError) busy ??= error;
+                else plans[i] = { error };
+            }
+        }
+    };
+    await Promise.all(Array.from({ length: HISTORY_PLAN_CONCURRENCY }, worker));
+    if (busy) throw busy;
+    return plans;
+}
+
+/**
  * The JSON of a POST /objects/history response, with each id's values
- * read from InfluxDB as they are sent. An id whose query fails before
- * any of its values are sent gets an error item, as when the body was
- * built in memory; a failure after that throws, so streamText leaves
- * the JSON visibly incomplete. An id whose plan failed gets an error
- * item without a query. The top-level `success` goes last, as it is
- * only known once every query has run, then `detail`, the
- * responseDetail of a partial response.
+ * read from InfluxDB just ahead of being sent (see Prefetch). An id
+ * whose read fails before any of its values are sent gets an error
+ * item, as when the body was built in memory; a failure after that
+ * throws, so streamText leaves the JSON visibly incomplete. An id
+ * read into memory whole, as every id is unless it has more than
+ * `bufferValues` values, has sent nothing when it fails. An id whose
+ * plan failed gets an error item without a query. The top-level
+ * `success` goes last, as it is only known once every query has run,
+ * then `detail`, the responseDetail of a partial response.
  */
 async function* historyBulkJson(
     history: History,
@@ -355,30 +414,29 @@ async function* historyBulkJson(
     startTime: string,
     endTime: string,
     signal: AbortSignal,
+    bufferValues: number,
     detail?: I3xResponseDetail,
 ): AsyncGenerator<string> {
-    const pending: Array<{
-        rows: AsyncGenerator<I3xVqt[]>;
-        first: Promise<IteratorResult<I3xVqt[]>>;
-    } | undefined> = [];
-    const start = (i: number) => {
+    const pending: Array<Prefetch<I3xVqt> | undefined> = [];
+    const read = (i: number, ahead: boolean) => {
         if (i >= ids.length || !shown[i] || pending[i]) return;
         const planned = plans[i];
         if (planned && "error" in planned) return;
-        const rows = history.streamHistory(ids[i], startTime, endTime,
-            { signal, plan: planned?.plan ?? null });
-        const first = rows.next();
-        /* Handled when its turn comes; this stops an early failure
-         * counting as unhandled meanwhile. */
-        first.catch(() => {});
-        pending[i] = { rows, first };
+        const plan = planned?.plan ?? null;
+        /* Read ahead only what fits in memory: an id with more would
+         * be closed and read again at its turn. */
+        if (ahead && plan && Math.min(plan.count, history.historyMaxValues) > bufferValues) return;
+        pending[i] = new Prefetch(
+            () => history.streamHistory(ids[i], startTime, endTime, { signal, plan }),
+            { limit: bufferValues, ahead });
     };
 
     let allSuccess = true;
     try {
         yield '{"results":[';
         for (let i = 0; i < ids.length; i++) {
-            for (let j = i; j <= i + HISTORY_LOOKAHEAD; j++) start(j);
+            read(i, false);
+            for (let j = i + 1; j <= i + HISTORY_LOOKAHEAD; j++) read(j, true);
             if (i) yield ",";
             const id = ids[i];
             const obj = shown[i];
@@ -396,18 +454,19 @@ async function* historyBulkJson(
             }
             /* Left in `pending` until it is done, so the finally below
              * closes it, and frees its InfluxDB slot, if we stop early. */
-            const { rows, first } = pending[i]!;
             const head = `{"success":true,"elementId":${JSON.stringify(id)},`
                 + `"result":{"isComposition":${obj.isComposition},"values":[`;
             let started = false;
             try {
-                for (let step = await first; !step.done; step = await rows.next()) {
-                    let out = started ? "" : head;
-                    for (const v of step.value) {
-                        out += (started ? "," : "") + JSON.stringify(v);
-                        started = true;
+                for await (const batch of pending[i]!.take()) {
+                    for (let k = 0; k < batch.length; k += HISTORY_SEND_BATCH) {
+                        let out = started ? "" : head;
+                        for (const v of batch.slice(k, k + HISTORY_SEND_BATCH)) {
+                            out += (started ? "," : "") + JSON.stringify(v);
+                            started = true;
+                        }
+                        yield out;
                     }
-                    yield out;
                 }
             } catch (err: any) {
                 if (started || signal.aborted) throw err;
@@ -423,7 +482,7 @@ async function* historyBulkJson(
             + (detail ? `,"responseDetail":${JSON.stringify(detail)}` : "")
             + "}";
     } finally {
-        for (const p of pending) p?.rows.return(undefined).catch(() => {});
+        for (const p of pending) p?.close().catch(() => {});
     }
 }
 
@@ -473,6 +532,7 @@ export class APIv1 {
     private subscriptions: SubscriptionManager;
     private maxDepthCap: number;
     private historyMaxRangeMs: number;
+    private historyBufferValues: number;
     private log: (msg: string, ...args: any[]) => void;
 
     /**
@@ -486,6 +546,7 @@ export class APIv1 {
         this.subscriptions = opts.subscriptions;
         this.maxDepthCap = opts.maxDepthCap ?? 0;
         this.historyMaxRangeMs = opts.historyMaxRangeMs ?? 0;
+        this.historyBufferValues = opts.historyBufferValues ?? HISTORY_BUFFER_VALUES;
         this.log = opts.debug?.bound("api-v1") ?? (() => {});
 
         this.routes = Router();
@@ -852,10 +913,10 @@ export class APIv1 {
      * errors are caught and reported in the envelope rather than
      * failing the whole batch.
      *
-     * A day of a fast metric is millions of values, so the body is not
-     * built in memory: each id's values are sent as InfluxDB returns
-     * them (see historyBulkJson). Everything that decides the status
-     * is checked before anything is sent.
+     * The body is not built in memory: each id's values are read just
+     * before they are sent, and freed once sent (see historyBulkJson).
+     * Everything that decides the status is checked before anything
+     * is sent.
      *
      * Two server limits bound what one request can cost, as i3X 1.0
      * allows ("Implementations MAY require query limits or windows"):
@@ -865,6 +926,9 @@ export class APIv1 {
      * is HTTP 206 with a top-level `responseDetail`, never a silently
      * incomplete 200. Each id's values are counted first (see
      * History.planHistory) so the status is known before the body.
+     * When too many counts already wait for InfluxDB the request is
+     * refused with HTTP 503, a Retry-After header and the i3X error
+     * envelope, before any of it is read.
      */
     async history_objects(req: Request, res: Response, next: NextFunction): Promise<void> {
         const { startTime, endTime } = req.body;
@@ -886,9 +950,9 @@ export class APIv1 {
         const rangeCut = maxRange > 0 && Date.parse(endTime) - from > maxRange;
         if (rangeCut) stop = new Date(from + maxRange).toISOString();
 
-        const plans: Array<PlanResult | undefined> = await Promise.all(ids.map((id, i) => shown[i]
-            ? this.history.planHistory(id, startTime, stop).then(plan => ({ plan }), error => ({ error }))
-            : undefined));
+        /* Refused whole, with 503 and Retry-After, if too many history
+         * counts already wait for InfluxDB. */
+        const plans = await planAll(this.history, ids, shown, startTime, stop);
         const cut = plans.filter(p => p && "plan" in p && p.plan?.truncated).length;
 
         const notes: string[] = [];
@@ -908,7 +972,8 @@ export class APIv1 {
             ids.length, cut, this.history.historyMaxValues, rangeCut ? ", range cut" : "");
 
         await streamText(res,
-            historyBulkJson(this.history, ids, shown, plans, startTime, stop, closeSignal(res), detail),
+            historyBulkJson(this.history, ids, shown, plans, startTime, stop, closeSignal(res),
+                this.historyBufferValues, detail),
             { lateFailure: "end" });
     }
 

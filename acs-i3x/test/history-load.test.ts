@@ -54,7 +54,7 @@ const vqts = (r: ReturnType<typeof rows>): I3xVqt[] =>
     r.map(x => ({ value: x._value, quality: "Good", timestamp: x._time }));
 
 /** Every element holds `n` values, numbered by its index. */
-function makeHistory(n: number, opts: { influxConcurrency?: number; historyQueueMax?: number } = {}) {
+function makeHistory(n: number, opts: { influxConcurrency?: number; historyQueueMax?: number; historyPlanChunk?: number } = {}) {
     const data = (q: string) => {
         const m = /_measurement"\] == "M(\d+):d"/.exec(q);
         return m ? rows(n, Number(m[1]) * 1_000_000) : [];
@@ -157,7 +157,8 @@ describe("History requests and the InfluxDB query slots", () => {
     });
 
     it("a request for many ids takes at most two places in the queue", async () => {
-        const { history, counts } = makeHistory(5, { influxConcurrency: 1 });
+        /* Two ids a count, so the ten ids need five counts. */
+        const { history, counts } = makeHistory(5, { influxConcurrency: 1, historyPlanChunk: 2 });
         const release = await SEMAPHORE(history).acquire();
         const pending = request(app(history)).post("/v1/objects/history")
             .send({ elementIds: IDS, startTime: START, endTime: END }).then(r => r);
@@ -170,7 +171,7 @@ describe("History requests and the InfluxDB query slots", () => {
         const res = await pending;
         expect(res.status).toBe(200);
         expect(res.body.results.map((r: any) => r.result.values.length)).toEqual(IDS.map(() => 5));
-        expect(counts).toHaveLength(10);
+        expect(counts).toHaveLength(5);
     });
 
     it("refuses a request with 503, Retry-After and the i3X error envelope when the queue is full", async () => {

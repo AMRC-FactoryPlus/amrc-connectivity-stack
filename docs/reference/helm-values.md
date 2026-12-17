@@ -224,6 +224,7 @@ To use the backups, follow [Back up and restore](../guides/operate/back-up-and-r
 | `i3x.namespaceUri` | `https://<baseUrl>/i3x` | The i3X namespace URI. |
 | `i3x.history.maxValues` | `10000` | The most history values one request returns for each element, the earliest in the range. A longer read answers `206`, and the client asks again from the last timestamp. |
 | `i3x.history.maxRangeMs` | `604800000` (7 days) | The longest time range, in milliseconds, that one history request reads, from its start. A longer read answers `206`, and the client asks again from where it stopped. `0` means no cap. |
+| `i3x.history.planChunk` | `20` | Elements whose values one InfluxDB count query counts before a history request is read. If a count fails or times out, i3X counts each of its elements on its own. |
 | `i3x.history.maxQueued` | `256` | The most history queries that may wait for one of i3X's InfluxDB query slots. A history request that arrives when the queue is full answers `503` with a `Retry-After` header. |
 | `i3x.catchUp.marginMs`, `.maxGapMs`, `.refreshMs` | `60000`, `86400000`, `300000` | How i3X catches up its stored values from InfluxDB after a restart or reconnect. |
 

@@ -15,6 +15,7 @@ import { i3xEnvelope, i3xErrorHandler } from "./middleware/envelope.js";
 import { responseDetail } from "./mapping.js";
 import { Slicer } from "./slicer.js";
 import { Prefetch } from "./prefetch.js";
+import { InFlight } from "./share.js";
 import { QueueFullError } from "./semaphore.js";
 import type { ObjectTree, Visible } from "./object-tree.js";
 import type { Grants } from "./access.js";
@@ -335,9 +336,9 @@ function closeSignal(res: Response): AbortSignal {
 const HISTORY_LOOKAHEAD = 2;
 
 /**
- * History counts (History.planHistory) one request runs at once. The
- * counts of a request for many ids then queue on the request, not on
- * the process's InfluxDB slots, where they would crowd out every
+ * History counts (History.planHistoryBatch) one request runs at once.
+ * The counts of a request for many ids then queue on the request, not
+ * on the process's InfluxDB slots, where they would crowd out every
  * other request and fill the bounded queue.
  */
 const HISTORY_PLAN_CONCURRENCY = 2;
@@ -362,10 +363,48 @@ function duration(ms: number): string {
 type PlanResult = { plan: HistoryPlan | null } | { error: any };
 
 /**
- * The plans of a history request's ids, at most
- * HISTORY_PLAN_CONCURRENCY at once. Undefined for an id not shown. A
- * QueueFullError stops the planning and rejects, as the request is
- * then refused whole; any other failure is that id's.
+ * The plans of one chunk of a request's ids, with one count query
+ * (History.planHistoryBatch). If that fails, or times out, each id is
+ * planned on its own instead, one after another, so each keeps its own
+ * plan or error and the chunk still takes one place in the queue. A
+ * QueueFullError rejects, as the request is then refused whole.
+ */
+async function planChunk(
+    history: History,
+    ids: string[],
+    startTime: string,
+    endTime: string,
+    log: (msg: string, ...args: any[]) => void,
+): Promise<PlanResult[]> {
+    if (ids.length > 1) {
+        try {
+            const plans = await history.planHistoryBatch(ids, startTime, endTime);
+            return ids.map(id => ({ plan: plans.get(id) ?? null }));
+        } catch (err: any) {
+            if (err instanceof QueueFullError) throw err;
+            log("History plan for %d ids failed, planning each: %s", ids.length, err?.message ?? err);
+        }
+    }
+    const out: PlanResult[] = [];
+    for (const id of ids) {
+        try {
+            out.push({ plan: await history.planHistory(id, startTime, endTime) });
+        } catch (error) {
+            if (error instanceof QueueFullError) throw error;
+            out.push({ error });
+        }
+    }
+    return out;
+}
+
+/**
+ * The plans of a history request's ids, a chunk of
+ * `history.historyPlanChunk` ids at a time (see planChunk), at most
+ * HISTORY_PLAN_CONCURRENCY chunks at once. Undefined for an id not
+ * shown. A QueueFullError stops the planning and rejects, as the
+ * request is then refused whole; any other failure is that id's.
+ * `share` runs each chunk's planning, so an identical chunk planned at
+ * the same time by an identical request shares its answer.
  */
 async function planAll(
     history: History,
@@ -373,19 +412,28 @@ async function planAll(
     shown: Array<I3xObject | undefined>,
     startTime: string,
     endTime: string,
+    share: (ids: string[], work: () => Promise<PlanResult[]>) => Promise<PlanResult[]>,
+    log: (msg: string, ...args: any[]) => void,
 ): Promise<Array<PlanResult | undefined>> {
     const plans: Array<PlanResult | undefined> = new Array(ids.length);
+    const wanted = ids.map((_, i) => i).filter(i => shown[i]);
+    const size = history.historyPlanChunk;
+    const chunks: number[][] = [];
+    for (let i = 0; i < wanted.length; i += size) chunks.push(wanted.slice(i, i + size));
+
     let next = 0;
     let busy: QueueFullError | undefined;
     const worker = async () => {
-        while (next < ids.length && !busy) {
-            const i = next++;
-            if (!shown[i]) continue;
+        while (next < chunks.length && !busy) {
+            const chunk = chunks[next++];
+            const chunkIds = chunk.map(i => ids[i]);
             try {
-                plans[i] = { plan: await history.planHistory(ids[i], startTime, endTime) };
+                const got = await share(chunkIds,
+                    () => planChunk(history, chunkIds, startTime, endTime, log));
+                chunk.forEach((i, k) => { plans[i] = got[k]; });
             } catch (error) {
                 if (error instanceof QueueFullError) busy ??= error;
-                else plans[i] = { error };
+                else chunk.forEach(i => { plans[i] = { error }; });
             }
         }
     };
@@ -394,13 +442,17 @@ async function planAll(
     return plans;
 }
 
+/** How historyBulkJson starts an element's read. */
+type OpenRead = (i: number, plan: HistoryPlan | null, ahead: boolean)
+    => Pick<Prefetch<I3xVqt>, "take" | "close">;
+
 /**
  * The JSON of a POST /objects/history response, with each id's values
- * read from InfluxDB just ahead of being sent (see Prefetch). An id
- * whose read fails before any of its values are sent gets an error
- * item, as when the body was built in memory; a failure after that
- * throws, so streamText leaves the JSON visibly incomplete. An id
- * read into memory whole, as every id is unless it has more than
+ * read from InfluxDB just ahead of being sent (see Prefetch and
+ * InFlight). An id whose read fails before any of its values are sent
+ * gets an error item, as when the body was built in memory; a failure
+ * after that throws, so streamText leaves the JSON visibly incomplete.
+ * An id read into memory whole, as every id is unless it has more than
  * `bufferValues` values, has sent nothing when it fails. An id whose
  * plan failed gets an error item without a query. The top-level
  * `success` goes last, as it is only known once every query has run,
@@ -411,13 +463,12 @@ async function* historyBulkJson(
     ids: string[],
     shown: Array<I3xObject | undefined>,
     plans: Array<PlanResult | undefined>,
-    startTime: string,
-    endTime: string,
+    open: OpenRead,
     signal: AbortSignal,
     bufferValues: number,
     detail?: I3xResponseDetail,
 ): AsyncGenerator<string> {
-    const pending: Array<Prefetch<I3xVqt> | undefined> = [];
+    const pending: Array<Pick<Prefetch<I3xVqt>, "take" | "close"> | undefined> = [];
     const read = (i: number, ahead: boolean) => {
         if (i >= ids.length || !shown[i] || pending[i]) return;
         const planned = plans[i];
@@ -426,9 +477,7 @@ async function* historyBulkJson(
         /* Read ahead only what fits in memory: an id with more would
          * be closed and read again at its turn. */
         if (ahead && plan && Math.min(plan.count, history.historyMaxValues) > bufferValues) return;
-        pending[i] = new Prefetch(
-            () => history.streamHistory(ids[i], startTime, endTime, { signal, plan }),
-            { limit: bufferValues, ahead });
+        pending[i] = open(i, plan, ahead);
     };
 
     let allSuccess = true;
@@ -508,6 +557,14 @@ function visibleTo(res: Response): Visible | undefined {
     return res.locals.visible;
 }
 
+/* The part of a history sharing key that says what the caller may
+ * see, or null, so nothing is shared, when the grants are not known. */
+function historyScope(grants: Grants | undefined): string | null {
+    if (grants?.all) return "all";
+    if (!(grants?.targets instanceof Set)) return null;
+    return scopeKey(grants);
+}
+
 /* A key for what a set of grants sees, for ETags: two callers who see
  * different trees must not share a cached listing. */
 const scopeKeys = new WeakMap<Grants, string>();
@@ -533,6 +590,8 @@ export class APIv1 {
     private maxDepthCap: number;
     private historyMaxRangeMs: number;
     private historyBufferValues: number;
+    /** History work in flight, shared by identical requests. */
+    private historyInFlight = new InFlight();
     private log: (msg: string, ...args: any[]) => void;
 
     /**
@@ -950,9 +1009,18 @@ export class APIv1 {
         const rangeCut = maxRange > 0 && Date.parse(endTime) - from > maxRange;
         if (rangeCut) stop = new Date(from + maxRange).toISOString();
 
+        /* Identical requests running at the same time share their
+         * InfluxDB work, but only between callers who see the same
+         * things: the key starts with the caller's grants. */
+        const scope = historyScope(res.locals.grants);
+        const key = (...parts: string[]) => [scope, startTime, stop, ...parts].join("\u0000");
+        const share = (chunkIds: string[], work: () => Promise<PlanResult[]>) => scope === null
+            ? work()
+            : this.historyInFlight.share(key("plan", ...chunkIds), work);
+
         /* Refused whole, with 503 and Retry-After, if too many history
          * counts already wait for InfluxDB. */
-        const plans = await planAll(this.history, ids, shown, startTime, stop);
+        const plans = await planAll(this.history, ids, shown, startTime, stop, share, this.log);
         const cut = plans.filter(p => p && "plan" in p && p.plan?.truncated).length;
 
         const notes: string[] = [];
@@ -964,16 +1032,35 @@ export class APIv1 {
             const max = this.history.historyMaxValues;
             notes.push(`${cut} of the elements had more than ${max} values in the range, `
                 + `so each returned its first ${max}. Read the rest of an element by asking `
-                + "again from just after the last timestamp it returned.");
+                + "again from the last timestamp it returned, which that read includes, "
+                + "and leaving out the values already received at that timestamp.");
         }
         const detail = notes.length ? responseDetail(206, notes.join(" ")) : undefined;
         if (detail) res.status(206);
         this.log("POST /objects/history: %d ids, %d cut to %d values%s",
             ids.length, cut, this.history.historyMaxValues, rangeCut ? ", range cut" : "");
 
+        const signal = closeSignal(res);
+        const buffer = this.historyBufferValues;
+        const history = this.history;
+        /* A read that fits in memory is shared with identical requests
+         * (see InFlight): it is read whole whatever its readers do, and
+         * stops only when every reader has gone. A larger read is the
+         * request's own, read at its client's pace. */
+        const open: OpenRead = (i, plan, ahead) => {
+            const id = ids[i];
+            const fits = plan && Math.min(plan.count, history.historyMaxValues) <= buffer;
+            if (scope !== null && fits) {
+                return this.historyInFlight.read(key("read", id, JSON.stringify(plan.series)),
+                    s => history.streamHistory(id, startTime, stop, { signal: s, plan }));
+            }
+            return new Prefetch(
+                () => history.streamHistory(id, startTime, stop, { signal, plan }),
+                { limit: buffer, ahead });
+        };
+
         await streamText(res,
-            historyBulkJson(this.history, ids, shown, plans, startTime, stop, closeSignal(res),
-                this.historyBufferValues, detail),
+            historyBulkJson(this.history, ids, shown, plans, open, signal, buffer, detail),
             { lateFailure: "end" });
     }
 

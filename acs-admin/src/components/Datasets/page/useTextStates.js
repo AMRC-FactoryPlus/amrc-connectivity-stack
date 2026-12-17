@@ -8,7 +8,7 @@ import { useI3xClient } from '@composables/useI3xClient.js'
 import { useServiceClientStore } from '@store/serviceClientStore.js'
 import { fetch_series } from '@/lib/datasets/api.js'
 import { DEVICE_STORE, LIMITS, series_request, spans_less } from '@/lib/datasets/series.js'
-import { read_back } from '@/lib/datasets/history-reader.js'
+import { i3x_time, read_back } from '@/lib/datasets/history-reader.js'
 
 const DEBOUNCE_MS = 400
 const REFRESH_MS = 30 * 1000
@@ -134,8 +134,8 @@ export function useTextStates (ids, view) {
 
   const read = (part, a, b) => i3x.getHistoryBulk({
     elementIds: part,
-    startTime: new Date(a).toISOString(),
-    endTime: new Date(b).toISOString(),
+    startTime: i3x_time(a),
+    endTime: i3x_time(b),
   })
 
   /* The results that cover their whole window. A metric whose budget

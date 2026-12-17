@@ -10,7 +10,7 @@ import { useI3xLive } from '@composables/useI3xLive.js'
 import {
   LIMITS, STEP_MS, COVERAGE_NOTE, series_request, mean_entry, count_too_long,
   dataset_window, window_is_live, bucket_start, bucket_end, mean_window,
-  append_live_items, tail_window, replace_tail, coverage_every, coverage_not_ready,
+  append_live_items, tail_window, replace_tail, trim_series, coverage_every, coverage_not_ready,
   stray_mean_device, every_for_width, serial,
 } from '@/lib/datasets/series.js'
 
@@ -40,6 +40,10 @@ const LONG_COUNT_BUCKETS = 1000
  * 3. When a bucket closes, and at least every 5 minutes, refetch the
  *    newest two buckets and replace them. Raw values the refetched
  *    buckets now count are dropped from the tail.
+ *
+ * A window with no end moves forward with now every 15 minutes. That
+ * drops the buckets now outside it and reads only the newest ones, not
+ * the whole window again.
  *
  * Charts cover at most the most recent 400 days of the window. Strips
  * for windows over 14 days come from the coverage summary in a request
@@ -97,6 +101,10 @@ export function useDatasetSeries (record, entries, { width = 600, count = false,
 
   let gen = 0
   let timer = null
+  // What the series in hand was asked for, so a window that has only
+  // moved forward with now keeps it.
+  let loadedFor = null
+  const askedFor = () => JSON.stringify([toValue(record)?.uuid, means.value, every.value, wantCount.value, last])
   // One request at a time: a slow one is never stacked under newer ones.
   const loads = serial()
   const load = () => loads.run(loadNow)
@@ -141,9 +149,11 @@ export function useDatasetSeries (record, entries, { width = 600, count = false,
     }
     loading.value = true
     try {
+      const asked = askedFor()
       const s = await fetch_series(sc.client, body(), { signal })
       if (my !== gen) return
       series.value = s
+      loadedFor = asked
       error.value = null
       plan()
     }
@@ -222,7 +232,10 @@ export function useDatasetSeries (record, entries, { width = 600, count = false,
     const now = Date.now()
     // An ongoing window moves its end along with now.
     const to = win.value.open ? Math.max(s.to, bucket_end(bucket_start(now, s.every), s.every)) : s.to
+    // From the bucket the last answer ended in, so time missed while
+    // the page was hidden is read too.
     const t = tail_window({ ...s, to }, now)
+    t.from = Math.max(s.from, Math.min(t.from, bucket_start(Math.min(s.asOf, now), s.every)))
     const signal = retries.signal
     try {
       const tail = await fetch_series(sc.client, body({
@@ -263,12 +276,26 @@ export function useDatasetSeries (record, entries, { width = 600, count = false,
     if (next !== s) series.value = next
   }
 
+  /* A window with no end that has moved forward with now, asking for
+   * the same things: drop what is now before it and read the newest
+   * buckets. Anything else loads the window again. */
+  function slides () {
+    const s = series.value, w = win.value
+    return s != null && (w.open || w.windowless) && loadedFor === askedFor()
+      && s.every === every.value && w.from >= s.from && w.from < s.to && live.value
+  }
+
   let debounce = null
   // Separate sources, so each compares by value and a store update
   // that changes nothing here does not reload.
   watch(
     [() => toValue(record)?.uuid, () => win.value.from, () => win.value.to, () => JSON.stringify(means.value)],
     () => {
+      if (slides()) {
+        series.value = trim_series(series.value, chartSpan.value.from)
+        refreshTail()
+        return
+      }
       cancelRetries()
       clearTimeout(debounce)
       debounce = setTimeout(load, RELOAD_DEBOUNCE_MS)

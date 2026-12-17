@@ -12,7 +12,7 @@
 
 import { describe, it, expect } from 'vitest'
 import { DA, STRUCTURE } from '../src/lib/datasets/constants.js'
-import { merge_datasets, resolve_devices, track_range, london_local_to_ms } from '../src/lib/datasets/model.js'
+import { merge_datasets, resolve_devices, track_range, zone_local_to_ms } from '../src/lib/datasets/model.js'
 import {
     LABEL_W, LABEL_W_MIN, LABEL_W_MAX, TRACK_MIN, HEADER_H, ROW_H,
     label_w_limits, clamp_label_w,
@@ -163,15 +163,15 @@ describe('navigation', () => {
     it('gives London noon for yesterday and the start of the year', () => {
         const q = quick_dates(NOW)
         expect(q.today).toBe(NOW)
-        expect(q.yesterday).toBe(london_local_to_ms('2026-10-06T12:00'))
-        expect(q.year_start).toBe(london_local_to_ms('2026-01-01T12:00'))
+        expect(q.yesterday).toBe(zone_local_to_ms('2026-10-06T12:00'))
+        expect(q.year_start).toBe(zone_local_to_ms('2026-01-01T12:00'))
         expect(q.week_ago).toBe(NOW - 7 * 86400e3)
     })
 
     it('finds yesterday across the clock change', () => {
         // 00:30 on the Monday after the October change (25-hour Sunday).
-        const t = london_local_to_ms('2026-10-26T00:30')
-        expect(quick_dates(t).yesterday).toBe(london_local_to_ms('2026-10-25T12:00'))
+        const t = zone_local_to_ms('2026-10-26T00:30')
+        expect(quick_dates(t).yesterday).toBe(zone_local_to_ms('2026-10-25T12:00'))
     })
 
     it('reads a date input', () => {

@@ -699,6 +699,9 @@ export class Coverage {
             ready: s != null,
             stale: this.enabled ? this.stale() : null,
             error: this.last_error,
+            /* Which zone days and weeks follow. Every caller needs it to
+             * draw day boundaries, and it says nothing about devices. */
+            timeZone: TIME_ZONE,
         };
         if (!detail) return out;
 
@@ -709,7 +712,6 @@ export class Coverage {
             task: this.task_info ? { name: this.task_name, ...this.task_info } : null,
             newestHour: iso(this.newest),
             summarisedTo: iso(s?.summary_to),
-            timeZone: TIME_ZONE,
             recountHours: this.recount_hours,
             repairDays: this.repair_days,
             backfillEmptyDays: this.empty_days,

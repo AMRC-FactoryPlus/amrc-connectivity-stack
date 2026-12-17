@@ -7,7 +7,7 @@
  */
 
 import { DA, STRUCTURE, KIND_BY_ID, is_device_structure, is_metrics_structure } from './constants.js'
-import { to_iso, validate_window, device_dataset_for, direct_sources, normalise_tags } from './model.js'
+import { calendar_zone, to_iso, validate_window, device_dataset_for, direct_sources, normalise_tags } from './model.js'
 import { parse_series, series_error } from './series.js'
 import { pipe_with_stall_timeout } from '../stream-download.js'
 
@@ -792,6 +792,23 @@ export async function fetch_series (client, body, { signal = null, random = Math
     }
 }
 
+/**
+ * The calendar time zone Data Access reports in GET v1/coverage/status
+ * (`timeZone`, or the UNS summary's), or null when it reports none or
+ * cannot be asked. Data Access sums days and weeks in this zone.
+ */
+export async function fetch_calendar_zone (client) {
+    try {
+        const [st, body] = await client.DataAccess.fetch({ url: 'v1/coverage/status' })
+        if (st !== 200 || !body || typeof body !== 'object') return null
+        const zone = body.timeZone ?? body.uns?.timeZone
+        return typeof zone === 'string' && zone ? zone : null
+    }
+    catch {
+        return null
+    }
+}
+
 /* ------------------------------------------------------------------
  * Recordings
  *
@@ -817,7 +834,7 @@ const RECORDING_TRIES = 3
 export function run_name (equipment_name, startedAt, reference = null) {
     const d = new Date(startedAt)
     const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', {
-        timeZone: 'Europe/London', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+        timeZone: calendar_zone(), day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
     }).formatToParts(d).map(x => [x.type, x.value]))
     const what = reference ? `${reference} window` : 'run'
     return `${equipment_name} ${what}, ${p.day} ${p.month} ${p.hour}:${p.minute}`

@@ -265,7 +265,7 @@ import { useLayoutStore } from '@store/layoutStore.js'
 import { open_hierarchy_search } from '@/lib/hierarchy-search.js'
 import { can_give_i3x } from '@/lib/access/perms-admin.js'
 import { explorer_actions } from '@/lib/i3x-explorer-host.js'
-import { TREE_ZOOMS as ZOOMS, track_range, ticks, centre_label, fmt_clock, london_date_key, snap } from '@/lib/datasets/model.js'
+import { TREE_ZOOMS as ZOOMS, track_range, ticks, centre_label, fmt_clock, zone_date_key, snap } from '@/lib/datasets/model.js'
 import { fmt_selection } from '@/lib/datasets/chart-view.js'
 import SelectionCard from '@/components/Datasets/timeline/SelectionCard.vue'
 import { useEventListener } from '@vueuse/core'
@@ -597,7 +597,7 @@ const xWindow = computed(() => visible_x(view.left, view.width, null, labelW.val
 const shownTicks = computed(() => visible_ticks(allTicks.value, xWindow.value.x0, xWindow.value.x1))
 const viewCentre = computed(() => view_centre(range.value, view.left, view.width, labelW.value))
 const label = computed(() => centre_label(zoom.value, viewCentre.value, now.value))
-const dateValue = computed(() => london_date_key(viewCentre.value))
+const dateValue = computed(() => zone_date_key(viewCentre.value))
 
 // The Now line: every second at the fine zooms, where it moves visibly.
 const lineNow = computed(() => ZOOMS[zoom.value]?.fine ? followClock.value.getTime() : now.value)

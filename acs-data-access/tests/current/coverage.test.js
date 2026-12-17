@@ -1153,7 +1153,8 @@ describe("coverage status", () => {
             .catch(() => {});
 
         const pub = cov.status({ detail: false });
-        expect(Object.keys(pub).sort()).toEqual(["enabled", "error", "ready", "stale"]);
+        expect(Object.keys(pub).sort()).toEqual(["enabled", "error", "ready", "stale", "timeZone"]);
+        expect(pub.timeZone).toBe("Europe/London");
         expect(pub.error).toBe("repair_failed");
 
         const full = cov.status();

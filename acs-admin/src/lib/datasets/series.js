@@ -12,7 +12,7 @@
  */
 
 import { v5 as uuidv5 } from 'uuid'
-import { fmt_clock, fmt_time, london_date_key, london_local_to_ms, london_start_of_day } from './model.js'
+import { calendar_zone, fmt_clock, fmt_time, zone_date_key, zone_local_to_ms, zone_start_of_day } from './model.js'
 
 const SEC = 1000
 const MIN = 60 * SEC
@@ -68,12 +68,30 @@ export function points_for_width (width) {
 }
 
 /**
+ * Views longer than this use buckets of at least ROLLUP_EVERY, which
+ * Data Access answers from its minute rollups. A shorter view may use
+ * finer steps, which read raw data over that short window.
+ */
+export const RAW_VIEW_MS = 6 * HOUR
+
+/** The finest step Data Access answers from its rollups. */
+export const ROLLUP_EVERY = '1m'
+
+/** `every`, or ROLLUP_EVERY if it is finer and [from, to) is longer than RAW_VIEW_MS. */
+export function rollup_every (every, from, to) {
+    if (!(to - from > RAW_VIEW_MS) || !(STEP_MS[every] < STEP_MS[ROLLUP_EVERY])) return every
+    return ROLLUP_EVERY
+}
+
+/**
  * The finest ladder step for a chart `width` px wide over [from, to):
- * about one bucket per pixel, and never more buckets than the service
- * allows. 24 hours at 1,500 px gives 1 minute; an hour gives 10 s.
+ * about one bucket per pixel, never more buckets than the service
+ * allows, and never finer than the rollups over a view longer than
+ * RAW_VIEW_MS. 24 hours at 1,500 px gives 1 minute; 12 hours gives 1
+ * minute too; an hour gives 10 s.
  */
 export function every_for_width (from, to, width) {
-    return pick_every(from, to, Math.min(points_for_width(width), LIMITS.buckets - 1))
+    return rollup_every(pick_every(from, to, Math.min(points_for_width(width), LIMITS.buckets - 1)), from, to)
 }
 
 /** Split a list into pieces of at most `n`. */
@@ -219,14 +237,15 @@ export const ZOOM_STRIP_EVERY = { seconds: '10s', minutes: '1m', hours: '5m', da
 
 /**
  * The strip step for a zoom over the span in view. Hours zoom always
- * uses 5 minutes (long spans are split into several requests). The
- * other zooms use the coverage summary's steps, coarser when the
- * preferred one would give more than `max` buckets.
+ * uses 5 minutes (long spans are split into several requests), which
+ * the rollups answer. Seconds and Minutes use their own steps, never
+ * finer than the rollups over a span longer than RAW_VIEW_MS. The other
+ * zooms use the coverage summary's steps, coarser when the preferred
+ * one would give more than `max` buckets.
  */
 export function strip_every (zoom, from, to, max = LIMITS.buckets) {
     const want = ZOOM_STRIP_EVERY[zoom] ?? '5m'
-    // Raw counts: the fine zooms' spans are short.
-    if (STEP_MS[want] <= STEP_MS['5m']) return want
+    if (STEP_MS[want] <= STEP_MS['5m']) return rollup_every(want, from, to)
     return coverage_every(from, to, { min: want, max })
 }
 
@@ -335,16 +354,17 @@ export function series_error (status, body) {
 
 /**
  * The start of the bucket holding `t`. Steps up to 6 h align to UTC.
- * 1d and 1w align to London midnight and Monday, as the service does.
+ * 1d and 1w align to midnight and Monday in the calendar zone, as the
+ * service does.
  */
 export function bucket_start (t, every) {
-    if (every === '1d') return london_start_of_day(t)
+    if (every === '1d') return zone_start_of_day(t)
     if (every === '1w') {
-        let d = london_start_of_day(t)
+        let d = zone_start_of_day(t)
         for (let i = 0; i < 7; i++) {
-            const day = new Date(london_local_to_ms(`${london_date_key(d)}T12:00`)).getUTCDay()
+            const day = new Date(zone_local_to_ms(`${zone_date_key(d)}T12:00`)).getUTCDay()
             if (day === 1) break
-            d = london_start_of_day(d - 12 * HOUR)
+            d = zone_start_of_day(d - 12 * HOUR)
         }
         return d
     }
@@ -354,8 +374,8 @@ export function bucket_start (t, every) {
 
 /** The end of the bucket that starts at `start`. */
 export function bucket_end (start, every) {
-    if (every === '1d') return london_start_of_day(start + 36 * HOUR)
-    if (every === '1w') return london_start_of_day(start + 7 * DAY + 12 * HOUR)
+    if (every === '1d') return zone_start_of_day(start + 36 * HOUR)
+    if (every === '1w') return zone_start_of_day(start + 7 * DAY + 12 * HOUR)
     return start + STEP_MS[every]
 }
 
@@ -485,6 +505,23 @@ export function replace_tail (series, tail) {
         if (old.tail) metrics[key].tail = raw(old.tail)
     }
     return { ...series, devices, metrics, asOf }
+}
+
+/**
+ * A series that starts at `from` instead: rows of buckets that end at
+ * or before it are dropped. The bucket `from` falls in stays whole. For
+ * a window that moves forward with now, which then needs only its
+ * newest buckets read.
+ */
+export function trim_series (series, from) {
+    if (!(from > series.from)) return series
+    const cut = bucket_start(from, series.every)
+    const keep = rows => rows.filter(r => r[0] >= cut)
+    const devices = {}
+    for (const [uuid, d] of Object.entries(series.devices)) devices[uuid] = { ...d, count: keep(d.count) }
+    const metrics = {}
+    for (const [key, m] of Object.entries(series.metrics)) metrics[key] = { ...m, points: keep(m.points) }
+    return { ...series, from, devices, metrics }
 }
 
 /** Raw live values further apart than this break the line. */
@@ -1033,7 +1070,7 @@ export function sum_counts (lists) {
 
 /**
  * The chunk each strip step is cached in. A chunk always starts on a
- * bucket boundary: fixed lengths for steps that align to UTC, London
+ * bucket boundary: fixed lengths for steps that align to UTC, calendar
  * weeks for days and weeks.
  */
 export const STRIP_CHUNK = { '5m': HOUR, '1h': DAY, '6h': DAY, '1d': '1w', '1w': '1w' }
@@ -1243,7 +1280,7 @@ export function usable_windows (windows, pending, from, to) {
 
 /** "08:51" today, "Wed 7 Oct, 08:51" on another day. */
 export function fmt_since (t, now = Date.now()) {
-    return london_date_key(t) === london_date_key(now) ? fmt_clock(t) : fmt_time(t, now)
+    return zone_date_key(t) === zone_date_key(now) ? fmt_clock(t) : fmt_time(t, now)
 }
 
 /**
@@ -1472,7 +1509,7 @@ export function device_metric_labels (metrics) {
 const TICK_STEPS = [MIN, 5 * MIN, 10 * MIN, 15 * MIN, 30 * MIN, HOUR, 2 * HOUR, 3 * HOUR, 6 * HOUR, 12 * HOUR]
 
 /**
- * Ticks for a time axis over [from, to] in London time, at most `n`.
+ * Ticks for a time axis over [from, to] in the calendar zone, at most `n`.
  * Each: { t, frac (0 to 1), label, major }. Midnights are major and
  * show the day.
  */
@@ -1481,36 +1518,37 @@ export function axis_ticks (from, to, n = 8) {
     if (!(span > 0)) return []
     const out = []
     const push = t => {
-        const midnight = london_start_of_day(t) === t
+        const midnight = zone_start_of_day(t) === t
         out.push({ t, frac: (t - from) / span, label: midnight ? fmt_day_short(t) : fmt_clock(t), major: midnight })
     }
     const step = TICK_STEPS.find(s => Math.floor(span / s) + 1 <= n)
     if (step) {
-        // London is a whole number of hours from UTC, so steps up to an
-        // hour align the same in both. Longer steps align to the London clock.
+        // Data Access's zones are a whole number of hours from UTC, so
+        // steps up to an hour align the same in both. Longer steps align
+        // to the zone's clock.
         const base = step <= HOUR ? step : HOUR
         for (let t = Math.ceil(from / base) * base; t <= to; t += base) {
-            if (step > HOUR && london_hour(t) % (step / HOUR)) continue
+            if (step > HOUR && zone_hour(t) % (step / HOUR)) continue
             push(t)
         }
         return out
     }
-    // Days: every k-th London midnight.
+    // Days: every k-th midnight.
     const days = Math.ceil(span / DAY)
     const k = Math.max(1, Math.ceil(days / n))
     let i = 0
-    for (let d = london_start_of_day(from); d <= to; d = london_start_of_day(d + 36 * HOUR), i++) {
+    for (let d = zone_start_of_day(from); d <= to; d = zone_start_of_day(d + 36 * HOUR), i++) {
         if (d >= from && i % k === 0) push(d)
     }
     return out
 }
 
-function london_hour (t) {
+function zone_hour (t) {
     return +fmt_clock(t).slice(0, 2)
 }
 
 function fmt_day_short (t) {
-    return new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(t)).replace(',', '')
+    return new Intl.DateTimeFormat('en-GB', { timeZone: calendar_zone(), weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(t)).replace(',', '')
 }
 
 /* ------------------------------------------------------------------

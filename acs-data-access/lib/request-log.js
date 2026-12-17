@@ -25,6 +25,26 @@ const context = new AsyncLocalStorage();
 
 const ms = t => Math.round(t);
 
+/* The time covered by a list of [start, end] spans, in ms. An open
+ * span (end null) runs to now. Spans overlap, so this is their union,
+ * not the sum. */
+function union_ms (list, now) {
+    const spans = list
+        .map(([a, b]) => [a, b ?? now])
+        .sort((x, y) => x[0] - y[0]);
+    let total = 0, start = null, end = null;
+    for (const [a, b] of spans) {
+        if (end == null || a > end) {
+            if (end != null) total += end - start;
+            start = a;
+            end = b;
+        }
+        else end = Math.max(end, b);
+    }
+    if (end != null) total += end - start;
+    return total;
+}
+
 /** What one request cost: its InfluxDB queries, what it returned and
  * how many bytes went on the wire. */
 export class RequestStats {
@@ -42,6 +62,31 @@ export class RequestStats {
         this.body_bytes = null;
         /* What a series answer held. See summarise. */
         this.series = null;
+        /* How the request's shared work came: pieces from the cache,
+         * work joined from another request, and its own queries. See
+         * SharedAnswers. */
+        this.shared = { hit: 0, joined: 0, miss: 0 };
+        /* [start, end] of each wait for another request's work. */
+        this.joined_spans = [];
+    }
+
+    /** Records shared work. Returns a function to call when the wait
+     * for it ends. */
+    shared_started (how, now = performance.now()) {
+        this.shared[how]++;
+        if (how != "joined") return () => {};
+        const span = [now, null];
+        this.joined_spans.push(span);
+        return (end = performance.now()) => { span[1] ??= end; };
+    }
+
+    /** One word for how the request's work came: `miss` if it ran any
+     * query of its own, else `joined` if it waited for another
+     * request's work, else `hit` if the cache answered it. Null if it
+     * had no shared work. */
+    shared_summary () {
+        const { hit, joined, miss } = this.shared;
+        return miss ? "miss" : joined ? "joined" : hit ? "hit" : null;
     }
 
     /** Records a query that got its slot. Returns its span. */
@@ -56,20 +101,12 @@ export class RequestStats {
     /** The time at least one query was running, in ms. Queries run in
      * parallel, so this is the union of their spans, not the sum. */
     influx_ms (now = performance.now()) {
-        const spans = this.spans
-            .map(([a, b]) => [a, b ?? now])
-            .sort((x, y) => x[0] - y[0]);
-        let total = 0, start = null, end = null;
-        for (const [a, b] of spans) {
-            if (end == null || a > end) {
-                if (end != null) total += end - start;
-                start = a;
-                end = b;
-            }
-            else end = Math.max(end, b);
-        }
-        if (end != null) total += end - start;
-        return total;
+        return union_ms(this.spans, now);
+    }
+
+    /** The time the request waited for other requests' work, in ms. */
+    joined_ms (now = performance.now()) {
+        return union_ms(this.joined_spans, now);
     }
 
     add_bytes (chunk, encoding) {
@@ -106,6 +143,12 @@ export class RequestStats {
             parts.push(`queue;dur=${ms(this.queue_ms)}`);
             parts.push(`influx;dur=${ms(this.influx_ms(now))}`);
         }
+        const shared = this.shared_summary();
+        if (shared) {
+            const joined = this.joined_spans.length
+                ? `;dur=${ms(this.joined_ms(now))}` : "";
+            parts.push(`shared;desc=${shared}${joined}`);
+        }
         parts.push(`total;dur=${ms(now - this.started)}`);
         return parts.join(", ");
     }
@@ -123,6 +166,12 @@ export class RequestStats {
             out.push(`rows=${this.rows}`);
             out.push(`queue=${ms(this.queue_ms)}ms`);
             out.push(`influx=${ms(this.influx_ms(now))}ms`);
+        }
+        const shared = this.shared_summary();
+        if (shared) {
+            out.push(`shared=${shared}`);
+            if (this.joined_spans.length)
+                out.push(`joined=${ms(this.joined_ms(now))}ms`);
         }
         out.push(`bytes=${this.bytes}`);
         if (encoding && this.body_bytes != null)
@@ -232,5 +281,12 @@ export class ObservedSeriesReader extends SeriesReader {
         if (!stats) return super.query_rows(...args);
         const query = { queued: this.now() };
         return context.run({ stats, query }, () => super.query_rows(...args));
+    }
+
+    note_shared (how) {
+        const stats = current_stats();
+        if (!stats) return () => {};
+        const end = stats.shared_started(how, this.now());
+        return () => end(this.now());
     }
 }

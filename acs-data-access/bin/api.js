@@ -17,6 +17,7 @@ import { SERIES_DEFAULTS } from '../lib/series-reader.js';
 import { ObservedSeriesReader, request_log } from '../lib/request-log.js';
 import { json_compression, env_flag } from '../lib/compress.js';
 import { series_influx } from '../lib/series-query.js';
+import { SharedAnswers } from '../lib/shared-answers.js';
 import { Coverage, InfluxAdmin } from '../lib/coverage-service.js';
 import { COVERAGE_DEFAULTS } from '../lib/coverage.js';
 import { body_errors } from '../lib/utils.js';
@@ -118,6 +119,20 @@ const seriesInflux = series_influx({
   token: env.INFLUXDB_TOKEN,
   timeout: series_query_ms + 5000,
 });
+// Identical series queries running at the same time run once, and
+// answers for closed time ranges are kept for a few minutes, so users
+// loading the same chart share the work. Keys are the Flux text built
+// after each request's permission check. See lib/shared-answers.js.
+const MB = 1024 * 1024;
+const shared = new SharedAnswers({
+  debug,
+  coalesce: env_flag(env.SERIES_SHARE_QUERIES, true),
+  cache: env_flag(env.SERIES_CACHE, true),
+  ttl_ms: env.SERIES_CACHE_TTL_MS,
+  max_bytes: env.SERIES_CACHE_MAX_MB ? Number(env.SERIES_CACHE_MAX_MB) * MB : undefined,
+  settle_ms: env.SERIES_CACHE_SETTLE_MS,
+});
+
 // Its queries report to the request that made them, for the request
 // log line and the Server-Timing header.
 const seriesReader = new ObservedSeriesReader({
@@ -129,6 +144,7 @@ const seriesReader = new ObservedSeriesReader({
   timeout_ms: env.SERIES_TIMEOUT_MS,
   query_timeout_ms: series_query_ms,
   max_queue: env.SERIES_MAX_QUEUE,
+  shared,
   coverages: {
     sparkplug: coverage.enabled ? coverage : null,
     uns: uns_coverage?.enabled ? uns_coverage : null,
@@ -199,6 +215,8 @@ const notify = new DataAccessNotify({
 isa95.run();
 debug.log("app", "Running Data Access DataFlow");
 data.run();
+// A changed dataset drops its cached answers.
+shared.follow(data.changes);
 
 debug.log("app", "Running Data Access Notify");
 notify.run();
@@ -217,6 +235,7 @@ defaults.run();
 for (const signal of ["SIGTERM", "SIGINT"]) {
   process.once(signal, () => {
     for (const c of coverages) c.stop();
+    shared.stop();
     defaults.stop();
     data.stop();
     process.kill(process.pid, signal);

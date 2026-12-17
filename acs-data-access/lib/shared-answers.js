@@ -45,7 +45,7 @@ export const SHARED_DEFAULTS = {
     settle_ms: 10 * 60 * 1000,
     /* How long a closed chunk stays in the chunk cache. Data that
      * arrives later than settle_ms is missed for at most this long. */
-    chunk_ttl_ms: 60 * 60 * 1000,
+    chunk_ttl_ms: 5 * 60 * 1000,
     /* The most memory the chunk cache may use. */
     chunk_max_bytes: 256 * MB,
 };

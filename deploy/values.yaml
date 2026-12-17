@@ -413,7 +413,7 @@ dataAccess:
     # -- (SERIES_CHUNK_CACHE_TTL_MS) How long a closed hour is kept, in
     # milliseconds. Data that arrives more than `cacheSettleMs` late is
     # missed for at most this long.
-    chunkCacheTtlMs: 3600000
+    chunkCacheTtlMs: 300000
     # -- (SERIES_CHUNK_CACHE_MAX_MB) The most memory the closed hours
     # may use, in MB. The least recently used go first.
     chunkCacheMaxMb: 256

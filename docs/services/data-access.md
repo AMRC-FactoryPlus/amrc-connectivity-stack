@@ -480,7 +480,7 @@ The chart always sets the `SERIES_*` variables from the Helm values below, so a 
 | `dataAccess.series.cacheMaxMb` | `SERIES_CACHE_MAX_MB` | `256` |
 | `dataAccess.series.cacheSettleMs` | `SERIES_CACHE_SETTLE_MS` | `600000` |
 | `dataAccess.series.chunkCache` | `SERIES_CHUNK_CACHE` | `true` |
-| `dataAccess.series.chunkCacheTtlMs` | `SERIES_CHUNK_CACHE_TTL_MS` | `3600000` |
+| `dataAccess.series.chunkCacheTtlMs` | `SERIES_CHUNK_CACHE_TTL_MS` | `300000` |
 | `dataAccess.series.chunkCacheMaxMb` | `SERIES_CHUNK_CACHE_MAX_MB` | `256` |
 | `dataAccess.series.workers` | `SERIES_WORKERS` | empty: one per CPU after the first, 1 to 2 |
 | `dataAccess.series.workerMinKb` | `SERIES_WORKER_MIN_KB` | `256` |
@@ -510,7 +510,7 @@ A chart that reaches now, such as the Data tab's live day view, asks for the sam
 
 Every bucket lies inside one hour, so the joined answer is the same as a single read of the whole range, including each metric's unit, which comes from its newest point. `1d` and `1w` steps follow the [calendar time zone](#calendar-time-zone) and are never split, and steps of `6h` split at 6 hours. Counts that come from the coverage summary are not split either.
 
-The closed hours follow the same rules as [shared answers](#shared-answers): each hour is keyed by the exact InfluxDB query that reads it, built after the request's permission check, so two callers share an hour only when their permissions gave them the same query. When a dataset's definition changes, its kept hours are dropped. Closed hours are kept for an hour (`SERIES_CHUNK_CACHE_TTL_MS`), within up to 256 MB (`SERIES_CHUNK_CACHE_MAX_MB`) by Data Access's estimate, and the least recently used go first. Data that arrives more than 10 minutes late can be missing from a kept hour until it expires. Set `dataAccess.series.chunkCache` to `false` (`SERIES_CHUNK_CACHE`) to read every request whole.
+The closed hours follow the same rules as [shared answers](#shared-answers): each hour is keyed by the exact InfluxDB query that reads it, built after the request's permission check, so two callers share an hour only when their permissions gave them the same query. When a dataset's definition changes, its kept hours are dropped. Closed hours are kept for 5 minutes (`SERIES_CHUNK_CACHE_TTL_MS`), the same time the rollups take to pick up late data, within up to 256 MB (`SERIES_CHUNK_CACHE_MAX_MB`) by Data Access's estimate, and the least recently used go first. Data that arrives more than 10 minutes late can be missing from a kept hour until it expires. Set `dataAccess.series.chunkCache` to `false` (`SERIES_CHUNK_CACHE`) to read every request whole.
 
 #### Worker threads
 

@@ -241,7 +241,7 @@ describe("splitting and joining", () => {
 
 describe("a live view", () => {
     test("reads the whole range once, then only the open tail", async () => {
-        const r = make();
+        const r = make({ shared: new SharedAnswers({ cache: false, chunk_ttl_ms: HOUR }) });
         const first = await both(r, NOW);
         expect(r.rec.earliest()).toBe(FROM);
         /* One count query and one means query, as without the cache. */
@@ -266,6 +266,20 @@ describe("a live view", () => {
         expect(r.rec.seen.length - n).toBe(2);
         expect(r.rec.earliest(n)).toBe(closed_end(NOW + MINUTE));
         expect(r.shared.chunks.size).toBe(2 * 26);
+    });
+
+    test("by default, closed hours are read again after 5 minutes", async () => {
+        const r = make();
+        await both(r, NOW);
+        vi.setSystemTime(NOW + 4 * MINUTE);
+        let n = r.rec.seen.length;
+        await both(r, NOW + 4 * MINUTE);
+        expect(r.rec.earliest(n)).toBe(closed_end(NOW));
+
+        vi.setSystemTime(NOW + 6 * MINUTE);
+        n = r.rec.seen.length;
+        await both(r, NOW + 6 * MINUTE);
+        expect(r.rec.earliest(n)).toBe(FROM);
     });
 
     test("a refresh picks up data that arrives in the open tail", async () => {

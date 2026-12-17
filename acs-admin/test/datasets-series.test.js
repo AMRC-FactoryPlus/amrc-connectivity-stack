@@ -497,7 +497,13 @@ describe('calling the service (fake client)', async () => {
         const calls = []
         return {
             calls,
-            DataAccess: { fetch: async opts => { calls.push(opts); return [status, body, undefined, new Map()] } },
+            DataAccess: { fetch: async opts => {
+                calls.push(opts)
+                // Series answers are read as a stream, for their headers.
+                const out = opts.url === 'v1/series' && body !== undefined
+                    ? new Response(JSON.stringify(body)).body : body
+                return [status, out, undefined, new Headers()]
+            } },
         }
     }
 
@@ -505,7 +511,7 @@ describe('calling the service (fake client)', async () => {
         const client = fake(200, { from: '2026-10-08T00:00:00.000Z', to: '2026-10-08T01:00:00.000Z', every: '5m', asOf: '2026-10-08T00:30:00.000Z', devices: { [D1]: { count: [[T0, 3]], last: null } }, metrics: [], denied: [] })
         const body = series_request({ devices: [D1], from: T0, to: T0 + HOUR, every: '5m', count: true })
         const s = await fetch_series(client, body)
-        expect(client.calls[0]).toEqual({ url: 'v1/series', method: 'POST', body })
+        expect(client.calls[0]).toEqual({ url: 'v1/series', method: 'POST', body, response_type: 'stream' })
         expect(s.devices[D1].count).toEqual([[T0, 3]])
     })
 

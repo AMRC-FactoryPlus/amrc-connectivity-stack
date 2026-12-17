@@ -1,0 +1,283 @@
+{
+    "namespace": "acs-demo",
+    "host": "demo-plant.acs-demo.svc.cluster.local",
+    "drivers": {"OPC UA": "d4d50f58-8af7-4690-8eac-9817b991eecf", "MQTT": "540ae6a1-16c5-43d2-be9e-0bf0a628641e", "REST": "5ede3d8d-7a45-47e4-9ee3-c4be844e40b2"},
+    "agents": [
+        {"name": "Demo_Cell4_Edge", "limits": {"cpu": "250m", "memory": "384Mi"}},
+        {"name": "Demo_Utilities_Edge", "limits": {"cpu": "250m", "memory": "384Mi"}}
+    ],
+    "connections": [
+        {"name": "R1-Controller", "agent": "Demo_Cell4_Edge", "driver": "OPC UA", "pollInt": 1000, "mock": "opcua-1", "config": {"endpoint": "opc.tcp://demo-plant.acs-demo.svc.cluster.local:4840", "securityMode": "None", "securityPolicy": "None", "useCredentials": false}},
+        {"name": "M1-Controller", "agent": "Demo_Cell4_Edge", "driver": "OPC UA", "pollInt": 1000, "mock": "opcua-2", "config": {"endpoint": "opc.tcp://demo-plant.acs-demo.svc.cluster.local:4841", "securityMode": "None", "securityPolicy": "None", "useCredentials": false}},
+        {"name": "R1-Stream", "agent": "Demo_Cell4_Edge", "driver": "MQTT", "preferredTimeout": 2000, "mock": "mqtt-1", "config": {"host": "demo-plant.acs-demo.svc.cluster.local", "port": 1883, "protocol": "mqtt", "cleanSession": true, "keepAlive": 60, "useSSL": false}},
+        {"name": "Cell4-PLC", "agent": "Demo_Cell4_Edge", "driver": "MQTT", "mock": "mqtt-2", "config": {"host": "demo-plant.acs-demo.svc.cluster.local", "port": 1884, "protocol": "mqtt", "cleanSession": true, "keepAlive": 60, "useSSL": false}},
+        {"name": "M1-Sensors", "agent": "Demo_Cell4_Edge", "driver": "MQTT", "preferredTimeout": 2000, "mock": "mqtt-3", "config": {"host": "demo-plant.acs-demo.svc.cluster.local", "port": 1885, "protocol": "mqtt", "cleanSession": true, "keepAlive": 60, "useSSL": false}},
+        {"name": "Cell4-Energy", "agent": "Demo_Utilities_Edge", "driver": "MQTT", "mock": "mqtt-4", "config": {"host": "demo-plant.acs-demo.svc.cluster.local", "port": 1886, "protocol": "mqtt", "cleanSession": true, "keepAlive": 60, "useSSL": false}},
+        {"name": "Cell4-PLC-B", "agent": "Demo_Cell4_Edge", "driver": "MQTT", "mock": "mqtt-5", "config": {"host": "demo-plant.acs-demo.svc.cluster.local", "port": 1887, "protocol": "mqtt", "cleanSession": true, "keepAlive": 60, "useSSL": false}},
+        {"name": "H1-Controller", "agent": "Demo_Cell4_Edge", "driver": "REST", "pollInt": 2000, "mock": "rest-1", "config": {"baseURL": "http://demo-plant.acs-demo.svc.cluster.local:8080/oven", "authMethod": "None"}},
+        {"name": "Hall-Env", "agent": "Demo_Utilities_Edge", "driver": "REST", "pollInt": 10000, "mock": "rest-2", "config": {"baseURL": "http://demo-plant.acs-demo.svc.cluster.local:8081/env", "authMethod": "None"}}
+    ],
+    "isa95": {
+        "level": "Enterprise",
+        "name": "Demo Precision Engineering",
+        "children": [
+            {
+                "level": "Site",
+                "name": "Riverside Works",
+                "children": [
+                    {
+                        "level": "Area",
+                        "name": "Machining Hall",
+                        "children": [
+                            {
+                                "level": "Work Center",
+                                "name": "Cell 4",
+                                "children": [
+                                    {"level": "Work Unit", "name": "Robot R1"},
+                                    {"level": "Work Unit", "name": "Machine M1"},
+                                    {"level": "Work Unit", "name": "Oven H1"},
+                                    {"level": "Work Unit", "name": "Cell Safety"},
+                                    {"level": "Work Unit", "name": "Cell Supply"}
+                                ]
+                            },
+                            {
+                                "level": "Work Center",
+                                "name": "Hall Services",
+                                "children": [
+                                    {"level": "Work Unit", "name": "Climate Hub"}
+                                ]
+                            }
+                        ]
+                    }
+                ]
+            }
+        ]
+    },
+    "devices": [
+        {
+            "name": "Robot_R1",
+            "agent": "Demo_Cell4_Edge",
+            "placement": "Robot R1",
+            "schema": "Demo_Six_Axis_Robot",
+            "connection": "R1-Controller",
+            "connections": ["Cell4-PLC", "R1-Stream"],
+            "requiredConnections": [],
+            "metrics": {
+                "Axes/1/Position_rad": {"Sparkplug_Type": "Double", "Address": "ns=2;s=R1.J1.Pos", "Eng_Unit": "rad", "Eng_Low": -3.2, "Eng_High": 3.2, "Preferred_Connection": "R1-Stream", "Preferred_Address": "cell4/r1/joints", "Preferred_Path": "$.q[0]"},
+                "Axes/2/Position_rad": {"Sparkplug_Type": "Double", "Address": "ns=2;s=R1.J2.Pos", "Eng_Unit": "rad", "Eng_Low": -3.2, "Eng_High": 3.2, "Preferred_Connection": "R1-Stream", "Preferred_Address": "cell4/r1/joints", "Preferred_Path": "$.q[1]"},
+                "Axes/3/Position_rad": {"Sparkplug_Type": "Double", "Address": "ns=2;s=R1.J3.Pos", "Eng_Unit": "rad", "Eng_Low": -3.2, "Eng_High": 3.2, "Preferred_Connection": "R1-Stream", "Preferred_Address": "cell4/r1/joints", "Preferred_Path": "$.q[2]"},
+                "Axes/4/Position_rad": {"Sparkplug_Type": "Double", "Address": "ns=2;s=R1.J4.Pos", "Eng_Unit": "rad", "Eng_Low": -3.2, "Eng_High": 3.2, "Preferred_Connection": "R1-Stream", "Preferred_Address": "cell4/r1/joints", "Preferred_Path": "$.q[3]"},
+                "Axes/5/Position_rad": {"Sparkplug_Type": "Double", "Address": "ns=2;s=R1.J5.Pos", "Eng_Unit": "rad", "Eng_Low": -3.2, "Eng_High": 3.2, "Preferred_Connection": "R1-Stream", "Preferred_Address": "cell4/r1/joints", "Preferred_Path": "$.q[4]"},
+                "Axes/6/Position_rad": {"Sparkplug_Type": "Double", "Address": "ns=2;s=R1.J6.Pos", "Eng_Unit": "rad", "Eng_Low": -3.2, "Eng_High": 3.2, "Preferred_Connection": "R1-Stream", "Preferred_Address": "cell4/r1/joints", "Preferred_Path": "$.q[5]"},
+                "Gripper/Closed": {"Sparkplug_Type": "Boolean", "Address": "ns=2;s=R1.Gripper.Closed", "Preferred_Connection": "R1-Stream", "Preferred_Address": "cell4/r1/joints", "Preferred_Path": "$.gripper"},
+                "Status/Word": {"Sparkplug_Type": "UInt16", "Address": "ns=2;s=R1.Status"},
+                "Cell/Guard_Closed": {"Sparkplug_Type": "Boolean", "Connection": "Cell4-PLC", "Address": "cell4/plc/state", "Path": "$.guard_closed"},
+                "Axes/1/Position_deg": {"Sparkplug_Type": "Double", "Derived": {"Kind": "Scale", "Inputs": {"rad": {"Metric": "Axes/1/Position_rad"}}, "Scale": 57.29577951308232, "Group": "Pose", "Trigger": {"On": "Change", "Wait": 50}}, "Eng_Unit": "deg"},
+                "Axes/2/Position_deg": {"Sparkplug_Type": "Double", "Derived": {"Kind": "Scale", "Inputs": {"rad": {"Metric": "Axes/2/Position_rad"}}, "Scale": 57.29577951308232, "Group": "Pose", "Trigger": {"On": "Change", "Wait": 50}}, "Eng_Unit": "deg"},
+                "Axes/3/Position_deg": {"Sparkplug_Type": "Double", "Derived": {"Kind": "Scale", "Inputs": {"rad": {"Metric": "Axes/3/Position_rad"}}, "Scale": 57.29577951308232, "Group": "Pose", "Trigger": {"On": "Change", "Wait": 50}}, "Eng_Unit": "deg"},
+                "Axes/4/Position_deg": {"Sparkplug_Type": "Double", "Derived": {"Kind": "Scale", "Inputs": {"rad": {"Metric": "Axes/4/Position_rad"}}, "Scale": 57.29577951308232, "Group": "Pose", "Trigger": {"On": "Change", "Wait": 50}}, "Eng_Unit": "deg"},
+                "Axes/5/Position_deg": {"Sparkplug_Type": "Double", "Derived": {"Kind": "Scale", "Inputs": {"rad": {"Metric": "Axes/5/Position_rad"}}, "Scale": 57.29577951308232, "Group": "Pose", "Trigger": {"On": "Change", "Wait": 50}}, "Eng_Unit": "deg"},
+                "Axes/6/Position_deg": {"Sparkplug_Type": "Double", "Derived": {"Kind": "Scale", "Inputs": {"rad": {"Metric": "Axes/6/Position_rad"}}, "Scale": 57.29577951308232, "Group": "Pose", "Trigger": {"On": "Change", "Wait": 50}}, "Eng_Unit": "deg"},
+                "Status/Running": {"Sparkplug_Type": "Boolean", "Derived": {"Kind": "Bit", "Inputs": {"w": {"Metric": "Status/Word"}}, "Bit": 0}},
+                "Status/Homed": {"Sparkplug_Type": "Boolean", "Derived": {"Kind": "Bit", "Inputs": {"w": {"Metric": "Status/Word"}}, "Bit": 1}},
+                "Status/Fault": {"Sparkplug_Type": "Boolean", "Derived": {"Kind": "Bit", "Inputs": {"w": {"Metric": "Status/Word"}}, "Bit": 3}},
+                "Status/Program": {"Sparkplug_Type": "UInt8", "Derived": {"Kind": "Bit", "Inputs": {"w": {"Metric": "Status/Word"}}, "Bit": 8, "Count": 4}},
+                "Motion/TCP_Speed_mm_s": {"Sparkplug_Type": "Double", "Derived": {"Kind": "Scale", "Inputs": {"v": {"Address": "ns=2;s=R1.TCP.Speed", "Type": "Double"}}, "Scale": 1000}, "Eng_Unit": "mm/s"},
+                "Safety/Cell_Safe": {"Sparkplug_Type": "Boolean", "Derived": {"Kind": "Formula", "Inputs": {"guard": {"Metric": "Cell/Guard_Closed"}, "w": {"Metric": "Status/Word"}}, "Formula": "guard or not bit(w, 0)", "Trigger": {"On": "Change", "Wait": 200}}},
+                "Production/Loads": {"Sparkplug_Type": "UInt32", "Derived": {"Kind": "Count", "Inputs": {"g": {"Metric": "Gripper/Closed"}}}}
+            },
+            "spare": {}
+        },
+        {
+            "name": "CNC_M1",
+            "agent": "Demo_Cell4_Edge",
+            "placement": "Machine M1",
+            "schema": "Demo_Machining_Centre",
+            "connection": "M1-Controller",
+            "connections": ["M1-Sensors"],
+            "requiredConnections": ["M1-Controller"],
+            "metrics": {
+                "Spindle/Speed_rpm": {"Sparkplug_Type": "Double", "Address": "ns=2;s=M1.Spindle.Speed", "Eng_Unit": "rpm", "Eng_Low": 0, "Eng_High": 12000, "Deadband": 5, "Preferred_Connection": "M1-Sensors", "Preferred_Address": "cell4/m1/sensors", "Preferred_Path": "$.rpm"},
+                "Spindle/Load_pct": {"Sparkplug_Type": "Double", "Address": "ns=2;s=M1.Spindle.Load", "Eng_Unit": "%"},
+                "Program/Mode_Code": {"Sparkplug_Type": "Int32", "Address": "ns=2;s=M1.Mode"},
+                "Program/Number": {"Sparkplug_Type": "Int32", "Address": "ns=2;s=M1.Program"},
+                "Program/Parts_Made": {"Sparkplug_Type": "UInt32", "Address": "ns=2;s=M1.Parts"},
+                "Program/Cycle_Complete": {"Sparkplug_Type": "Boolean", "Address": "ns=2;s=M1.CycleComplete"},
+                "Health/Vibration_mm_s": {"Sparkplug_Type": "Double", "Connection": "M1-Sensors", "Address": "cell4/m1/sensors", "Path": "$.vib_rms", "Eng_Unit": "mm/s", "Deadband": 0.1},
+                "Health/Spindle_Temp_C": {"Sparkplug_Type": "Double", "Connection": "M1-Sensors", "Address": "cell4/m1/sensors", "Path": "$.temp_c", "Eng_Unit": "°C", "Deadband": 0.2},
+                "Settings/Vibration_Limit_mm_s": {"Sparkplug_Type": "Double", "Value": 4.5},
+                "Program/Mode": {"Sparkplug_Type": "String", "Derived": {"Kind": "Map", "Inputs": {"code": {"Metric": "Program/Mode_Code"}}, "Map": [{"From": 10, "To": "Idle"}, {"From": 20, "To": "In cycle"}, {"From": 30, "To": "Feed hold"}, {"From": 40, "To": "Alarm"}, {"From": 50, "To": "Setup"}], "Default": "Unknown"}},
+                "Production/Cycle_Time_s": {"Sparkplug_Type": "Double", "Derived": {"Kind": "Time_Between", "Inputs": {"done": {"Metric": "Program/Cycle_Complete"}}}, "Eng_Unit": "s"},
+                "Production/Cut_Time_s": {"Sparkplug_Type": "Double", "Derived": {"Kind": "Time_In_State", "Inputs": {"mode": {"Metric": "Program/Mode_Code"}}, "Of": "mode == 20"}, "Eng_Unit": "s"},
+                "Production/Alarm_Count": {"Sparkplug_Type": "UInt32", "Derived": {"Kind": "Count", "Inputs": {"mode": {"Metric": "Program/Mode_Code"}}, "Of": "mode == 40"}},
+                "Production/In_Cycle_5min_pct": {"Sparkplug_Type": "Double", "Derived": {"Kind": "Window", "Inputs": {"mode": {"Metric": "Program/Mode_Code"}}, "Function": "Mean", "Period": 300000, "Of": "if(mode == 20, 100, 0)"}, "Eng_Unit": "%"},
+                "Quality/Load_At_Part_pct": {"Sparkplug_Type": "Double", "Derived": {"Kind": "Formula", "Inputs": {"parts": {"Metric": "Program/Parts_Made"}, "load": {"Metric": "Spindle/Load_pct"}}, "Formula": "if(parts > 0, load, 0)", "Trigger": {"On": "Change", "From": ["parts"]}}, "Eng_Unit": "%"},
+                "Health/Vibration_High": {"Sparkplug_Type": "Boolean", "Derived": {"Kind": "Formula", "Inputs": {"vib": {"Metric": "Health/Vibration_mm_s"}, "rpm": {"Metric": "Spindle/Speed_rpm"}, "limit": {"Metric": "Settings/Vibration_Limit_mm_s"}}, "Formula": "vib > limit and rpm > 500", "Trigger": {"On": "Change", "Wait": 200}}},
+                "Health/Vibration_Max_1min": {"Sparkplug_Type": "Double", "Derived": {"Kind": "Window", "Inputs": {"vib": {"Metric": "Health/Vibration_mm_s"}}, "Function": "Max", "Period": 60000}, "Eng_Unit": "mm/s"},
+                "Production/Parts_10min": {"Sparkplug_Type": "UInt32", "Derived": {"Kind": "Window", "Inputs": {"done": {"Metric": "Program/Cycle_Complete"}}, "Function": "Edges", "Period": 600000}}
+            },
+            "spare": {
+                "Cell/Guard_Closed": "Boolean",
+                "Scratch/Load_Per_rpm": "Double"
+            }
+        },
+        {
+            "name": "Oven_H1",
+            "agent": "Demo_Cell4_Edge",
+            "placement": "Oven H1",
+            "schema": "Demo_Batch_Oven",
+            "connection": "H1-Controller",
+            "connections": [],
+            "requiredConnections": [],
+            "metrics": {
+                "Zones/1/Temp_C": {"Sparkplug_Type": "Double", "Address": "/zones", "Path": "$.zones[0].pv", "Eng_Unit": "°C", "Deadband": 0.2},
+                "Zones/2/Temp_C": {"Sparkplug_Type": "Double", "Address": "/zones", "Path": "$.zones[1].pv", "Eng_Unit": "°C", "Deadband": 0.2},
+                "Zones/3/Temp_C": {"Sparkplug_Type": "Double", "Address": "/zones", "Path": "$.zones[2].pv", "Eng_Unit": "°C", "Deadband": 0.2},
+                "Recipe/Setpoint_C": {"Sparkplug_Type": "Double", "Address": "/status", "Path": "$.setpoint_c", "Eng_Unit": "°C"},
+                "Door/Open": {"Sparkplug_Type": "Boolean", "Address": "/status", "Path": "$.door_open"},
+                "Status/Code": {"Sparkplug_Type": "Int16", "Address": "/status", "Path": "$.state_code"},
+                "Settings/Uniformity_Tolerance_C": {"Sparkplug_Type": "Double", "Value": 10},
+                "Temperature/Mean_C": {"Sparkplug_Type": "Double", "Derived": {"Kind": "Formula", "Inputs": {"z1": {"Metric": "Zones/1/Temp_C"}, "z2": {"Metric": "Zones/2/Temp_C"}, "z3": {"Metric": "Zones/3/Temp_C"}}, "Formula": "(z1 + z2 + z3) / 3", "Group": "Zones", "Trigger": {"On": "All"}, "Stale_After": 6000}, "Eng_Unit": "°C"},
+                "Temperature/Spread_C": {"Sparkplug_Type": "Double", "Derived": {"Kind": "Formula", "Inputs": {"z1": {"Metric": "Zones/1/Temp_C"}, "z2": {"Metric": "Zones/2/Temp_C"}, "z3": {"Metric": "Zones/3/Temp_C"}}, "Formula": "max(z1, z2, z3) - min(z1, z2, z3)", "Group": "Zones", "Trigger": {"On": "All"}, "Stale_After": 6000}, "Eng_Unit": "°C"},
+                "Temperature/Uniform": {"Sparkplug_Type": "Boolean", "Derived": {"Kind": "Formula", "Inputs": {"z1": {"Metric": "Zones/1/Temp_C"}, "z2": {"Metric": "Zones/2/Temp_C"}, "z3": {"Metric": "Zones/3/Temp_C"}, "tol": {"Metric": "Settings/Uniformity_Tolerance_C"}}, "Formula": "max(z1, z2, z3) - min(z1, z2, z3) <= tol", "Group": "Zones", "Trigger": {"On": "All"}, "Stale_After": 6000}},
+                "Status/State": {"Sparkplug_Type": "String", "Derived": {"Kind": "Map", "Inputs": {"code": {"Metric": "Status/Code"}}, "Map": [{"From": 0, "To": "Idle"}, {"From": 1, "To": "Heating"}, {"From": 2, "To": "Soaking"}, {"From": 3, "To": "Cooling"}, {"From": 9, "To": "Fault"}], "Default": "Unknown"}},
+                "Door/Openings": {"Sparkplug_Type": "UInt32", "Derived": {"Kind": "Count", "Inputs": {"door": {"Metric": "Door/Open"}}}},
+                "Door/Open_Time_s": {"Sparkplug_Type": "Double", "Derived": {"Kind": "Time_In_State", "Inputs": {"door": {"Metric": "Door/Open"}}}, "Eng_Unit": "s"},
+                "Batch/Soak_s_Per_Min": {"Sparkplug_Type": "Double", "Derived": {"Kind": "Window", "Inputs": {"z1": {"Metric": "Zones/1/Temp_C"}, "z2": {"Metric": "Zones/2/Temp_C"}, "z3": {"Metric": "Zones/3/Temp_C"}, "sp": {"Metric": "Recipe/Setpoint_C"}}, "Function": "Time_True", "Period": 60000, "Of": "(z1 + z2 + z3) / 3 >= sp - 5", "Trigger": {"On": "All"}, "Stale_After": 6000}, "Eng_Unit": "s"},
+                "Door/State": {"Sparkplug_Type": "String", "Derived": {"Kind": "Map", "Inputs": {"door": {"Metric": "Door/Open"}}, "Map": [{"From": true, "To": "Open"}, {"From": false, "To": "Closed"}]}},
+                "Temperature/Coldest_Min_1min_C": {"Sparkplug_Type": "Double", "Derived": {"Kind": "Window", "Inputs": {"z1": {"Metric": "Zones/1/Temp_C"}, "z2": {"Metric": "Zones/2/Temp_C"}, "z3": {"Metric": "Zones/3/Temp_C"}}, "Function": "Min", "Period": 60000, "Of": "min(z1, z2, z3)", "Trigger": {"On": "All"}, "Stale_After": 6000}, "Eng_Unit": "°C"}
+            },
+            "spare": {
+                "Temperature/Control_Zone_F": "Double",
+                "Display/Control_Zone_C": "Int16",
+                "Temperature/Spare_C": "Double"
+            }
+        },
+        {
+            "name": "Safety_PLC",
+            "agent": "Demo_Cell4_Edge",
+            "placement": "Cell Safety",
+            "schema": "Demo_Safety_PLC",
+            "connection": "Cell4-PLC",
+            "connections": [],
+            "requiredConnections": [],
+            "metrics": {
+                "Safety/Guard_Closed": {"Sparkplug_Type": "Boolean", "Address": "cell4/plc/state", "Path": "$.guard_closed"},
+                "Safety/EStop_OK": {"Sparkplug_Type": "Boolean", "Address": "cell4/plc/state", "Path": "$.estop_ok"},
+                "Safety/Light_Curtain_Clear": {"Sparkplug_Type": "Boolean", "Address": "cell4/plc/state", "Path": "$.curtain_clear"},
+                "Stack_Light/Bits": {"Sparkplug_Type": "UInt8", "Address": "cell4/plc/state", "Path": "$.stack"},
+                "Stack_Light/Colour": {"Sparkplug_Type": "String", "Derived": {"Kind": "Map", "Inputs": {"s": {"Metric": "Stack_Light/Bits"}}, "Bit": 0, "Count": 3, "Map": [{"From": 0, "To": "Off"}, {"From": 1, "To": "Green"}, {"From": 2, "To": "Amber"}, {"From": 4, "To": "Red"}], "Default": "Several"}},
+                "Safety/EStop_Count": {"Sparkplug_Type": "UInt32", "Derived": {"Kind": "Count", "Inputs": {"ok": {"Metric": "Safety/EStop_OK"}}, "Of": "not ok"}},
+                "Safety/Cell_Safe": {"Sparkplug_Type": "Boolean", "Derived": {"Kind": "Formula", "Inputs": {"guard": {"Metric": "Safety/Guard_Closed"}, "estop": {"Metric": "Safety/EStop_OK"}, "curtain": {"Metric": "Safety/Light_Curtain_Clear"}}, "Formula": "guard and estop and curtain", "Trigger": {"On": "Change"}}}
+            },
+            "spare": {}
+        },
+        {
+            "name": "Energy_Cell4",
+            "agent": "Demo_Utilities_Edge",
+            "placement": "Cell Supply",
+            "schema": "Demo_Energy_Meter",
+            "connection": "Cell4-Energy",
+            "connections": [],
+            "requiredConnections": [],
+            "metrics": {
+                "Power/Active_W": {"Sparkplug_Type": "Double", "Address": "cell4/energy/meter", "Path": "$.p_w", "Eng_Unit": "W"},
+                "Energy/Import_Wh": {"Sparkplug_Type": "Double", "Address": "cell4/energy/meter", "Path": "$.e_wh", "Eng_Unit": "Wh"},
+                "Supply/Voltage_L1_V": {"Sparkplug_Type": "Double", "Address": "cell4/energy/meter", "Path": "$.v_l1", "Eng_Unit": "V", "Deadband": 0.5},
+                "Supply/Current_L1_A": {"Sparkplug_Type": "Double", "Address": "cell4/energy/meter", "Path": "$.i_l1", "Eng_Unit": "A"},
+                "Power/Factor": {"Sparkplug_Type": "Double", "Address": "cell4/energy/meter", "Path": "$.pf", "Deadband": 0.01},
+                "Power/Active_kW": {"Sparkplug_Type": "Double", "Derived": {"Kind": "Scale", "Inputs": {"x": {"Metric": "Power/Active_W"}}, "Scale": 0.001, "Offset": 0}, "Eng_Unit": "kW"},
+                "Energy/Import_kWh": {"Sparkplug_Type": "Double", "Derived": {"Kind": "Scale", "Inputs": {"x": {"Metric": "Energy/Import_Wh"}}, "Scale": 0.001, "Offset": 0}, "Eng_Unit": "kWh"},
+                "Power/Mean_1min_kW": {"Sparkplug_Type": "Double", "Derived": {"Kind": "Window", "Inputs": {"p": {"Metric": "Power/Active_W"}}, "Function": "Mean", "Period": 60000, "Of": "p / 1000"}, "Eng_Unit": "kW"},
+                "Power/Peak_1min_kW": {"Sparkplug_Type": "Double", "Derived": {"Kind": "Window", "Inputs": {"p": {"Metric": "Power/Active_W"}}, "Function": "Max", "Period": 60000, "Of": "p / 1000"}, "Eng_Unit": "kW"},
+                "Power/Demand_1min_kW": {"Sparkplug_Type": "Double", "Derived": {"Kind": "Window", "Inputs": {"wh": {"Metric": "Energy/Import_Wh"}}, "Function": "Rate", "Period": 60000, "Of": "wh * 3.6"}, "Eng_Unit": "kW"},
+                "Meter/Readings_1min": {"Sparkplug_Type": "UInt32", "Derived": {"Kind": "Window", "Inputs": {"p": {"Metric": "Power/Active_W"}}, "Function": "Samples", "Period": 60000}}
+            },
+            "spare": {}
+        },
+        {
+            "name": "Hall_Environment",
+            "agent": "Demo_Utilities_Edge",
+            "placement": "Climate Hub",
+            "schema": "Demo_Climate_Hub",
+            "connection": "Hall-Env",
+            "connections": [],
+            "requiredConnections": [],
+            "metrics": {
+                "Climate/Temp_C": {"Sparkplug_Type": "Double", "Address": "/climate", "Path": "$.temp_c", "Eng_Unit": "°C"},
+                "Climate/RH_pct": {"Sparkplug_Type": "Double", "Address": "/climate", "Path": "$.rh_pct", "Eng_Unit": "%"},
+                "Air/PM2_5_ug_m3": {"Sparkplug_Type": "Double", "Address": "/air", "Path": "$.pm2_5", "Eng_Unit": "µg/m³"},
+                "Air/CO2_ppm": {"Sparkplug_Type": "Double", "Address": "/air", "Path": "$.co2_ppm", "Eng_Unit": "ppm"},
+                "Climate/Dew_Point_C": {"Sparkplug_Type": "Double", "Derived": {"Kind": "Formula", "Inputs": {"t": {"Metric": "Climate/Temp_C"}, "rh": {"Metric": "Climate/RH_pct"}}, "Formula": "243.04 * (ln(rh / 100) + 17.625 * t / (243.04 + t)) / (17.625 - ln(rh / 100) - 17.625 * t / (243.04 + t))", "Trigger": {"On": "Interval", "Every": 10000}, "Stale_After": 25000}, "Eng_Unit": "°C"},
+                "Air/PM_High": {"Sparkplug_Type": "Boolean", "Derived": {"Kind": "Formula", "Inputs": {"pm": {"Metric": "Air/PM2_5_ug_m3"}}, "Formula": "pm > 35"}},
+                "Climate/Temp_Mean_10min_C": {"Sparkplug_Type": "Double", "Derived": {"Kind": "Window", "Inputs": {"t": {"Metric": "Climate/Temp_C"}}, "Function": "Mean", "Period": 600000}, "Eng_Unit": "°C"}
+            },
+            "spare": {}
+        }
+    ],
+    "edits": {
+        "C8 save": {
+            "device": "Oven_H1",
+            "metrics": {
+                "Temperature/Control_Zone_F": {"Sparkplug_Type": "Double", "Eng_Unit": "°F", "Derived": {"Kind": "Scale", "Inputs": {"x": {"Metric": "Zones/2/Temp_C"}}, "Scale": 1.8, "Offset": 32}},
+                "Display/Control_Zone_C": {"Sparkplug_Type": "Int16", "Eng_Unit": "°C", "Derived": {"Kind": "Scale", "Inputs": {"x": {"Metric": "Zones/2/Temp_C"}}, "Scale": 1, "Offset": 0, "Round": true}}
+            }
+        },
+        "C8 no Round": {
+            "device": "Oven_H1",
+            "metrics": {
+                "Display/Control_Zone_C": {"Sparkplug_Type": "Int16", "Eng_Unit": "°C", "Derived": {"Kind": "Scale", "Inputs": {"x": {"Metric": "Zones/2/Temp_C"}}, "Scale": 1, "Offset": 0}}
+            }
+        },
+        "C8 scratch": {
+            "device": "CNC_M1",
+            "metrics": {
+                "Scratch/Load_Per_rpm": {"Sparkplug_Type": "Double", "Derived": {"Kind": "Formula", "Inputs": {"load": {"Metric": "Spindle/Load_pct"}, "rpm": {"Metric": "Spindle/Speed_rpm"}}, "Formula": "load / rpm", "Trigger": {"On": "Change", "Wait": 200}}}
+            }
+        },
+        "C8 caret": {
+            "device": "CNC_M1",
+            "metrics": {
+                "Scratch/Load_Per_rpm": {"Sparkplug_Type": "Double", "Derived": {"Kind": "Formula", "Inputs": {"load": {"Metric": "Spindle/Load_pct"}, "rpm": {"Metric": "Spindle/Speed_rpm"}}, "Formula": "z1 ^ 2", "Trigger": {"On": "Change", "Wait": 200}}}
+            }
+        },
+        "C8 no Trigger": {
+            "device": "Oven_H1",
+            "metrics": {
+                "Temperature/Spare_C": {"Sparkplug_Type": "Double", "Derived": {"Kind": "Formula", "Inputs": {"z1": {"Metric": "Zones/1/Temp_C"}, "z3": {"Metric": "Zones/3/Temp_C"}}, "Formula": "z3 - z1"}}
+            }
+        },
+        "C8 static": {
+            "device": "Oven_H1",
+            "metrics": {
+                "Temperature/Spare_C": {"Sparkplug_Type": "Double", "Derived": {"Kind": "Formula", "Inputs": {"tol": {"Metric": "Settings/Uniformity_Tolerance_C"}}, "Formula": "tol * 2"}}
+            }
+        },
+        "C8 no Default": {
+            "device": "CNC_M1",
+            "metrics": {
+                "Program/Mode": {"Sparkplug_Type": "String", "Derived": {"Kind": "Map", "Inputs": {"code": {"Metric": "Program/Mode_Code"}}, "Map": [{"From": 10, "To": "Idle"}, {"From": 20, "To": "In cycle"}, {"From": 30, "To": "Feed hold"}, {"From": 40, "To": "Alarm"}, {"From": 50, "To": "Setup"}]}}
+            }
+        },
+        "C8 group": {
+            "device": "Robot_R1",
+            "metrics": {
+                "Axes/1/Position_deg": {"Sparkplug_Type": "Double", "Eng_Unit": "deg", "Derived": {"Kind": "Scale", "Inputs": {"rad": {"Metric": "Axes/1/Position_rad"}}, "Scale": 57.29577951308232, "Group": "Pose", "Trigger": {"On": "Change", "Wait": 100}}}
+            }
+        },
+        "C10 inject": {
+            "device": "Oven_H1",
+            "metrics": {
+                "Temperature/Spare_C": {"Sparkplug_Type": "Double", "Derived": {"Kind": "Formula", "Inputs": {"z1": {"Metric": "Zones/1/Temp_C"}, "z3": {"Metric": "Zones/3/Temp_C"}}, "Formula": "z3 - z1", "Trigger": {"On": "All"}, "Stale_After": 6000}}
+            }
+        },
+        "B8 missing connection": {
+            "device": "Safety_PLC",
+            "connections": ["00000000-0000-4000-8000-00000000dead"]
+        },
+        "D1 short timeout": {
+            "connection": "R1-Stream",
+            "preferredTimeout": 500
+        }
+    }
+}

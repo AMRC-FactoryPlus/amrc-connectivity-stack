@@ -314,7 +314,9 @@ dataAccess:
   series:
     # -- (SERIES_CONCURRENCY) Series queries Data Access runs in
     # InfluxDB at once, across all requests. Lower it to make timelines
-    # gentler on a busy InfluxDB.
+    # gentler on a busy InfluxDB. Queries waiting for these slots are
+    # served one caller at a time in turn, so one user's big page does
+    # not hold up everyone else.
     concurrency: 4
     # -- (SERIES_MAX_QUEUE) Series queries that may wait for a slot,
     # across all requests. Requests beyond it get 503 with Retry-After.
@@ -327,6 +329,12 @@ dataAccess:
     # closes the connection, so InfluxDB stops the query. Keep it below
     # `timeoutMs`.
     queryTimeoutMs: 90000
+    # -- (SERIES_REFUSE_EARLY) Answer 503 with Retry-After at once when
+    # the queries waiting ahead of a request mean it could not finish
+    # within `timeoutMs`, rather than let it wait and fail with 504.
+    # Data Access estimates the wait from recent query times, and never
+    # refuses a request when no query is waiting. false turns it off.
+    refuseEarly: true
     # Shared answers. Identical series queries that run at the same time
     # run once and share their rows, and answers for time ranges that
     # have ended are kept for a few minutes, so users loading the same

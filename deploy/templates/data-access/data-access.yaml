@@ -113,6 +113,8 @@ spec:
               value: {{ .timeoutMs | int64 | quote }}
             - name: SERIES_QUERY_TIMEOUT_MS
               value: {{ .queryTimeoutMs | int64 | quote }}
+            - name: SERIES_REFUSE_EARLY
+              value: {{ .refuseEarly | toString | quote }}
             - name: SERIES_SHARE_QUERIES
               value: {{ .shareQueries | toString | quote }}
             - name: SERIES_CACHE

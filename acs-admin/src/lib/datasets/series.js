@@ -68,12 +68,30 @@ export function points_for_width (width) {
 }
 
 /**
+ * Views longer than this use buckets of at least ROLLUP_EVERY, which
+ * Data Access answers from its minute rollups. A shorter view may use
+ * finer steps, which read raw data over that short window.
+ */
+export const RAW_VIEW_MS = 6 * HOUR
+
+/** The finest step Data Access answers from its rollups. */
+export const ROLLUP_EVERY = '1m'
+
+/** `every`, or ROLLUP_EVERY if it is finer and [from, to) is longer than RAW_VIEW_MS. */
+export function rollup_every (every, from, to) {
+    if (!(to - from > RAW_VIEW_MS) || !(STEP_MS[every] < STEP_MS[ROLLUP_EVERY])) return every
+    return ROLLUP_EVERY
+}
+
+/**
  * The finest ladder step for a chart `width` px wide over [from, to):
- * about one bucket per pixel, and never more buckets than the service
- * allows. 24 hours at 1,500 px gives 1 minute; an hour gives 10 s.
+ * about one bucket per pixel, never more buckets than the service
+ * allows, and never finer than the rollups over a view longer than
+ * RAW_VIEW_MS. 24 hours at 1,500 px gives 1 minute; 12 hours gives 1
+ * minute too; an hour gives 10 s.
  */
 export function every_for_width (from, to, width) {
-    return pick_every(from, to, Math.min(points_for_width(width), LIMITS.buckets - 1))
+    return rollup_every(pick_every(from, to, Math.min(points_for_width(width), LIMITS.buckets - 1)), from, to)
 }
 
 /** Split a list into pieces of at most `n`. */
@@ -219,14 +237,15 @@ export const ZOOM_STRIP_EVERY = { seconds: '10s', minutes: '1m', hours: '5m', da
 
 /**
  * The strip step for a zoom over the span in view. Hours zoom always
- * uses 5 minutes (long spans are split into several requests). The
- * other zooms use the coverage summary's steps, coarser when the
- * preferred one would give more than `max` buckets.
+ * uses 5 minutes (long spans are split into several requests), which
+ * the rollups answer. Seconds and Minutes use their own steps, never
+ * finer than the rollups over a span longer than RAW_VIEW_MS. The other
+ * zooms use the coverage summary's steps, coarser when the preferred
+ * one would give more than `max` buckets.
  */
 export function strip_every (zoom, from, to, max = LIMITS.buckets) {
     const want = ZOOM_STRIP_EVERY[zoom] ?? '5m'
-    // Raw counts: the fine zooms' spans are short.
-    if (STEP_MS[want] <= STEP_MS['5m']) return want
+    if (STEP_MS[want] <= STEP_MS['5m']) return rollup_every(want, from, to)
     return coverage_every(from, to, { min: want, max })
 }
 

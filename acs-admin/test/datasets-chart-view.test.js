@@ -92,7 +92,9 @@ describe('the Data tab view', () => {
     })
 
     it('asks for buckets to suit the span and width', () => {
-        expect(every_for_width(T0, T0 + 10 * HOUR, 1200)).toBe('30s')
+        expect(every_for_width(T0, T0 + 5 * HOUR, 1200)).toBe('30s')
+        // Over 6 hours, never finer than the minute rollups.
+        expect(every_for_width(T0, T0 + 10 * HOUR, 1200)).toBe('1m')
         expect(every_for_width(T0, T0 + 50 * HOUR, 1300)).toBe('5m')
     })
 })

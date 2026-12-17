@@ -14,6 +14,8 @@
  * tests can compare the work of two plans.
  */
 
+import { annotated_csv, send_csv } from "./annotated-csv.js";
+
 const UNIT = { w: 7 * 86400e3, d: 86400e3, h: 3600e3, m: 60e3, s: 1e3 };
 
 export function duration(text) {
@@ -354,23 +356,37 @@ export class FluxModel {
     }
 
     /** A query API for SeriesReader: rows come out as InfluxDB would
-     * send them, with times as RFC 3339 strings. */
-    query_api () {
-        return {
+     * send them, with times as RFC 3339 strings.
+     * @param opts.raw Also offer queryRaw, which sends the rows as
+     *   annotated CSV bytes (see annotated-csv.js). */
+    query_api (opts = {}) {
+        const rows_of = query => this.run(query).map(r => {
+            const row = { ...r };
+            for (const k of ["_time", "_start", "_stop"])
+                if (typeof row[k] == "number") row[k] = new Date(row[k]).toISOString();
+            return row;
+        });
+        const api = {
             queryRows: (query, { next, error, complete }) => {
                 setImmediate(() => {
                     let rows;
-                    try { rows = this.run(query); }
+                    try { rows = rows_of(query); }
                     catch (err) { return error(err); }
-                    for (const r of rows) {
-                        const row = { ...r };
-                        for (const k of ["_time", "_start", "_stop"])
-                            if (typeof row[k] == "number") row[k] = new Date(row[k]).toISOString();
+                    for (const row of rows)
                         next(row, { toObject: v => v, columns: Object.keys(row).map(label => ({ label })) });
-                    }
                     complete();
                 });
             },
         };
+        if (opts.raw)
+            api.queryRaw = (query, consumer) => {
+                setImmediate(() => {
+                    let rows;
+                    try { rows = rows_of(query); }
+                    catch (err) { return consumer.error(err); }
+                    send_csv(annotated_csv(rows), consumer, opts.chunk ?? 4096);
+                });
+            };
+        return api;
     }
 }

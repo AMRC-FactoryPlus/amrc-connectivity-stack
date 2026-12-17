@@ -5,11 +5,15 @@
  * The series route has its own query queue, separate from the CSV
  * export's limiter, so a long download does not stall the timeline.
  * The queue serves callers in turn: see FairQueue.
+ *
+ * Counts and means keep InfluxDB's bytes as they arrive and decode and
+ * shape them in one job, on a worker thread when the answer is large:
+ * see WorkerPool.
  */
 
 import {
     count_query, mean_query, last_query, prior_query,
-    shape_counts, shape_means, shape_last, shape_prior, merge_runs,
+    shape_means, shape_last, shape_prior, merge_runs,
     group_by_windows, split_windows, COVERAGE_STEPS, LIMITS,
 } from "./series.js";
 import {
@@ -21,6 +25,8 @@ import { SeriesQuery } from "./series-query.js";
 import { SharedAnswers, work_key } from "./shared-answers.js";
 import { FairQueue, within_request } from "./fair-queue.js";
 import { rollup_step, rollup_groups } from "./rollup.js";
+import { raw_rows } from "./series-decode.js";
+import { WorkerPool } from "./worker-pool.js";
 
 /* The store a source reads when it names none. See Constants.Store. */
 const DEFAULT_STORE = "sparkplug";
@@ -106,6 +112,8 @@ export class SeriesReader {
      * @param opts.rollups The Rollup of each store, `{ sparkplug, uns }`.
      *   Means and counts at 1m or coarser read whole rolled-up minutes
      *   from it, and the rest raw. A store without one reads raw data.
+     * @param opts.pool The WorkerPool that decodes and shapes counts and
+     *   means (default: everything inline).
      */
     constructor(opts) {
         this.log = opts.debug.bound("series");
@@ -123,6 +131,7 @@ export class SeriesReader {
         this.coverages = opts.coverages ?? { [DEFAULT_STORE]: opts.coverage ?? null };
         this.shared = opts.shared ?? SharedAnswers.off();
         this.rollups = opts.rollups ?? {};
+        this.pool = opts.pool ?? WorkerPool.inline();
         /* The UNS bucket may not exist yet when Data Access starts. */
         this.warned_missing = false;
     }
@@ -198,11 +207,18 @@ export class SeriesReader {
             /* Pending hours fill in as the backfill runs. */
             cacheable: share.cacheable && pending.length == 0,
             tags: share.tags,
-        }, async s => {
-            const parts = await Promise.all(
-                queries.map(q => this.query_rows(q, s, store, "counts")));
-            return { counts: shape_counts(parts.flat(), every), source, pending };
-        });
+        }, async s => ({
+            counts: await this.decode("counts", queries, s, store, { every }),
+            source, pending,
+        }));
+    }
+
+    /** The queries that count groups from raw data, reading whole
+     * rolled-up minutes from the rollups. One window per query: see
+     * split_windows. */
+    raw_count_queries(groups, every, store, ranges, rstate) {
+        return split_windows(this.with_rollups(groups, every, rstate), ranges)
+            .map(g => count_query({ every, ...g, bucket: this.bucket_of(g, store) }));
     }
 
     /** The queries that count a request, and where the counts come
@@ -212,8 +228,7 @@ export class SeriesReader {
             rstate = this.rollup_state(store)) {
         const { every } = req;
         /* Raw counts read whole rolled-up minutes from the rollups. */
-        const raw_count = gs => split_windows(this.with_rollups(gs, every, rstate), ranges)
-            .map(g => count_query({ every, ...g, bucket: this.bucket_of(g, store) }));
+        const raw_count = gs => this.raw_count_queries(gs, every, store, ranges, rstate);
 
         if (!this.uses_coverage(req, state))
             return {
@@ -324,8 +339,42 @@ export class SeriesReader {
         return promise;
     }
 
+    /** Runs one Flux query as query_rows does, but keeps InfluxDB's
+     * bytes undecoded, for decode. Error tables are found when the
+     * bytes are decoded.
+     * @returns `{ sab, length }`: see series-decode.js raw_rows. */
+    query_raw(query, signal, store = DEFAULT_STORE, kind = "query") {
+        const key = work_key(["raw", store, String(query)]);
+        const { promise, how } = this.shared.query(key, signal,
+            s => this.#query_store(query, s, store, kind, true));
+        this.watch_shared(how, promise);
+        return promise;
+    }
+
+    /** Runs a piece's queries and decodes and shapes their answers in
+     * one job of the worker pool: on a worker thread when the answer is
+     * large, inline when it is small. A query API that cannot hand over
+     * raw bytes (as in tests) gives rows, which are shaped inline.
+     * @param kind `counts` or `means`: see series-decode.js run_job.
+     * @param params The job's other fields.
+     * @returns The shaped value. */
+    async decode(kind, queries, signal, store, params) {
+        const raw = typeof this.query_api.queryRaw == "function";
+        const parts = await Promise.all(queries.map(q => raw
+            ? this.query_raw(q, signal, store, kind)
+            : this.query_rows(q, signal, store, kind).then(rows => ({ rows }))));
+        const out = await this.pool.run({ kind, parts, ...params }, signal);
+        if (out.error != null) throw new SeriesQueryError(out.error);
+        if (raw) this.note_rows(out.rows);
+        return out.value;
+    }
+
+    /** Tells the request log how many rows a decode read. The request
+     * log overrides this. */
+    note_rows(rows) {}
+
     /* Runs one query in its store, with no sharing. */
-    #query_store(query, signal, store, kind) {
+    #query_store(query, signal, store, kind, raw = false) {
         if (this.queue.waiting >= this.max_queue)
             return Promise.reject(new SeriesAbort("busy"));
         const refused = this.refuse_early && this.queue.refuse(kind);
@@ -333,22 +382,22 @@ export class SeriesReader {
             return Promise.reject(new SeriesAbort("overloaded",
                 { retry_after: refused.retry_after }));
 
+        const run = () => this.#query(query, signal, kind, raw);
         if (store == UNS)
-            return this.#query_rows(query, signal, kind).catch(err => {
+            return run().catch(err => {
                 if (!is_missing_bucket(err)) throw err;
                 if (!this.warned_missing)
                     this.log("The UNS bucket does not exist yet; reading it as empty");
                 this.warned_missing = true;
-                return [];
+                return raw ? raw_rows([]) : [];
             });
-        return this.#query_rows(query, signal, kind);
+        return run();
     }
 
-    #query_rows(query, signal, kind) {
+    #query(query, signal, kind, raw) {
         return this.queue.run(() => new Promise((resolve, reject) => {
             if (signal.aborted) return reject(signal.reason);
 
-            const rows = [];
             let cancellable;
             const finish = () => {
                 clearTimeout(timer);
@@ -369,21 +418,30 @@ export class SeriesReader {
                 () => stop(new SeriesAbort("timeout")), this.query_timeout_ms);
             signal.addEventListener("abort", on_abort, { once: true });
 
+            const consumer = {
+                error: err => stop(err),
+                useCancellable: c => { cancellable = c; },
+            };
+            if (raw) {
+                /* The bytes as they come. decode parses them, and finds
+                 * an error table then. */
+                const chunks = [];
+                consumer.next = chunk => { chunks.push(chunk); };
+                consumer.complete = () => { finish(); resolve(raw_rows(chunks)); };
+                return this.query_api.queryRaw(query, consumer, request.signal);
+            }
+
             /* A query that fails part way arrives as an error table,
              * not as an error. Without this test its rows are dropped
              * or misread, and the caller sees less data than there is. */
-            const next = (values, meta) => {
+            const rows = [];
+            consumer.next = (values, meta) => {
                 if (is_error_table(meta))
                     return stop(new SeriesQueryError(meta.toObject(values).error));
                 rows.push(meta.toObject(values));
             };
-
-            this.query_api.queryRows(query, {
-                next,
-                error: err => stop(err),
-                complete: () => { finish(); resolve(rows); },
-                useCancellable: c => { cancellable = c; },
-            }, request.signal);
+            consumer.complete = () => { finish(); resolve(rows); };
+            this.query_api.queryRows(query, consumer, request.signal);
         }), { kind, signal });
     }
 
@@ -458,11 +516,7 @@ export class SeriesReader {
                 return { ...g, metrics: req.mean.filter(m => in_group.has(m.device)) };
             })
             .filter(g => g.metrics.length);
-        const mean_queries = split_windows(this.with_rollups(mean_groups, every, rstate), ranges)
-            .map(g => mean_query({
-                bucket: this.bucket_of(g, store), metrics: g.metrics, windows: g.windows,
-                every, store, rollup: !!g.rollup }))
-            .filter(q => q);
+        const mean_queries = this.mean_queries(mean_groups, every, store, ranges, rstate);
         /* The shaped means are one shared piece, for this list of
          * metrics. With no query there is nothing worth sharing. */
         const means = !mean_queries.length
@@ -470,11 +524,8 @@ export class SeriesReader {
             : this.piece(
                 work_key(["means", store, every, req.mean, ...mean_queries.map(String)]),
                 { signal, ...share },
-                async s => {
-                    const rows = await Promise.all(
-                        mean_queries.map(q => this.query_rows(q, s, store, "means")));
-                    return shape_means(rows.flat(), req.mean, every, store);
-                });
+                s => this.decode("means", mean_queries, s, store,
+                    { metrics: req.mean, every, store }));
 
         const last = req.last
             ? this.last(req, last_windows, as_of, signal, store, ranges) : null;
@@ -504,6 +555,16 @@ export class SeriesReader {
             metrics,
             last: l ?? (req.last ? new Map() : null),
         };
+    }
+
+    /** The queries that read the means of groups, each group with its
+     * metrics. One window per query: see split_windows. */
+    mean_queries(mean_groups, every, store, ranges, rstate) {
+        return split_windows(this.with_rollups(mean_groups, every, rstate), ranges)
+            .map(g => mean_query({
+                bucket: this.bucket_of(g, store), metrics: g.metrics, windows: g.windows,
+                every, store, rollup: !!g.rollup }))
+            .filter(q => q);
     }
 
     /** Runs a request against each store it reads, and merges the

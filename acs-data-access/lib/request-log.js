@@ -239,6 +239,27 @@ export function request_log (opts) {
  * of the request it runs for. */
 export function observe_queries (query_api, now = () => performance.now()) {
     const observed = Object.create(query_api);
+    /* A raw query hands over bytes, not rows: the reader counts its rows
+     * when it decodes them (ObservedSeriesReader#note_rows). */
+    if (typeof query_api.queryRaw == "function")
+        observed.queryRaw = function (query, consumer, ...rest) {
+            const ctx = context.getStore();
+            if (!ctx?.query)
+                return query_api.queryRaw(query, consumer, ...rest);
+            const span = ctx.stats.query_started(ctx.query.queued, now());
+            const ended = () => { span[1] ??= now(); };
+            return query_api.queryRaw(query, {
+                ...consumer,
+                error: err => {
+                    ended();
+                    return consumer.error(err);
+                },
+                complete: () => {
+                    ended();
+                    return consumer.complete();
+                },
+            }, ...rest);
+        };
     observed.queryRows = function (query, consumer, ...rest) {
         const ctx = context.getStore();
         if (!ctx?.query)
@@ -282,6 +303,19 @@ export class ObservedSeriesReader extends SeriesReader {
         const query = { queued: this.now() };
         return context.run({ stats, query }, () => super.query_rows(...args));
     }
+
+    query_raw (...args) {
+        const stats = current_stats();
+        if (!stats) return super.query_raw(...args);
+        const query = { queued: this.now() };
+        return context.run({ stats, query }, () => super.query_raw(...args));
+    }
+
+    note_rows (rows) {
+        const stats = current_stats();
+        if (stats) stats.rows += rows;
+    }
+
 
     note_shared (how) {
         const stats = current_stats();

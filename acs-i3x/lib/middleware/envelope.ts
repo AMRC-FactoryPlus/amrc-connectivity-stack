@@ -36,6 +36,9 @@ export function i3xErrorHandler (err: any, req: Request, res: Response, next: Ne
     const message: string = err.message || "Internal server error";
 
     res.status(status);
+    /* A refusal for load says when to try again (see QueueFullError). */
+    if (Number.isFinite(err.retryAfter) && err.retryAfter >= 0)
+        res.set("Retry-After", String(Math.ceil(err.retryAfter)));
 
     /* Use the original json method to avoid double-wrapping by i3xEnvelope */
     const json = (res as any)._originalJson || res.json.bind(res);

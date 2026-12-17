@@ -260,7 +260,19 @@ dataAccess:
   enabled: true
   image:
     repository: acs-data-access
-  verbosity: "ALL,!service,!token"
+  # -- (VERBOSE) Debug tags to log. `request` is one line per HTTP
+  # request with its time, InfluxDB work and size. `caller` adds the
+  # caller's principal to each request, so it is off by default.
+  verbosity: "ALL,!service,!token,!caller"
+  # -- (HTTP_COMPRESSION) Compress JSON answers with gzip or Brotli when
+  # the client accepts it. Set false if a proxy in front of Data Access
+  # compresses them already.
+  compression: true
+  # -- (CALENDAR_TIME_ZONE) The IANA time zone whose calendar `1d` and
+  # `1w` steps, the coverage summary's days and the daily repair follow,
+  # for example "America/Chicago". It must always be a whole number of
+  # hours from UTC. Changing it rebuilds the coverage summary.
+  timeZone: Europe/London
   # The coverage summary: hourly and daily data-arrival counts per device
   # that timelines read instead of counting raw data. See
   # docs/services/data-access.md#coverage-summary. Each setting is
@@ -290,9 +302,53 @@ dataAccess:
     # InfluxDB can cancel the query.
     timeoutMs: 600000
     # -- (COVERAGE_REPAIR_DAYS) Full days the daily repair recounts at
-    # 03:00 Europe/London. 0 turns the repair off.
+    # 03:00 in `timeZone`. 0 turns the repair off.
     repairDays: 7
     # -- (COVERAGE_REBUILD) Any new value starts the backfill again from
+    # today, once per value. Empty: no rebuild.
+    rebuild: ""
+  # The minute rollups: per raw series, the sum and count of each minute,
+  # which means and counts at 1m or coarser read instead of raw data.
+  # Data Access creates their buckets (with the raw buckets' retention)
+  # and InfluxDB tasks, backfills history and repairs late data. See
+  # docs/services/data-access.md#minute-rollups. Each setting is passed
+  # to Data Access as the ROLLUP_* variable named below.
+  rollups:
+    # -- (ROLLUP_ENABLED) Keep the minute rollups. false turns off their
+    # bucket and task provisioning, the backfill, the repair and rollup
+    # reads.
+    enabled: true
+    # -- (ROLLUP_READS) Read means and counts from the rollups where they
+    # are complete. false keeps the rollups up to date but reads raw data
+    # only.
+    reads: true
+    # -- (ROLLUP_BACKFILL) Roll up the history already in InfluxDB, newest
+    # first. false skips it.
+    backfill: true
+    # -- (ROLLUP_PAUSE_MS) Minimum pause after each backfill, repair or
+    # catch-up query, in milliseconds. The pause is also at least as long
+    # as the query took. Raise it to make the backfill gentler.
+    pauseMs: 1000
+    # -- (ROLLUP_BACKFILL_EMPTY_DAYS) The backfill stops after this many
+    # days in a row with no raw data below the oldest data it has found.
+    backfillEmptyDays: 365
+    # -- (ROLLUP_BACKFILL_FROM) An ISO date-time the backfill stops at,
+    # whatever gaps it meets. Empty: stop after `backfillEmptyDays`.
+    backfillFrom: ""
+    # -- (ROLLUP_TIMEOUT_MS) Time allowed for one backfill, repair or
+    # catch-up query (an hour of raw data), in milliseconds.
+    timeoutMs: 600000
+    # -- (ROLLUP_REPAIR_DAYS) Full days the daily repair rolls up again
+    # at 04:00 in `timeZone`, for data that arrived late. 0 turns the
+    # repair off.
+    repairDays: 7
+    # -- (ROLLUP_RECOUNT_MINUTES) Minutes each task run (every 5 minutes)
+    # rolls up again, for data that arrives a little late.
+    recountMinutes: 15
+    # -- (ROLLUP_RECOUNT_HOURS) Hours the task run at the top of each hour
+    # rolls up again, for data that arrives later.
+    recountHours: 6
+    # -- (ROLLUP_REBUILD) Any new value rolls up history again from
     # today, once per value. Empty: no rebuild.
     rebuild: ""
   # The limits of POST v1/series, which timelines and charts read. See
@@ -302,7 +358,9 @@ dataAccess:
   series:
     # -- (SERIES_CONCURRENCY) Series queries Data Access runs in
     # InfluxDB at once, across all requests. Lower it to make timelines
-    # gentler on a busy InfluxDB.
+    # gentler on a busy InfluxDB. Queries waiting for these slots are
+    # served one caller at a time in turn, so one user's big page does
+    # not hold up everyone else.
     concurrency: 4
     # -- (SERIES_MAX_QUEUE) Series queries that may wait for a slot,
     # across all requests. Requests beyond it get 503 with Retry-After.
@@ -315,6 +373,62 @@ dataAccess:
     # closes the connection, so InfluxDB stops the query. Keep it below
     # `timeoutMs`.
     queryTimeoutMs: 90000
+    # -- (SERIES_REFUSE_EARLY) Answer 503 with Retry-After at once when
+    # the queries waiting ahead of a request mean it could not finish
+    # within `timeoutMs`, rather than let it wait and fail with 504.
+    # Data Access estimates the wait from recent query times, and never
+    # refuses a request when no query is waiting. false turns it off.
+    refuseEarly: true
+    # Shared answers. Identical series queries that run at the same time
+    # run once and share their rows, and answers for time ranges that
+    # have ended are kept for a few minutes, so users loading the same
+    # chart share the InfluxDB work. Callers share only queries that
+    # their own permissions gave them. See
+    # docs/services/data-access.md#shared-answers.
+    # -- (SERIES_SHARE_QUERIES) Run identical series queries in flight
+    # once. false runs every request's queries on their own.
+    shareQueries: true
+    # -- (SERIES_CACHE) Keep answers for ended time ranges. false turns
+    # the cache off.
+    cache: true
+    # -- (SERIES_CACHE_TTL_MS) How long a cached answer is kept, in
+    # milliseconds. Data that arrives late is missed for at most this
+    # long.
+    cacheTtlMs: 300000
+    # -- (SERIES_CACHE_MAX_MB) The most memory the cache may use, in
+    # MB. The least recently used answers go first.
+    cacheMaxMb: 256
+    # -- (SERIES_CACHE_SETTLE_MS) How long after its end a time range
+    # counts as ended, in milliseconds. Answers that reach later than
+    # this are never cached.
+    cacheSettleMs: 600000
+    # Closed chunks. A chart that reaches now, such as the live day
+    # view, keeps the answers of its hours that ended `cacheSettleMs` or
+    # more ago, so a refresh reads only the open tail from InfluxDB, and
+    # other windows and users with the same query reuse those hours. See
+    # docs/services/data-access.md#closed-chunks.
+    # -- (SERIES_CHUNK_CACHE) Keep the closed hours of charts that reach
+    # now. false turns it off.
+    chunkCache: true
+    # -- (SERIES_CHUNK_CACHE_TTL_MS) How long a closed hour is kept, in
+    # milliseconds. Data that arrives more than `cacheSettleMs` late is
+    # missed for at most this long.
+    chunkCacheTtlMs: 300000
+    # -- (SERIES_CHUNK_CACHE_MAX_MB) The most memory the closed hours
+    # may use, in MB. The least recently used go first.
+    chunkCacheMaxMb: 256
+    # Worker threads. Data Access decodes and shapes large answers on
+    # worker threads, so one big chart does not hold up other requests,
+    # and a pod with more than one CPU uses more than one. See
+    # docs/services/data-access.md#worker-threads.
+    # -- (SERIES_WORKERS) Worker threads for large answers. Empty: one
+    # per CPU after the first, at least 1 and at most 2. 0 decodes
+    # every answer on the main thread.
+    workers: ""
+    # -- (SERIES_WORKER_MIN_KB) Answers smaller than this many KB of
+    # InfluxDB CSV are decoded on the main thread, where they cost less
+    # than the trip to a worker.
+    workerMinKb: 256
 
 briefcase:
   # -- Run the briefcase exporter, which builds a briefcase of each
@@ -941,13 +1055,28 @@ i3x:
   history:
     # -- Most values one request returns for each element: its earliest
     # values in the range. A client reads the rest by asking again from
-    # just after the last timestamp it was sent.
+    # the last timestamp it was sent, which that read includes, leaving
+    # out the values it already has at that timestamp.
     maxValues: 10000
     # -- Longest time range, in ms, that one request reads. A longer
-    # range is read from its start for this long. 0 means no limit,
-    # which maxValues makes safe; set one to bound how much data
-    # InfluxDB scans to count and read a request.
-    maxRangeMs: 0
+    # range is read from its start for this long, and the client reads
+    # on from there. i3X counts each element's values over the whole
+    # range before it reads them, so this bounds how much data
+    # InfluxDB scans for one request. 7 days by default; 0 means no
+    # limit.
+    maxRangeMs: 604800000
+    # -- Most history requests' InfluxDB queries that may wait for one
+    # of i3X's query slots. A request that arrives when this many wait
+    # is refused with HTTP 503 and a Retry-After header, in the i3X
+    # error shape, rather than joining a queue that only grows.
+    maxQueued: 256
+    # -- Elements whose values one InfluxDB count query counts before a
+    # history request is read. A request for 100 elements makes 5 counts
+    # at the default. If a count fails or times out, i3X counts each of
+    # its elements on its own instead, so lower this if counts of a
+    # chunk often time out (sites with many fast metrics and long
+    # ranges).
+    planChunk: 20
   # -- Exit (so Kubernetes restarts the pod) if no UNS message has been
   # received for this many seconds, once data has started to flow.
   # This catches an i3X whose live values stop updating and do not
@@ -1227,14 +1356,16 @@ influxdb2:
   # out of memory, taking everything else on the node with it. These
   # make InfluxDB refuse such a query and keep running.
   #
-  # Flux queries (i3X history): at most 512 MiB each and 1.5 GiB for
-  # all at once, 10 running and 100 waiting. The starting allowance
-  # must be set, because InfluxDB will not start unless 10 queries'
-  # starting allowance fits in the total.
+  # Flux queries (Data Access, i3X, Grafana's Flux data source and
+  # InfluxDB's own tasks): at most 512 MiB each and 1.5 GiB for all at
+  # once, 10 running and 100 waiting. The starting allowance must be
+  # set, because InfluxDB will not start unless 10 queries' starting
+  # allowance fits in the total.
   #
-  # InfluxQL queries (Data Access, Grafana): at most 100 million points
-  # read by one SELECT. InfluxDB checks this once a second, so a query
-  # stops shortly after it passes the limit.
+  # InfluxQL queries (Grafana's default data source): at most 100
+  # million points read by one SELECT. InfluxDB checks this once a
+  # second, so a query stops shortly after it passes the limit. None of
+  # the Flux limits above apply to InfluxQL.
   #
   # This is a list, so a site's own `env` replaces it rather than adding
   # to it: copy these into a site's values if it sets `env`.
@@ -1251,6 +1382,30 @@ influxdb2:
       value: "1610612736"
     - name: INFLUXD_INFLUXQL_MAX_SELECT_POINT
       value: "100000000"
+  # Health checks. InfluxDB opens every shard before it answers
+  # /health, which takes minutes on a large database. The startup
+  # probe gives it up to 10 minutes (10 s, then 60 checks 10 s apart)
+  # before Kubernetes restarts it, and the liveness and readiness
+  # probes only start once it has passed. Without the startup probe
+  # the liveness probe killed InfluxDB 30 s into a start that was
+  # still opening shards. The 5 s timeouts stop a busy InfluxDB, slow
+  # to answer under heavy queries, from failing its checks and
+  # restarting. The subchart turns a 0 into its own default, so set
+  # each value to at least 1.
+  startupProbe:
+    enabled: true
+    initialDelaySeconds: 10
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 60
+  livenessProbe:
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3
+  readinessProbe:
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3
   adminUser:
     organization: default
     existingSecret: influxdb-auth

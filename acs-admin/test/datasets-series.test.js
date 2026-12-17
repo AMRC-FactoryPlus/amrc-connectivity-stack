@@ -10,7 +10,7 @@
 
 import { describe, it, expect } from 'vitest'
 import { v5 as uuidv5 } from 'uuid'
-import { london_local_to_ms } from '../src/lib/datasets/model.js'
+import { zone_local_to_ms } from '../src/lib/datasets/model.js'
 import {
     LADDER, STEP_MS, I3X_UUID_NAMESPACE, QUIET_AFTER_MS,
     pick_every, chunk, type_suffix, chartable, series_key, split_key, mean_entry,
@@ -179,9 +179,9 @@ describe('buckets', () => {
         expect(bucket_start(noon, '1d')).toBe(Date.parse('2026-10-07T23:00:00.000Z'))
         expect(bucket_end(bucket_start(noon, '1d'), '1d')).toBe(Date.parse('2026-10-08T23:00:00.000Z'))
         // Thursday 8 Oct: the week starts Monday 5 Oct.
-        expect(bucket_start(noon, '1w')).toBe(london_local_to_ms('2026-10-05T00:00'))
+        expect(bucket_start(noon, '1w')).toBe(zone_local_to_ms('2026-10-05T00:00'))
         // The clock change on 25 Oct makes a 25-hour day.
-        const d = london_local_to_ms('2026-10-25T00:00')
+        const d = zone_local_to_ms('2026-10-25T00:00')
         expect(bucket_end(d, '1d') - d).toBe(25 * HOUR)
     })
 
@@ -453,8 +453,8 @@ describe('labels and axis', () => {
     })
 
     it('marks midnight with the day', () => {
-        const from = london_local_to_ms('2026-10-07T18:00')
-        const to = london_local_to_ms('2026-10-08T18:00')
+        const from = zone_local_to_ms('2026-10-07T18:00')
+        const to = zone_local_to_ms('2026-10-08T18:00')
         const t = axis_ticks(from, to, 8)
         expect(t.find(x => x.major).label).toBe('Thu 8 Oct')
         expect(t.length).toBeLessThanOrEqual(8)
@@ -462,8 +462,8 @@ describe('labels and axis', () => {
     })
 
     it('steps in days over long windows', () => {
-        const from = london_local_to_ms('2026-09-01T00:00')
-        const to = london_local_to_ms('2026-10-01T00:00')
+        const from = zone_local_to_ms('2026-09-01T00:00')
+        const to = zone_local_to_ms('2026-10-01T00:00')
         const t = axis_ticks(from, to, 8)
         expect(t.length).toBeLessThanOrEqual(8)
         expect(t.every(x => x.major)).toBe(true)
@@ -497,7 +497,13 @@ describe('calling the service (fake client)', async () => {
         const calls = []
         return {
             calls,
-            DataAccess: { fetch: async opts => { calls.push(opts); return [status, body, undefined, new Map()] } },
+            DataAccess: { fetch: async opts => {
+                calls.push(opts)
+                // Series answers are read as a stream, for their headers.
+                const out = opts.url === 'v1/series' && body !== undefined
+                    ? new Response(JSON.stringify(body)).body : body
+                return [status, out, undefined, new Headers()]
+            } },
         }
     }
 
@@ -505,7 +511,7 @@ describe('calling the service (fake client)', async () => {
         const client = fake(200, { from: '2026-10-08T00:00:00.000Z', to: '2026-10-08T01:00:00.000Z', every: '5m', asOf: '2026-10-08T00:30:00.000Z', devices: { [D1]: { count: [[T0, 3]], last: null } }, metrics: [], denied: [] })
         const body = series_request({ devices: [D1], from: T0, to: T0 + HOUR, every: '5m', count: true })
         const s = await fetch_series(client, body)
-        expect(client.calls[0]).toEqual({ url: 'v1/series', method: 'POST', body })
+        expect(client.calls[0]).toEqual({ url: 'v1/series', method: 'POST', body, response_type: 'stream' })
         expect(s.devices[D1].count).toEqual([[T0, 3]])
     })
 

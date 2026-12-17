@@ -71,6 +71,20 @@ export class SeriesQuery {
      * @param consumer `{ next(values, meta), error(err), complete() }`.
      * @param signal An AbortSignal. Aborting it closes the request. */
     queryRows (query, consumer, signal) {
+        this.#send(query, signal,
+            chunksToLines(linesToTables(consumer), this.transport.chunkCombiner));
+    }
+
+    /** Runs a Flux query and hands over the annotated CSV as it
+     * arrives, undecoded, so a worker thread can decode it. See
+     * series-decode.js.
+     * @param consumer `{ next(chunk), error(err), complete(),
+     *   useCancellable(c) }`. */
+    queryRaw (query, consumer, signal) {
+        this.#send(query, signal, consumer);
+    }
+
+    #send (query, signal, callbacks) {
         const path = `/api/v2/query?org=${encodeURIComponent(this.org)}`;
         const body = JSON.stringify({
             query: String(query),
@@ -85,7 +99,6 @@ export class SeriesQuery {
             },
             signal,
         };
-        this.transport.send(path, body, options,
-            chunksToLines(linesToTables(consumer), this.transport.chunkCombiner));
+        this.transport.send(path, body, options, callbacks);
     }
 }

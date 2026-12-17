@@ -55,6 +55,8 @@ FROM ${acs_build} AS build
 DOCKERFILE
 for d in acs-ingest lib/ex-service-client lib/ex-sparkplug lib/erl-kerlberos; do echo x > $d/x; done
 echo 'x' > lib/edge-scout-schemas/index.js
+mkdir -p lib/js-derived-metrics
+echo 'x' > lib/js-derived-metrics/index.js
 
 cat > digests <<'DIGESTS'
 hivemq/hivemq-ce:2025.5 sha256:1111

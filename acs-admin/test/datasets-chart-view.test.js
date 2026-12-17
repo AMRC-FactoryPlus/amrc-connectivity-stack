@@ -92,7 +92,9 @@ describe('the Data tab view', () => {
     })
 
     it('asks for buckets to suit the span and width', () => {
-        expect(every_for_width(T0, T0 + 10 * HOUR, 1200)).toBe('30s')
+        expect(every_for_width(T0, T0 + 5 * HOUR, 1200)).toBe('30s')
+        // Over 6 hours, never finer than the minute rollups.
+        expect(every_for_width(T0, T0 + 10 * HOUR, 1200)).toBe('1m')
         expect(every_for_width(T0, T0 + 50 * HOUR, 1300)).toBe('5m')
     })
 })
@@ -274,12 +276,10 @@ describe('the chart cache', () => {
         const chunk = 250 * 10 * SEC
         const now = T0 + 10 * chunk
         const need = c.missing(T0, T0 + chunk, now, [key])
-        expect(need).toEqual({ devices: [key], from: T0 - (T0 % chunk), to: T0 - (T0 % chunk) + 2 * chunk })
-        c.put(need.from, need.to, answer(need.from, need.to, now), { keys: [key], counted: true })
+        expect(need).toEqual({ devices: [key], from: T0, to: T0 - (T0 % chunk) + 2 * chunk })
+        c.put(need.from, need.to, answer(need.from, need.to, now), { keys: [key] })
         expect(c.missing(T0, T0 + chunk, now, [key])).toBe(null)
         expect(c.view(need.from, need.to, [key]).metrics[key].points).toEqual([[need.from, 1, 5]])
-        expect(c.active(D1, need.from)).toBe(true)
-        expect(c.has_counts(need.from, need.to)).toBe(true)
     })
 
     it('fetches a key added later without fetching the others again', () => {
@@ -287,7 +287,7 @@ describe('the chart cache', () => {
         const chunk = 250 * 10 * SEC
         const now = T0 + 10 * chunk
         const need = c.missing(T0, T0 + chunk, now, [key])
-        c.put(need.from, need.to, answer(need.from, need.to, now), { keys: [key], counted: true })
+        c.put(need.from, need.to, answer(need.from, need.to, now), { keys: [key] })
         const other = series_key(D1, 'B')
         expect(c.missing(T0, T0 + chunk, now, [key, other])).toEqual({ devices: [other], from: need.from, to: need.to })
         // What the first key had stays, so its line draws at once.

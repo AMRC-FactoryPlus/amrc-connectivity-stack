@@ -672,6 +672,40 @@ describe("backfill", () => {
         expect(needs_rebuild(s, "a")).toBe(false);
         expect(needs_rebuild(s, "b")).toBe(true);
         expect(needs_rebuild({ ...s, rule: RULE_VERSION + 1 }, "")).toBe(true);
+        /* Days summarised in another zone start at the wrong midnight. */
+        expect(s.zone).toBe("Europe/London");
+        expect(needs_rebuild({ ...s, zone: "Asia/Tokyo" }, "")).toBe(true);
+        expect(needs_rebuild({ ...s, zone: "Asia/Tokyo" }, "", "Asia/Tokyo")).toBe(false);
+    });
+
+    test("a marker from before the zone field is a Europe/London one", () => {
+        const rows = [{ _field: "upper", _value: 9 }, { _field: "backfilled_to", _value: 7 },
+            { _field: "complete", _value: true }, { _field: "rule", _value: RULE_VERSION }];
+        expect(parse_state(rows).zone).toBe("Europe/London");
+        expect(needs_rebuild(parse_state(rows), "")).toBe(false);
+        expect(parse_state([...rows, { _field: "zone", _value: "Asia/Tokyo" }]).zone)
+            .toBe("Asia/Tokyo");
+    });
+
+    test("a summary built in another zone is rebuilt and not read meanwhile", async () => {
+        const admin = fake_admin();
+        const upper = T("2026-10-08T23:00:00Z");
+        for (const [k, v] of [["upper", upper], ["backfilled_to", upper - 30 * DAY],
+                ["complete", true], ["rule", RULE_VERSION], ["rebuild", ""],
+                ["oldest_data", upper - 30 * DAY], ["zone", "Asia/Tokyo"]])
+            admin.fields.set(k, v);
+        const { cov, query_api } = make_coverage({ admin, now, earliest,
+            newest: T("2026-10-08T09:00:00Z") });
+        await cov.ensure();
+        await cov.refresh();
+        expect(cov.read_state()).toBe(null);
+
+        await cov.backfill();
+        await cov.refresh();
+        expect(admin.fields.get("zone")).toBe("Europe/London");
+        expect(query_api.chunks.length).toBeGreaterThan(0);
+        expect(cov.read_state()).not.toBe(null);
+        expect(cov.status().timeZone).toBe("Europe/London");
     });
 
     test("a rebuild request rewrites the marker", async () => {
@@ -1119,7 +1153,8 @@ describe("coverage status", () => {
             .catch(() => {});
 
         const pub = cov.status({ detail: false });
-        expect(Object.keys(pub).sort()).toEqual(["enabled", "error", "ready", "stale"]);
+        expect(Object.keys(pub).sort()).toEqual(["enabled", "error", "ready", "stale", "timeZone"]);
+        expect(pub.timeZone).toBe("Europe/London");
         expect(pub.error).toBe("repair_failed");
 
         const full = cov.status();

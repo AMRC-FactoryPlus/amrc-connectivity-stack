@@ -104,6 +104,11 @@ const history = new History({
     influxConcurrency: positiveInt("I3X_INFLUX_CONCURRENCY", 4),
     // Most values one history read returns per element.
     historyMaxValues: positiveInt("I3X_HISTORY_MAX_VALUES", 10_000),
+    // History counts allowed to wait for a query slot; past this a
+    // history request is refused with 503 and Retry-After.
+    historyQueueMax: positiveInt("I3X_HISTORY_QUEUE_MAX", 256),
+    // Elements one history count query plans together.
+    historyPlanChunk: positiveInt("I3X_HISTORY_PLAN_CHUNK", 20),
     // Current values read from InfluxDB are kept for the next read.
     valueCache,
 });
@@ -163,7 +168,9 @@ const api = await new WebAPI({
         subscriptions,
         maxDepthCap: parseInt(env.I3X_MAX_DEPTH_CAP || "0"),
         // Longest range one history read covers, in ms; 0 for no cap.
-        historyMaxRangeMs: nonNegativeInt("I3X_HISTORY_MAX_RANGE_MS", 0),
+        // Seven days by default: the read stops at its value limit,
+        // but the count before it scans the whole range.
+        historyMaxRangeMs: nonNegativeInt("I3X_HISTORY_MAX_RANGE_MS", 7 * 86_400_000),
         debug: fplus.debug,
     }),
 }).init();

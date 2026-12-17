@@ -8,7 +8,7 @@
  */
 
 import { REFERENCE_TYPES } from './constants.js'
-import { display_name, london_date_key, london_local_to_ms, london_start_of_day, snap } from './model.js'
+import { display_name, zone_date_key, zone_local_to_ms, zone_start_of_day, snap } from './model.js'
 
 const HOUR = 3600e3
 const DAY = 24 * HOUR
@@ -108,29 +108,29 @@ export function visible_ticks (ticks, x0, x1) {
  * Navigation
  * ------------------------------------------------------------------ */
 
-/** Noon on the London day `days_back` days before `now`. */
+/** Noon on the calendar day `days_back` days before `now`. */
 function noon_days_back (days_back, now) {
-    let d = london_start_of_day(now)
-    for (let i = 0; i < days_back; i++) d = london_start_of_day(d - 12 * HOUR)
-    return london_local_to_ms(`${london_date_key(d)}T12:00`)
+    let d = zone_start_of_day(now)
+    for (let i = 0; i < days_back; i++) d = zone_start_of_day(d - 12 * HOUR)
+    return zone_local_to_ms(`${zone_date_key(d)}T12:00`)
 }
 
 /** Times for the Today and Yesterday buttons and the date popover. */
 export function quick_dates (now = Date.now()) {
-    const year = london_date_key(now).slice(0, 4)
+    const year = zone_date_key(now).slice(0, 4)
     return {
         today:      now,
         yesterday:  noon_days_back(1, now),
         week_ago:   now - 7 * DAY,
         month_ago:  now - 30 * DAY,
-        year_start: london_local_to_ms(`${year}-01-01T12:00`),
+        year_start: zone_local_to_ms(`${year}-01-01T12:00`),
     }
 }
 
 /** A "YYYY-MM-DD" value from a date input to noon that day, as ms. */
 export function date_input_to_ms (value) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(value ?? '')) return NaN
-    return london_local_to_ms(`${value}T12:00`)
+    return zone_local_to_ms(`${value}T12:00`)
 }
 
 /* ------------------------------------------------------------------

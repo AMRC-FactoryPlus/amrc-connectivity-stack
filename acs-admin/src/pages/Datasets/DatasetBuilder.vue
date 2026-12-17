@@ -167,7 +167,7 @@
         <section v-if="showWindow" class="flex flex-col gap-3 rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
           <div>
             <div class="text-base font-semibold">3. Time window</div>
-            <div class="text-sm text-slate-500">Leave it ongoing, or limit it to a window. Times are UK time (Europe/London).</div>
+            <div class="text-sm text-slate-500">Leave it ongoing, or limit it to a window. Times are {{ calendar_zone() }} time.</div>
           </div>
           <div class="inline-flex self-start rounded-md bg-slate-100 p-1">
             <button v-for="m in windowModes" :key="m.id" type="button" :disabled="m.disabled" :title="m.why"
@@ -245,7 +245,7 @@ import { useServiceClientStore } from '@store/serviceClientStore.js'
 import { KINDS, KIND_BY_ID, kind_info } from '@/lib/datasets/constants.js'
 import { path_label } from '@/lib/datasets/i3x-devices.js'
 import {
-  quick_window, london_local_to_ms, ms_to_london_local, fmt_window, fmt_time, included_in,
+  quick_window, calendar_zone, zone_local_to_ms, ms_to_zone_local, fmt_window, fmt_time, included_in,
 } from '@/lib/datasets/model.js'
 import {
   plan, create_from_spec, update_from_spec, edit_shape, ensure_device_datasets, DatasetError,
@@ -445,15 +445,15 @@ function setQuick (id) {
   if (w) { form.from = w.from; form.to = w.to }
 }
 
-// The inputs show London wall-clock time; the form holds instants in
+// The inputs show wall-clock time in the calendar zone; the form holds instants in
 // ms, so an untouched window keeps its exact stored value.
 const fromLocal = computed({
-  get: () => form.from == null || Number.isNaN(form.from) ? '' : ms_to_london_local(form.from),
-  set: v => { form.from = v ? london_local_to_ms(v) : null; form.quick = 'custom' },
+  get: () => form.from == null || Number.isNaN(form.from) ? '' : ms_to_zone_local(form.from),
+  set: v => { form.from = v ? zone_local_to_ms(v) : null; form.quick = 'custom' },
 })
 const toLocal = computed({
-  get: () => form.to == null || Number.isNaN(form.to) ? '' : ms_to_london_local(form.to),
-  set: v => { form.to = v ? london_local_to_ms(v) : null; form.quick = 'custom' },
+  get: () => form.to == null || Number.isNaN(form.to) ? '' : ms_to_zone_local(form.to),
+  set: v => { form.to = v ? zone_local_to_ms(v) : null; form.quick = 'custom' },
 })
 
 const windowError = computed(() => window_problem(form, editShape.value))

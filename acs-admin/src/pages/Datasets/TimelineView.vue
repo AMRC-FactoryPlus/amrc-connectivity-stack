@@ -136,7 +136,7 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useDatasetsStore } from '@store/useDatasetsStore.js'
 import {
-  ZOOMS, track_range, ticks, centre_label, snap, fmt_clock, london_date_key,
+  ZOOMS, track_range, ticks, centre_label, snap, fmt_clock, zone_date_key,
   default_dataset_uuid, dataset_devices,
 } from '@/lib/datasets/model.js'
 import {
@@ -284,7 +284,7 @@ const xWindow = computed(() => visible_x(view.left, view.width, null, labelW.val
 const shownTicks = computed(() => visible_ticks(allTicks.value, xWindow.value.x0, xWindow.value.x1))
 const viewCentre = computed(() => view_centre(range.value, view.left, view.width, labelW.value))
 const label = computed(() => centre_label(zoom.value, viewCentre.value, now.value))
-const dateValue = computed(() => london_date_key(viewCentre.value))
+const dateValue = computed(() => zone_date_key(viewCentre.value))
 
 const nowX = computed(() => {
   const r = range.value

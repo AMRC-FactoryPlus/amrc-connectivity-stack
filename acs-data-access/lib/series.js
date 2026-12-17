@@ -12,6 +12,7 @@ import { flux, fluxExpression } from "@influxdata/influxdb-client";
 
 import { valid_uuid } from "./validate.js";
 import { uns_path_test } from "./flux.js";
+import { site_calendar, flux_duration } from "./calendar.js";
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
@@ -34,10 +35,15 @@ export const LADDER = [
 ];
 const STEP_MS = new Map(LADDER);
 
-/** Steps that align to local midnight (and Monday) in TIME_ZONE. Shorter
- * steps align to the Unix epoch, which is the same as UTC. */
+/** Steps that align to local midnight (and Monday) in the site's
+ * calendar time zone. Shorter steps align to the Unix epoch, which is
+ * the same as UTC. */
 const CALENDAR_STEPS = new Set(["1d", "1w"]);
-export const TIME_ZONE = "Europe/London";
+
+/* The site's calendar, from CALENDAR_TIME_ZONE. Built when the module
+ * loads, so a bad zone stops Data Access at start-up. */
+const CALENDAR = site_calendar();
+export const TIME_ZONE = CALENDAR.zone;
 
 export const LIMITS = {
     devices: 500,
@@ -98,70 +104,26 @@ const invalid = (message, extra) =>
  * ---------------------------------------------------------------
  */
 
-const zone_format = new Intl.DateTimeFormat("en-GB", {
-    timeZone: TIME_ZONE,
-    hourCycle: "h23",
-    year: "numeric", month: "numeric", day: "numeric",
-    hour: "numeric", minute: "numeric", second: "numeric",
-    weekday: "short",
-});
-const WEEKDAY = { Mon: 0, Tue: 1, Wed: 2, Thu: 3, Fri: 4, Sat: 5, Sun: 6 };
-
-function zone_parts(t) {
-    const p = {};
-    for (const { type, value } of zone_format.formatToParts(new Date(t)))
-        p[type] = value;
-    return {
-        y: +p.year, m: +p.month, d: +p.day,
-        H: +p.hour, M: +p.minute, S: +p.second,
-        wd: WEEKDAY[p.weekday],
-    };
-}
-
-/* The zone's offset from UTC at instant t, in ms. */
-function zone_offset(t) {
-    const p = zone_parts(t);
-    const wall = Date.UTC(p.y, p.m - 1, p.d, p.H, p.M, p.S);
-    return wall - Math.floor(t / SECOND) * SECOND;
-}
-
-/* The instant of local midnight at the start of a local calendar date.
- * Date.UTC normalises an out-of-range day, so d may run past the month.
- * Clock changes in the zone happen at 01:00 UTC, never at midnight, so
- * local midnight always exists and is unique. */
-function zone_midnight(y, m, d) {
-    const guess = Date.UTC(y, m - 1, d);
-    const first = guess - zone_offset(guess);
-    return guess - zone_offset(first);
-}
-
-/** The start of the bucket that contains instant t. */
-export function bucket_start(t, every) {
-    if (every == "1d") {
-        const p = zone_parts(t);
-        return zone_midnight(p.y, p.m, p.d);
-    }
-    if (every == "1w") {
-        const p = zone_parts(t);
-        return zone_midnight(p.y, p.m, p.d - p.wd);
-    }
+/** The start of the bucket that contains instant t.
+ * @param cal The Calendar for 1d and 1w; the site's by default. */
+export function bucket_start(t, every, cal = CALENDAR) {
+    if (CALENDAR_STEPS.has(every))
+        return cal.bucket_start(t, every);
     const step = STEP_MS.get(every);
     return Math.floor(t / step) * step;
 }
 
 /** The start of the bucket after the one that starts at `start`. */
-export function next_bucket(start, every) {
-    if (CALENDAR_STEPS.has(every)) {
-        const p = zone_parts(start);
-        return zone_midnight(p.y, p.m, p.d + (every == "1w" ? 7 : 1));
-    }
+export function next_bucket(start, every, cal = CALENDAR) {
+    if (CALENDAR_STEPS.has(every))
+        return cal.next_bucket(start, every);
     return start + STEP_MS.get(every);
 }
 
 /** How many buckets overlap [from, to). Stops counting above `cap`. */
-export function bucket_count(from, to, every, cap = Infinity) {
+export function bucket_count(from, to, every, cap = Infinity, cal = CALENDAR) {
     if (to <= from) return 0;
-    const first = bucket_start(from, every);
+    const first = bucket_start(from, every, cal);
 
     if (!CALENDAR_STEPS.has(every)) {
         const step = STEP_MS.get(every);
@@ -169,7 +131,7 @@ export function bucket_count(from, to, every, cap = Infinity) {
     }
 
     let n = 0;
-    for (let s = first; s < to && n <= cap; s = next_bucket(s, every))
+    for (let s = first; s < to && n <= cap; s = next_bucket(s, every, cal))
         n++;
     return n;
 }
@@ -483,28 +445,36 @@ export function split_windows(groups, budget = LIMITS.ranges) {
 const join = (parts, op) => fluxExpression(parts.map(String).join(` ${op} `));
 const paren = q => flux`(${q})`;
 
-function zone_header(every, imports = []) {
-    const calendar = CALENDAR_STEPS.has(every);
-    const all = calendar ? [...imports, "timezone"] : imports;
-    /* Flux needs every import before the first option. */
-    return all.map(i => `import "${i}"\n`).join("")
-        + (calendar
-            ? `option location = timezone.location(name: ${String(flux`${TIME_ZONE}`)})\n`
-            : "");
+/* The parts of a query's range, each with its own window arguments.
+ * Steps up to 6h have one part, with windows from the Unix epoch.
+ *
+ * 1d and 1w follow the local calendar. InfluxDB works out windows in
+ * its storage engine only in UTC: under a local `location` it streams
+ * every raw point through Flux instead, about 100 times slower. So the
+ * range is split at each clock change, and each part has UTC windows
+ * shifted by that part's offset to start at local midnight (and
+ * Monday). A window cut at a clock change gives two rows for one local
+ * day, and shape_counts and shape_means add them up. See
+ * Calendar#segments for why this matches local windows exactly. */
+function window_parts(windows, every, cal) {
+    const start = windows[0][0];
+    const stop = windows[windows.length - 1][1];
+    if (!CALENDAR_STEPS.has(every))
+        return [{ start, stop, args: fluxExpression(`every: ${every}`) }];
+    return cal.segments(start, stop, every).map(seg => ({
+        start: seg.start,
+        stop: seg.stop,
+        args: fluxExpression(seg.offset
+            ? `every: ${every}, offset: ${flux_duration(seg.offset)}`
+            : `every: ${every}`),
+    }));
 }
 
-/* Calendar weeks: Flux windows count from the Unix epoch, a Thursday.
- * The offset moves the week start to Monday. */
-function window_args(every) {
-    const offset = every == "1w" ? ", offset: 4d" : "";
-    return fluxExpression(`every: ${every}${offset}`);
-}
-
-function envelope(windows) {
-    return {
-        start: new Date(windows[0][0]),
-        stop: new Date(windows[windows.length - 1][1]),
-    };
+/* One stream from the streams of each part. Each part keeps its own
+ * from(), so each is still worked out in storage. */
+function union_of(streams) {
+    if (streams.length == 1) return fluxExpression(streams[0]);
+    return fluxExpression(`union(tables: [\n${streams.join(",\n")},\n])`);
 }
 
 /* A _time filter, only when the envelope covers gaps. Storage cannot
@@ -525,16 +495,16 @@ function birth_filter() {
     return join(BIRTH_METADATA.map(m => flux`r._measurement != ${m}`), "and");
 }
 
-/** Count of data points per device per bucket. */
-export function count_query({ bucket, devices, windows, every }) {
-    const { start, stop } = envelope(windows);
-    const wa = window_args(every);
-    return zone_header(every) + String(flux`from(bucket: ${bucket})
-  |> range(start: ${start}, stop: ${stop})
+/** Count of data points per device per bucket.
+ * @param calendar The Calendar for 1d and 1w; the site's by default. */
+export function count_query({ bucket, devices, windows, every, calendar = CALENDAR }) {
+    const parts = window_parts(windows, every, calendar).map(p => String(flux`from(bucket: ${bucket})
+  |> range(start: ${new Date(p.start)}, stop: ${new Date(p.stop)})
   |> filter(fn: (r) => ${device_filter(devices)})
   |> filter(fn: (r) => r._field == "value")
   |> filter(fn: (r) => ${birth_filter()})${time_filter(windows)}
-  |> aggregateWindow(${wa}, fn: count, createEmpty: false, timeSrc: "_start")
+  |> aggregateWindow(${p.args}, fn: count, createEmpty: false, timeSrc: "_start")`));
+    return String(flux`${union_of(parts)}
   |> group(columns: ["topLevelInstance", "_time"])
   |> sum()
   |> group()
@@ -588,28 +558,28 @@ const KEEP_UNIT = `["topLevelInstance", "path", "_measurement", "_time", "unit"]
  * its number of true points, and storage can count those: it runs a
  * test of `_value` against a literal, and a count of any type. A bucket
  * with no true point has no sum row, which shape_means reads as 0. */
-function mean_branch({ bucket, metrics, types, windows, every, bool, suffix, store }) {
-    const { start, stop } = envelope(windows);
+function mean_branch({ bucket, metrics, types, windows, every, bool, suffix, store, calendar }) {
     const clauses = paren(join(metrics.map(m => metric_clause(m, types(m), store)), "or"));
-    const wa = window_args(every);
     const y = n => flux`${n + suffix}`;
-    const source = String(flux`from(bucket: ${bucket})
-  |> range(start: ${start}, stop: ${stop})
+    const source = (start, stop) => String(flux`from(bucket: ${bucket})
+  |> range(start: ${new Date(start)}, stop: ${new Date(stop)})
   |> filter(fn: (r) => r._field == "value")
   |> filter(fn: (r) => ${clauses})${time_filter(windows)}`);
-    const src = fluxExpression(source);
-    const sum_src = fluxExpression(bool
-        ? `${source}\n  |> filter(fn: (r) => r._value == true)`
-        : source);
     const sum_fn = fluxExpression(bool ? "count" : "sum");
+    const bool_filter = bool ? `\n  |> filter(fn: (r) => r._value == true)` : "";
 
-    return String(flux`${sum_src}
-  |> aggregateWindow(${wa}, fn: ${sum_fn}, createEmpty: false, timeSrc: "_start")
+    const parts = window_parts(windows, every, calendar);
+    const sums = union_of(parts.map(p => source(p.start, p.stop) + bool_filter + String(flux`
+  |> aggregateWindow(${p.args}, fn: ${sum_fn}, createEmpty: false, timeSrc: "_start")`)));
+    const counts = union_of(parts.map(p => source(p.start, p.stop) + String(flux`
+  |> aggregateWindow(${p.args}, fn: count, createEmpty: false, timeSrc: "_start")`)));
+    const all = fluxExpression(source(windows[0][0], windows[windows.length - 1][1]));
+
+    return String(flux`${sums}
   |> keep(columns: ${fluxExpression(KEEP)}) |> yield(name: ${y("sum")})
-${src}
-  |> aggregateWindow(${wa}, fn: count, createEmpty: false, timeSrc: "_start")
+${counts}
   |> keep(columns: ${fluxExpression(KEEP)}) |> yield(name: ${y("n")})
-${src}
+${all}
   |> last()
   |> keep(columns: ${fluxExpression(KEEP_UNIT)}) |> yield(name: ${y("unit")})
 `);
@@ -622,24 +592,26 @@ ${src}
  * String metrics have no mean and are not queried.
  * @param store The store the bucket holds; `uns` reads the UNS form of
  *   `path` (see uns_folder).
+ * @param calendar The Calendar for 1d and 1w; the site's by default.
  * @returns The Flux script, or null if nothing needs querying. */
-export function mean_query({ bucket, metrics, windows, every, store = null }) {
+export function mean_query({ bucket, metrics, windows, every, store = null,
+        calendar = CALENDAR }) {
     const numeric = metrics.filter(m => m.type == null || NUMERIC_TYPES.includes(m.type));
     const bools = metrics.filter(m => m.type == "b");
     if (!numeric.length && !bools.length) return null;
 
-    let script = zone_header(every);
+    let script = "";
     if (numeric.length)
         script += mean_branch({
             bucket, metrics: numeric, windows, every,
             types: m => m.type ? [m.type] : NUMERIC_TYPES,
-            bool: false, suffix: "", store,
+            bool: false, suffix: "", store, calendar,
         });
     if (bools.length)
         script += mean_branch({
             bucket, metrics: bools, windows, every,
             types: () => ["b"],
-            bool: true, suffix: "_b", store,
+            bool: true, suffix: "_b", store, calendar,
         });
     return script;
 }
@@ -696,10 +668,10 @@ const base_of = measurement => measurement.replace(/:[iudbs]$/, "");
 /** Turns count rows into sparse [[bucket_start_ms, count], ...] per
  * device. Window starts that Flux clipped to the range start are moved
  * back to the bucket start. */
-export function shape_counts(rows, every) {
+export function shape_counts(rows, every, cal = CALENDAR) {
     const out = new Map();
     for (const r of rows) {
-        const t = bucket_start(Date.parse(r._time), every);
+        const t = bucket_start(Date.parse(r._time), every, cal);
         const per = out.get(r.topLevelInstance) ?? new Map();
         per.set(t, (per.get(t) ?? 0) + Number(r._value));
         out.set(r.topLevelInstance, per);
@@ -718,7 +690,7 @@ export function shape_counts(rows, every) {
  * @param metrics The parsed `mean` entries, in request order.
  * @param store The store the rows came from.
  */
-export function shape_means(rows, metrics, every, store = null) {
+export function shape_means(rows, metrics, every, store = null, cal = CALENDAR) {
     const series = new Map();
     const folder = store == UNS ? uns_folder : p => p ?? "";
     const key = (device, path, name) => JSON.stringify([device, path ?? "", name]);
@@ -737,7 +709,7 @@ export function shape_means(rows, metrics, every, store = null) {
             if (!s.unit || t > s.unit.t) s.unit = { t, unit: r.unit ?? null, type };
             continue;
         }
-        const b = bucket_start(t, every);
+        const b = bucket_start(t, every, cal);
         /* A cell is one path and type's sum and n in one bucket. The
          * raw path keeps two device IDs' series apart until merge_cells. */
         const by_cell = s.buckets.get(b) ?? new Map();

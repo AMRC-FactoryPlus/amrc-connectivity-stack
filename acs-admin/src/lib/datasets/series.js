@@ -507,6 +507,23 @@ export function replace_tail (series, tail) {
     return { ...series, devices, metrics, asOf }
 }
 
+/**
+ * A series that starts at `from` instead: rows of buckets that end at
+ * or before it are dropped. The bucket `from` falls in stays whole. For
+ * a window that moves forward with now, which then needs only its
+ * newest buckets read.
+ */
+export function trim_series (series, from) {
+    if (!(from > series.from)) return series
+    const cut = bucket_start(from, series.every)
+    const keep = rows => rows.filter(r => r[0] >= cut)
+    const devices = {}
+    for (const [uuid, d] of Object.entries(series.devices)) devices[uuid] = { ...d, count: keep(d.count) }
+    const metrics = {}
+    for (const [key, m] of Object.entries(series.metrics)) metrics[key] = { ...m, points: keep(m.points) }
+    return { ...series, from, devices, metrics }
+}
+
 /** Raw live values further apart than this break the line. */
 export const TAIL_GAP_MS = MIN
 

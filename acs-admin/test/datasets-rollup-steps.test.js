@@ -6,7 +6,8 @@
  * coverage summary) and only short views read raw data: the step
  * rules, then the requests each composable sends for 1 hour, 6 hours,
  * 1 day and 7 days at several widths, against a fake Data Access with
- * fake timers.
+ * fake timers. Also the Overview strip, which slides with now instead
+ * of reading its whole day again.
  */
 // @vitest-environment jsdom
 
@@ -14,7 +15,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { createApp, h, nextTick, ref } from 'vue'
 import { useNow } from '@vueuse/core'
 import {
-    parse_series, STEP_MS, bucket_start, every_for_width, strip_every, rollup_every,
+    parse_series, STEP_MS, bucket_start, every_for_width, strip_every, rollup_every, trim_series,
     RAW_VIEW_MS, ROLLUP_EVERY, LADDER,
 } from '../src/lib/datasets/series.js'
 
@@ -67,6 +68,7 @@ vi.mock('@composables/useI3xLive.js', async () => {
 })
 
 const { useChartSeries } = await import('../src/components/Datasets/page/useChartSeries.js')
+const { useDatasetSeries } = await import('../src/components/Datasets/page/useDatasetSeries.js')
 const { useTimelineData } = await import('../src/components/Datasets/timeline/useTimelineData.js')
 const { useMetricCounts } = await import('../src/components/Datasets/tree/useMetricCounts.js')
 
@@ -291,5 +293,96 @@ describe('Tree view and Timeline strips', () => {
             for (const b of got) expect(finer(b.every, '1m'), `${cells} cells`).toBe(false)
             stop()
         }
+    })
+})
+
+describe('the Overview strip', () => {
+    const STRIP_PX = 240
+    function overview (record) {
+        return run(() => useDatasetSeries(() => record, [], { width: STRIP_PX, count: true, last: true }))
+    }
+
+    it('counts a day in 15 minute buckets and a week in 1 hour buckets', async () => {
+        overview({ uuid: DS, from: null, to: null })
+        await settle()
+        const day = take()
+        expect(day.map(b => b.every)).toEqual(['15m'])
+        expect(day[0].count).toBe(true)
+        expect(day[0].last).toEqual({ lookback: '30d' })
+        stop()
+        overview({ uuid: DS, from: new Date(NOW - 8 * DAY).toISOString(), to: new Date(NOW - DAY).toISOString() })
+        await settle()
+        expect(take().map(b => b.every)).toEqual(['1h'])
+    })
+
+    it('reads a short finished window at a fine step', async () => {
+        overview({ uuid: DS, from: new Date(NOW - 2 * HOUR).toISOString(), to: new Date(NOW - HOUR).toISOString() })
+        await settle()
+        expect(take().map(b => b.every)).toEqual(['30s'])
+    })
+
+    it('slides a live day forward without reading the whole day again', async () => {
+        const data = overview({ uuid: DS, from: null, to: null })
+        await settle()
+        take()
+        const first = data.series.value.from
+        // Past the 15 minute anchor move, and on for an hour.
+        await settle(65 * MIN)
+        const list = take()
+        expect(list.length).toBeGreaterThan(0)
+        // Every read is the newest part: none is the whole day.
+        for (const b of list) expect(span_h(b)).toBeLessThanOrEqual(0.75)
+        for (const b of list) expect(b.every).toBe('15m')
+        // The tail keeps the newest-data lookback short.
+        for (const b of list) expect(b.last).toEqual({ lookback: '1d' })
+        // The window moved on, and the strip has nothing before it.
+        const s = data.series.value
+        expect(s.from).toBeGreaterThan(first)
+        for (const d of Object.values(s.devices)) {
+            expect(d.count[0][0]).toBeGreaterThanOrEqual(bucket_start(s.from, '15m'))
+            expect(d.count.at(-1)[0]).toBeGreaterThanOrEqual(bucket_start(NOW + 50 * MIN, '15m'))
+        }
+    })
+
+    it('reads from the last answer after a while hidden, leaving no hole', async () => {
+        const data = overview({ uuid: DS, from: null, to: null })
+        await settle()
+        take()
+        Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true })
+        document.dispatchEvent(new Event('visibilitychange'))
+        await settle(2 * HOUR)
+        expect(take()).toEqual([])
+        Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true })
+        document.dispatchEvent(new Event('visibilitychange'))
+        await settle()
+        const list = take()
+        expect(list.length).toBeGreaterThan(0)
+        // The first read after the break starts where the last answer ended.
+        expect(Date.parse(list[0].from)).toBeLessThanOrEqual(bucket_start(NOW, '15m'))
+        const rows = data.series.value.devices[DEV(1)].count.map(r => r[0])
+        for (let i = 1; i < rows.length; i++) expect(rows[i] - rows[i - 1]).toBe(15 * MIN)
+    })
+
+    it('loads the whole window again when the dataset changes', async () => {
+        const rec = ref({ uuid: DS, from: null, to: null })
+        run(() => useDatasetSeries(() => rec.value, [], { width: STRIP_PX, count: true, last: true }))
+        await settle()
+        take()
+        rec.value = { uuid: '00000000-0000-4000-8000-0000000000d6', from: null, to: null }
+        await settle()
+        const list = take()
+        expect(list.length).toBe(1)
+        expect(span_h(list[0])).toBeGreaterThanOrEqual(23.9)
+    })
+})
+
+describe('trim_series', () => {
+    it('drops buckets before the new start and keeps the one it falls in', () => {
+        const s = answer({ dataset: DS, from: new Date(NOW - 2 * HOUR).toISOString(), to: new Date(NOW).toISOString(), every: '15m', count: true })
+        const t = trim_series(s, NOW - HOUR)
+        expect(t.from).toBe(NOW - HOUR)
+        expect(t.devices[DEV(1)].count[0][0]).toBe(bucket_start(NOW - HOUR, '15m'))
+        expect(t.devices[DEV(1)].count.length).toBeLessThan(s.devices[DEV(1)].count.length)
+        expect(trim_series(s, s.from - 1)).toBe(s)
     })
 })

@@ -22,6 +22,7 @@ import { json_compression, env_flag } from "../../lib/compress.js";
 import {
     ObservedSeriesReader, RequestStats, request_log, observe_queries,
 } from "../../lib/request-log.js";
+import { annotated_csv, send_csv } from "../support/annotated-csv.js";
 
 const D1 = "11111111-1111-1111-1111-111111111111";
 const D2 = "22222222-2222-2222-2222-222222222222";
@@ -78,6 +79,23 @@ function held_query_api() {
                         consumer.next(r, { toObject: v => v });
                     consumer.complete();
                 },
+            });
+        },
+    };
+}
+
+/* The same, handing over InfluxDB's bytes rather than rows, as the
+ * real query API does for counts and means. */
+function held_raw_query_api() {
+    const pending = [];
+    return {
+        pending,
+        queryRows() { throw new Error("counts and means read raw bytes"); },
+        queryRaw(query, consumer) {
+            const kind = query.includes("yield(name") ? "mean" : "count";
+            pending.push({
+                kind,
+                finish: () => send_csv(annotated_csv(kind == "mean" ? mean_rows : count_rows), consumer),
             });
         },
     };
@@ -265,6 +283,27 @@ describe("request log line", () => {
         expect(res.status).toBe(200);
         expect(res.headers["server-timing"]).toBe("queue;dur=100, influx;dur=250, total;dur=250");
 
+        const [line] = await log_lines(debug, "request");
+        expect(line).toBe("POST /v1/series 200 250ms source=raw points=3 raw=14 "
+            + `queries=2 rows=5 queue=100ms influx=250ms bytes=${res.raw.length}`);
+    });
+
+    test("a series request read as raw bytes logs the same line", async () => {
+        const c = clock();
+        const query_api = held_raw_query_api();
+        const { debug, port } = await serve({ query_api, now: c.now, concurrency: 1 });
+
+        const pending = send(port, { body: series_body });
+        await vi.waitFor(() => expect(query_api.pending.length).toBe(1));
+        c.t = 100;
+        query_api.pending[0].finish();
+        await vi.waitFor(() => expect(query_api.pending.length).toBe(2));
+        c.t = 250;
+        query_api.pending[1].finish();
+        const res = await pending;
+
+        expect(res.status).toBe(200);
+        expect(res.headers["server-timing"]).toBe("queue;dur=100, influx;dur=250, total;dur=250");
         const [line] = await log_lines(debug, "request");
         expect(line).toBe("POST /v1/series 200 250ms source=raw points=3 raw=14 "
             + `queries=2 rows=5 queue=100ms influx=250ms bytes=${res.raw.length}`);

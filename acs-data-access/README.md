@@ -35,7 +35,7 @@ The chart template is `deploy/templates/data-access/data-access.yaml`. The servi
 | `INFLUXDB_UNS_BUCKET` | `uns`, only when `historians.uns.enabled` | The UNS historian's bucket (the `uns` store). Without it the UNS kinds answer `503 uns_unavailable` and no default datasets are made |
 | `COVERAGE_*` | Most, from `dataAccess.coverage` | Coverage summary settings, see the reference |
 | `ROLLUP_*` | Most, from `dataAccess.rollups` | Minute rollup settings, see the reference |
-| `SERIES_*` | Yes, from `dataAccess.series` | Series route limits, query queue and shared answers, see the reference |
+| `SERIES_*` | Yes, from `dataAccess.series` | Series route limits, query queue, shared answers, closed chunks and worker threads, see the reference |
 | `HTTP_COMPRESSION` | Yes, from `dataAccess.compression` | `false` sends JSON answers uncompressed. Default on, see the reference |
 | `CALENDAR_TIME_ZONE` | Yes, from `dataAccess.timeZone`, default `Europe/London` | The IANA time zone of `1d` and `1w` steps, the coverage summary's days and the daily repair (`lib/calendar.js`). Read when `lib/series.js` loads, so an unknown zone or one that is not a whole number of hours from UTC stops the service at start-up |
 | `WRITE_WAIT_MS` | No | How long a write waits for the index to show it, default 2000 |
@@ -138,6 +138,20 @@ Every key is a SHA-256 of the Flux text the piece runs, plus the shaping inputs 
 `InFlight` counts the callers of each piece of work. A caller whose signal aborts leaves on its own, and the work's own signal aborts only when the last caller leaves, so one closed browser tab does not cancel a query others wait for. Sharing wraps the query queue (`FairQueue`) without touching it: a joined query takes no slot and no queue place.
 
 The request log learns how each request's work came through `SeriesReader#note_shared`, which `ObservedSeriesReader` overrides. `tests/current/shared_answers.test.js` covers coalescing, the cache rules, permission safety and a replay of the load-test pattern on fake time.
+
+### Closed chunks internals
+
+`lib/chunks.js` plans and joins the closed-chunk cache, and `SeriesReader#read_chunked` uses it for the counts and means of a request that is not closed (`SharedAnswers#closed`). `chunk_plan` cuts `[from, to)` on a grid of `chunk_ms(every)` from the epoch (an hour, or the step if longer, so chunk edges are bucket edges) into closed chunks, which end at or before `as_of - SERIES_CACHE_SETTLE_MS` and, where the rollups answer the step, at or before the rollups' `rolled_to`, and the open tail. `1d` and `1w` are not split. Counts from the coverage summary are not split.
+
+Each closed chunk's key is a SHA-256 of the Flux that would read that chunk alone, so the key rules of shared answers hold here too. The reader looks every closed chunk up in `SharedAnswers#chunks` (an `AnswerCache` with its own time to live and budget), then reads each run of neighbouring missing slices with one set of queries as one shared piece, and splits the shaped answer at the slice edges (`split_piece`). A cold read is therefore as many queries as without the cache, and a warm refresh reads only the tail. Points are kept as `Float64Array`s, a third of the memory of arrays of arrays.
+
+Means are split from `collect_means`, the first half of `shape_means`, which still carries each metric's unit row time. A slice knows its unit only when the read's newest point falls inside it. The join takes the unit of the newest slice holding a point of the metric, which is what a single read gives, and if that slice does not know its unit, `join_means` returns null and the reader reads the piece whole instead. `tests/current/chunk_cache.test.js` checks every cached answer against the same request read with no cache, on an in-memory model of InfluxDB.
+
+### Worker threads internals
+
+`SeriesReader#decode` runs the queries of a counts or means piece through `SeriesReader#query_raw`, which keeps InfluxDB's CSV bytes (`SeriesQuery#queryRaw`) and copies them into one `SharedArrayBuffer` per query, so a worker reads them without a copy and callers sharing the query share them. `WorkerPool#run` then runs `run_job` from `lib/series-decode.js`: parse with the client's own `chunksToLines` and `linesToTables`, then `shape_counts` or `shape_means`. Jobs under `SERIES_WORKER_MIN_KB` run inline, and the rest go to `lib/series-worker.js` threads. Error tables are found while decoding and become `SeriesQueryError`. A query API without `queryRaw` (the test fakes) gives rows, which are shaped inline. The request log counts a raw query's rows when they are decoded (`SeriesReader#note_rows`).
+
+`tests/perf/series-cpu.mjs` measures each stage's main-thread CPU and longest event-loop block, and whole answers the old way and through the pool. `tests/current/worker_pool.test.js` covers equal results, the threshold, the pool size and aborts.
 
 ### Coverage summary internals
 

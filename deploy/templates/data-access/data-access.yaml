@@ -155,6 +155,16 @@ spec:
               value: {{ .cacheMaxMb | int64 | quote }}
             - name: SERIES_CACHE_SETTLE_MS
               value: {{ .cacheSettleMs | int64 | quote }}
+            - name: SERIES_CHUNK_CACHE
+              value: {{ .chunkCache | toString | quote }}
+            - name: SERIES_CHUNK_CACHE_TTL_MS
+              value: {{ .chunkCacheTtlMs | int64 | quote }}
+            - name: SERIES_CHUNK_CACHE_MAX_MB
+              value: {{ .chunkCacheMaxMb | int64 | quote }}
+            - name: SERIES_WORKERS
+              value: {{ .workers | toString | quote }}
+            - name: SERIES_WORKER_MIN_KB
+              value: {{ .workerMinKb | int64 | quote }}
             {{- end }}
             - name: CALENDAR_TIME_ZONE
               value: {{ .Values.dataAccess.timeZone | default "Europe/London" | quote }}

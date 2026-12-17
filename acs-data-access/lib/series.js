@@ -40,6 +40,13 @@ const STEP_MS = new Map(LADDER);
  * the same as UTC. */
 const CALENDAR_STEPS = new Set(["1d", "1w"]);
 
+/** The length of a step in ms. A calendar step's length varies, so
+ * this is its usual length. */
+export const step_ms = every => STEP_MS.get(every);
+
+/** Whether a step follows the site's calendar rather than the epoch. */
+export const calendar_step = every => CALENDAR_STEPS.has(every);
+
 /* The site's calendar, from CALENDAR_TIME_ZONE. Built when the module
  * loads, so a bad zone stops Data Access at start-up. */
 const CALENDAR = site_calendar();
@@ -708,6 +715,16 @@ export function shape_counts(rows, every, cal = CALENDAR) {
  * @param store The store the rows came from.
  */
 export function shape_means(rows, metrics, every, store = null, cal = CALENDAR) {
+    return finish_means(collect_means(rows, metrics, every, store, cal), metrics);
+}
+
+/** The first half of shape_means: per requested metric, its points
+ * and its newest unit row `{ t, unit, type }` (or null), still
+ * carrying the unit row's time. The closed-chunk cache splits and
+ * joins these by time: see chunks.js. String metrics have no entry.
+ * @returns An array in request order of `{ points, unit }` or null
+ *   where the rows hold nothing for the metric. */
+export function collect_means(rows, metrics, every, store = null, cal = CALENDAR) {
     const series = new Map();
     const folder = store == UNS ? uns_folder : p => p ?? "";
     const key = (device, path, name) => JSON.stringify([device, path ?? "", name]);
@@ -738,20 +755,31 @@ export function shape_means(rows, metrics, every, store = null, cal = CALENDAR) 
     }
 
     return metrics.map(m => {
-        const out = { device: m.device, metric: m.metric, type: m.type, unit: null, points: [] };
-        if (m.type == "s") return out;
-
+        if (m.type == "s") return null;
         const s = series.get(key(m.device, m.path, m.name));
-        if (!s) return out;
-        if (s.unit) {
-            out.unit = s.unit.unit || null;
-            out.type = m.type ?? s.unit.type;
-        }
-        out.points = [...s.buckets]
+        if (!s) return null;
+        const points = [...s.buckets]
             .sort((a, b) => a[0] - b[0])
             .map(([t, by_cell]) => merge_cells(t, [...by_cell.values()]
                 .filter(c => m.type ? c.type == m.type : NUMERIC_TYPES.includes(c.type))))
             .filter(p => p);
+        return { points, unit: s.unit };
+    });
+}
+
+/** The second half of shape_means: the answer's series from what
+ * collect_means gave.
+ * @param parts collect_means' array, in request order. */
+export function finish_means(parts, metrics) {
+    return metrics.map((m, i) => {
+        const out = { device: m.device, metric: m.metric, type: m.type, unit: null, points: [] };
+        const part = parts[i];
+        if (!part) return out;
+        if (part.unit) {
+            out.unit = part.unit.unit || null;
+            out.type = m.type ?? part.unit.type;
+        }
+        out.points = part.points;
         return out;
     });
 }

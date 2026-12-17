@@ -5,11 +5,16 @@
  * The series route has its own query queue, separate from the CSV
  * export's limiter, so a long download does not stall the timeline.
  * The queue serves callers in turn: see FairQueue.
+ *
+ * Counts and means keep InfluxDB's bytes as they arrive and decode and
+ * shape them in one job, on a worker thread when the answer is large:
+ * see WorkerPool. A request that reaches now reads its closed hours
+ * from the closed-chunk cache where it can: see chunks.js.
  */
 
 import {
     count_query, mean_query, last_query, prior_query,
-    shape_counts, shape_means, shape_last, shape_prior, merge_runs,
+    shape_means, finish_means, shape_last, shape_prior, merge_runs,
     group_by_windows, split_windows, COVERAGE_STEPS, LIMITS,
 } from "./series.js";
 import {
@@ -21,6 +26,9 @@ import { SeriesQuery } from "./series-query.js";
 import { SharedAnswers, work_key } from "./shared-answers.js";
 import { FairQueue, within_request } from "./fair-queue.js";
 import { rollup_step, rollup_groups } from "./rollup.js";
+import { chunk_plan, split_piece, join_piece } from "./chunks.js";
+import { raw_rows } from "./series-decode.js";
+import { WorkerPool } from "./worker-pool.js";
 
 /* The store a source reads when it names none. See Constants.Store. */
 const DEFAULT_STORE = "sparkplug";
@@ -35,6 +43,13 @@ function merge_spans(spans) {
         else out.push([a, b]);
     }
     return out;
+}
+
+/* Groups with their windows cut to a span, dropping those left empty. */
+function clip_groups(groups, { a, b }) {
+    return groups
+        .map(g => ({ ...g, windows: intersect(g.windows, [[a, b]]) }))
+        .filter(g => g.windows.length);
 }
 
 /** Default time limits. The InfluxDB client the reader uses must
@@ -106,6 +121,8 @@ export class SeriesReader {
      * @param opts.rollups The Rollup of each store, `{ sparkplug, uns }`.
      *   Means and counts at 1m or coarser read whole rolled-up minutes
      *   from it, and the rest raw. A store without one reads raw data.
+     * @param opts.pool The WorkerPool that decodes and shapes counts and
+     *   means (default: everything inline).
      */
     constructor(opts) {
         this.log = opts.debug.bound("series");
@@ -123,6 +140,7 @@ export class SeriesReader {
         this.coverages = opts.coverages ?? { [DEFAULT_STORE]: opts.coverage ?? null };
         this.shared = opts.shared ?? SharedAnswers.off();
         this.rollups = opts.rollups ?? {};
+        this.pool = opts.pool ?? WorkerPool.inline();
         /* The UNS bucket may not exist yet when Data Access starts. */
         this.warned_missing = false;
     }
@@ -198,11 +216,31 @@ export class SeriesReader {
             /* Pending hours fill in as the backfill runs. */
             cacheable: share.cacheable && pending.length == 0,
             tags: share.tags,
-        }, async s => {
-            const parts = await Promise.all(
-                queries.map(q => this.query_rows(q, s, store, "counts")));
-            return { counts: shape_counts(parts.flat(), every), source, pending };
-        });
+        }, async s => ({
+            counts: await this.decode("counts", queries, s, store, { every }),
+            source, pending,
+        }));
+    }
+
+    /** Counts per device per bucket from raw data (or the rollups), read
+     * slice by slice through the closed-chunk cache. See read_chunked.
+     * @returns As counts(), or null if the slices cannot be joined. */
+    async chunked_counts(req, groups, signal, store, ranges, rstate, slices, tags) {
+        const { every } = req;
+        const counts = await this.read_chunked({
+            kind: "counts", slices, ranges, tags, params: { every },
+            queries: (span, budget = ranges) =>
+                this.raw_count_queries(clip_groups(groups, span), every, store, budget, rstate),
+        }, signal, store);
+        return counts && { counts, source: "raw", pending: [] };
+    }
+
+    /** The queries that count groups from raw data, reading whole
+     * rolled-up minutes from the rollups. One window per query: see
+     * split_windows. */
+    raw_count_queries(groups, every, store, ranges, rstate) {
+        return split_windows(this.with_rollups(groups, every, rstate), ranges)
+            .map(g => count_query({ every, ...g, bucket: this.bucket_of(g, store) }));
     }
 
     /** The queries that count a request, and where the counts come
@@ -212,8 +250,7 @@ export class SeriesReader {
             rstate = this.rollup_state(store)) {
         const { every } = req;
         /* Raw counts read whole rolled-up minutes from the rollups. */
-        const raw_count = gs => split_windows(this.with_rollups(gs, every, rstate), ranges)
-            .map(g => count_query({ every, ...g, bucket: this.bucket_of(g, store) }));
+        const raw_count = gs => this.raw_count_queries(gs, every, store, ranges, rstate);
 
         if (!this.uses_coverage(req, state))
             return {
@@ -324,8 +361,46 @@ export class SeriesReader {
         return promise;
     }
 
+    /** Runs one Flux query as query_rows does, but keeps InfluxDB's
+     * bytes undecoded, for decode. Error tables are found when the
+     * bytes are decoded.
+     * @returns `{ sab, length }`: see series-decode.js raw_rows. */
+    query_raw(query, signal, store = DEFAULT_STORE, kind = "query") {
+        const key = work_key(["raw", store, String(query)]);
+        const { promise, how } = this.shared.query(key, signal,
+            s => this.#query_store(query, s, store, kind, true));
+        this.watch_shared(how, promise);
+        return promise;
+    }
+
+    /** Runs a piece's queries and decodes and shapes their answers in
+     * one job of the worker pool: on a worker thread when the answer is
+     * large, inline when it is small. A query API that cannot hand over
+     * raw bytes (as in tests) gives rows, which are shaped inline.
+     * @param kind `counts` or `means`: see series-decode.js run_job.
+     * @param params The job's other fields.
+     * @returns The shaped value. */
+    async decode(kind, queries, signal, store, params) {
+        const raw = typeof this.query_api.queryRaw == "function";
+        const parts = await Promise.all(queries.map(q => raw
+            ? this.query_raw(q, signal, store, kind)
+            : this.query_rows(q, signal, store, kind).then(rows => ({ rows }))));
+        const out = await this.pool.run({ kind, parts, ...params }, signal);
+        if (out.error != null) throw new SeriesQueryError(out.error);
+        if (raw) this.note_rows(out.rows);
+        return out.value;
+    }
+
+    /** Tells the request log how many rows a decode read. The request
+     * log overrides this. */
+    note_rows(rows) {}
+
+    /** Tells the request log how many closed chunks a piece found in
+     * the chunk cache, of how many. The request log overrides this. */
+    note_chunks(hit, closed) {}
+
     /* Runs one query in its store, with no sharing. */
-    #query_store(query, signal, store, kind) {
+    #query_store(query, signal, store, kind, raw = false) {
         if (this.queue.waiting >= this.max_queue)
             return Promise.reject(new SeriesAbort("busy"));
         const refused = this.refuse_early && this.queue.refuse(kind);
@@ -333,22 +408,22 @@ export class SeriesReader {
             return Promise.reject(new SeriesAbort("overloaded",
                 { retry_after: refused.retry_after }));
 
+        const run = () => this.#query(query, signal, kind, raw);
         if (store == UNS)
-            return this.#query_rows(query, signal, kind).catch(err => {
+            return run().catch(err => {
                 if (!is_missing_bucket(err)) throw err;
                 if (!this.warned_missing)
                     this.log("The UNS bucket does not exist yet; reading it as empty");
                 this.warned_missing = true;
-                return [];
+                return raw ? raw_rows([]) : [];
             });
-        return this.#query_rows(query, signal, kind);
+        return run();
     }
 
-    #query_rows(query, signal, kind) {
+    #query(query, signal, kind, raw) {
         return this.queue.run(() => new Promise((resolve, reject) => {
             if (signal.aborted) return reject(signal.reason);
 
-            const rows = [];
             let cancellable;
             const finish = () => {
                 clearTimeout(timer);
@@ -369,21 +444,30 @@ export class SeriesReader {
                 () => stop(new SeriesAbort("timeout")), this.query_timeout_ms);
             signal.addEventListener("abort", on_abort, { once: true });
 
+            const consumer = {
+                error: err => stop(err),
+                useCancellable: c => { cancellable = c; },
+            };
+            if (raw) {
+                /* The bytes as they come. decode parses them, and finds
+                 * an error table then. */
+                const chunks = [];
+                consumer.next = chunk => { chunks.push(chunk); };
+                consumer.complete = () => { finish(); resolve(raw_rows(chunks)); };
+                return this.query_api.queryRaw(query, consumer, request.signal);
+            }
+
             /* A query that fails part way arrives as an error table,
              * not as an error. Without this test its rows are dropped
              * or misread, and the caller sees less data than there is. */
-            const next = (values, meta) => {
+            const rows = [];
+            consumer.next = (values, meta) => {
                 if (is_error_table(meta))
                     return stop(new SeriesQueryError(meta.toObject(values).error));
                 rows.push(meta.toObject(values));
             };
-
-            this.query_api.queryRows(query, {
-                next,
-                error: err => stop(err),
-                complete: () => { finish(); resolve(rows); },
-                useCancellable: c => { cancellable = c; },
-            }, request.signal);
+            consumer.complete = () => { finish(); resolve(rows); };
+            this.query_api.queryRows(query, consumer, request.signal);
         }), { kind, signal });
     }
 
@@ -448,8 +532,16 @@ export class SeriesReader {
 
         /* What the rollups hold, read once for this store. */
         const rstate = this.rollup_state(store);
-        const counts = req.count
-            ? this.counts(req, groups, signal, state, store, ranges, share, rstate) : null;
+        /* A range that reaches now reads its closed hours through the
+         * chunk cache. Counts from the coverage summary do not. */
+        const slices = this.chunk_slices(req, as_of, share, rstate);
+        const whole_counts = () =>
+            this.counts(req, groups, signal, state, store, ranges, share, rstate);
+        const counts = !req.count ? null
+            : slices && !this.uses_coverage(req, state)
+                ? this.chunked_counts(req, groups, signal, store, ranges, rstate,
+                    slices, share.tags).then(c => c ?? whole_counts())
+                : whole_counts();
 
         /* Only the groups that have a metric to read use the budget. */
         const mean_groups = groups
@@ -458,23 +550,24 @@ export class SeriesReader {
                 return { ...g, metrics: req.mean.filter(m => in_group.has(m.device)) };
             })
             .filter(g => g.metrics.length);
-        const mean_queries = split_windows(this.with_rollups(mean_groups, every, rstate), ranges)
-            .map(g => mean_query({
-                bucket: this.bucket_of(g, store), metrics: g.metrics, windows: g.windows,
-                every, store, rollup: !!g.rollup }))
-            .filter(q => q);
+        const mean_queries = this.mean_queries(mean_groups, every, store, ranges, rstate);
         /* The shaped means are one shared piece, for this list of
          * metrics. With no query there is nothing worth sharing. */
+        const whole_means = () => this.piece(
+            work_key(["means", store, every, req.mean, ...mean_queries.map(String)]),
+            { signal, ...share },
+            s => this.decode("means", mean_queries, s, store,
+                { metrics: req.mean, every, store }));
         const means = !mean_queries.length
             ? shape_means([], req.mean, every, store)
-            : this.piece(
-                work_key(["means", store, every, req.mean, ...mean_queries.map(String)]),
-                { signal, ...share },
-                async s => {
-                    const rows = await Promise.all(
-                        mean_queries.map(q => this.query_rows(q, s, store, "means")));
-                    return shape_means(rows.flat(), req.mean, every, store);
-                });
+            : slices
+                ? this.read_chunked({
+                    kind: "means", slices, ranges, tags: share.tags,
+                    params: { metrics: req.mean, every, store },
+                    queries: (span, budget = ranges) => this.mean_queries(
+                        clip_groups(mean_groups, span), every, store, budget, rstate),
+                }, signal, store).then(m => m ? finish_means(m, req.mean) : whole_means())
+                : whole_means();
 
         const last = req.last
             ? this.last(req, last_windows, as_of, signal, store, ranges) : null;
@@ -504,6 +597,100 @@ export class SeriesReader {
             metrics,
             last: l ?? (req.last ? new Map() : null),
         };
+    }
+
+    /** The queries that read the means of groups, each group with its
+     * metrics. One window per query: see split_windows. */
+    mean_queries(mean_groups, every, store, ranges, rstate) {
+        return split_windows(this.with_rollups(mean_groups, every, rstate), ranges)
+            .map(g => mean_query({
+                bucket: this.bucket_of(g, store), metrics: g.metrics, windows: g.windows,
+                every, store, rollup: !!g.rollup }))
+            .filter(q => q);
+    }
+
+    /** The slices of a request that reaches now: closed chunks, then
+     * the open tail. See chunks.js chunk_plan. A chunk is closed when it
+     * ends settle_ms or more before the request and, where the rollups
+     * answer this step, at or before the end of the rollups. Null for a
+     * closed request, which the answer cache serves whole, and where
+     * nothing is closed yet.
+     * @param share The request's `{ cacheable }`. */
+    chunk_slices(req, as_of, share, rstate) {
+        if (share.cacheable || !this.shared.chunks) return null;
+        let final_to = as_of - this.shared.settle_ms;
+        if (rstate && rollup_step(req.every))
+            final_to = Math.min(final_to, rstate.rolled_to);
+        return chunk_plan({ from: req.from, to: req.to, every: req.every, final_to });
+    }
+
+    /** Reads a piece (counts or means) slice by slice. A closed slice
+     * comes from the chunk cache if it holds it. The other slices are
+     * read in runs: each run of neighbouring slices is one read, whose
+     * answer is split at the slice edges, and its closed slices are
+     * kept. A live view refreshed within the hour then reads its open
+     * tail and nothing more, and the first read of a range is one read,
+     * as without the cache.
+     *
+     * A chunk's key is the Flux text that would read that chunk alone,
+     * built after the permission check. It names every device, metric,
+     * window and bucket the chunk reads, so a chunk is shared only
+     * between callers whose own permissions give them exactly the same
+     * query, as in SharedAnswers.
+     * @param spec.kind `counts` or `means`.
+     * @param spec.slices From chunk_slices.
+     * @param spec.queries `(span, budget) => [Flux]`: the queries that
+     *   read the piece within `{ a, b }`.
+     * @param spec.ranges The most single-window queries the reads may
+     *   make, shared between the runs.
+     * @param spec.params The decode job's other fields.
+     * @param spec.tags The datasets the piece answers, for invalidation.
+     * @returns The joined value (for means, collect_means' form), or
+     *   null if the slices cannot be joined: the caller reads whole. */
+    async read_chunked(spec, signal, store) {
+        const { kind, slices, params, tags } = spec;
+        const key_of = span => work_key(["chunk", kind, store, params.every,
+            params.metrics ?? null, span.a, span.b, ...spec.queries(span).map(String)]);
+
+        const parts = slices.map(sl => ({ ...sl, key: sl.closed ? key_of(sl) : null }));
+        let hit = 0;
+        for (const p of parts) {
+            if (!p.key) continue;
+            p.value = this.shared.chunk_get(p.key);
+            if (p.value !== undefined) hit++;
+        }
+        this.note_chunks(hit, parts.filter(p => p.closed).length);
+
+        /* Neighbouring slices the cache does not hold. */
+        const runs = [];
+        parts.forEach((p, i) => {
+            if (p.value !== undefined) return;
+            const run = runs[runs.length - 1];
+            if (run && run.end == i) {
+                run.parts.push(p);
+                run.end++;
+            }
+            else runs.push({ parts: [p], end: i + 1 });
+        });
+        const budget = Math.max(1, Math.floor(spec.ranges / Math.max(1, runs.length)));
+
+        await Promise.all(runs.map(async ({ parts: run }) => {
+            const span = { a: run[0].a, b: run[run.length - 1].b };
+            const queries = spec.queries(span, budget);
+            const edges = run.map(p => [p.a, p.b]);
+            const values = await this.piece(
+                work_key(["run", kind, store, params.metrics ?? null, edges, ...queries.map(String)]),
+                { signal },
+                async s => split_piece(kind,
+                    await this.decode(kind, queries, s, store, { ...params, partial: true }),
+                    run));
+            run.forEach((p, i) => {
+                p.value = values[i];
+                if (p.key) this.shared.chunk_set(p.key, values[i], tags);
+            });
+        }));
+
+        return join_piece(kind, parts.map(p => p.value), params.metrics);
     }
 
     /** Runs a request against each store it reads, and merges the

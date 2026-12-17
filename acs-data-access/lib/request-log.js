@@ -68,6 +68,9 @@ export class RequestStats {
         this.shared = { hit: 0, joined: 0, miss: 0 };
         /* [start, end] of each wait for another request's work. */
         this.joined_spans = [];
+        /* Closed chunks the chunk cache held, of those the request
+         * read. See SeriesReader#read_chunked. */
+        this.chunks = { hit: 0, closed: 0 };
     }
 
     /** Records shared work. Returns a function to call when the wait
@@ -173,6 +176,8 @@ export class RequestStats {
             if (this.joined_spans.length)
                 out.push(`joined=${ms(this.joined_ms(now))}ms`);
         }
+        if (this.chunks.closed)
+            out.push(`chunks=${this.chunks.hit}/${this.chunks.closed}`);
         out.push(`bytes=${this.bytes}`);
         if (encoding && this.body_bytes != null)
             out.push(`${encoding}=${this.body_bytes}`);
@@ -239,6 +244,27 @@ export function request_log (opts) {
  * of the request it runs for. */
 export function observe_queries (query_api, now = () => performance.now()) {
     const observed = Object.create(query_api);
+    /* A raw query hands over bytes, not rows: the reader counts its rows
+     * when it decodes them (ObservedSeriesReader#note_rows). */
+    if (typeof query_api.queryRaw == "function")
+        observed.queryRaw = function (query, consumer, ...rest) {
+            const ctx = context.getStore();
+            if (!ctx?.query)
+                return query_api.queryRaw(query, consumer, ...rest);
+            const span = ctx.stats.query_started(ctx.query.queued, now());
+            const ended = () => { span[1] ??= now(); };
+            return query_api.queryRaw(query, {
+                ...consumer,
+                error: err => {
+                    ended();
+                    return consumer.error(err);
+                },
+                complete: () => {
+                    ended();
+                    return consumer.complete();
+                },
+            }, ...rest);
+        };
     observed.queryRows = function (query, consumer, ...rest) {
         const ctx = context.getStore();
         if (!ctx?.query)
@@ -281,6 +307,25 @@ export class ObservedSeriesReader extends SeriesReader {
         if (!stats) return super.query_rows(...args);
         const query = { queued: this.now() };
         return context.run({ stats, query }, () => super.query_rows(...args));
+    }
+
+    query_raw (...args) {
+        const stats = current_stats();
+        if (!stats) return super.query_raw(...args);
+        const query = { queued: this.now() };
+        return context.run({ stats, query }, () => super.query_raw(...args));
+    }
+
+    note_rows (rows) {
+        const stats = current_stats();
+        if (stats) stats.rows += rows;
+    }
+
+    note_chunks (hit, closed) {
+        const stats = current_stats();
+        if (!stats) return;
+        stats.chunks.hit += hit;
+        stats.chunks.closed += closed;
     }
 
     note_shared (how) {

@@ -18,6 +18,7 @@ import { ObservedSeriesReader, request_log } from '../lib/request-log.js';
 import { json_compression, env_flag } from '../lib/compress.js';
 import { series_influx } from '../lib/series-query.js';
 import { SharedAnswers } from '../lib/shared-answers.js';
+import { WorkerPool } from '../lib/worker-pool.js';
 import { Coverage, InfluxAdmin } from '../lib/coverage-service.js';
 import { COVERAGE_DEFAULTS } from '../lib/coverage.js';
 import { Rollup, Lane } from '../lib/rollup-service.js';
@@ -167,7 +168,25 @@ const shared = new SharedAnswers({
   ttl_ms: env.SERIES_CACHE_TTL_MS,
   max_bytes: env.SERIES_CACHE_MAX_MB ? Number(env.SERIES_CACHE_MAX_MB) * MB : undefined,
   settle_ms: env.SERIES_CACHE_SETTLE_MS,
+  // A chart that reaches now reads its closed hours from here and only
+  // the open tail from InfluxDB. See lib/chunks.js.
+  chunks: env_flag(env.SERIES_CHUNK_CACHE, true),
+  chunk_ttl_ms: env.SERIES_CHUNK_CACHE_TTL_MS,
+  chunk_max_bytes: env.SERIES_CHUNK_CACHE_MAX_MB
+    ? Number(env.SERIES_CHUNK_CACHE_MAX_MB) * MB : undefined,
 });
+
+// Large series answers are decoded and shaped on worker threads, so
+// the main thread stays free for other requests. See
+// lib/worker-pool.js.
+const pool = new WorkerPool({
+  debug,
+  size: env.SERIES_WORKERS,
+  min_bytes: env.SERIES_WORKER_MIN_KB
+    ? Number(env.SERIES_WORKER_MIN_KB) * 1024 : undefined,
+});
+debug.log("series", "Series workers: %d, inline below %d bytes",
+  pool.size, pool.min_bytes);
 
 // Its queries report to the request that made them, for the request
 // log line and the Server-Timing header.
@@ -184,6 +203,7 @@ const seriesReader = new ObservedSeriesReader({
   // 503 and Retry-After. See lib/fair-queue.js.
   refuse_early: env_flag(env.SERIES_REFUSE_EARLY, true),
   shared,
+  pool,
   coverages: {
     sparkplug: coverage.enabled ? coverage : null,
     uns: uns_coverage?.enabled ? uns_coverage : null,
@@ -281,6 +301,7 @@ for (const signal of ["SIGTERM", "SIGINT"]) {
     for (const c of coverages) c.stop();
     for (const r of rollups) r.stop();
     shared.stop();
+    pool.stop();
     defaults.stop();
     data.stop();
     process.kill(process.pid, signal);

@@ -402,6 +402,33 @@ dataAccess:
     # counts as ended, in milliseconds. Answers that reach later than
     # this are never cached.
     cacheSettleMs: 600000
+    # Closed chunks. A chart that reaches now, such as the live day
+    # view, keeps the answers of its hours that ended `cacheSettleMs` or
+    # more ago, so a refresh reads only the open tail from InfluxDB, and
+    # other windows and users with the same query reuse those hours. See
+    # docs/services/data-access.md#closed-chunks.
+    # -- (SERIES_CHUNK_CACHE) Keep the closed hours of charts that reach
+    # now. false turns it off.
+    chunkCache: true
+    # -- (SERIES_CHUNK_CACHE_TTL_MS) How long a closed hour is kept, in
+    # milliseconds. Data that arrives more than `cacheSettleMs` late is
+    # missed for at most this long.
+    chunkCacheTtlMs: 300000
+    # -- (SERIES_CHUNK_CACHE_MAX_MB) The most memory the closed hours
+    # may use, in MB. The least recently used go first.
+    chunkCacheMaxMb: 256
+    # Worker threads. Data Access decodes and shapes large answers on
+    # worker threads, so one big chart does not hold up other requests,
+    # and a pod with more than one CPU uses more than one. See
+    # docs/services/data-access.md#worker-threads.
+    # -- (SERIES_WORKERS) Worker threads for large answers. Empty: one
+    # per CPU after the first, at least 1 and at most 2. 0 decodes
+    # every answer on the main thread.
+    workers: ""
+    # -- (SERIES_WORKER_MIN_KB) Answers smaller than this many KB of
+    # InfluxDB CSV are decoded on the main thread, where they cost less
+    # than the trip to a worker.
+    workerMinKb: 256
 
 briefcase:
   # -- Run the briefcase exporter, which builds a briefcase of each

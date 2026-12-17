@@ -355,7 +355,13 @@ A history read must never make InfluxDB hold a whole range in memory, so the que
 
 A leaf has several series when a tag of its values changed over time, such as its unit, its schema or its device's place in the hierarchy. InfluxDB returns those series one after another, so i3X reads such a leaf one series at a time, each to the limit, and merges them in time order. The merge holds at most twice the limit.
 
-`I3X_HISTORY_MAX_RANGE_MS` (default 0, no cap) caps the range one request reads, from its start. A request that either limit cuts short gets HTTP 206 and a top-level `responseDetail`, as i3X 1.0 requires for a server-imposed limit. `/info` gives the limits in `capabilities.query`: `historyMaxValues`, and `historyMaxRangeMs` when it is set, beside `maxDepthCap`. A client that gets a 206 can then tell that an element with exactly `historyMaxValues` values was cut, and read on from its last timestamp.
+`I3X_HISTORY_MAX_RANGE_MS` (default 7 days, 0 for no cap) caps the range one request reads, from its start. The read of each leaf stops at its value limit, but the count before it scans the whole range, so this bounds the work one request gives InfluxDB. A request that either limit cuts short gets HTTP 206 and a top-level `responseDetail`, as i3X 1.0 requires for a server-imposed limit. `/info` gives the limits in `capabilities.query`: `historyMaxValues`, and `historyMaxRangeMs` when it is set, beside `maxDepthCap`. A client that gets a 206 can then tell that an element with exactly `historyMaxValues` values was cut, and read on from its last timestamp.
+
+The InfluxDB query slots (`I3X_INFLUX_CONCURRENCY`) are shared by every client, so history requests must not be able to hold them all:
+
+- A request counts its leaves two at a time, so a request for many ids takes at most two places in the queue for a slot.
+- A count is the first InfluxDB work of a request. When `I3X_HISTORY_QUEUE_MAX` (default 256) queries already wait for a slot, the count is refused at once and the request answers HTTP 503 with a `Retry-After` header (5 seconds) and the i3X error envelope, before any of it is read. Other queries, such as value reads and the catch-up, always wait, and they count towards the queue.
+- Each leaf's values are read into memory before they are sent (`lib/prefetch.ts`), and its slot is freed as soon as they are read, so a client that reads its response slowly holds no slot. While one leaf is sent, the next two are read the same way. A leaf of more than 20,000 values, which only a `I3X_HISTORY_MAX_VALUES` above that allows, is not read ahead and streams at the client's pace instead, holding its slot. A failure while a leaf is in memory gives that leaf an error item, so the response stays valid JSON.
 
 The UNS historian's `path` tag is every topic segment between `Edge` and the metric name, so a leaf's series has the path `<device segment>/<metricPath>`, or the device segment alone for a metric at the top level of the device, matched exactly. The device segment is the one on the device's latest UNS message (`ObjectTree.unsDeviceSegment`), with DeviceInformation's `sparkplugName` standing in until one arrives. A leaf that only a UNS message names gets its `MetricMeta` from that message, with the measurement suffix taken from its `Type` user property.
 
@@ -529,7 +535,8 @@ The chart sets these from the `i3x` Helm values in `deploy/values.yaml` (`i3x.ma
 | `I3X_ACL_TIMEOUT_MS` | 10000 | How long to wait for a caller's ACL |
 | `I3X_INFLUX_CONCURRENCY` | 4 | Flux queries at once, across the process |
 | `I3X_HISTORY_MAX_VALUES` | 10000 | History values each element returns per request (`i3x.history.maxValues`) |
-| `I3X_HISTORY_MAX_RANGE_MS` | 0 | The longest range one history request reads. 0 means no cap (`i3x.history.maxRangeMs`) |
+| `I3X_HISTORY_MAX_RANGE_MS` | 604800000 | The longest range one history request reads, 7 days by default. 0 means no cap (`i3x.history.maxRangeMs`) |
+| `I3X_HISTORY_QUEUE_MAX` | 256 | History queries that may wait for an InfluxDB query slot before a history request is refused with 503 (`i3x.history.maxQueued`) |
 | `I3X_CATCHUP_MARGIN_MS` | 60000 | The catch-up margin (`i3x.catchUp.marginMs`) |
 | `I3X_CATCHUP_MAX_GAP_MS` | 86400000 | The longest gap to catch up rather than clear (`i3x.catchUp.maxGapMs`) |
 | `I3X_INFLUX_REFRESH_MS` | 300000 | How often values kept from InfluxDB are refreshed (`i3x.catchUp.refreshMs`) |
@@ -554,6 +561,7 @@ The Jest suites in `test/` need `node:sqlite`, so run them on Node 22 or later w
 | `api-v1.test.ts`, `e2e.test.ts`, `spec-1.0.test.ts` | Every endpoint and the i3X envelope over mocked components, and the i3X 1.0 rules |
 | `access.test.ts` | Grants, hidden objects and live ACL changes |
 | `history.test.ts`, `history-bulk.test.ts`, `history-stream.test.ts` | Flux query building, bulk reads and streamed history |
+| `history-limits.test.ts`, `history-load.test.ts`, `prefetch.test.ts` | The value and range limits, the bounded queue for InfluxDB query slots, and slow clients holding no slot |
 | `history-influx.test.ts` | Runs against a real InfluxDB when `I3X_TEST_INFLUX_URL` is set |
 | `watchdog.test.ts`, `connection-watchdog.test.ts` | The stall and connection checks |
 | `subscriptions.test.ts`, `mapping.test.ts`, `quality.test.ts`, `envelope.test.ts`, `eng-units.test.ts` | The remaining modules |

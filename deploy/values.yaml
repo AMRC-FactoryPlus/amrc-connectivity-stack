@@ -260,7 +260,14 @@ dataAccess:
   enabled: true
   image:
     repository: acs-data-access
-  verbosity: "ALL,!service,!token"
+  # -- (VERBOSE) Debug tags to log. `request` is one line per HTTP
+  # request with its time, InfluxDB work and size. `caller` adds the
+  # caller's principal to each request, so it is off by default.
+  verbosity: "ALL,!service,!token,!caller"
+  # -- (HTTP_COMPRESSION) Compress JSON answers with gzip or Brotli when
+  # the client accepts it. Set false if a proxy in front of Data Access
+  # compresses them already.
+  compression: true
   # The coverage summary: hourly and daily data-arrival counts per device
   # that timelines read instead of counting raw data. See
   # docs/services/data-access.md#coverage-summary. Each setting is

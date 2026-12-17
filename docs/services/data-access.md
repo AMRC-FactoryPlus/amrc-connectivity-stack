@@ -640,6 +640,32 @@ The wait does not cover these, because they do not come from the index:
 - Permissions. Your right to a new dataset comes from the Auth service in its own time.
 - `parts`, which each read asks ConfigDB for.
 
+### Compression, timing and the request log
+
+JSON answers are compressed with gzip or Brotli when the request's `Accept-Encoding` allows it, and the answer then has `Content-Encoding` and `Vary: Accept-Encoding`. Answers under 1 kB and the CSV download of `POST v1/data/:uuid` are sent uncompressed. A one-day, one-minute `POST v1/series` answer for 50 metrics is about 3 MB of JSON and about a third of that compressed. Browsers and most HTTP clients decompress without being asked. Set `dataAccess.compression` to `false` (`HTTP_COMPRESSION`) if a proxy in front of Data Access compresses answers already.
+
+Every `v1` answer has a `Server-Timing` header with times in milliseconds. `total` is the time from the request arriving to the answer starting. A `POST v1/series` answer that ran InfluxDB queries also has `queue`, the longest any of its queries waited for one of the `SERIES_CONCURRENCY` slots, and `influx`, the time at least one of its queries was running. A browser's developer tools show these on the request's Timing tab.
+
+Data Access logs one line per `v1` request on the `request` debug tag, with the method, path, status (or `closed` when the client went away first), time taken, bytes sent and, for a compressed answer, its size before compression. A `POST v1/series` line adds:
+
+| Field | Meaning |
+|---|---|
+| `source` | Where the counts came from: `raw`, `coverage` or `mixed` |
+| `points` | Count buckets and mean points in the answer |
+| `raw` | Raw points the answer summarises: the `n` of every mean point, plus the counts when `source` is `raw` |
+| `queries` | InfluxDB queries the request ran |
+| `rows` | Rows InfluxDB sent back for them |
+| `queue` | The longest any query waited for a slot |
+| `influx` | The time at least one query was running |
+
+For example:
+
+```
+request  : POST /v1/series 200 2140ms source=mixed points=82500 raw=8550000 queries=12 rows=176500 queue=310ms influx=1650ms bytes=951663 gzip=2986914
+```
+
+The caller's principal is logged on a separate line on the `caller` tag, which the chart's default `dataAccess.verbosity` leaves off.
+
 ## Notify interface
 
 Data Access serves the [change-notify API](../reference/notify-v2.md) on the WebSocket path `/notify/v2`, so a client can be told when datasets change instead of polling. The notify interface has eight resources:

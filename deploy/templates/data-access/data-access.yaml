@@ -55,6 +55,8 @@ spec:
               value: {{.Values.dataAccess.verbosity | quote | required "values.dataAccess.verbosity is required!"}}
             - name: PORT
               value: "8080"
+            - name: HTTP_COMPRESSION
+              value: {{ .Values.dataAccess.compression | toString | quote }}
 {{ include "amrc-connectivity-stack.cache-max-age" (list . "dataAccess") | indent 12 }}
             - name: DIRECTORY_URL
               value: http://directory.{{ .Release.Namespace }}.svc.cluster.local

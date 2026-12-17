@@ -20,6 +20,8 @@ import { series_influx } from '../lib/series-query.js';
 import { SharedAnswers } from '../lib/shared-answers.js';
 import { Coverage, InfluxAdmin } from '../lib/coverage-service.js';
 import { COVERAGE_DEFAULTS } from '../lib/coverage.js';
+import { Rollup, Lane } from '../lib/rollup-service.js';
+import { ROLLUP_DEFAULTS } from '../lib/rollup.js';
 import { body_errors } from '../lib/utils.js';
 import { DefaultDatasets } from '../lib/default-datasets.js';
 import { DeviceAuth } from '../lib/device-auth.js';
@@ -107,6 +109,40 @@ const uns_coverage = buckets.uns
   : null;
 const coverages = [coverage, uns_coverage].filter(c => c);
 
+// The minute rollups: per raw series, the sum and count of each minute,
+// in a bucket of their own per raw bucket. Data Access creates the
+// buckets and InfluxDB tasks on every start, then backfills and repairs
+// them like the coverage summary. Means and counts at 1m or coarser
+// read them where they are complete. One lane paces the backfills of
+// both buckets together.
+const rollupAdmin = new InfluxAdmin({
+  url: env.INFLUXDB_URL,
+  token: env.INFLUXDB_TOKEN,
+  timeout_ms: Number(env.ROLLUP_TIMEOUT_MS) || ROLLUP_DEFAULTS.timeout_ms,
+});
+const rollupLane = new Lane();
+const rollup = new Rollup({
+  debug,
+  admin: rollupAdmin,
+  org: env.INFLUXDB_ORG,
+  raw_bucket: buckets.sparkplug,
+  lane: rollupLane,
+  env,
+});
+const uns_rollup = buckets.uns
+  ? new Rollup({
+      debug,
+      admin: rollupAdmin,
+      org: env.INFLUXDB_ORG,
+      raw_bucket: buckets.uns,
+      suffix: "uns",
+      wait_for_raw: true,
+      lane: rollupLane,
+      env,
+    })
+  : null;
+const rollups = [rollup, uns_rollup].filter(r => r);
+
 // The series route has its own limiter and timeout, separate from the
 // CSV export, so a long download does not stall the timeline. Its
 // InfluxDB client waits a little longer than the query timeout:
@@ -151,6 +187,10 @@ const seriesReader = new ObservedSeriesReader({
   coverages: {
     sparkplug: coverage.enabled ? coverage : null,
     uns: uns_coverage?.enabled ? uns_coverage : null,
+  },
+  rollups: {
+    sparkplug: rollup.enabled ? rollup : null,
+    uns: uns_rollup?.enabled ? uns_rollup : null,
   },
 });
 
@@ -230,6 +270,7 @@ api.run();
 /* In the background: the series route counts raw data until the
  * summary is ready. */
 for (const c of coverages) c.run();
+for (const r of rollups) r.run();
 
 debug.log("app", "Running Data Access default datasets");
 defaults.run();
@@ -238,6 +279,7 @@ defaults.run();
 for (const signal of ["SIGTERM", "SIGINT"]) {
   process.once(signal, () => {
     for (const c of coverages) c.stop();
+    for (const r of rollups) r.stop();
     shared.stop();
     defaults.stop();
     data.stop();

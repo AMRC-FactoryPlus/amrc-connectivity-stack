@@ -20,6 +20,7 @@ import { is_missing_bucket } from "./influx-reader.js";
 import { SeriesQuery } from "./series-query.js";
 import { SharedAnswers, work_key } from "./shared-answers.js";
 import { FairQueue, within_request } from "./fair-queue.js";
+import { rollup_step, rollup_groups } from "./rollup.js";
 
 /* The store a source reads when it names none. See Constants.Store. */
 const DEFAULT_STORE = "sparkplug";
@@ -102,6 +103,9 @@ export class SeriesReader {
      *   data only.
      * @param opts.shared The SharedAnswers that identical queries and
      *   answer pieces go through (default: no sharing).
+     * @param opts.rollups The Rollup of each store, `{ sparkplug, uns }`.
+     *   Means and counts at 1m or coarser read whole rolled-up minutes
+     *   from it, and the rest raw. A store without one reads raw data.
      */
     constructor(opts) {
         this.log = opts.debug.bound("series");
@@ -118,6 +122,7 @@ export class SeriesReader {
         this.refuse_early = opts.refuse_early !== false;
         this.coverages = opts.coverages ?? { [DEFAULT_STORE]: opts.coverage ?? null };
         this.shared = opts.shared ?? SharedAnswers.off();
+        this.rollups = opts.rollups ?? {};
         /* The UNS bucket may not exist yet when Data Access starts. */
         this.warned_missing = false;
     }
@@ -137,6 +142,22 @@ export class SeriesReader {
      * ready. */
     coverage_state(store = DEFAULT_STORE) {
         return this.coverages[store]?.read_state() ?? null;
+    }
+
+    /** What a store's rollups hold for reads, or null. */
+    rollup_state(store = DEFAULT_STORE) {
+        return this.rollups[store]?.read_state() ?? null;
+    }
+
+    /** The groups to read at this step: each split into a rollup half
+     * (`rollup: true`) and a raw half where the rollups can answer. */
+    with_rollups(groups, every, rstate) {
+        return rstate && rollup_step(every) ? rollup_groups(groups, rstate) : groups;
+    }
+
+    /** The bucket a group reads. */
+    bucket_of(g, store) {
+        return g.rollup ? this.rollups[store].bucket : this.buckets[store];
     }
 
     /** Every store's coverage state, read once for a request.
@@ -165,10 +186,10 @@ export class SeriesReader {
      * @param share `{ cacheable, tags }` for the shared piece.
      * @returns {counts: Map, source, pending: [[a, b]]} */
     async counts(req, groups, signal, state, store = DEFAULT_STORE,
-            ranges = LIMITS.ranges, share = {}) {
+            ranges = LIMITS.ranges, share = {}, rstate = this.rollup_state(store)) {
         const { every } = req;
         const { queries, source, pending } = this.count_plan(
-            req, groups, state, store, ranges);
+            req, groups, state, store, ranges, rstate);
 
         const key = work_key(["counts", store, every, source, pending,
             ...queries.map(String)]);
@@ -187,14 +208,16 @@ export class SeriesReader {
     /** The queries that count a request, and where the counts come
      * from. Runs nothing.
      * @returns {queries, source, pending} */
-    count_plan(req, groups, state, store = DEFAULT_STORE, ranges = LIMITS.ranges) {
+    count_plan(req, groups, state, store = DEFAULT_STORE, ranges = LIMITS.ranges,
+            rstate = this.rollup_state(store)) {
         const { every } = req;
-        const bucket = this.buckets[store];
+        /* Raw counts read whole rolled-up minutes from the rollups. */
+        const raw_count = gs => split_windows(this.with_rollups(gs, every, rstate), ranges)
+            .map(g => count_query({ every, ...g, bucket: this.bucket_of(g, store) }));
 
         if (!this.uses_coverage(req, state))
             return {
-                queries: split_windows(groups, ranges)
-                    .map(g => count_query({ bucket, every, ...g })),
+                queries: raw_count(groups),
                 source: "raw",
                 pending: [],
             };
@@ -229,8 +252,7 @@ export class SeriesReader {
         /* The part-hours at the two edges of one window are two raw
          * spans with the whole window between them. Read each on its
          * own, so the raw read is the part-hours and no more. */
-        for (const g of split_windows(raw_groups, ranges))
-            queries.push(count_query({ bucket, every, ...g }));
+        queries.push(...raw_count(raw_groups));
 
         return {
             queries,
@@ -424,8 +446,10 @@ export class SeriesReader {
             tags: req.datasets ?? [],
         };
 
+        /* What the rollups hold, read once for this store. */
+        const rstate = this.rollup_state(store);
         const counts = req.count
-            ? this.counts(req, groups, signal, state, store, ranges, share) : null;
+            ? this.counts(req, groups, signal, state, store, ranges, share, rstate) : null;
 
         /* Only the groups that have a metric to read use the budget. */
         const mean_groups = groups
@@ -434,9 +458,10 @@ export class SeriesReader {
                 return { ...g, metrics: req.mean.filter(m => in_group.has(m.device)) };
             })
             .filter(g => g.metrics.length);
-        const mean_queries = split_windows(mean_groups, ranges)
+        const mean_queries = split_windows(this.with_rollups(mean_groups, every, rstate), ranges)
             .map(g => mean_query({
-                bucket, metrics: g.metrics, windows: g.windows, every, store }))
+                bucket: this.bucket_of(g, store), metrics: g.metrics, windows: g.windows,
+                every, store, rollup: !!g.rollup }))
             .filter(q => q);
         /* The shaped means are one shared piece, for this list of
          * metrics. With no query there is nothing worth sharing. */

@@ -19,6 +19,7 @@ On start, Data Access also:
 
 - makes a default `UNS device` dataset for every device with an ISA-95 placement (`lib/default-datasets.js`), when the site has a `uns` bucket
 - creates and maintains the coverage summary buckets and InfluxDB tasks (`lib/coverage.js`, `lib/coverage-service.js`)
+- creates and maintains the minute rollup buckets and InfluxDB tasks, and reads means and counts from them (`lib/rollup.js`, `lib/rollup-service.js`)
 - serves the change-notify API on `/notify/v2` (`lib/notify.js`)
 
 The [reference](../docs/services/data-access.md) documents the routes, permissions, limits and Helm settings.
@@ -33,6 +34,7 @@ The chart template is `deploy/templates/data-access/data-access.yaml`. The servi
 | `INFLUXDB_BUCKET` | Yes, `default` | The Sparkplug historian's bucket (the `sparkplug` store) |
 | `INFLUXDB_UNS_BUCKET` | `uns`, only when `historians.uns.enabled` | The UNS historian's bucket (the `uns` store). Without it the UNS kinds answer `503 uns_unavailable` and no default datasets are made |
 | `COVERAGE_*` | Most, from `dataAccess.coverage` | Coverage summary settings, see the reference |
+| `ROLLUP_*` | Most, from `dataAccess.rollups` | Minute rollup settings, see the reference |
 | `SERIES_*` | Yes, from `dataAccess.series` | Series route limits, query queue and shared answers, see the reference |
 | `HTTP_COMPRESSION` | Yes, from `dataAccess.compression` | `false` sends JSON answers uncompressed. Default on, see the reference |
 | `CALENDAR_TIME_ZONE` | Yes, from `dataAccess.timeZone`, default `Europe/London` | The IANA time zone of `1d` and `1w` steps, the coverage summary's days and the daily repair (`lib/calendar.js`). Read when `lib/series.js` loads, so an unknown zone or one that is not a whole number of hours from UTC stops the service at start-up |
@@ -177,6 +179,22 @@ When `count` is requested at `1h`, `6h`, `1d` or `1w` and the summary is ready, 
 - The summary has nothing finer than an hour, so the part-hour at a window edge comes from raw data. Counts never include time outside the window, and they match raw counts.
 
 If two replicas run, both backfill. The writes are idempotent, so the second backfill costs only duplicate work. If both replicas create the task at once, each start keeps the oldest task and deletes the others.
+
+### Minute rollup internals
+
+The [reference](../docs/services/data-access.md#minute-rollups) gives the operator's view. `Rollup` (`lib/rollup-service.js`) is a subclass of `Coverage`: it reuses the provisioning, the marker-driven backfill with its emptiness probes, the retries and the daily repair, and changes the bucket, the task, the chunks and the read state. `lib/rollup.js` holds the Flux and the planning and does no I/O.
+
+The rollup bucket (`acs_rollup`, or `acs_rollup_uns`) takes the raw bucket's retention, with 30-day shard groups when that is for ever and InfluxDB's default for the retention otherwise. Each rollup point has the raw series' measurement and every tag, `_time` at the start of its UTC minute, and the fields `count` (integer, every type) and `sum` (the sum in the raw type for numbers, or the number of true points for booleans). The marker is measurement `rollup_state`, one point at time 0, with the coverage marker's fields (no zone, because minutes do not depend on it) plus `rolled_to`.
+
+The task and every chunk use one Flux stream (`rollup_stream`): three `from()` reads with the coverage summary's raw filters, each straight into `aggregateWindow(every: 1m)`, so InfluxDB works each minute out in its storage engine (`ReadWindowAggregateByTime` in the query profile), then `set()` names the field and `to()` writes every string column as a tag. Rolling a minute up again overwrites its points. Inside a task `now()` is the scheduled time, so a run scheduled at `t` rolls up `[t - 15m, t)`, or `[t - 6h, t)` at the top of the hour (`run_interval`).
+
+Reads take whole minutes from the rollups only inside `[covered_from, rolled_to)`. `covered_from` is the backfill marker, as for the coverage summary. `rolled_to` starts at the minute the backfill started, and `Rollup#refresh` moves it on every minute over the intervals of successful task runs that join it (`advance`). A hole older than 2 hours, which the hourly run cannot reach, is rolled up by Data Access an hour at a time (`fill_gap`). Marker writes go through one chain and merge with the marker held (`merge_state`), so the backfill and the refresh never undo each other.
+
+The backfill rolls up one local day at a time, newest first, an hour per query. Every backfill, repair and catch-up query of both stores goes through one `Lane`, which holds the lane for a pause at least as long as the query, so all rollup work together uses at most half of one query slot. The repair runs at 04:00 local time, an hour after the coverage repair.
+
+In `SeriesReader#run`, `with_rollups` splits each device group into a rollup half and a raw half (`split_rollup`) for steps of `1m` or more. The halves become ordinary queries (`count_query` and `mean_query` with `rollup: true` add up `count` and `sum` instead of counting and summing `value`) through `query_rows`, so they share the fair queue, shared answers and the request log, and `shape_counts` and `shape_means` add the rows of both halves into the same buckets. With the coverage summary in use, only the raw parts of its plan are split.
+
+`tests/current/rollup.test.js` covers provisioning, the Flux, the backfill order, pacing and resume, the marker and the task-run follower. `tests/current/rollup_reads.test.js` runs the chunk Flux and `SeriesReader` against an in-memory Flux model (`tests/support/flux-model.js`) and checks that rollups plus raw data equal raw data at every step. `tests/influx/rollup.influx.test.js` runs the same checks against a real InfluxDB 2.x and is not part of `npm test` (see the file for how to run it).
 
 ## Develop
 

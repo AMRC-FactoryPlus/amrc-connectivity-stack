@@ -128,7 +128,7 @@ function birth_filter() {
  * metrics, birth metadata excluded. The count and the probe use the
  * same filters, so a probe never finds points that the count ignores.
  * InfluxDB evaluates all of these in its storage engine. */
-function raw_points({ raw_bucket, start, stop }) {
+export function raw_points({ raw_bucket, start, stop }) {
     return flux`from(bucket: ${raw_bucket})
       |> range(start: ${start}, stop: ${stop})
       |> filter(fn: (r) => r._field == "value")

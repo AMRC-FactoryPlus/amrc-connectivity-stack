@@ -307,6 +307,50 @@ dataAccess:
     # -- (COVERAGE_REBUILD) Any new value starts the backfill again from
     # today, once per value. Empty: no rebuild.
     rebuild: ""
+  # The minute rollups: per raw series, the sum and count of each minute,
+  # which means and counts at 1m or coarser read instead of raw data.
+  # Data Access creates their buckets (with the raw buckets' retention)
+  # and InfluxDB tasks, backfills history and repairs late data. See
+  # docs/services/data-access.md#minute-rollups. Each setting is passed
+  # to Data Access as the ROLLUP_* variable named below.
+  rollups:
+    # -- (ROLLUP_ENABLED) Keep the minute rollups. false turns off their
+    # bucket and task provisioning, the backfill, the repair and rollup
+    # reads.
+    enabled: true
+    # -- (ROLLUP_READS) Read means and counts from the rollups where they
+    # are complete. false keeps the rollups up to date but reads raw data
+    # only.
+    reads: true
+    # -- (ROLLUP_BACKFILL) Roll up the history already in InfluxDB, newest
+    # first. false skips it.
+    backfill: true
+    # -- (ROLLUP_PAUSE_MS) Minimum pause after each backfill, repair or
+    # catch-up query, in milliseconds. The pause is also at least as long
+    # as the query took. Raise it to make the backfill gentler.
+    pauseMs: 1000
+    # -- (ROLLUP_BACKFILL_EMPTY_DAYS) The backfill stops after this many
+    # days in a row with no raw data below the oldest data it has found.
+    backfillEmptyDays: 365
+    # -- (ROLLUP_BACKFILL_FROM) An ISO date-time the backfill stops at,
+    # whatever gaps it meets. Empty: stop after `backfillEmptyDays`.
+    backfillFrom: ""
+    # -- (ROLLUP_TIMEOUT_MS) Time allowed for one backfill, repair or
+    # catch-up query (an hour of raw data), in milliseconds.
+    timeoutMs: 600000
+    # -- (ROLLUP_REPAIR_DAYS) Full days the daily repair rolls up again
+    # at 04:00 in `timeZone`, for data that arrived late. 0 turns the
+    # repair off.
+    repairDays: 7
+    # -- (ROLLUP_RECOUNT_MINUTES) Minutes each task run (every 5 minutes)
+    # rolls up again, for data that arrives a little late.
+    recountMinutes: 15
+    # -- (ROLLUP_RECOUNT_HOURS) Hours the task run at the top of each hour
+    # rolls up again, for data that arrives later.
+    recountHours: 6
+    # -- (ROLLUP_REBUILD) Any new value rolls up history again from
+    # today, once per value. Empty: no rebuild.
+    rebuild: ""
   # The limits of POST v1/series, which timelines and charts read. See
   # docs/services/data-access.md#limits-and-errors. Each setting is
   # passed to Data Access as the SERIES_* variable named below. The

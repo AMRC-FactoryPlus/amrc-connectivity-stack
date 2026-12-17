@@ -163,6 +163,7 @@ All routes are under `/v1` on the service address. Request and response bodies a
 | [`POST v1/data/:uuid`](#post-v1datauuid) | Download a dataset as CSV |
 | [`POST v1/series`](#post-v1series) | Bucketed counts, means and last-seen times for charts |
 | [`GET v1/coverage/status`](#get-v1coveragestatus) | State of the coverage summary |
+| [`GET v1/rollup/status`](#get-v1rollupstatus) | State of the minute rollups |
 | [`GET v1/structure`](#get-v1structure) | List the datasets whose structure you may read |
 | [`GET v1/structure/:uuid`](#get-v1structureuuid) | Read a dataset's structure |
 | [`POST v1/structure`](#post-v1structure) | Create a dataset |
@@ -498,6 +499,10 @@ A request that goes away stops waiting, but a query that other requests still wa
 
 Data that arrives late, for example from an edge device that stored data while it was offline, can be missing from a kept answer for up to 5 minutes. Set `dataAccess.series.cache` to `false` (`SERIES_CACHE`) to turn the cache off, or `dataAccess.series.shareQueries` to `false` (`SERIES_SHARE_QUERIES`) to stop sharing queries in flight.
 
+#### Minute rollups in reads
+
+Means and counts at `1m` or coarser read whole minutes from the [minute rollups](#minute-rollups) where the rollups hold them, and read the rest from raw data: the part-minutes at the edges of a window, the newest few minutes that the rollups do not hold yet, and any range that the rollup backfill has not reached. The answer is the same as from raw data alone, apart from float rounding in the last digits of a mean, because the rollups keep each raw series' sum and count per minute and never a mean. Steps of `10s` and `30s` always read raw data. The response does not say which parts came from the rollups.
+
 #### Calendar time zone
 
 `1d` and `1w` buckets, the coverage summary's days and the daily repair follow the calendar of one IANA time zone, which the chart sets from `dataAccess.timeZone`:
@@ -773,6 +778,101 @@ A dataset that becomes invalid while the search is open gets a `200` child updat
 
 A `:uuid` that is not a UUID makes the service close the WebSocket. A principal that Auth does not know gets the `200` with no body from `WATCH v2/metadata/:uuid` and no answer from the other seven resources.
 
+### `GET v1/rollup/status`
+
+Returns the state of the [minute rollups](#minute-rollups), with the same rules as `GET v1/coverage/status`: any authenticated caller may read `enabled`, `reads`, `ready`, `stale` and `error`, and only a caller with `Build datasets from device` on every device sees the rest. `uns` holds the `uns` bucket's rollups in the same shape. A site with rollups turned off answers `{"enabled": false}`.
+
+```json
+{
+  "enabled": true,
+  "reads": true,
+  "ready": true,
+  "stale": false,
+  "error": null,
+  "bucket": "acs_rollup",
+  "rawBucket": "default",
+  "retentionSeconds": 0,
+  "task": {
+    "name": "acs-rollup", "id": "<task ID>", "status": "active",
+    "last_run": { "status": "success", "scheduledFor": "2026-10-08T09:20:00Z", "finishedAt": "2026-10-08T09:21:02Z" }
+  },
+  "rolledFrom": "2026-09-30T23:00:00.000Z",
+  "rolledTo": "2026-10-08T09:20:00.000Z",
+  "recountMinutes": 15,
+  "recountHours": 6,
+  "repairDays": 7,
+  "backfillEmptyDays": 365,
+  "minTime": "2000-01-01T00:00:00.000Z",
+  "backfill": {
+    "complete": false,
+    "backfilledTo": "2026-09-30T23:00:00.000Z",
+    "upper": "2026-10-08T23:00:00.000Z",
+    "oldestData": "2026-09-30T23:00:00.000Z"
+  }
+}
+```
+
+- Reads take whole minutes from the rollups only between `rolledFrom` and `rolledTo`. `rolledFrom` is `null` once the backfill has walked down to `backfillFrom`, and the rollups then cover all older time.
+- `ready` is `true` once the backfill has rolled up its first day and `reads` is on.
+- `stale` is `true` when `rolledTo` is more than 30 minutes old. Reads still answer correctly then, with more of the range from raw data.
+- `error` is `null`, or a code for the last failure (`provisioning_failed`, `backfill_failed`, `repair_failed` or `catch_up_failed`). The Data Access log has the detail.
+
+## Minute rollups
+
+A chart of a day at 1 minute buckets asks InfluxDB to add up every raw point in that day, and for a device that sends data once a second that is 86,400 points per metric. Data Access keeps the minute rollups so that reads add up far fewer points: for each raw series and each minute with data, the number of points and, for numbers and booleans, their sum. A 1 Hz metric then has 60 times fewer points to read, and a 10 Hz metric 600 times fewer. A one-day page of 50 charted metrics that reads about 25 million raw points reads about 0.3 million rollup points. Metrics that send less than once a minute gain nothing.
+
+Each raw bucket has its own rollup bucket: `acs_rollup` for the `default` bucket, kept by the InfluxDB task `acs-rollup`, and, when the site has a UNS historian, `acs_rollup_uns` for the `uns` bucket, kept by `acs-rollup-uns`. A rollup point has the measurement and every tag of its raw series, with the field `count` (points in the minute) and, for numbers and booleans, `sum` (the sum of the values, or the number of true points for a boolean). Strings have a `count` and no `sum`, so counts include them, as raw counts do. Birth metadata is not rolled up. The rollup bucket keeps data as long as its raw bucket, and Data Access changes its retention when the raw bucket's changes.
+
+The rollups need no setup. On every start, Data Access creates the bucket and the task if they are missing, and replaces any edit to the task. It then rolls up the history already in InfluxDB from today backwards, one local day at a time, an hour of raw data per query. Ranges the backfill has not reached are read from raw data, so reads are correct from the first start and get faster as the backfill goes on.
+
+Data Access keeps the rollups current like this:
+
+- The task runs every 5 minutes, a minute after the 5-minute mark, and rolls up the last 15 closed minutes again. The run at the top of each hour (UTC) rolls up the last 6 hours again.
+- A daily repair at 04:00 in the calendar time zone rolls up the last 7 full days again.
+- Every minute, Data Access reads the task's runs and moves the end of what reads take from the rollups up to the newest run that joins on. If the task missed a stretch that its hourly run will not reach, for example while InfluxDB was down, Data Access rolls that stretch up itself.
+
+### When rollups lag
+
+Data that arrives after its minute was rolled up, such as data an edge device stored while it was offline, is missing from reads until its minute is rolled up again:
+
+| The data arrives | It shows in reads |
+|---|---|
+| Within about 1 minute of its minute ending | At once |
+| Up to 15 minutes late | Within 5 minutes |
+| Up to 6 hours late | Within an hour |
+| Up to 7 days late | After the next daily repair at 04:00 |
+| More than 7 days late | Only after a rebuild (`dataAccess.rollups.rebuild`) |
+
+Raw data is never changed, so a download, the coverage summary and steps under a minute show late data as soon as InfluxDB has it. To read raw data for every request, set `dataAccess.rollups.reads` to `false`.
+
+### Pacing
+
+The backfill, the repair and the catch-up of both rollup buckets take turns in one queue. After each query, the queue waits at least as long as the query took (and at least `pauseMs`), so the rollups use at most half of one InfluxDB query slot. On a site with years of 1 Hz or faster data the backfill takes a long time, days or more, and it does recent history first. If a query fails, Data Access tries again after 15 minutes, 30 minutes, 1 hour, 2 hours and 4 hours, then every 6 hours, and keeps its progress between tries.
+
+### Rollup settings
+
+The chart sets these from `dataAccess.rollups`. The defaults need no change on most sites.
+
+| Helm value | Variable | Default | Meaning |
+|---|---|---|---|
+| `dataAccess.rollups.enabled` | `ROLLUP_ENABLED` | `true` | `false` turns off the bucket and task provisioning, the backfill, the repair and rollup reads |
+| `dataAccess.rollups.reads` | `ROLLUP_READS` | `true` | `false` keeps the rollups up to date but reads raw data only |
+| `dataAccess.rollups.backfill` | `ROLLUP_BACKFILL` | `true` | `false` skips the backfill |
+| `dataAccess.rollups.pauseMs` | `ROLLUP_PAUSE_MS` | `1000` | Least pause after each backfill, repair or catch-up query, in milliseconds |
+| `dataAccess.rollups.backfillEmptyDays` | `ROLLUP_BACKFILL_EMPTY_DAYS` | `365` | The backfill stops after this many days in a row with no raw data below the oldest data it has found |
+| `dataAccess.rollups.backfillFrom` | `ROLLUP_BACKFILL_FROM` | empty | An ISO date-time the backfill stops at, whatever gaps it meets |
+| `dataAccess.rollups.timeoutMs` | `ROLLUP_TIMEOUT_MS` | `600000` | Time allowed for one query (an hour of raw data) |
+| `dataAccess.rollups.repairDays` | `ROLLUP_REPAIR_DAYS` | `7` | Full days the daily repair rolls up again. `0` turns the repair off |
+| `dataAccess.rollups.recountMinutes` | `ROLLUP_RECOUNT_MINUTES` | `15` | Minutes each task run rolls up again (1 to 120) |
+| `dataAccess.rollups.recountHours` | `ROLLUP_RECOUNT_HOURS` | `6` | Hours the run at the top of each hour rolls up again (1 to 48) |
+| `dataAccess.rollups.rebuild` | `ROLLUP_REBUILD` | empty | Any new value rolls up history again from today, once per value |
+
+The chart does not set `ROLLUP_BUCKET` (`acs_rollup`), `ROLLUP_TASK` (`acs-rollup`) or `ROLLUP_MIN_TIME` (`2000-01-01T00:00:00Z`), and their defaults need no change.
+
+### Rollups and the coverage summary
+
+The coverage summary still counts raw data. Deriving it from the rollups would save InfluxDB work, but the summary's hourly task would then depend on the rollup task having run first, and the summary's backfill on the rollup backfill, which takes far longer. Sites rely on the summary for counts over long spans, so it stays independent. Counts at `1h` or coarser still come from the coverage summary, and counts at `1m` to `30m` come from the rollups.
+
 ## Coverage summary
 
 Timelines show how much data arrived for each device in each hour, day or week. Counting the raw bucket over months is slow, so Data Access keeps a small summary of those counts in its own InfluxDB bucket. `POST v1/series` reads the summary for counts at `1h` or coarser.
@@ -833,6 +933,7 @@ With the backfill off, Data Access does not use the summary until a backfill has
 
 ## Known limitations
 
+- Minute rollups lag late data. Data that arrives more than 15 minutes after its minute is missing from means and counts at `1m` or coarser until the task or the daily repair rolls that minute up again. See [When rollups lag](#when-rollups-lag).
 - One time zone for days and weeks. `1d` and `1w` series buckets, the coverage summary's days and the daily repair follow one [calendar time zone](#calendar-time-zone) for the whole site, and it must be a whole number of hours from UTC. The Admin's dataset builder shows times in UK time whatever the setting.
 - Only metric filters on download. A download can be limited to a list of metric paths or names, but not by device, schema or type, and a download cannot be subsampled.
 - No history before a device joined the UNS. The UNS kinds read only the `uns` bucket and never fall back to the `default` bucket.

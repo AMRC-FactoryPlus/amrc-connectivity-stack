@@ -214,6 +214,8 @@ export class APIv1 {
 
     api.route("/coverage/status")
       .get(this.coverage_status.bind(this));
+    api.route("/rollup/status")
+      .get(this.rollup_status.bind(this));
 
     api.route("/structure")
       .get(this.structure_list.bind(this))
@@ -1178,6 +1180,22 @@ export class APIv1 {
     const uns = this.seriesReader.coverages?.[Constants.Store.UNS];
     return res.status(200).json({
       ...coverage.status({ detail }),
+      ...(uns ? { uns: uns.status({ detail }) } : {}),
+    });
+  }
+
+  /** GET. The state of the minute rollups, in the same way as
+   * coverage_status: the top level is the default bucket's rollups,
+   * and `uns` the UNS bucket's. */
+  async rollup_status(req, res) {
+    const rollups = this.seriesReader?.rollups ?? {};
+    const main = rollups[Constants.Store.Sparkplug];
+    if (!main)
+      return res.status(200).json({ enabled: false });
+    const detail = await this.may_read_all_devices(req.auth);
+    const uns = rollups[Constants.Store.UNS];
+    return res.status(200).json({
+      ...main.status({ detail }),
       ...(uns ? { uns: uns.status({ detail }) } : {}),
     });
   }

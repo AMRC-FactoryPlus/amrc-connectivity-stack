@@ -867,19 +867,22 @@ export class SeriesCache {
 
 /**
  * Whether a chart line holds its value across the bucket at `t`, for
- * a metric with no mean there. Only what was measured holds: the
- * device sent something in that bucket's hour (`book`), and a charted
- * metric of the same device has data later in that hour (`times`,
- * sorted bucket starts and raw times). A device that stops part way
- * through an hour breaks at the first bucket after its last data, not
- * at the hour's end.
+ * a metric with no mean there. It holds while the device was sending:
+ * through every hour the device's counts (`book`) show data in, and not
+ * through an hour with none. The counts do not say when in its last
+ * hour a device stopped. If the device's charted metrics have data in
+ * that hour (`times`, sorted bucket starts and raw times), the line
+ * breaks at the first bucket after the last of it, not at the hour's
+ * end.
  */
 export function measured_hold (book, device, times, every) {
     const h = STEP_MS[COUNT_EVERY]
     return t => {
         const end = bucket_end(t, every)
         if (!book.active(device, t, end)) return false
-        const limit = Math.max(end, Math.floor(t / h) * h + h)
+        const hour = Math.floor(t / h) * h, limit = hour + h
+        // A bucket of an hour or more, or not the device's last hour.
+        if (end - t >= h || book.active(device, limit, limit + h)) return true
         // The first time at or after t.
         let lo = 0, hi = times.length
         while (lo < hi) {
@@ -887,7 +890,9 @@ export function measured_hold (book, device, times, every) {
             if (times[mid] < t) lo = mid + 1
             else hi = mid
         }
-        return lo < times.length && times[lo] < limit
+        const later = lo < times.length && times[lo] < limit
+        const earlier = lo > 0 && times[lo - 1] >= hour
+        return later || !earlier
     }
 }
 

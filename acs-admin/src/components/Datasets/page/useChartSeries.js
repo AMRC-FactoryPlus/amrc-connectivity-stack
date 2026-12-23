@@ -47,9 +47,9 @@ const COUNT_SLACK_MS = 2 * COUNT_TAIL_MS + COUNT_OVERLAP_MS
  *    while any charted metric is not streaming, as each newest bucket
  *    closes (at least every 5 minutes).
  * 4. Metrics sent on change hold their value between changes while the
- *    device is sending (display_rows, measured_hold): in an hour the
- *    device sent in, up to its last charted data in that hour, so a
- *    line breaks at the first bucket after a device stops. Whether a
+ *    device is sending (display_rows, measured_hold): through every
+ *    hour the device sent in. In its last hour before it stops, the
+ *    line breaks after its last charted data in that hour. Whether a
  *    device sent anything is read per hour (CountBook), once for the time in view: pins,
  *    zooms and refreshes of the means do not read it again. While the
  *    view includes now, the newest hour is read again only while a

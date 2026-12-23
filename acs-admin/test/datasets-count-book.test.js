@@ -144,6 +144,28 @@ describe('holds drawn only from measured data', () => {
         expect(rows.some(r => r[1] != null && r[0] >= at('10:20'))).toBe(false)
     })
 
+    it('holds a value sent on change through every hour the device sent in', () => {
+        // Changes at 00:05 and 05:05, from a device sending other,
+        // uncharted metrics all day.
+        const day = new CountBook()
+        const hours = Array.from({ length: 12 }, (_, i) => [at('00:00') + i * HOUR, 50])
+        day.put([D1], at('00:00'), at('12:00'), counts(at('12:00'), { [D1]: hours }))
+        const pts = [[at('00:05'), 1, 1], [at('05:05'), 2, 1]]
+        const hold = measured_hold(day, D1, pts.map(p => p[0]), '5m')
+        const { rows } = display_rows({ points: pts }, '5m', { active: hold, until: at('06:00') })
+        expect(rows.every(r => r[1] != null)).toBe(true)
+        expect(rows.filter(r => r[0] >= at('00:05') && r[0] < at('05:05'))).toHaveLength(60)
+        expect(hold(at('05:30'))).toBe(true)
+    })
+
+    it('breaks only through the hours a device sent nothing in', () => {
+        const day = new CountBook()
+        day.put([D1], at('00:00'), at('06:00'), counts(at('06:00'), { [D1]: [[at('00:00'), 9], [at('01:00'), 9], [at('04:00'), 9]] }))
+        const hold = measured_hold(day, D1, [at('00:05'), at('04:05')], '5m')
+        expect(['00:30', '01:55', '02:00', '03:55', '04:00'].map(t => hold(at(t))))
+            .toEqual([true, true, false, false, true])
+    })
+
     it('never holds in an hour the device sent nothing in', () => {
         const hold = measured_hold(book, D1, [at('11:30')], '5m')
         expect(hold(at('11:10'))).toBe(false)

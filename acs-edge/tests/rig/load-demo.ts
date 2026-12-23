@@ -9,7 +9,8 @@
  * Without --yes it prints every write and makes none. Credentials come
  * from the environment as for any service client: DIRECTORY_URL, and
  * SERVICE_USERNAME and SERVICE_PASSWORD or a Kerberos ccache. The edge
- * cluster is the one named, or the only one.
+ * cluster is the one named, the one the demo is already on, or the
+ * only one.
  *
  * demo/cell4.json says what to make. Every object gets a v5 UUID made
  * from its name (demo/cell4.ts `demo_ids`), so a second load finds the

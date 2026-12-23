@@ -57,6 +57,8 @@ class OwningConfigDB extends FakeConfigDB {
     }
 }
 
+const SECOND = "7d0e3c1a-5b1f-4c55-9a55-2f1d1f0c9a10";
+
 /* A cluster with one edge cluster, the Manager's chart, the split
  * DriverDefs, and one Edge Agent that isn't the demo's. */
 async function cluster () {
@@ -338,6 +340,17 @@ describe("load-demo --remove", () => {
             expect(cdb.of(u)).toEqual([]);
         }
         expect(cdb.objects.has(OTHER)).toBe(true);
+    });
+
+    test("a reset finds the cluster the demo is on", async () => {
+        const fplus = await cluster();
+        const cdb = fplus.ConfigDB;
+        await cdb.put_config(App.EdgeClusterConfiguration, SECOND, { namespace: "edge" });
+        await expect(load(fplus)).rejects.toThrow("choose one with --cluster");
+        await load(fplus, { cluster: SECOND });
+        await load(fplus, { reset: true });
+        for (const a of Object.values(demo_ids(spec).agents))
+            expect((await cdb.get_config(App.EdgeAgentDeployment, a)).cluster).toBe(SECOND);
     });
 
     test("the fake refuses to delete an owner, as ConfigDB does", async () => {

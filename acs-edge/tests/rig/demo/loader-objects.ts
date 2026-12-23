@@ -105,6 +105,12 @@ async function driver_defs (cdb: any, spec: Cell4) {
     return out;
 }
 
+/* The edge cluster the demo's Edge Agents are deployed to, if any. */
+async function loaded_on (cdb: any, agents: string[]): Promise<string | undefined> {
+    const deps = await Promise.all(agents.map(a => cdb.get_config(App.EdgeAgentDeployment, a)));
+    return deps.find(d => d?.cluster)?.cluster;
+}
+
 export async function load_demo (spec: Cell4, opts: DemoOpts, client?: any, lib?: SharedLib) {
     const fplus = client ?? await service_client();
     const shared = lib ?? shared_lib();
@@ -113,7 +119,8 @@ export async function load_demo (spec: Cell4, opts: DemoOpts, client?: any, lib?
     const L = new Loader(cdb, w, !!opts.reset);
     const ids = demo_ids(spec);
 
-    const cluster = await find_cluster(cdb, opts.cluster);
+    /* A demo that is already loaded stays on its cluster. */
+    const cluster = await find_cluster(cdb, opts.cluster ?? await loaded_on(cdb, Object.values(ids.agents)));
     const manager = await cdb.get_config(App.ServiceConfig, Service.Manager);
     const chart = manager?.helm?.agent;
     if (!chart) throw new Error("The Manager's service config has no helm.agent chart");

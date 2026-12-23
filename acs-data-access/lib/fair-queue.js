@@ -17,7 +17,9 @@
  * the queue estimates how long it would wait (see estimate) and, if it
  * could not finish before its request's deadline, refuses it at once,
  * so the request can answer 503 with Retry-After instead of failing two
- * minutes later.
+ * minutes later. A request's own queries never count against it, so a
+ * request that needs many queries is not refused on a queue that
+ * nobody else is waiting in.
  *
  * The queue knows a query's caller and deadline from the request it
  * runs for: the series route runs its queries inside within_request.
@@ -135,6 +137,7 @@ export class FairQueue {
         return new Promise((resolve, reject) => {
             const task = {
                 caller, kind, signal,
+                req: current_request(),
                 fn: AsyncResource.bind(fn),
                 resolve, reject,
             };
@@ -173,7 +176,7 @@ export class FairQueue {
 
     #start (task) {
         task.signal?.removeEventListener("abort", task.on_abort);
-        const slot = { kind: task.kind, started: this.now() };
+        const slot = { kind: task.kind, req: task.req, started: this.now() };
         this.active.add(slot);
         const done = () => {
             this.active.delete(slot);
@@ -211,15 +214,20 @@ export class FairQueue {
      * caller's k-th waiting task, so it starts in round k: every caller
      * served before it in that round has min(waiting, k) tasks ahead of
      * it, and every caller served after it has min(waiting, k - 1).
+     * @param req Leave out the tasks of this request.
      * @returns An array of the kinds of those tasks. */
-    ahead (caller) {
-        const own = this.lines.get(caller)?.length ?? 0;
+    ahead (caller, req = null) {
+        const line_of = c => {
+            const line = this.lines.get(c) ?? [];
+            return req ? line.filter(t => t.req !== req) : line;
+        };
+        const own = line_of(caller).length;
         const k = own + 1;
         /* A caller with nothing waiting joins at the end of the turns. */
         const at = own ? this.turns.indexOf(caller) : this.turns.length;
         const kinds = [];
         this.turns.forEach((c, i) => {
-            const line = this.lines.get(c);
+            const line = line_of(c);
             const n = c == caller ? k - 1 : Math.min(line.length, i < at ? k : k - 1);
             for (let j = 0; j < n; j++) kinds.push(line[j].kind);
         });
@@ -236,16 +244,18 @@ export class FairQueue {
      * The slots share that work, so the wait is the work divided by the
      * number of slots. It is an estimate, and it assumes no new caller
      * comes between this task and its turn.
+     * @param req Leave out the tasks of this request.
      * @returns `{ wait_ms, ahead }`, `ahead` being the number of tasks
      *   that would start before it. */
-    estimate (caller, kind = "query") {
-        const ahead = this.ahead(caller);
-        const free = this.#concurrency - this.active.size;
+    estimate (caller, kind = "query", req = null) {
+        const ahead = this.ahead(caller, req);
+        const active = [...this.active].filter(s => !req || s.req !== req);
+        const free = this.#concurrency - active.length;
         if (ahead.length < free) return { wait_ms: 0, ahead: ahead.length };
 
         const now = this.now();
         let work = 0;
-        for (const slot of this.active) {
+        for (const slot of active) {
             const d = this.durations.get(slot.kind);
             if (d == null) return { wait_ms: null, ahead: ahead.length };
             work += Math.max(0, d - (now - slot.started));
@@ -262,9 +272,11 @@ export class FairQueue {
      * before its request's deadline: its expected wait plus its own
      * expected run time is more than the time the request has left.
      *
-     * A task is never refused when no task is waiting, when the
-     * estimate has nothing to learn from yet, or when its request has
-     * no deadline. So an idle queue always takes a query, and a task
+     * The request's own tasks do not count: refusing it for them would
+     * refuse it every time, and stop the very queries whose run times
+     * would bring the averages down. A task is never refused when no
+     * task of another request is waiting, when the estimate has nothing
+     * to learn from yet, or when its request has no deadline. So an idle queue always takes a query, and a task
      * that would get a slot at once is never refused for the time it
      * runs.
      * @returns null to queue the task, or `{ retry_after, wait_ms }`,
@@ -272,8 +284,10 @@ export class FairQueue {
      *   expected to have drained enough for it to fit, within the
      *   bounds. */
     refuse (kind = "query", req = current_request()) {
-        if (!req || req.deadline == null || this.waiting == 0) return null;
-        const { wait_ms } = this.estimate(req.caller, kind);
+        if (!req || req.deadline == null) return null;
+        const others = [...this.lines.values()].some(l => l.some(t => t.req !== req));
+        if (!others) return null;
+        const { wait_ms } = this.estimate(req.caller, kind, req);
         const run_ms = this.durations.get(kind);
         if (wait_ms == null || run_ms == null || wait_ms == 0) return null;
 

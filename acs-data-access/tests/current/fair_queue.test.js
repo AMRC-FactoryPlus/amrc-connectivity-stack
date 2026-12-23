@@ -373,6 +373,35 @@ describe("refusing early", () => {
             .toEqual({ wait_ms: 130 * SECOND, retry_after: 20 });
     });
 
+    test("never for a request's own queries, so a high average comes down", async () => {
+        const q = new FairQueue({ concurrency: 4 });
+        q.durations.add("counts", 30 * SECOND);
+        const work = () => new Promise(r => setTimeout(r, SECOND));
+        /* Twenty queries of 1 s each, on a queue nobody else uses. */
+        const all = within_request({ caller: ALICE, deadline: Date.now() + 120 * SECOND }, () =>
+            Array.from({ length: 20 }, () => {
+                expect(q.refuse("counts")).toBeNull();
+                return q.run(work, { kind: "counts" });
+            }));
+        expect(q.waiting).toBe(16);
+        await vi.advanceTimersByTimeAsync(5 * SECOND);
+        await Promise.all(all);
+        expect(q.durations.get("counts")).toBeLessThan(2 * SECOND);
+    });
+
+    test("a request's own queries are left out of the wait for others", () => {
+        const q = busy_queue(3);
+        within_request({ caller: BOB, deadline: Date.now() + 30 * SECOND }, () => {
+            /* Alice's running query and one of hers: 20 s, then 10 s. */
+            for (let i = 0; i < 5; i++) {
+                expect(q.refuse("counts")).toBeNull();
+                q.run(() => new Promise(() => {}), { kind: "counts" });
+            }
+        });
+        /* The same caller's next request does wait behind them. */
+        expect(q.refuse("counts", { caller: BOB, deadline: Date.now() + 30 * SECOND })).not.toBeNull();
+    });
+
     test("Retry-After stays within its bounds", () => {
         const q = busy_queue(200);
         expect(q.refuse("counts", { caller: ALICE, deadline: Date.now() + 120 * SECOND })

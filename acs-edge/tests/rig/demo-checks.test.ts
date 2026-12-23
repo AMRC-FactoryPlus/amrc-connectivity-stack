@@ -423,6 +423,26 @@ describe("C. Derived metrics", () => {
     test("C9 passes on one reload of the cell node", () => c9(false));
     test("C9 fails when the utilities node is reborn", () => c9(true));
 
+    /* A save 2 minutes before had already lost the window before, so
+     * the CNC is born with a null and the cut window publishes nothing. */
+    const c9_twice = (born: number | null) => {
+        const S = T0, rl = S + 10_000, W = "Production/In_Cycle_5min_pct";
+        const cut = (Math.floor(rl / 300_000) + 1) * 300_000;
+        const r = new Rec()
+            .birth(S - 2000, OVEN, { "Door/Open": false, "Door/Openings": 2 })
+            .birth(S - 1000, ROBOT, { "Production/Loads": 5 });
+        for (const d of [ROBOT, CNC, OVEN, SAFETY])
+            r.death(rl, d).birth(rl + 3000, d, d == CNC ? { [W]: born } : {});
+        r.data(rl + 3000, ROBOT, { "Production/Loads": 5 })
+            .data(rl + 20_000, OVEN, { "Door/Open": true, "Door/Openings": 3 })
+            .data(cut + 300_100, CNC, { [W]: m(79.2, cut + 300_000) });
+        for (let ts = S - 60_000; ts <= cut + 300_000; ts += 60_000)
+            r.data(ts + 100, ENERGY, { "Power/Mean_1min_kW": m(4, ts) });
+        return judged("C9", r.o(), ctx(cut + 310_000, { start: S }), born === null ? "pass" : "fail");
+    };
+    test("C9 passes when the window was already null", () => c9_twice(null));
+    test("C9 fails when the cut window never went null", () => c9_twice(70.4));
+
     const c10 = (healed: boolean) => {
         const B = T0, H = B + 30_000, I = B + 60_000;
         const oven = spec.devices.find(d => d.name == OVEN)!;
@@ -434,7 +454,8 @@ describe("C. Derived metrics", () => {
             .data(I + 45_000, OVEN, { "Zones/1/Temp_C": 178, "Zones/3/Temp_C": 182 })
             .data(I + 45_100, OVEN, { "Temperature/Spare_C": 4 });
         const cfg = (spare: boolean) => ({ devices: [{ deviceId: OVEN,
-            tags: spare ? [{ Name: "Temperature/Spare_C" }] : [] }] });
+            tags: [{ Name: "Temperature/Spare_C",
+                ...(spare ? { derived: { Kind: "Formula" } } : {}) }] }] });
         const configs = [
             { at: I + 1000, node: "Demo_Cell4_Edge", config: cfg(false) },
             { at: I + 40_000, node: "Demo_Cell4_Edge", config: cfg(true) },
@@ -442,6 +463,22 @@ describe("C. Derived metrics", () => {
         return judged("C10", r.o({ configs }), ctx(I + 60_000, { break: B, heal: H, inject: I }),
             healed ? "pass" : "fail");
     };
+    /* The Oven is polled, so its DBIRTH can come before a reading. */
+    const c10_late = (arrives: boolean) => {
+        const B = T0, H = B + 30_000;
+        const oven = spec.devices.find(d => d.name == OVEN)!;
+        const reads = Object.entries(oven.metrics).filter(([, x]) => x.Derived === undefined)
+            .map(([p]) => p);
+        const r = new Rec()
+            .birth(B + 5000, OVEN, { ...all(reads, null), "Batch/Broken": null });
+        if (arrives) r.data(B + 7000, OVEN, all(reads, 1));
+        r.birth(H + 5000, OVEN, all(reads, 1));
+        const item = JUDGES.C10(r.o({}), ctx(H + 10_000, { break: B, heal: H }))
+            .find(i => i.name == "broken rule null")!;
+        expect(item.state).toBe(arrives ? "pass" : "fail");
+    };
+    test("C10 takes a first reading that follows the birth", () => c10_late(true));
+    test("C10 fails when the readings never come while the rule is broken", () => c10_late(false));
     test("C10 passes on break, heal, inject and save", () => c10(true));
     test("C10 fails when heal leaves the broken rule", () => c10(false));
 });

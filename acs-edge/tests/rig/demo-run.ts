@@ -709,8 +709,16 @@ export const STEPS: Step[] = [
         prompt: "When the banner \"Not in the Edge Agent config: Temperature/Spare_C\" shows on Oven_H1, Save the Oven.",
         act: async (s, t) => {
             Object.assign(t, await run(s, t, "break-rule"));
-            await seen(s, t.break!, o => o.msgs.some(m => m.kind == "DBIRTH" && m.device == OVEN
-                && m.at >= t.break! && m.metrics.some(v => v.name == "Batch/Broken")), 120);
+            /* Heal only once both of the Oven's polled addresses have
+             * given a value, or the broken rule had no time to spoil
+             * them. */
+            await seen(s, t.break!, o => {
+                const born = o.msgs.find(m => m.kind == "DBIRTH" && m.device == OVEN
+                    && m.at >= t.break! && m.metrics.some(v => v.name == "Batch/Broken"));
+                return !!born && ["Zones/1/Temp_C", "Recipe/Setpoint_C"].every(name =>
+                    o.msgs.some(m => m.device == OVEN && m.at >= born.at
+                        && m.metrics.some(v => v.name == name && v.value !== null)));
+            }, 120);
             Object.assign(t, await run(s, t, "heal"));
             await seen(s, t.heal!, o => o.msgs.some(m => m.kind == "DBIRTH" && m.device == OVEN
                 && m.at >= t.heal!), 120);

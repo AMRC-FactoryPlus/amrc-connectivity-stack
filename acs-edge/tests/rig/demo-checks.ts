@@ -929,6 +929,8 @@ export function judge_c8 (o: Observed, c: Ctx): Item[] {
     return items;
 }
 
+const WINDOW_5MIN = 300_000;
+
 export function judge_c9 (o: Observed, c: Ctx): Item[] {
     const start = need(c.t.start, "start"), now = c.now;
     const deaths = CELL_DEVICES.flatMap(d => msgs(o, "DDEATH", d, start));
@@ -950,9 +952,16 @@ export function judge_c9 (o: Observed, c: Ctx): Item[] {
         : wait("one reload each", `waiting for ${missing.join(", ")}`));
 
     /* The DBIRTH after the reload carries the last window's result, so
-     * the window that spans the reload is the first stamped after it. */
+     * the window that spans the reload is the first stamped after it. A
+     * null is published once, so when an earlier reload had already lost
+     * the window before, this one shows only as a null in the DBIRTH and
+     * nothing at its end. */
+    const spans = (Math.floor(r / WINDOW_5MIN) + 1) * WINDOW_5MIN;
     const window = first(data(o, CNC, "Production/In_Cycle_5min_pct", r).filter(p => p.ts > r));
+    const reborn = first(msgs(o, "DBIRTH", CNC, r));
     items.push(!window ? wait("window lost", "waiting for the next In_Cycle_5min_pct window")
+        : window.ts > spans && is_null(reborn, "Production/In_Cycle_5min_pct")
+            ? ok("window lost", "the window before the reload was already null, and nothing came for the one it cut")
         : window.value === null ? ok("window lost", "the first window after the reload is null")
         : bad("window lost", `the window stamped ${iso(window.ts)}, after the reload at ${iso(r)}, is ${window.value}`));
 
@@ -999,11 +1008,13 @@ export function judge_c10 (o: Observed, c: Ctx): Item[] {
     const b = first(msgs(o, "DBIRTH", OVEN, brk).filter(m => value_in(m, BROKEN)));
     if (!b) items.push(wait("broken rule null", "waiting for an Oven_H1 DBIRTH with Batch/Broken"));
     else {
-        const empty = read_metrics(c, OVEN).filter(m => {
-            const v = value_in(b, m);
-            return !v || v.value === null;
-        });
-        items.push(value_in(b, BROKEN)!.value === null && !empty.length
+        /* The controller is polled every 2 s, so the DBIRTH can come
+         * before the first reading. The values then follow it. */
+        const empty = read_metrics(c, OVEN).filter(m =>
+            !valued(points(o, OVEN, m, b.at, c.t.heal)).length);
+        if (empty.length && c.t.heal === undefined)
+            items.push(wait("broken rule null", `waiting for ${empty.join(", ")}`));
+        else items.push(value_in(b, BROKEN)!.value === null && !empty.length
             ? ok("broken rule null", "Batch/Broken null and every read metric has a value")
             : bad("broken rule null", `Batch/Broken ${value_in(b, BROKEN)!.value}, no value for ${empty.join(", ") || "none"}`));
     }
@@ -1023,8 +1034,9 @@ export function judge_c10 (o: Observed, c: Ctx): Item[] {
         items.push(wait("not deployed", "inject has not run"));
         return items;
     }
+    /* A metric whose rule was removed keeps a tag with no rule. */
     const has = (cfg: any) => (cfg?.devices ?? []).find((d: any) => d?.deviceId == OVEN)
-        ?.tags?.some((t: any) => t?.Name == SPARE);
+        ?.tags?.some((t: any) => t?.Name == SPARE && t.derived !== undefined);
     const cfgs = (o.configs ?? []).filter(s => s.node == CELL && s.at >= inject);
     items.push(!cfgs.length ? wait("not deployed", "no config read yet")
         : !has(cfgs[0].config) ? ok("not deployed", `the config lacked ${SPARE} after the inject`)

@@ -19,7 +19,7 @@ the rig.
 | `batched.ts` | Makes the batched-payload change on one rig connection (see [The batched-payload change](RUNBOOK.md#the-batched-payload-change) in the runbook): payload format `JSON (Batched)` and the image pin removed together. |
 | `local.ts` | Runs part of a rig on one machine with the real `Translator` and the split drivers. Every connection needs its driver, because the Edge Agent has had no built-in connections since ACS 7. |
 | `examples/` | Made-up connection configs, one per protocol, in the export form `make-rig` reads. |
-| `demo/`, `load-demo.ts`, `demo-run.ts`, `demo-checks.ts`, `scenario-io.ts`, `mocks/live.ts` | The Edge Agent showcase demo, Cell 4: its devices as data (`demo/cell4.json`), the plant model and its live mocks (`run-mocks --demo cell4`), the manifests of the plant's pod (`demo-manifests`), the loader (`load-demo`), and the walkthrough's actions and checks (`demo do`, `demo check`, `demo walk`). |
+| `demo/`, `load-demo.ts`, `demo-run.ts`, `demo-checks.ts`, `scenario-io.ts`, `mocks/live.ts` | The Edge Agent showcase demo, Cell 4: its devices as data (`demo/cell4.json`), the plant model and its live mocks (`run-mocks --demo cell4`), the manifests of the plant's pod (`demo-manifests`), the loader (`load-demo`), and the walkthrough's actions and checks (`demo do`, `demo check`, `demo walk`). [`demo/README.md`](demo/README.md) is the walkthrough. |
 | `Dockerfile` | The `acs-rig-mocks` image with every command above. Build it from the repository root. |
 
 A rig made from real connection configs names real hosts, topics and

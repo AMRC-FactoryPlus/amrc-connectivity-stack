@@ -16,6 +16,12 @@ import {
 import { Device_Info } from "./constants.js";
 import { Schema } from "./uuids.js";
 
+/* How long to wait, in ms, before each time we ask the nodes we think
+ * are offline to rebirth. The first wait lets nodes which are sending
+ * data rebirth by themselves. We ask again because a request can be
+ * lost, or the Command Escalation service may still be starting. */
+const OFFLINE_CHECKS = [15000, 120000, 600000];
+
 function sym_diff(one, two) {
     const diff = new Set(one);
     for (let el of two) {
@@ -84,6 +90,9 @@ export default class MQTTCli {
             /* When we last asked each node to rebirth. */
             nodes: {},
         };
+        /* Counts our connections to the broker. */
+        this.connections = 0;
+        this.sleep = opts.sleep ?? timers.setTimeout;
         this.alerts = new Map();
     }
 
@@ -177,6 +186,37 @@ export default class MQTTCli {
         this.log("mqtt", "Connected to MQTT broker.");
 
         await this.rebirth();
+
+        /* Don't await this, it runs for several minutes. */
+        this.rebirth_offline()
+            .catch(e => this.log("rebirth",
+                "Checking offline nodes failed: %o", e));
+    }
+
+    /* Ask every node we think is offline to rebirth. We close all
+     * sessions when we start, and we miss births while we are not
+     * connected. A node which sends data is asked to rebirth when the
+     * data arrives (see on_data), but a node with nothing to send, such
+     * as an edge cluster's monitor, would stay offline for ever. */
+    async rebirth_offline() {
+        if (this.silent) return;
+
+        const connection = ++this.connections;
+        for (const wait of OFFLINE_CHECKS) {
+            await this.sleep(wait);
+
+            const nodes = await this.model.offline_nodes();
+            for (const {group_id, node_id} of nodes) {
+                /* A newer connection does its own checks. */
+                if (connection != this.connections) return;
+
+                const node = new Address(group_id, node_id);
+                if (this.online.has(node.toString())) continue;
+                await this.rebirth_node(node)
+                    .catch(e => this.log("rebirth", "Rebirth of %s failed: %s",
+                        node, e?.message ?? e));
+            }
+        }
     }
 
     async rebirth() {
@@ -577,8 +617,10 @@ export default class MQTTCli {
         if (!await this.do_we_rebirth(addr)) return;
 
         /* XXX always rebirth the whole edge node? */
-        const node = addr.parent_node();
+        await this.rebirth_node(addr.parent_node());
+    }
 
+    async rebirth_node(node) {
         /* The checks for a node's devices run side by side and all
          * end at about the same time, so ask each node once. */
         const {nodes} = this.rebirths;

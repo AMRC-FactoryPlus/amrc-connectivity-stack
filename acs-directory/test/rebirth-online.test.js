@@ -76,6 +76,7 @@ test("Address does not have value semantics", () => {
 
 const on_data = MQTTCli.prototype.on_data;
 const maybe_rebirth = MQTTCli.prototype.maybe_rebirth;
+const rebirth_node = MQTTCli.prototype.rebirth_node;
 
 /* A client whose rebirth check takes as long as the real one, and
  * which records the rebirths it sends. */
@@ -88,6 +89,7 @@ function mk_slow_cli () {
         handle_alert_updates: () => {},
         do_we_rebirth: () => new Promise(r => setTimeout(() => r(true), 200)),
         maybe_rebirth,
+        rebirth_node,
         fplus: { CmdEsc: { rebirth: async node => sent.push(node.toString()) } },
     };
 }

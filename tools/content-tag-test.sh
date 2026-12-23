@@ -23,7 +23,8 @@ git config user.name test
 
 mkdir -p acs-mqtt lib/java-base-pom lib/java-service-client \
     acs-krb-keys-operator lib/py-service-client lib/py-python-kadmv \
-    lib/js-service-client acs-service-setup acs-edge lib/edge-scout-schemas
+    lib/js-service-client acs-service-setup acs-edge lib/edge-scout-schemas \
+    lib/js-derived-metrics
 echo 'FROM hivemq/hivemq-ce:2025.5' > acs-mqtt/Dockerfile
 echo 'class Auth {}' > acs-mqtt/Auth.java
 echo '<project/>' > lib/java-base-pom/pom.xml
@@ -55,6 +56,7 @@ FROM ${acs_build} AS build
 DOCKERFILE
 for d in acs-ingest lib/ex-service-client lib/ex-sparkplug lib/erl-kerlberos; do echo x > $d/x; done
 echo 'x' > lib/edge-scout-schemas/index.js
+echo 'x' > lib/js-derived-metrics/index.ts
 
 cat > digests <<'DIGESTS'
 hivemq/hivemq-ce:2025.5 sha256:1111

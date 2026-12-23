@@ -1051,8 +1051,13 @@ export class APIv1 {
             const id = ids[i];
             const fits = plan && Math.min(plan.count, history.historyMaxValues) <= buffer;
             if (scope !== null && fits) {
-                return this.historyInFlight.read(key("read", id, JSON.stringify(plan.series)),
+                const reader = this.historyInFlight.read(key("read", id, JSON.stringify(plan.series)),
                     s => history.streamHistory(id, startTime, stop, { signal: s, plan }));
+                /* A client that goes away leaves at once: take() cannot
+                 * while it waits for the read. */
+                if (signal.aborted) void reader.close();
+                else signal.addEventListener("abort", () => void reader.close(), { once: true });
+                return reader;
             }
             return new Prefetch(
                 () => history.streamHistory(id, startTime, stop, { signal, plan }),

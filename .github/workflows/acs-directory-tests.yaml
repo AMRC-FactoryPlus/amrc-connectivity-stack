@@ -1,7 +1,8 @@
 name: Directory tests
 
-# Runs the Directory's unit tests: loading a dump, session
-# notifications and the online state a rebirth gives.
+# Runs the Directory's tests: loading a dump, session notifications, the
+# online state a rebirth gives, and alerts and links that come and go.
+# The last of these run against a real database.
 
 on:
   pull_request:
@@ -17,6 +18,19 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 20
 
     steps:
       - name: Checkout code
@@ -43,4 +57,8 @@ jobs:
 
       - name: Run the tests
         working-directory: acs-directory
+        env:
+          PGHOST: localhost
+          PGUSER: postgres
+          PGPASSWORD: test
         run: npm test

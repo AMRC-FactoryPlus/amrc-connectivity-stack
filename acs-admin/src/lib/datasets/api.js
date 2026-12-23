@@ -767,8 +767,9 @@ async function json_of (stream) {
  *
  * When Data Access is busy it answers 503 or 429 with Retry-After.
  * Then this tries again, up to SERIES_RETRY.tries in all, waiting the
- * longer of Retry-After and an exponential backoff, with jitter. The
- * page keeps showing that it is loading meanwhile.
+ * longer of Retry-After and an exponential backoff, with jitter. With
+ * no Retry-After it waits the backoff alone. The page keeps showing
+ * that it is loading meanwhile.
  *
  * @param opts.signal An AbortSignal that stops the retries, for a view
  *   that has changed. A request already sent still finishes. When it
@@ -783,8 +784,9 @@ export async function fetch_series (client, body, { signal = null, random = Math
         const res = await json_of(stream)
         if (st === 200) return parse_series(res)
 
-        const after = (st === 503 || st === 429) ? retry_after_s(headers?.get?.('Retry-After')) : null
-        if (after == null || attempt + 1 >= SERIES_RETRY.tries) {
+        const busy = st === 503 || st === 429
+        const after = busy ? retry_after_s(headers?.get?.('Retry-After')) : null
+        if (!busy || attempt + 1 >= SERIES_RETRY.tries) {
             const message = after == null ? series_error(st, res) : 'The service is busy. Try again shortly.'
             throw new DatasetError(message, { status: st, detail: res?.message })
         }

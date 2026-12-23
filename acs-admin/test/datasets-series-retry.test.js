@@ -141,10 +141,13 @@ describe('fetch_series when Data Access is busy', () => {
         expect(sent).toHaveLength(2)
     })
 
-    it('does not try again without Retry-After', async () => {
+    it('waits the backoff alone when there is no Retry-After', async () => {
         busy = () => ({ after: null })
-        await expect(fetch_series(client, body)).rejects.toMatchObject({ status: 503, message: 'The historian is not reachable.' })
-        expect(sent).toHaveLength(1)
+        const got = fetch_series(client, body, { random: () => 0 })
+        const failed = expect(got).rejects.toMatchObject({ status: 503, message: 'The historian is not reachable.' })
+        await settle(60 * 1000)
+        await failed
+        expect(sent.map(x => x.at - NOW)).toEqual([0, 1000, 3000, 7000])
     })
 
     it('does not try again after other errors', async () => {

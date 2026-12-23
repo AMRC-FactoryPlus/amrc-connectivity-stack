@@ -37,7 +37,7 @@ describe('readHistoryPages', () => {
 
   it('says the values were cut when it stops at its limit', async () => {
     const s = server(5000, 1000)
-    const got = await readHistoryPages(s.page, new Date(T0).toISOString(), end(5000), 2000)
+    const got = await readHistoryPages(s.page, new Date(T0).toISOString(), end(5000), {}, 2000)
     // 1000, then 999 and 999 more: each read on sends the last value
     // again, which is left out.
     expect(got.values.length).toBe(2998)
@@ -99,5 +99,68 @@ describe('readHistoryPages at full timestamp precision', () => {
     expect(got.values).toHaveLength(1000)
     expect(got.partialDetail).toBe('cut')
     expect(s.starts).toHaveLength(2)
+  })
+})
+
+describe('readHistoryPages with a limit on the range of one read', () => {
+  const HOUR = 3600e3
+  const DAY = 24 * HOUR
+  const iso = (ms: number) => new Date(ms).toISOString()
+
+  // A fake server that reads `range` from each start, and sends the
+  // earliest `cap` values of that.
+  function ranged(times: number[], to: number, range: number, cap = 10000) {
+    const starts: number[] = []
+    const page = async (start: string | undefined): Promise<HistoryPage> => {
+      const from = Date.parse(start!)
+      starts.push(from)
+      const stop = Math.min(to, from + range)
+      const inside = times.filter(t => t >= from && t <= stop)
+      const partial = stop < to || inside.length > cap
+      return { values: inside.slice(0, cap).map(at), partial, detail: partial ? 'cut' : undefined }
+    }
+    return { starts, page }
+  }
+  const hourly = (from: number, to: number) => {
+    const out = []
+    for (let t = from; t < to; t += HOUR) out.push(T0 + t)
+    return out
+  }
+  const limits = { maxValues: 10000, maxRangeMs: 7 * DAY }
+
+  it('reads across gaps longer than the limit, at the start and in the middle', async () => {
+    const to = T0 + 40 * DAY
+    for (const times of [
+      hourly(10 * DAY, 30 * DAY),
+      [...hourly(0, 5 * DAY), ...hourly(13 * DAY, 30 * DAY)],
+      [...hourly(0, DAY), ...hourly(36 * DAY, 40 * DAY)],
+    ]) {
+      const s = ranged(times, to, 7 * DAY)
+      const got = await readHistoryPages(s.page, iso(T0), iso(to), limits)
+      expect(got.values.map(v => v.value)).toEqual(times)
+      expect(got.partialDetail).toBeUndefined()
+    }
+  })
+
+  it('reads a value on the edge of a read once', async () => {
+    const times = [T0, T0 + 7 * DAY, T0 + 14 * DAY, T0 + 28 * DAY]
+    const s = ranged(times, T0 + 30 * DAY, 7 * DAY)
+    const got = await readHistoryPages(s.page, iso(T0), iso(T0 + 30 * DAY), limits)
+    expect(got.values.map(v => v.value)).toEqual(times)
+  })
+
+  it('returns nothing, uncut, for a range with no data', async () => {
+    const s = ranged([], T0 + 30 * DAY, 7 * DAY)
+    const got = await readHistoryPages(s.page, iso(T0), iso(T0 + 30 * DAY), limits)
+    expect(got).toEqual({ values: [] })
+    expect(s.starts).toHaveLength(5)
+  })
+
+  it('does not skip values when the value limit cut the read', async () => {
+    const times = Array.from({ length: 20 }, () => T0)
+    const s = ranged([...times, T0 + DAY], T0 + 30 * DAY, 7 * DAY, 10)
+    const got = await readHistoryPages(s.page, iso(T0), iso(T0 + 30 * DAY), { ...limits, maxValues: 10 })
+    expect(got.values).toHaveLength(10)
+    expect(got.partialDetail).toBe('cut')
   })
 })

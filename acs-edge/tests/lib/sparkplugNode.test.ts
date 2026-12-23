@@ -8,6 +8,7 @@
  * for the broker connection and records every publish. */
 
 import Long from "long";
+import * as sparkplug from "sparkplug-payload";
 
 import { SparkplugNode } from "../../lib/sparkplugNode";
 import { sparkplugDataType } from "../../lib/helpers/typeHandler";
@@ -118,6 +119,34 @@ test("strings are stringified and an empty value is sent as null", async () => {
     const [[, , payload]] = client.of("DDATA");
     expect(payload.metrics[0].value).toBe("42");
     expect(payload.metrics[1].value).toBeNull();
+});
+
+/* A birth goes out before a polled or subscribed metric has a reading.
+ * The encoder sets is_null only for null: with no value and no flag, a
+ * signed integer decodes as 0, which looks like a reading. */
+test("a metric with no reading yet is null in the birth, not 0", async () => {
+    const { node, client } = await setup();
+    client.emit("connect");
+    const types = [sparkplugDataType.int16, sparkplugDataType.int32,
+        sparkplugDataType.uInt32, sparkplugDataType.double,
+        sparkplugDataType.boolean];
+    await node.publishDBirth("dev",
+        types.map((type, i) => ({ name: `m${i}`, type })) as any);
+
+    const [[, , payload]] = client.of("DBIRTH");
+    const spb = sparkplug.get("spBv1.0")!;
+    const wire = spb.decodePayload(spb.encodePayload(payload));
+    expect(wire.metrics!.map(m => m.value)).toEqual(types.map(() => null));
+});
+
+test("0 and false are values, not a missing reading", async () => {
+    const { node, client } = await setup();
+    await node.publishDData("dev", [
+        { name: "z", alias: 1, type: sparkplugDataType.int32, value: 0 },
+        { name: "f", alias: 2, type: sparkplugDataType.boolean, value: false },
+    ] as any);
+    const [[, , payload]] = client.of("DDATA");
+    expect(payload.metrics.map((m: any) => m.value)).toEqual([0, false]);
 });
 
 test("a metric name loses characters Sparkplug does not allow", async () => {

@@ -271,10 +271,13 @@ export class SparkplugNode extends (
                     const ns = metric.timestampNs ?? normalizeToNanos(msTs);
 
                     // Create basic metric object
+                    // A metric with no reading yet has no value at all. The
+                    // encoder sets is_null only for null, and without
+                    // is_null a signed integer decodes as 0.
                     const newMetric: sparkplugMetric = {
                         timestamp: ns_to_long(ns),
                         timestampNs: ns,
-                        value: metric.value,
+                        value: metric.value ?? null,
                         alias: metric.alias,
                         type: metric.type,
                         isTransient: metric.isTransient ?? false,

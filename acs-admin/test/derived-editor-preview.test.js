@@ -137,6 +137,18 @@ describe('the Manual tab', () => {
     expect(r.value).toBeNull()
   })
 
+  it('gives the reason when the first result is null', () => {
+    const x = { x: { Metric: 'A' } }
+    const round = { Kind: 'Scale', Inputs: x, Scale: 1, Offset: 0, Round: true }
+    const r = run(round, { type: 'Int16', values: { x: '40000' } })
+    expect(r.value).toBeNull()
+    expect(r.reason).toContain('it is outside the range of Int16')
+    expect(run(round, { type: 'Int16', values: { x: '151.6' } })).toMatchObject({ value: 152, reason: null })
+    const div = { Kind: 'Formula', Inputs: { a: { Metric: 'A' }, b: { Metric: 'B' } }, Formula: 'a / b',
+      Trigger: { On: 'Change' } }
+    expect(run(div, { values: { a: '5', b: '0' } })).toMatchObject({ value: null, reason: 'the calculation gave no value' })
+  })
+
   it('gives the result at the last reading for a rule with history', () => {
     const rule = { Kind: 'Count', Inputs: { f: { Metric: 'Flag' } } }
     const readings = [
@@ -186,6 +198,14 @@ describe('Recent data', () => {
       history, from, to: from + 300000 })
     expect(r.error).toBeNull()
     expect(r.results.map(x => [x.t, x.value])).toEqual([[1000, 10], [2000, 20]])
+  })
+
+  it('does not call a steady input stale, as only changes are stored', () => {
+    const rule = { Kind: 'Scale', Inputs: { x: { Metric: 'A' } }, Scale: 10, Offset: 0, Stale_After: 6000 }
+    const history = new Map([['A', [{ t: from + 1000, value: 1 }, { t: from + 60000, value: 2 }]]])
+    const r = recentResults({ spec, path: 'Out', type: 'Double', text: JSON.stringify(rule), rule,
+      history, from, to: from + 300000 })
+    expect(r.results.map(x => [x.t, x.value])).toEqual([[1000, 10], [60000, 20]])
   })
 
   it('reads the inputs\' history from i3X by their elementIds, nothing for a metric i3X lacks', async () => {

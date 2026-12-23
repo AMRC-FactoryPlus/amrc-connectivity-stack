@@ -42,12 +42,16 @@ export function engineInputs (rule) {
  * @param {object} [opts]
  * @param {number} [opts.until] The time to run to, in ms. Defaults to
  *   RUN_ON after the last sample.
- * @returns {{results: {at: number, t: number, value: *, reason?: string}[], error: string|null}}
+ * @returns {{results: {at: number, t: number, value: *, reason?: string}[],
+ *   nulls: {at: number, reason: string}[], error: string|null}} The
+ *   engine publishes a null once, so a rule whose first result is null
+ *   has no entry in results. nulls has the reason for each null, with
+ *   the time the engine gave it.
  */
 export function runTest (spec, metric, samples, { until } = {}) {
   const { rules, sources } = engine_options(spec)
   const own = rules[metric]
-  if (!own) return { results: [], error: 'No rule' }
+  if (!own) return { results: [], nulls: [], error: 'No rule' }
   const rule = parseRule(own.rule)
   const names = engineInputs(rule)
   /* The type of each input, to read typed values by. */
@@ -56,6 +60,13 @@ export function runTest (spec, metric, samples, { until } = {}) {
 
   const clock = new SimClock(0)
   const results = []
+  /* The engine logs the reason for every null, published or not. */
+  const nulls = []
+  const is_null = `test: ${metric} is null: `
+  const log = line => {
+    if (line.startsWith(is_null))
+      nulls.push({ at: ns_to_ms(clock.now_ns()), reason: line.slice(is_null.length) })
+  }
   const record = rs => {
     const at = ns_to_ms(clock.now_ns())
     for (const r of rs) {
@@ -75,10 +86,11 @@ export function runTest (spec, metric, samples, { until } = {}) {
       timers: clock,
       on_results: record,
       name: 'test',
+      log,
     })
   }
   catch (e) {
-    return { results: [], error: e?.message ?? String(e) }
+    return { results: [], nulls, error: e?.message ?? String(e) }
   }
 
   const list = [...(samples ?? [])]
@@ -102,10 +114,10 @@ export function runTest (spec, metric, samples, { until } = {}) {
     record(engine.end_batch())
   }
   catch (e) {
-    return { results, error: e?.message ?? String(e) }
+    return { results, nulls, error: e?.message ?? String(e) }
   }
   finally {
     engine.stop()
   }
-  return { results, error: null }
+  return { results, nulls, error: null }
 }

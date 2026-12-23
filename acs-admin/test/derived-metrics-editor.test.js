@@ -521,7 +521,7 @@ describe('the test panel', () => {
 
   it('says when there is no rule', () => {
     const spec = deviceSpec(info, RECORDS)
-    expect(runTest(spec, 'A', [])).toEqual({ results: [], error: 'No rule' })
+    expect(runTest(spec, 'A', [])).toEqual({ results: [], nulls: [], error: 'No rule' })
   })
 })
 

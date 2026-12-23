@@ -86,11 +86,15 @@ export function manualResult ({ spec, path, type, text, rule, values, readings }
   const samples = stateless ? manualSamples(values) : readingSamples(readings)
   const last = samples.length ? samples[samples.length - 1].t : 0
   const wait = Number(rule?.Trigger?.Wait) || 0
-  const { results, error } = runTest(specWith(spec, path, type, text), path, samples,
+  const { results, nulls, error } = runTest(specWith(spec, path, type, text), path, samples,
     stateless ? {} : { until: last + wait })
   if (error) return { value: null, reason: null, error, at: null }
   const r = stateless ? results[0] : results.filter(x => x.t <= last + wait).at(-1)
-  if (!r) return { value: null, reason: 'no result', error: null, at: null }
+  if (!r) {
+    /* A first result of null is not published, so its reason is here. */
+    const why = stateless ? nulls[0] : nulls.at(-1)
+    return { value: null, reason: why?.reason ?? 'no result', error: null, at: why?.at ?? null }
+  }
   return { value: r.value, reason: r.reason ?? null, error: null, at: r.t }
 }
 
@@ -148,12 +152,18 @@ export function lastValues (rule, history) {
 /**
  * Run a rule over stored history.
  *
+ * Only changes are stored, so an input that is read every second and
+ * holds steady looks as if it stopped. The rule runs without its
+ * Stale_After, which would give nulls the Edge Agent does not publish.
+ *
  * @returns {{results: object[], error: string|null, samples: number}}
  *   Results with `t` in ms from the start of the read.
  */
 export function recentResults ({ spec, path, type, text, rule, history, from, to }) {
   const samples = historySamples(rule, history, from)
-  const { results, error } = runTest(specWith(spec, path, type, text), path, samples, { until: to - from })
+  const run = rule?.Stale_After === undefined ? text
+    : JSON.stringify({ ...rule, Stale_After: undefined })
+  const { results, error } = runTest(specWith(spec, path, type, run), path, samples, { until: to - from })
   return { results: results.filter(r => r.t <= to - from), error, samples: samples.length }
 }
 

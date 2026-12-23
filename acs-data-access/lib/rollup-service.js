@@ -8,7 +8,8 @@
  * makes sure the rollup bucket exists with the raw bucket's retention,
  * and that the InfluxDB task runs the Flux this image ships. It then
  * backfills the rollups from today backwards, an hour of raw data per
- * query, and repairs the last few days once a day. It reads the task's
+ * query, and repairs the last few days once a day. The repair also
+ * looks for late data in older days. It reads the task's
  * runs every minute to learn how far the rollups reach, and rolls up
  * itself any stretch the task missed. Everything runs in the
  * background: reads use raw data wherever the rollups are not ready.
@@ -17,9 +18,9 @@
 import { Coverage } from "./coverage-service.js";
 import {
     ROLLUP_DEFAULTS,
-    task_script, chunk_script, written_minutes, state_query, state_lines,
+    task_script, chunk_script, check_script, check_chunks, late_hours, written_minutes, state_query, state_lines,
     parse_state, fresh_state, needs_rebuild, merge_state, advance, pieces,
-    floor_minute, rollup_shard_seconds,
+    floor_minute, ceil_minute, rollup_shard_seconds,
 } from "./rollup.js";
 
 const MINUTE = 60 * 1000;
@@ -156,7 +157,7 @@ export class Rollup extends Coverage {
     write_marker (state) {
         const run = this.marker_chain.then(async () => {
             const next = merge_state(this.marker, state);
-            await this.admin.write(this.ids.org_id, this.bucket, state_lines(next));
+            await this.admin.write(this.ids.org_id, this.bucket, state_lines(next, this.now()));
             this.marker = next;
             return next;
         });
@@ -172,25 +173,44 @@ export class Rollup extends Coverage {
         return needs_rebuild(state, this.rebuild);
     }
 
-    /** Rolls up [start, stop) an hour of raw data per query, through
-     * the shared lane. The lane is held for a pause after each query
-     * at least as long as the query took, so the rollups of every
-     * store together use at most half of one query slot.
+    /** The oldest time the rollup bucket takes, with an hour to spare
+     * for the time a query takes. InfluxDB fails a whole query that
+     * writes a point older than the retention. */
+    oldest_kept () {
+        const s = this.retention_seconds;
+        return s ? ceil_minute(this.now() - s * 1000 + HOUR) : -Infinity;
+    }
+
+    floor () {
+        return Math.max(super.floor(), this.oldest_kept());
+    }
+
+    /** Runs a query through the shared lane. The lane is held for a
+     * pause after it at least as long as the query took, so the rollups
+     * of every store together use at most half of one query slot. */
+    paced (script, deadline) {
+        return this.lane.run(async () => {
+            if (this.stopped) throw new Error("stopped");
+            const t0 = this.now();
+            const rows = await this.rows(script(), { deadline });
+            await this.sleep(Math.max(this.pause_ms, this.now() - t0), this.stopping.signal);
+            return rows;
+        });
+    }
+
+    /** Rolls up [start, stop) an hour of raw data per query, leaving
+     * out what the bucket no longer keeps.
      * @returns The number of series minutes written. */
     async roll ([start, stop], deadline = Infinity, after = null) {
         let minutes = 0;
         for (const piece of pieces([start, stop], HOUR)) {
             if (this.stopped) throw new Error("stopped");
-            minutes += await this.lane.run(async () => {
-                if (this.stopped) throw new Error("stopped");
-                const t0 = this.now();
-                const rows = await this.rows(chunk_script({
+            if (piece[1] > this.oldest_kept())
+                minutes += written_minutes(await this.paced(() => chunk_script({
                     raw_bucket: this.raw_bucket, bucket: this.bucket, org: this.org,
-                    start: piece[0], stop: piece[1],
-                }), { deadline });
-                await this.sleep(Math.max(this.pause_ms, this.now() - t0), this.stopping.signal);
-                return written_minutes(rows);
-            });
+                    start: Math.min(Math.max(piece[0], this.oldest_kept()), piece[1] - MINUTE),
+                    stop: piece[1],
+                }), deadline));
             if (after) await after(piece);
         }
         return minutes;
@@ -204,6 +224,35 @@ export class Rollup extends Coverage {
         const stop = Math.min(day_end, floor_minute(this.now()));
         if (start >= stop) return Promise.resolve(0);
         return this.roll([start, stop], this.now() + this.chunk_deadline_ms);
+    }
+
+    /** Rolls up the last repair_days full days again, then the hours of
+     * older days that late data has landed in since: see check_chunks.
+     * A day that fails waits for its next check. */
+    async repair () {
+        await super.repair();
+        const days = check_chunks(this.now(), {
+            repair_days: this.repair_days, check_days: ROLLUP_DEFAULTS.check_days,
+            from: Math.max(this.marker?.backfilled_to ?? Infinity, this.oldest_kept()),
+        });
+        for (const { start, stop } of days) {
+            if (this.stopped) return;
+            const deadline = this.now() + this.chunk_deadline_ms;
+            try {
+                const late = late_hours(await this.paced(() => check_script({
+                    raw_bucket: this.raw_bucket, bucket: this.bucket, start, stop,
+                }), deadline));
+                for (const h of late) await this.roll([h, h + HOUR], deadline);
+                if (late.length)
+                    this.log("Rolled up %d hours of late data in the day from %s",
+                        late.length, iso(start));
+            }
+            catch (err) {
+                if (this.stopped) return;
+                this.log("Looking for late data in the day from %s failed: %s",
+                    iso(start), err.message);
+            }
+        }
     }
 
     /* roll() paces each query; between days only the fixed pause. */

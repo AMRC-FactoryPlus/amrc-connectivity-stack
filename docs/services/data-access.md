@@ -848,7 +848,7 @@ The rollups need no setup. On every start, Data Access creates the bucket and th
 Data Access keeps the rollups current like this:
 
 - The task runs every 5 minutes, a minute after the 5-minute mark, and rolls up the last 15 closed minutes again. The run at the top of each hour (UTC) rolls up the last 6 hours again.
-- A daily repair at 04:00 in the calendar time zone rolls up the last 7 full days again.
+- A daily repair at 04:00 in the calendar time zone rolls up the last 7 full days again. It then looks for late data in older days: it compares the points in the raw bucket with the points the rollups count, hour by hour, and rolls up each hour that has gained some. It checks days up to 30 days old every night, and each older day once every 30 days.
 - Every minute, Data Access reads the task's runs and moves the end of what reads take from the rollups up to the newest run that joins on. If the task missed a stretch that its hourly run will not reach, for example while InfluxDB was down, Data Access rolls that stretch up itself.
 
 ### When rollups lag
@@ -860,8 +860,8 @@ Data that arrives after its minute was rolled up, such as data an edge device st
 | Within about 1 minute of its minute ending | At once |
 | Up to 15 minutes late | Within 5 minutes |
 | Up to 6 hours late | Within an hour |
-| Up to 7 days late | After the next daily repair at 04:00 |
-| More than 7 days late | Only after a rebuild (`dataAccess.rollups.rebuild`) |
+| Up to 30 days late | After the next daily repair at 04:00 |
+| More than 30 days late | Within 30 days, or sooner after a rebuild (`dataAccess.rollups.rebuild`) |
 
 Raw data is never changed, so a download, the coverage summary and steps under a minute show late data as soon as InfluxDB has it. To read raw data for every request, set `dataAccess.rollups.reads` to `false`.
 
@@ -882,7 +882,7 @@ The chart sets these from `dataAccess.rollups`. The defaults need no change on m
 | `dataAccess.rollups.backfillEmptyDays` | `ROLLUP_BACKFILL_EMPTY_DAYS` | `365` | The backfill stops after this many days in a row with no raw data below the oldest data it has found |
 | `dataAccess.rollups.backfillFrom` | `ROLLUP_BACKFILL_FROM` | empty | An ISO date-time the backfill stops at, whatever gaps it meets |
 | `dataAccess.rollups.timeoutMs` | `ROLLUP_TIMEOUT_MS` | `600000` | Time allowed for one query (an hour of raw data) |
-| `dataAccess.rollups.repairDays` | `ROLLUP_REPAIR_DAYS` | `7` | Full days the daily repair rolls up again. `0` turns the repair off |
+| `dataAccess.rollups.repairDays` | `ROLLUP_REPAIR_DAYS` | `7` | Full days the daily repair rolls up again. `0` turns off the repair and the search for late data |
 | `dataAccess.rollups.recountMinutes` | `ROLLUP_RECOUNT_MINUTES` | `15` | Minutes each task run rolls up again (1 to 120) |
 | `dataAccess.rollups.recountHours` | `ROLLUP_RECOUNT_HOURS` | `6` | Hours the run at the top of each hour rolls up again (1 to 48) |
 | `dataAccess.rollups.rebuild` | `ROLLUP_REBUILD` | empty | Any new value rolls up history again from today, once per value |

@@ -18,7 +18,7 @@
 
 import { flux, fluxExpression } from "@influxdata/influxdb-client";
 
-import { raw_points, floor_day } from "./coverage.js";
+import { raw_points, floor_day, prev_day } from "./coverage.js";
 import { next_bucket } from "./series.js";
 
 const MINUTE = 60 * 1000;
@@ -45,6 +45,10 @@ export const ROLLUP_DEFAULTS = {
     shard_group_seconds: 30 * 24 * 3600,
     pause_ms: 1000,
     repair_days: 7,
+    /* The daily repair also looks for late data in older days: every
+     * night in the days up to this old, and once every this many days
+     * in each day older than that. */
+    check_days: 30,
     /* The daily repair runs at this local hour, an hour after the
      * coverage summary's. */
     repair_hour: 4,
@@ -200,6 +204,51 @@ export function written_minutes(rows) {
         .reduce((n, r) => n + Number(r._value ?? 0), 0);
 }
 
+/** The Flux that looks for late data in [start, stop), whole hours: the
+ * points in the raw bucket and the points the rollups count, per hour.
+ * See late_hours(). */
+export function check_script({ raw_bucket, bucket, start, stop }) {
+    const a = new Date(start), b = new Date(stop);
+    const hourly = (fn, name) => flux`
+  |> aggregateWindow(every: 1h, fn: ${fluxExpression(fn)}, createEmpty: false, timeSrc: "_start")
+  |> group(columns: ["_time"])
+  |> sum()
+  |> yield(name: ${name})`;
+    return String(flux`${raw_points({ raw_bucket, start: a, stop: b })}${hourly("count", "raw")}
+
+from(bucket: ${bucket})
+  |> range(start: ${a}, stop: ${b})
+  |> filter(fn: (r) => r._field == ${ROLLUP_FIELD.count})${hourly("sum", "rolled")}
+`);
+}
+
+/** The hours the raw bucket holds more points in than the rollups
+ * count, from the rows of check_script(): starts in ms, oldest first. */
+export function late_hours(rows) {
+    const of = name => new Map(rows
+        .filter(r => r.result == name)
+        .map(r => [Date.parse(r._time), Number(r._value)]));
+    const rolled = of("rolled");
+    return [...of("raw")]
+        .filter(([t, n]) => n > (rolled.get(t) ?? 0))
+        .map(([t]) => t)
+        .sort((x, y) => x - y);
+}
+
+/** The full local days one night looks for late data in, newest first:
+ * those older than the repair's, down to `from`. */
+export function check_chunks(now, { repair_days, check_days, from }) {
+    const out = [];
+    let stop = floor_day(now);
+    for (let age = 1; stop > from; age++) {
+        const start = prev_day(stop);
+        if (age > repair_days && (age <= check_days || age % check_days == 0))
+            out.push({ start, stop });
+        stop = start;
+    }
+    return out;
+}
+
 /** The interval a task run rolled up, from its scheduled time (ms).
  * Inside a task, now() is the scheduled time; the offset only delays
  * the run.
@@ -217,8 +266,10 @@ export function run_interval(scheduled, opts = {}) {
  * ---------------------------------------------------------------
  * The marker
  *
- * One point per field at time 0 in the rollup bucket, so each write
- * replaces the last.
+ * One point per field in the rollup bucket, at the time it is written,
+ * and the newest is the marker. Not at time 0, as the coverage marker
+ * is: this bucket has the raw bucket's retention, and InfluxDB refuses
+ * a point older than that.
  *   upper          The local midnight the backfill started below.
  *   backfilled_to  Everything in [backfilled_to, upper) is rolled up.
  *   complete       The backfill is done.
@@ -262,8 +313,8 @@ export function parse_state(rows) {
     return state;
 }
 
-/** Line protocol for the marker. */
-export function state_lines(state) {
+/** Line protocol for the marker, written at `now` (ms). */
+export function state_lines(state, now) {
     const esc = s => String(s).replace(/[\\"]/g, c => "\\" + c);
     const fields = [
         `upper=${Math.trunc(state.upper)}i`,
@@ -274,7 +325,7 @@ export function state_lines(state) {
         `oldest_data=${Math.trunc(state.oldest_data ?? -1)}i`,
         `rolled_to=${Math.trunc(state.rolled_to)}i`,
     ];
-    return `${ROLLUP_MEASUREMENT.state} ${fields.join(",")} 0`;
+    return `${ROLLUP_MEASUREMENT.state} ${fields.join(",")} ${Math.trunc(now)}`;
 }
 
 /** A fresh marker for a backfill that starts now. The first chunk is

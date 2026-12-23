@@ -20,7 +20,7 @@ import { afterAll, beforeAll, describe, expect, test } from "vitest";
 
 import { InfluxAdmin } from "../../lib/coverage-service.js";
 import { Rollup } from "../../lib/rollup-service.js";
-import { chunk_script } from "../../lib/rollup.js";
+import { check_script, chunk_script, late_hours } from "../../lib/rollup.js";
 import { SeriesReader } from "../../lib/series-reader.js";
 import { SeriesQuery, series_influx } from "../../lib/series-query.js";
 
@@ -154,6 +154,27 @@ describe.skipIf(!URL)("rollups on InfluxDB", () => {
         expect(Number(of("Fast:d", "count")._value)).toBe(600);
         expect(Number(of("On:b", "count")._value)).toBe(60);
         expect(Number(of("On:b", "sum")._value)).toBe(20);
+    }, 60000);
+
+    test("the marker is kept in a bucket with a retention", async () => {
+        const state = { ...rollup.fresh_marker(), rolled_to: 1 };
+        await rollup.write_marker(state);
+        await rollup.write_marker({ ...state, rolled_to: 2 });
+        expect(await rollup.read_marker()).toEqual({ ...state, rolled_to: 2 });
+        rollup.marker = null;
+    });
+
+    test("late data is found by the hour, and rolled up", async () => {
+        const day = [T("2026-10-20T23:00:00Z"), T("2026-10-21T23:00:00Z")];
+        const check = async () => late_hours(await admin.query(ORG, check_script({
+            raw_bucket: RAW, bucket: env.ROLLUP_BUCKET, start: day[0], stop: day[1] })));
+        await rollup.roll(day);
+        expect(await check()).toEqual([]);
+        const at = T("2026-10-21T15:00:00Z");
+        await admin.write(org_id, RAW, `Late:d,topLevelInstance=${D2} value=1.5 ${at + 90 * SECOND}`);
+        expect(await check()).toEqual([at]);
+        await rollup.roll([at, at + HOUR]);
+        expect(await check()).toEqual([]);
     }, 60000);
 
     test("rollups plus raw data answer as raw data alone at every step", async () => {

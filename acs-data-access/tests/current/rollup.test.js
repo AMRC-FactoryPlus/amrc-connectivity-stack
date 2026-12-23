@@ -15,7 +15,7 @@ import { floor_day } from "../../lib/coverage.js";
 import { APIv1 } from "../../lib/api-v1.js";
 import {
     ROLLUP_RULE_VERSION, ROLLUP_DEFAULTS, ROLLUP_MEASUREMENT,
-    task_script, chunk_script, written_minutes, run_interval, advance,
+    task_script, chunk_script, check_chunks, written_minutes, run_interval, advance,
     parse_state, state_lines, fresh_state, needs_rebuild, merge_state,
     rollup_shard_seconds, split_rollup, rollup_groups, pieces,
     floor_minute, ceil_minute, rollup_step,
@@ -122,11 +122,11 @@ function fake_query(admin, clock, {
     earliest = null, query_ms = 0, fail_on = () => false,
     has_data = (a, b) => earliest != null && b > earliest,
     previous = (a, b) => earliest != null && b > earliest ? b - 1 : null,
-    on_chunk = () => {},
+    on_chunk = () => {}, check = () => [],
 } = {}) {
-    const chunks = [], probes = [], queries = [];
+    const chunks = [], probes = [], checks = [], queries = [];
     let running = 0;
-    const out = { chunks, probes, queries, max_running: 0 };
+    const out = { chunks, probes, checks, queries, max_running: 0 };
     admin.query = async (org, query) => {
         queries.push(query);
         await new Promise(r => setImmediate(r));
@@ -138,6 +138,11 @@ function fake_query(admin, clock, {
             probes.push(w);
             const t = previous(w.start, w.stop);
             return t == null ? [] : [{ _time: iso(t) }];
+        }
+        if (query.includes(`yield(name: "rolled")`)) {
+            const c = { start: T(range[1]), stop: T(range[2]) };
+            checks.push(c);
+            return check(c);
         }
         if (query.includes("to(bucket")) {
             const c = { start: T(range[1]), stop: T(range[2]), bucket: /to\(bucket: "([^"]+)"/.exec(query)[1] };
@@ -489,8 +494,10 @@ describe("backfill", () => {
 describe("the marker", () => {
     test("round-trips through line protocol", () => {
         const s = { ...fresh_state(T("2026-10-08T10:30:20Z"), 'a"b'), oldest_data: T("2026-10-01T00:00:00Z") };
-        const line = state_lines(s);
-        expect(line).toMatch(/^rollup_state .* 0$/);
+        const line = state_lines(s, T("2026-10-08T10:30:20Z"));
+        /* Not at time 0, which is older than any retention. */
+        expect(line.endsWith(` ${T("2026-10-08T10:30:20Z")}`)).toBe(true);
+        expect(line).toMatch(/^rollup_state /);
         const fields = {};
         for (const kv of line.split(" ")[1].match(/\w+=("(?:[^"\\]|\\.)*"|[^,]+)/g)) {
             const k = kv.slice(0, kv.indexOf("=")), v = kv.slice(kv.indexOf("=") + 1);
@@ -591,6 +598,64 @@ describe("following the task's runs", () => {
         expect(iso(fq.chunks[0].start)).toBe("2026-10-06T23:00:00.000Z");
         expect(iso(fq.chunks[24].start)).toBe("2026-10-05T23:00:00.000Z");
         expect(iso(fq.chunks[47].stop)).toBe("2026-10-06T23:00:00.000Z");
+    });
+
+    test("the repair rolls up the hours of older days that late data landed in", async () => {
+        /* Ten days late: an hour with no rollup, and one with too few
+         * points. The hour that matches is left alone. */
+        const day = T("2026-09-27T23:00:00Z");
+        const row = (result, h, _value) => ({ result, _time: iso(day + h * HOUR), _value });
+        const { r, fq } = make_rollup({ now, earliest: T("2026-01-01T00:00:00Z"),
+            check: c => c.start != day ? [] : [
+                row("raw", 3, 60), row("raw", 4, 60), row("raw", 5, 60),
+                row("rolled", 4, 20), row("rolled", 5, 60)],
+        });
+        await r.ensure();
+        await r.write_marker({ ...fresh_state(now), backfilled_to: T("2026-07-01T23:00:00Z") });
+        await r.repair();
+        expect(fq.chunks.slice(7 * 24).map(c => c.start)).toEqual([day + 3 * HOUR, day + 4 * HOUR]);
+        expect(fq.max_running).toBe(1);
+        /* Days 8 to 30 every night, then every thirtieth, down to the
+         * backfill. */
+        expect(fq.checks).toHaveLength(23 + 2);
+        expect(iso(fq.checks[0].start)).toBe("2026-09-29T23:00:00.000Z");
+        expect(iso(fq.checks[23].start)).toBe("2026-08-08T23:00:00.000Z");
+    });
+
+    test("every older day is checked for late data once in thirty nights", () => {
+        const from = T("2026-01-01T00:00:00Z"), seen = new Map();
+        for (let n = 0; n < 30; n++)
+            for (const c of check_chunks(T("2026-10-08T12:00:00Z") + n * 24 * HOUR,
+                    { repair_days: 7, check_days: 30, from }))
+                if (c.stop <= T("2026-09-01T00:00:00Z")) seen.set(c.start, (seen.get(c.start) ?? 0) + 1);
+        expect(seen.size).toBeGreaterThan(200);
+        expect([...seen.values()].every(n => n == 1)).toBe(true);
+    });
+
+    test("one day that cannot be checked does not stop the others", async () => {
+        let n = 0;
+        const { r, fq } = make_rollup({ now, check: () => {
+            if (n++ == 0) throw new Error("too large");
+            return [];
+        } });
+        await r.ensure();
+        await r.write_marker({ ...fresh_state(now), backfilled_to: T("2026-09-07T23:00:00Z") });
+        await r.repair();
+        expect(fq.checks.length).toBeGreaterThan(20);
+    });
+
+    test("nothing older than the retention is rolled up, and the backfill ends there", async () => {
+        const { r, clock, fq } = make_rollup({ now, earliest: 0,
+            admin: fake_admin({ raw_retention: 10 * 86400 }) });
+        await r.ensure();
+        const state = await r.backfill();
+        expect(state.complete).toBe(true);
+        for (const c of fq.chunks) {
+            expect(c.start).toBeGreaterThan(now - 10 * 24 * HOUR);
+            expect(c.stop).toBeGreaterThan(c.start);
+        }
+        expect(fq.chunks.at(-1).start).toBeLessThan(clock.now() - 9 * 24 * HOUR);
+        expect(r.read_state().covered_from).toBe(-Infinity);
     });
 
     test("the repair runs at 04:00 local time, after the coverage repair", () => {

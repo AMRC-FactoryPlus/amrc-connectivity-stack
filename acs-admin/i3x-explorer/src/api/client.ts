@@ -791,7 +791,10 @@ export class I3XClient {
         partial: status === 206,
         detail: status === 206 ? this.extractPartialDetail(raw) : undefined,
       }
-    }, startTime, endTime)
+    }, startTime, endTime, {
+      maxValues: this.capabilities?.query?.historyMaxValues,
+      maxRangeMs: this.capabilities?.query?.historyMaxRangeMs,
+    })
     return {
       ...defaultValue,
       value: values,

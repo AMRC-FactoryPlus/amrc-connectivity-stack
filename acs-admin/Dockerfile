@@ -23,6 +23,16 @@ RUN echo "export const ACS_VERSION = '${tag}';" >src/lib/version.js
 # Build the application
 RUN --mount=type=bind,from=lib,dst=/app/lib bun run build
 
+# Store a gzipped copy next to each hashed file, for nginx's
+# gzip_static (see .docker/nginx.conf). Only files under assets/: their
+# names carry a hash of their content, so a copy can never go stale.
+# env.js is rewritten when the container starts, so it must never get
+# one.
+RUN find dist -type f -path '*/assets/*' \
+        \( -name '*.js' -o -name '*.mjs' -o -name '*.css' -o -name '*.svg' \
+        -o -name '*.json' -o -name '*.wasm' -o -name '*.ttf' \) \
+        -size +1k -exec gzip -9 -k -n {} +
+
 # Stage 2: Serve with Nginx
 FROM nginx:alpine
 

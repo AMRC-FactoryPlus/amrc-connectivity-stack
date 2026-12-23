@@ -163,6 +163,7 @@ All routes are under `/v1` on the service address. Request and response bodies a
 | [`POST v1/data/:uuid`](#post-v1datauuid) | Download a dataset as CSV |
 | [`POST v1/series`](#post-v1series) | Bucketed counts, means and last-seen times for charts |
 | [`GET v1/coverage/status`](#get-v1coveragestatus) | State of the coverage summary |
+| [`GET v1/rollup/status`](#get-v1rollupstatus) | State of the minute rollups |
 | [`GET v1/structure`](#get-v1structure) | List the datasets whose structure you may read |
 | [`GET v1/structure/:uuid`](#get-v1structureuuid) | Read a dataset's structure |
 | [`POST v1/structure`](#post-v1structure) | Create a dataset |
@@ -391,7 +392,7 @@ A device request reads the bucket its `store` names. A dataset request reads eac
 | `prior` | `true` to return, for each `mean` metric, its newest raw point before `from`, within 30 days. A chart can then start at its left edge with the value that held there, rather than at the first change inside the window. Strings and booleans need their `type`. Only with `devices` |
 | `last` | `true`, or `{"lookback": "<n>m", "<n>h", "<n>d" or "<n>w"}` (default `30d`, at most `90d`), to return each device's newest data time. Birth metadata does not count. In a dataset request only data inside the device's windows counts, and a device whose windows all end before the lookback gets `null` |
 
-Steps up to `6h` align to UTC. `1d` and `1w` buckets start at midnight and on Monday in `Europe/London`, so a day is 23 or 25 hours long when the clocks change.
+Steps up to `6h` align to UTC. `1d` and `1w` buckets start at midnight and on Monday in the site's [calendar time zone](#calendar-time-zone) (`Europe/London` unless the site sets another), so a day is 23 or 25 hours long when the clocks change.
 
 #### Response
 
@@ -462,8 +463,9 @@ The response has `Cache-Control: private, max-age=300` when `to` is more than tw
 | Time for one query, from when it starts running | 90 seconds (`SERIES_QUERY_TIMEOUT_MS`) |
 | Queries running at once | 4 (`SERIES_CONCURRENCY`) |
 | Queries waiting to run, across all requests | 400 (`SERIES_MAX_QUEUE`) |
+| Refuse at once a request that could not finish in time | On (`SERIES_REFUSE_EARLY`) |
 
-The chart always sets the four `SERIES_*` variables from the Helm values below, so a value you set in your values file survives an upgrade. Do not set the variables with `kubectl set env`, because the next Helm upgrade replaces them.
+The chart always sets the `SERIES_*` variables from the Helm values below, so a value you set in your values file survives an upgrade. Do not set the variables with `kubectl set env`, because the next Helm upgrade replaces them.
 
 | Helm value | Variable | Default |
 |---|---|---|
@@ -471,8 +473,68 @@ The chart always sets the four `SERIES_*` variables from the Helm values below, 
 | `dataAccess.series.maxQueue` | `SERIES_MAX_QUEUE` | `400` |
 | `dataAccess.series.timeoutMs` | `SERIES_TIMEOUT_MS` | `120000` |
 | `dataAccess.series.queryTimeoutMs` | `SERIES_QUERY_TIMEOUT_MS` | `90000` |
+| `dataAccess.series.refuseEarly` | `SERIES_REFUSE_EARLY` | `true` |
+| `dataAccess.series.shareQueries` | `SERIES_SHARE_QUERIES` | `true` |
+| `dataAccess.series.cache` | `SERIES_CACHE` | `true` |
+| `dataAccess.series.cacheTtlMs` | `SERIES_CACHE_TTL_MS` | `300000` |
+| `dataAccess.series.cacheMaxMb` | `SERIES_CACHE_MAX_MB` | `256` |
+| `dataAccess.series.cacheSettleMs` | `SERIES_CACHE_SETTLE_MS` | `600000` |
+| `dataAccess.series.chunkCache` | `SERIES_CHUNK_CACHE` | `true` |
+| `dataAccess.series.chunkCacheTtlMs` | `SERIES_CHUNK_CACHE_TTL_MS` | `300000` |
+| `dataAccess.series.chunkCacheMaxMb` | `SERIES_CHUNK_CACHE_MAX_MB` | `256` |
+| `dataAccess.series.workers` | `SERIES_WORKERS` | empty: one per CPU after the first, 1 to 2 |
+| `dataAccess.series.workerMinKb` | `SERIES_WORKER_MIN_KB` | `256` |
 
-Keep `queryTimeoutMs` below `timeoutMs`. The series route has its own query limiter, so a long `POST v1/data` download does not delay a series request. A request never fails for having too many windows, because windows that do not fit the per-request query budget are read together in one slower query.
+#### Waiting for a query slot
+
+Queries that find every slot taken wait in a queue, and each caller (the principal a request authenticated as) has its own line in it. The lines are served in turn, one query from each caller with a query waiting, so one person's page of many charts delays another person's single chart by at most one of their queries. A caller's own queries run in the order they came.
+
+Data Access keeps a moving average of how long each kind of query (counts, means, last times, prior values) takes. When a request's query arrives and others are waiting, Data Access estimates when it would start, from the queries ahead of it in turn and those running. If the query would then not finish before the request's 120 seconds run out, the request is answered `503` at once, with a `Retry-After` header of 1 to 30 seconds, instead of waiting to fail with `504`. A request is never refused this way when no query is waiting, or before Data Access has timed any query. Set `dataAccess.series.refuseEarly` to `false` (`SERIES_REFUSE_EARLY`) to turn early refusal off. A query that a request shares with another request (see below) takes no place in the queue and is never refused.
+
+#### Shared answers
+
+When several people load the same chart, Data Access does the work once. Two things are shared:
+
+- Identical InfluxDB queries that run at the same time run once, and every request that asked for one gets its rows. The counts and the means of an answer are also worked out once and shared, so the time Data Access spends turning rows into an answer is shared too. Counts do not depend on which metrics a chart shows, so two charts of the same devices share their counts even when they show different metrics.
+- Answers for time ranges that have ended are kept for 5 minutes (`SERIES_CACHE_TTL_MS`), so a request that comes a little later is answered without asking InfluxDB again. A range counts as ended when it ends at least 10 minutes (`SERIES_CACHE_SETTLE_MS`) before the request. An answer that reaches later than that, such as a chart that ends now, is never kept whole (its closed hours are: see [Closed chunks](#closed-chunks)), and neither are counts with `pending` ranges. The cache holds up to 256 MB (`SERIES_CACHE_MAX_MB`) by Data Access's estimate, and the least recently used answers go first.
+
+Each request's permission check runs first, every time, including when the answer then comes from the cache. The shared work is keyed by the exact InfluxDB queries the request makes, and those name every device, metric and time window that the request's own permissions allow. Two requests share work only when their permissions gave them the same queries, so a caller never receives data its own permissions do not cover. When a dataset's definition changes, its kept answers are dropped, and its next request makes new queries.
+
+A request that goes away stops waiting, but a query that other requests still wait for keeps running. InfluxDB stops a query when the last request waiting for it goes away.
+
+Data that arrives late, for example from an edge device that stored data while it was offline, can be missing from a kept answer for up to 5 minutes. Set `dataAccess.series.cache` to `false` (`SERIES_CACHE`) to turn the cache off, or `dataAccess.series.shareQueries` to `false` (`SERIES_SHARE_QUERIES`) to stop sharing queries in flight.
+
+#### Closed chunks
+
+A chart that reaches now, such as the Data tab's live day view, asks for the same history every time it refreshes. Data Access splits the counts and means of such a request at the hour: the hours that ended at least 10 minutes (`SERIES_CACHE_SETTLE_MS`) before the request are closed, and the rest is the open tail. Where a step reads the [minute rollups](#minute-rollups-in-reads), an hour is closed only once the rollups hold all of it. Data Access keeps the answer for each closed hour, so a refresh reads the open tail from InfluxDB and nothing else, and when the next hour closes it reads that hour and the tail. Another window, or another user, whose query covers the same hour reuses it too. The first read of a range is still one read, as before: Data Access splits the answer after it arrives.
+
+Every bucket lies inside one hour, so the joined answer is the same as a single read of the whole range, including each metric's unit, which comes from its newest point. `1d` and `1w` steps follow the [calendar time zone](#calendar-time-zone) and are never split, and steps of `6h` split at 6 hours. Counts that come from the coverage summary are not split either.
+
+The closed hours follow the same rules as [shared answers](#shared-answers): each hour is keyed by the exact InfluxDB query that reads it, built after the request's permission check, so two callers share an hour only when their permissions gave them the same query. When a dataset's definition changes, its kept hours are dropped. Closed hours are kept for 5 minutes (`SERIES_CHUNK_CACHE_TTL_MS`), the same time the rollups take to pick up late data, within up to 256 MB (`SERIES_CHUNK_CACHE_MAX_MB`) by Data Access's estimate, and the least recently used go first. Data that arrives more than 10 minutes late can be missing from a kept hour until it expires. Set `dataAccess.series.chunkCache` to `false` (`SERIES_CHUNK_CACHE`) to read every request whole.
+
+#### Worker threads
+
+Turning InfluxDB's answer into a series answer costs Data Access CPU: about 300 ms for one day of 50 metrics at `1m`, most of it decoding InfluxDB's CSV and shaping the rows. On the main thread that work holds up every other request and notify session, and shaping alone is one block of over 100 ms. Data Access does this work for large answers on a small pool of worker threads instead, so the main thread stays free and a pod with more than one CPU uses more than one. Answers smaller than 256 kB of CSV (`SERIES_WORKER_MIN_KB`) are decoded on the main thread, where they cost less than the trip to a worker. A request that goes away takes its work off the pool: work that has not started is dropped, and a worker in the middle of it is stopped and replaced.
+
+The pool has one worker per CPU after the first, at least 1 and at most 2 (`SERIES_WORKERS`). Set `dataAccess.series.workers` to a number to choose it, or to `0` to do all the work on the main thread. Compression already runs off the main thread, in Node's own thread pool.
+
+#### Minute rollups in reads
+
+Means and counts at `1m` or coarser read whole minutes from the [minute rollups](#minute-rollups) where the rollups hold them, and read the rest from raw data: the part-minutes at the edges of a window, the newest few minutes that the rollups do not hold yet, and any range that the rollup backfill has not reached. The answer is the same as from raw data alone, apart from float rounding in the last digits of a mean, because the rollups keep each raw series' sum and count per minute and never a mean. Steps of `10s` and `30s` always read raw data. The response does not say which parts came from the rollups.
+
+#### Calendar time zone
+
+`1d` and `1w` buckets, the coverage summary's days and the daily repair follow the calendar of one IANA time zone, which the chart sets from `dataAccess.timeZone`:
+
+| Helm value | Variable | Default |
+|---|---|---|
+| `dataAccess.timeZone` | `CALENDAR_TIME_ZONE` | `Europe/London` |
+
+The zone must always be a whole number of hours from UTC, because the coverage summary keeps UTC hours and adds them up into local days. Data Access refuses to start with a zone it does not know or one such as `Asia/Kolkata` (UTC+05:30). When you change the zone, Data Access rebuilds the coverage summary from today backwards, and until the rebuild reaches them, counts over more than 14 days are read from raw data or listed in `pending`.
+
+InfluxDB works out windows in its storage engine only in UTC, so Data Access reads a `1d` or `1w` step with UTC windows that start at local midnight. A range that crosses a clock change is read in one part for each side of the change, and the parts of a day that the change splits are added together, so the buckets are the same as local calendar days.
+
+Keep `queryTimeoutMs` below `timeoutMs`. The series route has its own query queue, so a long `POST v1/data` download does not delay a series request. A request never fails for having too many windows, because windows that do not fit the per-request query budget are read together in one slower query.
 
 | Status | When |
 |---|---|
@@ -481,7 +543,7 @@ Keep `queryTimeoutMs` below `timeoutMs`. The series route has its own query limi
 | `404` | The dataset does not exist or is invalid |
 | `413` | Too many devices or `mean` metrics, or the body is too large. The body names the limit |
 | `422` | Both or neither of `devices` and `dataset`. A bad UUID, date, `every` or `store`. `store` with `dataset`. `from` not before `to`. More than 2000 buckets (the body suggests the smallest valid `every`). A span over its limit, including a long count when the coverage summary of a store the dataset reads is not ready. A `mean` device outside the request or the dataset. A dataset with more than 100 distinct window sets across its stores |
-| `503` | InfluxDB or the Auth service is unreachable, or too many queries are waiting (with `Retry-After: 5`). A request that reads the `uns` bucket on a site with no UNS historian gets `uns_unavailable` |
+| `503` | InfluxDB or the Auth service is unreachable, or too many queries are waiting (with `Retry-After: 5`), or the queries waiting ahead mean the request could not finish in time (with `Retry-After` of 1 to 30 seconds, see [Waiting for a query slot](#waiting-for-a-query-slot)). A request that reads the `uns` bucket on a site with no UNS historian gets `uns_unavailable` |
 | `500` | InfluxDB failed a query part way through, for a reason other than time. The service log has InfluxDB's message |
 | `504` | The request or one of its queries took longer than its time limit, or InfluxDB ended a query early because it ran out of time or was cancelled |
 
@@ -493,7 +555,7 @@ The UNS historian creates the `uns` bucket when it starts, which may be after Da
 
 ### `GET v1/coverage/status`
 
-Returns the state of the [coverage summary](#coverage-summary). Any authenticated caller may read `enabled`, `ready`, `stale` and `error`. The other fields describe data across all devices, so the route includes them only for a caller with `Build datasets from device` on every device (a wildcard grant).
+Returns the state of the [coverage summary](#coverage-summary). Any authenticated caller may read `enabled`, `ready`, `stale`, `error` and `timeZone`. The other fields describe data across all devices, so the route includes them only for a caller with `Build datasets from device` on every device (a wildcard grant).
 
 The top level describes the summary of the `default` bucket. When the site has a UNS historian, `uns` holds the state of the `uns` bucket's summary in the same shape.
 
@@ -510,6 +572,7 @@ The top level describes the summary of the `default` bucket. When the site has a
   },
   "newestHour": "2026-10-08T08:00:00.000Z",
   "summarisedTo": "2026-10-08T09:00:00.000Z",
+  "timeZone": "Europe/London",
   "recountHours": 6,
   "repairDays": 7,
   "backfillEmptyDays": 365,
@@ -525,7 +588,8 @@ The top level describes the summary of the `default` bucket. When the site has a
 
 - `stale` is `true` when the newest summarised hour is more than 3 hours old, and Data Access also logs a warning then.
 - `error` is `null`, or a code for the last failure (`provisioning_failed`, `backfill_failed` or `repair_failed`). The Data Access log has the detail.
-- `backfill.oldestData` is the start of the oldest `Europe/London` day with raw data that the backfill has found so far, or `null` if the backfill has found none.
+- `timeZone` is the calendar time zone of the summary's days.
+- `backfill.oldestData` is the start of the oldest local day with raw data that the backfill has found so far, or `null` if the backfill has found none.
 - `backfill.backfilledTo` is where the summary's coverage ends. The value can be up to about `backfillEmptyDays` below `oldestData`, because the backfill stops only after that many empty days. Reads older than `backfilledTo` never come from the summary.
 
 ### `GET v1/structure`
@@ -640,6 +704,35 @@ The wait does not cover these, because they do not come from the index:
 - Permissions. Your right to a new dataset comes from the Auth service in its own time.
 - `parts`, which each read asks ConfigDB for.
 
+### Compression, timing and the request log
+
+JSON answers are compressed with gzip or Brotli when the request's `Accept-Encoding` allows it, and the answer then has `Content-Encoding` and `Vary: Accept-Encoding`. Answers under 1 kB and the CSV download of `POST v1/data/:uuid` are sent uncompressed. A one-day, one-minute `POST v1/series` answer for 50 metrics is about 3 MB of JSON and about a third of that compressed. Browsers and most HTTP clients decompress without being asked. Set `dataAccess.compression` to `false` (`HTTP_COMPRESSION`) if a proxy in front of Data Access compresses answers already.
+
+Every `v1` answer has a `Server-Timing` header with times in milliseconds. `total` is the time from the request arriving to the answer starting. A `POST v1/series` answer that ran InfluxDB queries also has `queue`, the longest any of its queries waited for one of the `SERIES_CONCURRENCY` slots, and `influx`, the time at least one of its queries was running. A `POST v1/series` answer also has `shared`, which says how its work came (see [Shared answers](#shared-answers)): `desc=miss` when it ran queries of its own, `desc=joined` with the time it waited when it shared work another request had in flight, or `desc=hit` when the cache answered it. A browser's developer tools show these on the request's Timing tab.
+
+Data Access logs one line per `v1` request on the `request` debug tag, with the method, path, status (or `closed` when the client went away first), time taken, bytes sent and, for a compressed answer, its size before compression. A `POST v1/series` line adds:
+
+| Field | Meaning |
+|---|---|
+| `source` | Where the counts came from: `raw`, `coverage` or `mixed` |
+| `points` | Count buckets and mean points in the answer |
+| `raw` | Raw points the answer summarises: the `n` of every mean point, plus the counts when `source` is `raw` |
+| `queries` | InfluxDB queries the request ran |
+| `rows` | Rows InfluxDB sent back for them |
+| `queue` | The longest any query waited for a slot |
+| `influx` | The time at least one query was running |
+| `shared` | How the answer's work came: `miss` (it ran queries of its own), `joined` (it shared work another request had in flight) or `hit` (the cache answered it) |
+| `joined` | For `joined`, the time it waited for the other request's work |
+| `chunks` | For a chart that reaches now, the closed hours the [chunk cache](#closed-chunks) held, out of those it read, for example `chunks=25/26` |
+
+For example:
+
+```
+request  : POST /v1/series 200 2140ms source=mixed points=82500 raw=8550000 queries=12 rows=176500 queue=310ms influx=1650ms shared=miss bytes=951663 gzip=2986914
+```
+
+The caller's principal is logged on a separate line on the `caller` tag, which the chart's default `dataAccess.verbosity` leaves off.
+
 ## Notify interface
 
 Data Access serves the [change-notify API](../reference/notify-v2.md) on the WebSocket path `/notify/v2`, so a client can be told when datasets change instead of polling. The notify interface has eight resources:
@@ -705,6 +798,101 @@ A dataset that becomes invalid while the search is open gets a `200` child updat
 
 A `:uuid` that is not a UUID makes the service close the WebSocket. A principal that Auth does not know gets the `200` with no body from `WATCH v2/metadata/:uuid` and no answer from the other seven resources.
 
+### `GET v1/rollup/status`
+
+Returns the state of the [minute rollups](#minute-rollups), with the same rules as `GET v1/coverage/status`: any authenticated caller may read `enabled`, `reads`, `ready`, `stale` and `error`, and only a caller with `Build datasets from device` on every device sees the rest. `uns` holds the `uns` bucket's rollups in the same shape. A site with rollups turned off answers `{"enabled": false}`.
+
+```json
+{
+  "enabled": true,
+  "reads": true,
+  "ready": true,
+  "stale": false,
+  "error": null,
+  "bucket": "acs_rollup",
+  "rawBucket": "default",
+  "retentionSeconds": 0,
+  "task": {
+    "name": "acs-rollup", "id": "<task ID>", "status": "active",
+    "last_run": { "status": "success", "scheduledFor": "2026-10-08T09:20:00Z", "finishedAt": "2026-10-08T09:21:02Z" }
+  },
+  "rolledFrom": "2026-09-30T23:00:00.000Z",
+  "rolledTo": "2026-10-08T09:20:00.000Z",
+  "recountMinutes": 15,
+  "recountHours": 6,
+  "repairDays": 7,
+  "backfillEmptyDays": 365,
+  "minTime": "2000-01-01T00:00:00.000Z",
+  "backfill": {
+    "complete": false,
+    "backfilledTo": "2026-09-30T23:00:00.000Z",
+    "upper": "2026-10-08T23:00:00.000Z",
+    "oldestData": "2026-09-30T23:00:00.000Z"
+  }
+}
+```
+
+- Reads take whole minutes from the rollups only between `rolledFrom` and `rolledTo`. `rolledFrom` is `null` once the backfill has walked down to `backfillFrom`, and the rollups then cover all older time.
+- `ready` is `true` once the backfill has rolled up its first day and `reads` is on.
+- `stale` is `true` when `rolledTo` is more than 30 minutes old. Reads still answer correctly then, with more of the range from raw data.
+- `error` is `null`, or a code for the last failure (`provisioning_failed`, `backfill_failed`, `repair_failed` or `catch_up_failed`). The Data Access log has the detail.
+
+## Minute rollups
+
+A chart of a day at 1 minute buckets asks InfluxDB to add up every raw point in that day, and for a device that sends data once a second that is 86,400 points per metric. Data Access keeps the minute rollups so that reads add up far fewer points: for each raw series and each minute with data, the number of points and, for numbers and booleans, their sum. A 1 Hz metric then has 60 times fewer points to read, and a 10 Hz metric 600 times fewer. A one-day page of 50 charted metrics that reads about 25 million raw points reads about 0.3 million rollup points. Metrics that send less than once a minute gain nothing.
+
+Each raw bucket has its own rollup bucket: `acs_rollup` for the `default` bucket, kept by the InfluxDB task `acs-rollup`, and, when the site has a UNS historian, `acs_rollup_uns` for the `uns` bucket, kept by `acs-rollup-uns`. A rollup point has the measurement and every tag of its raw series, with the field `count` (points in the minute) and, for numbers and booleans, `sum` (the sum of the values, or the number of true points for a boolean). Strings have a `count` and no `sum`, so counts include them, as raw counts do. Birth metadata is not rolled up. The rollup bucket keeps data as long as its raw bucket, and Data Access changes its retention when the raw bucket's changes.
+
+The rollups need no setup. On every start, Data Access creates the bucket and the task if they are missing, and replaces any edit to the task. It then rolls up the history already in InfluxDB from today backwards, one local day at a time, an hour of raw data per query. Ranges the backfill has not reached are read from raw data, so reads are correct from the first start and get faster as the backfill goes on.
+
+Data Access keeps the rollups current like this:
+
+- The task runs every 5 minutes, a minute after the 5-minute mark, and rolls up the last 15 closed minutes again. The run at the top of each hour (UTC) rolls up the last 6 hours again.
+- A daily repair at 04:00 in the calendar time zone rolls up the last 7 full days again. It then looks for late data in older days: it compares the points in the raw bucket with the points the rollups count, hour by hour, and rolls up each hour that has gained some. It checks days up to 30 days old every night, and each older day once every 30 days.
+- Every minute, Data Access reads the task's runs and moves the end of what reads take from the rollups up to the newest run that joins on. If the task missed a stretch that its hourly run will not reach, for example while InfluxDB was down, Data Access rolls that stretch up itself.
+
+### When rollups lag
+
+Data that arrives after its minute was rolled up, such as data an edge device stored while it was offline, is missing from reads until its minute is rolled up again:
+
+| The data arrives | It shows in reads |
+|---|---|
+| Within about 1 minute of its minute ending | At once |
+| Up to 15 minutes late | Within 5 minutes |
+| Up to 6 hours late | Within an hour |
+| Up to 30 days late | After the next daily repair at 04:00 |
+| More than 30 days late | Within 30 days, or sooner after a rebuild (`dataAccess.rollups.rebuild`) |
+
+Raw data is never changed, so a download, the coverage summary and steps under a minute show late data as soon as InfluxDB has it. To read raw data for every request, set `dataAccess.rollups.reads` to `false`.
+
+### Pacing
+
+The backfill, the repair and the catch-up of both rollup buckets take turns in one queue. After each query, the queue waits at least as long as the query took (and at least `pauseMs`), so the rollups use at most half of one InfluxDB query slot. On a site with years of 1 Hz or faster data the backfill takes a long time, days or more, and it does recent history first. If a query fails, Data Access tries again after 15 minutes, 30 minutes, 1 hour, 2 hours and 4 hours, then every 6 hours, and keeps its progress between tries.
+
+### Rollup settings
+
+The chart sets these from `dataAccess.rollups`. The defaults need no change on most sites.
+
+| Helm value | Variable | Default | Meaning |
+|---|---|---|---|
+| `dataAccess.rollups.enabled` | `ROLLUP_ENABLED` | `true` | `false` turns off the bucket and task provisioning, the backfill, the repair and rollup reads |
+| `dataAccess.rollups.reads` | `ROLLUP_READS` | `true` | `false` keeps the rollups up to date but reads raw data only |
+| `dataAccess.rollups.backfill` | `ROLLUP_BACKFILL` | `true` | `false` skips the backfill |
+| `dataAccess.rollups.pauseMs` | `ROLLUP_PAUSE_MS` | `1000` | Least pause after each backfill, repair or catch-up query, in milliseconds |
+| `dataAccess.rollups.backfillEmptyDays` | `ROLLUP_BACKFILL_EMPTY_DAYS` | `365` | The backfill stops after this many days in a row with no raw data below the oldest data it has found |
+| `dataAccess.rollups.backfillFrom` | `ROLLUP_BACKFILL_FROM` | empty | An ISO date-time the backfill stops at, whatever gaps it meets |
+| `dataAccess.rollups.timeoutMs` | `ROLLUP_TIMEOUT_MS` | `600000` | Time allowed for one query (an hour of raw data) |
+| `dataAccess.rollups.repairDays` | `ROLLUP_REPAIR_DAYS` | `7` | Full days the daily repair rolls up again. `0` turns off the repair and the search for late data |
+| `dataAccess.rollups.recountMinutes` | `ROLLUP_RECOUNT_MINUTES` | `15` | Minutes each task run rolls up again (1 to 120) |
+| `dataAccess.rollups.recountHours` | `ROLLUP_RECOUNT_HOURS` | `6` | Hours the run at the top of each hour rolls up again (1 to 48) |
+| `dataAccess.rollups.rebuild` | `ROLLUP_REBUILD` | empty | Any new value rolls up history again from today, once per value |
+
+The chart does not set `ROLLUP_BUCKET` (`acs_rollup`), `ROLLUP_TASK` (`acs-rollup`) or `ROLLUP_MIN_TIME` (`2000-01-01T00:00:00Z`), and their defaults need no change.
+
+### Rollups and the coverage summary
+
+The coverage summary still counts raw data. Deriving it from the rollups would save InfluxDB work, but the summary's hourly task would then depend on the rollup task having run first, and the summary's backfill on the rollup backfill, which takes far longer. Sites rely on the summary for counts over long spans, so it stays independent. Counts at `1h` or coarser still come from the coverage summary, and counts at `1m` to `30m` come from the rollups.
+
 ## Coverage summary
 
 Timelines show how much data arrived for each device in each hour, day or week. Counting the raw bucket over months is slow, so Data Access keeps a small summary of those counts in its own InfluxDB bucket. `POST v1/series` reads the summary for counts at `1h` or coarser.
@@ -716,7 +904,7 @@ The summary needs no setup. On every start, Data Access creates the bucket and t
 Data Access keeps the summary current like this:
 
 - The task runs every hour at 5 minutes past and recounts the last 6 closed hours, which absorbs late data from batching and short store-and-forward.
-- A daily repair at 03:00 `Europe/London` recounts the last 7 full days.
+- A daily repair at 03:00 in the calendar time zone recounts the last 7 full days.
 - The backfill stops after 365 days in a row with no data below the oldest data it has found, or at `COVERAGE_BACKFILL_FROM`. Raw data below a longer gap (such as points from a device with a wrong clock) is not summarised until you raise `backfillEmptyDays` or set `backfillFrom`.
 
 If the backfill fails, Data Access logs one line that names the step that failed. Data Access tries again after 15 minutes, 30 minutes, 1 hour, 2 hours and 4 hours, then every 6 hours, and keeps its progress between tries. `GET v1/coverage/status` shows how far the backfill has got. The [Data Access README](../../acs-data-access/README.md#coverage-summary-internals) describes the algorithm.
@@ -765,7 +953,8 @@ With the backfill off, Data Access does not use the summary until a backfill has
 
 ## Known limitations
 
-- One time zone for days and weeks. `1d` and `1w` series buckets, the coverage summary's days and the daily repair follow `Europe/London`, which the code fixes (`TIME_ZONE` in `acs-data-access/lib/series.js`). The Admin's dataset builder also shows times in UK time. Sites in other time zones see days that start at UK midnight.
+- Minute rollups lag late data. Data that arrives more than 15 minutes after its minute is missing from means and counts at `1m` or coarser until the task or the daily repair rolls that minute up again. See [When rollups lag](#when-rollups-lag).
+- One time zone for days and weeks. `1d` and `1w` series buckets, the coverage summary's days and the daily repair follow one [calendar time zone](#calendar-time-zone) for the whole site, and it must be a whole number of hours from UTC. The Admin UI reads the zone from `timeZone` in [`GET v1/coverage/status`](#get-v1coveragestatus) for its days, weeks and typed times, and uses the browser's zone when the field is missing.
 - Only metric filters on download. A download can be limited to a list of metric paths or names, but not by device, schema or type, and a download cannot be subsampled.
 - No history before a device joined the UNS. The UNS kinds read only the `uns` bucket and never fall back to the `default` bucket.
 - Metrics sources and schema changes. Changing a device's schema gives its sub-objects new `Instance_UUID`s, so references to the old ones read nothing until the dataset is edited. A `Sub-device` reference is read by the metric's current path, so points recorded before an enclosing object was renamed are not returned.

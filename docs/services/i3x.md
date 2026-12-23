@@ -68,7 +68,11 @@ No data is not an error. An object that exists and has no value answers `/object
 
 i3X serves history only for leaf metrics. A composition has no history of its own, and `maxDepth` does not apply to history.
 
-A history request returns at most 10,000 values for each element, the earliest in its range, in time order. When a request has more values than that, the answer is `206` with a `responseDetail`, and the client reads the rest by asking again from just after the last timestamp it was sent. `/v1/info` gives the limit as `capabilities.query.historyMaxValues`. `i3x.history.maxValues` changes the limit, and `i3x.history.maxRangeMs` caps the time range one request reads, which is off by default.
+A history request returns at most 10,000 values for each element, the earliest in its range, in time order. When a request has more values than that, the answer is `206` with a `responseDetail`, and the client reads the rest by asking again from the last timestamp it was sent. That read includes the timestamp, so the client leaves out the values it already has at it: an element whose unit or schema changed can hold more than one value at one instant. Timestamps are to the nanosecond, so compare them at that precision. `/v1/info` gives the limit as `capabilities.query.historyMaxValues`, and `i3x.history.maxValues` changes it. One request also reads at most 7 days from its start. A longer range answers `206` in the same way, and the client reads on from the end of the range it was sent. `/v1/info` gives this limit as `capabilities.query.historyMaxRangeMs`, and `i3x.history.maxRangeMs` changes it, where `0` turns it off.
+
+i3X runs at most 4 InfluxDB queries at once for all its clients. A history request that arrives when 256 history queries already wait for one is refused with `503`, a `Retry-After` header and the i3X error envelope, and the client tries again after that many seconds. `i3x.history.maxQueued` changes the number. A client that reads its response slowly does not hold any of the 4 query slots, because i3X reads each element's values into memory before it sends them.
+
+i3X counts the values of up to 20 elements with one InfluxDB query before it reads them (`i3x.history.planChunk`), and identical history requests that run at the same time, from callers with the same grants, share one InfluxDB query for each element. History values are the same either way.
 
 Until the first sync from ConfigDB finishes after a start, every route except `/v1/info` answers `503`.
 

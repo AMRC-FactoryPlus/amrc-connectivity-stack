@@ -12,7 +12,7 @@
  */
 
 import { v5 as uuidv5 } from 'uuid'
-import { fmt_clock, fmt_time, london_date_key, london_local_to_ms, london_start_of_day } from './model.js'
+import { calendar_zone, fmt_clock, fmt_time, zone_date_key, zone_local_to_ms, zone_start_of_day } from './model.js'
 
 const SEC = 1000
 const MIN = 60 * SEC
@@ -68,12 +68,30 @@ export function points_for_width (width) {
 }
 
 /**
+ * Views longer than this use buckets of at least ROLLUP_EVERY, which
+ * Data Access answers from its minute rollups. A shorter view may use
+ * finer steps, which read raw data over that short window.
+ */
+export const RAW_VIEW_MS = 6 * HOUR
+
+/** The finest step Data Access answers from its rollups. */
+export const ROLLUP_EVERY = '1m'
+
+/** `every`, or ROLLUP_EVERY if it is finer and [from, to) is longer than RAW_VIEW_MS. */
+export function rollup_every (every, from, to) {
+    if (!(to - from > RAW_VIEW_MS) || !(STEP_MS[every] < STEP_MS[ROLLUP_EVERY])) return every
+    return ROLLUP_EVERY
+}
+
+/**
  * The finest ladder step for a chart `width` px wide over [from, to):
- * about one bucket per pixel, and never more buckets than the service
- * allows. 24 hours at 1,500 px gives 1 minute; an hour gives 10 s.
+ * about one bucket per pixel, never more buckets than the service
+ * allows, and never finer than the rollups over a view longer than
+ * RAW_VIEW_MS. 24 hours at 1,500 px gives 1 minute; 12 hours gives 1
+ * minute too; an hour gives 10 s.
  */
 export function every_for_width (from, to, width) {
-    return pick_every(from, to, Math.min(points_for_width(width), LIMITS.buckets - 1))
+    return rollup_every(pick_every(from, to, Math.min(points_for_width(width), LIMITS.buckets - 1)), from, to)
 }
 
 /** Split a list into pieces of at most `n`. */
@@ -219,14 +237,15 @@ export const ZOOM_STRIP_EVERY = { seconds: '10s', minutes: '1m', hours: '5m', da
 
 /**
  * The strip step for a zoom over the span in view. Hours zoom always
- * uses 5 minutes (long spans are split into several requests). The
- * other zooms use the coverage summary's steps, coarser when the
- * preferred one would give more than `max` buckets.
+ * uses 5 minutes (long spans are split into several requests), which
+ * the rollups answer. Seconds and Minutes use their own steps, never
+ * finer than the rollups over a span longer than RAW_VIEW_MS. The other
+ * zooms use the coverage summary's steps, coarser when the preferred
+ * one would give more than `max` buckets.
  */
 export function strip_every (zoom, from, to, max = LIMITS.buckets) {
     const want = ZOOM_STRIP_EVERY[zoom] ?? '5m'
-    // Raw counts: the fine zooms' spans are short.
-    if (STEP_MS[want] <= STEP_MS['5m']) return want
+    if (STEP_MS[want] <= STEP_MS['5m']) return rollup_every(want, from, to)
     return coverage_every(from, to, { min: want, max })
 }
 
@@ -335,16 +354,17 @@ export function series_error (status, body) {
 
 /**
  * The start of the bucket holding `t`. Steps up to 6 h align to UTC.
- * 1d and 1w align to London midnight and Monday, as the service does.
+ * 1d and 1w align to midnight and Monday in the calendar zone, as the
+ * service does.
  */
 export function bucket_start (t, every) {
-    if (every === '1d') return london_start_of_day(t)
+    if (every === '1d') return zone_start_of_day(t)
     if (every === '1w') {
-        let d = london_start_of_day(t)
+        let d = zone_start_of_day(t)
         for (let i = 0; i < 7; i++) {
-            const day = new Date(london_local_to_ms(`${london_date_key(d)}T12:00`)).getUTCDay()
+            const day = new Date(zone_local_to_ms(`${zone_date_key(d)}T12:00`)).getUTCDay()
             if (day === 1) break
-            d = london_start_of_day(d - 12 * HOUR)
+            d = zone_start_of_day(d - 12 * HOUR)
         }
         return d
     }
@@ -354,8 +374,8 @@ export function bucket_start (t, every) {
 
 /** The end of the bucket that starts at `start`. */
 export function bucket_end (start, every) {
-    if (every === '1d') return london_start_of_day(start + 36 * HOUR)
-    if (every === '1w') return london_start_of_day(start + 7 * DAY + 12 * HOUR)
+    if (every === '1d') return zone_start_of_day(start + 36 * HOUR)
+    if (every === '1w') return zone_start_of_day(start + 7 * DAY + 12 * HOUR)
     return start + STEP_MS[every]
 }
 
@@ -485,6 +505,23 @@ export function replace_tail (series, tail) {
         if (old.tail) metrics[key].tail = raw(old.tail)
     }
     return { ...series, devices, metrics, asOf }
+}
+
+/**
+ * A series that starts at `from` instead: rows of buckets that end at
+ * or before it are dropped. The bucket `from` falls in stays whole. For
+ * a window that moves forward with now, which then needs only its
+ * newest buckets read.
+ */
+export function trim_series (series, from) {
+    if (!(from > series.from)) return series
+    const cut = bucket_start(from, series.every)
+    const keep = rows => rows.filter(r => r[0] >= cut)
+    const devices = {}
+    for (const [uuid, d] of Object.entries(series.devices)) devices[uuid] = { ...d, count: keep(d.count) }
+    const metrics = {}
+    for (const [key, m] of Object.entries(series.metrics)) metrics[key] = { ...m, points: keep(m.points) }
+    return { ...series, from, devices, metrics }
 }
 
 /** Raw live values further apart than this break the line. */
@@ -714,10 +751,12 @@ function fmt_every (ms) {
  * ------------------------------------------------------------------ */
 
 /**
- * Bucket means (and device counts, for knowing when a device sent
- * anything) for one bucket size, kept in chunks so panning back costs
- * nothing. A chunk fetched after it ended is final; the newest buckets
- * are refreshed with put(..., { final: false }).
+ * Bucket means for one bucket size, kept in chunks so panning back
+ * costs nothing. A chunk fetched after it ended is final; the newest
+ * buckets are refreshed with put(..., { final: false }). A chunk may be
+ * held from part way through: requests start at the view (less its
+ * lead) and end at now, not at chunk edges. Device counts live in a
+ * CountBook.
  */
 export class SeriesCache {
     constructor (every) {
@@ -727,8 +766,6 @@ export class SeriesCache {
         this.book = new StripCache({ every, chunk })
         this.metrics = new Map()   // key -> Map(bucket start -> [mean, n])
         this.meta = new Map()      // key -> { device, metric, unit, type }
-        this.counts = new Map()    // device -> Map(bucket start -> n)
-        this.counted = []          // [[from, to]] ranges with counts
         this.asOf = -Infinity
         // Everything up to this time has been fetched, without a hole,
         // at the newest edge. A chunk still open when fetched is only
@@ -754,10 +791,11 @@ export class SeriesCache {
      * What to fetch to show [from, to) for these metric keys: one range
      * and the keys (as `devices`) that need anything in it, or null.
      * Each key is booked on its own, so a key added later is fetched
-     * without fetching the others again.
+     * without fetching the others again. The range starts at `from`,
+     * not at its chunk's start.
      */
     missing (from, to, now = Date.now(), keys = ['*']) {
-        return this.book.missing(keys, from, to, now)
+        return this.book.missing(keys, from, to, now, { clip: true })
     }
 
     /** The start of the chunk `t` is cached in. */
@@ -787,9 +825,11 @@ export class SeriesCache {
      * Store an answer for [from, to). `keys` are the metrics asked for;
      * one the answer leaves out had no data then. With `final` false
      * the chunks are not marked as loaded (a refresh of the newest
-     * buckets).
+     * buckets). `lo` and `hi` widen what the answer stands for: -Infinity
+     * and Infinity when nothing exists before `from` or after `to`
+     * (outside the dataset's window, or after now).
      */
-    put (from, to, s, { keys = [], final = true, counted = false } = {}) {
+    put (from, to, s, { keys = [], final = true, lo = from, hi = to } = {}) {
         const inside = t => t >= from && t < to
         for (const key of new Set([...keys, ...Object.keys(s.metrics ?? {})])) {
             let m = this.metrics.get(key)
@@ -801,16 +841,7 @@ export class SeriesCache {
             const old = this.meta.get(key)
             this.meta.set(key, { device: got.device, metric: got.metric, unit: got.unit ?? old?.unit ?? null, type: got.type ?? old?.type ?? null })
         }
-        if (counted) {
-            for (const [d, dev] of Object.entries(s.devices ?? {})) {
-                let c = this.counts.get(d)
-                if (!c) this.counts.set(d, c = new Map())
-                for (const t of [...c.keys()]) if (inside(t)) c.delete(t)
-                for (const [t, n] of dev.count ?? []) if (inside(t) && n > 0) c.set(t, n)
-            }
-            this.counted.push([from, to])
-        }
-        if (final) this.book.put(keys.length ? keys : ['*'], from, to, s)
+        if (final) this.book.put(keys.length ? keys : ['*'], from, to, s, { partial: true, lo, hi })
         if (Number.isFinite(s.asOf)) {
             this.asOf = Math.max(this.asOf, s.asOf)
             // An answer that reaches its asOf moves the edge on, if it
@@ -818,18 +849,6 @@ export class SeriesCache {
             const reaches = s.asOf >= from && s.asOf <= to + this.step
             if (reaches && (this.through === -Infinity || from <= this.through)) this.through = Math.max(this.through, s.asOf)
         }
-    }
-
-    /** Whether device counts cover [from, to). */
-    has_counts (from, to) {
-        const spans = this.counted.slice().sort((a, b) => a[0] - b[0])
-        let at = from
-        for (const [a, b] of spans) {
-            if (a > at) break
-            at = Math.max(at, b)
-            if (at >= to) return true
-        }
-        return at >= to
     }
 
     /** A parsed-series view of [from, to) for these keys. */
@@ -844,16 +863,137 @@ export class SeriesCache {
         return { from, to, every: this.every, step: this.step, asOf: this.asOf, metrics }
     }
 
-    /** Whether a device sent anything in the bucket starting at t. */
-    active (device, t) {
-        return (this.counts.get(device)?.get(t) ?? 0) > 0
+}
+
+/**
+ * Whether a chart line holds its value across the bucket at `t`, for
+ * a metric with no mean there. It holds while the device was sending:
+ * through every hour the device's counts (`book`) show data in, and not
+ * through an hour with none. The counts do not say when in its last
+ * hour a device stopped. If the device's charted metrics have data in
+ * that hour (`times`, sorted bucket starts and raw times), the line
+ * breaks at the first bucket after the last of it, not at the hour's
+ * end.
+ */
+export function measured_hold (book, device, times, every) {
+    const h = STEP_MS[COUNT_EVERY]
+    return t => {
+        const end = bucket_end(t, every)
+        if (!book.active(device, t, end)) return false
+        const hour = Math.floor(t / h) * h, limit = hour + h
+        // A bucket of an hour or more, or not the device's last hour.
+        if (end - t >= h || book.active(device, limit, limit + h)) return true
+        // The first time at or after t.
+        let lo = 0, hi = times.length
+        while (lo < hi) {
+            const mid = (lo + hi) >> 1
+            if (times[mid] < t) lo = mid + 1
+            else hi = mid
+        }
+        const later = lo < times.length && times[lo] < limit
+        const earlier = lo > 0 && times[lo - 1] >= hour
+        return later || !earlier
+    }
+}
+
+/* ------------------------------------------------------------------
+ * Device counts for charts
+ * ------------------------------------------------------------------ */
+
+/** The step chart counts are read at: the coverage summary answers it. */
+export const COUNT_EVERY = '1h'
+
+/**
+ * Which hours each device sent anything in, for charts: a value sent
+ * on change holds while its device was sending. Counts are read at
+ * 1 hour, which the coverage summary answers for every closed hour, so
+ * Data Access reads raw data only for the newest hour. They do not
+ * depend on the metrics charted or the bucket size, so they are read
+ * once for a stretch of time and then only at the newest edge.
+ *
+ * Counts are booked by key: '*' for a dataset (one answer counts all
+ * its devices), or a device UUID for device requests.
+ */
+export class CountBook {
+    constructor () {
+        this.hours = new Map()   // device -> Set(hour start)
+        this.spans = new Map()   // key -> [[from, to]] known, merged
     }
 
-    /** The end of a device's newest bucket with data, or null. */
+    /** Whether a key's counts cover [from, to). */
+    covered (key, from, to) {
+        return spans_less([[from, to]], this.spans.get(key) ?? []).length === 0
+    }
+
+    /**
+     * What to read so these keys' counts cover [from, to): one range,
+     * starting and ending on the hour, and the keys that need it, or
+     * null.
+     */
+    missing (keys, from, to) {
+        if (!(to > from)) return null
+        let lo = Infinity, hi = -Infinity
+        const need = []
+        for (const k of keys) {
+            const gaps = spans_less([[from, to]], this.spans.get(k) ?? [])
+            if (!gaps.length) continue
+            need.push(k)
+            lo = Math.min(lo, gaps[0][0])
+            hi = Math.max(hi, gaps[gaps.length - 1][1])
+        }
+        if (!need.length) return null
+        const h = STEP_MS[COUNT_EVERY]
+        return { keys: need, from: Math.floor(lo / h) * h, to: Math.ceil(hi / h) * h }
+    }
+
+    /**
+     * Store an answer for these keys over [from, to). Only what it
+     * counted up to its asOf is known; later hours are read again.
+     * An hour is marked once any answer counts something in it, so
+     * answers for part of an hour add to it.
+     */
+    put (keys, from, to, s) {
+        for (const [d, dev] of Object.entries(s.devices ?? {})) {
+            let set = this.hours.get(d)
+            for (const [t, n] of dev.count ?? []) {
+                if (!(n > 0)) continue
+                if (!set) this.hours.set(d, set = new Set())
+                set.add(bucket_start(t, COUNT_EVERY))
+            }
+        }
+        this.extend(keys, from, Math.min(to, s.asOf ?? to))
+    }
+
+    /** Mark [from, to) known for these keys, with nothing new in it. */
+    extend (keys, from, to) {
+        if (!(to > from)) return
+        for (const k of keys) this.spans.set(k, merge_spans([...(this.spans.get(k) ?? []), [from, to]]))
+    }
+
+    /** The end of what is known for a key, or -Infinity. */
+    through (key) {
+        return this.spans.get(key)?.at(-1)?.[1] ?? -Infinity
+    }
+
+    /** Whether a device sent anything in any hour that [from, to) touches. */
+    active (device, from, to = from + 1) {
+        const set = this.hours.get(device)
+        if (!set) return false
+        const h = STEP_MS[COUNT_EVERY]
+        for (let t = Math.floor(from / h) * h; t < to; t += h) if (set.has(t)) return true
+        return false
+    }
+
+    /** The end of a device's newest hour with data, or null. */
     newest (device) {
         let top = null
-        for (const t of this.counts.get(device)?.keys() ?? []) if (top == null || t > top) top = t
-        return top == null ? null : bucket_end(top, this.every)
+        for (const t of this.hours.get(device) ?? []) if (top == null || t > top) top = t
+        return top == null ? null : top + STEP_MS[COUNT_EVERY]
+    }
+
+    clear () {
+        this.hours.clear()
+        this.spans.clear()
     }
 }
 
@@ -935,7 +1075,7 @@ export function sum_counts (lists) {
 
 /**
  * The chunk each strip step is cached in. A chunk always starts on a
- * bucket boundary: fixed lengths for steps that align to UTC, London
+ * bucket boundary: fixed lengths for steps that align to UTC, calendar
  * weeks for days and weeks.
  */
 export const STRIP_CHUNK = { '5m': HOUR, '1h': DAY, '6h': DAY, '1d': '1w', '1w': '1w' }
@@ -981,19 +1121,25 @@ export class StripCache {
      * What to fetch to show [from, to) for these devices: one window
      * and the devices that need anything in it, or null. Chunks that
      * start after `now` have no data yet and are skipped.
+     *
+     * With `clip`, the window starts at `from` rather than at its
+     * chunk's start, and a chunk held from part way through needs only
+     * the part before that (see put's `partial`).
      */
-    missing (devices, from, to, now = Date.now()) {
+    missing (devices, from, to, now = Date.now(), { clip = false } = {}) {
         const need = new Set()
         let lo = Infinity, hi = -Infinity
         const chunks = this.chunks(from, Math.min(to, now))
         for (const d of devices) {
             const have = this.loaded.get(d)
             for (const c of chunks) {
-                const state = have?.get(c)
-                if (state === true || (typeof state === 'number' && state > now)) continue
+                const { state, from: held } = chunk_state(have?.get(c), c)
+                const start = clip ? Math.max(c, from) : c
+                const done = state === true || (typeof state === 'number' && state > now)
+                if (done && held <= start) continue
                 need.add(d)
-                lo = Math.min(lo, c)
-                hi = Math.max(hi, this.chunk_end(c))
+                lo = Math.min(lo, start)
+                hi = Math.max(hi, done ? held : this.chunk_end(c))
             }
         }
         return need.size ? { devices: [...need], from: lo, to: hi } : null
@@ -1024,8 +1170,14 @@ export class StripCache {
     /**
      * Store an answer for `devices` over [from, to). A device with no
      * counts in the answer had no data then.
+     *
+     * With `partial`, chunks the answer covers only part of are booked
+     * too: one that starts before `lo` is held from `lo`, and one that
+     * ends after `hi` is held to its end when `hi` reaches the answer's
+     * asOf (nothing newer exists yet) or is Infinity. `lo` -Infinity
+     * and `hi` Infinity say nothing exists outside [from, to).
      */
-    put (devices, from, to, series) {
+    put (devices, from, to, series, { partial = false, lo = from, hi = to } = {}) {
         const pending = series.pending ?? []
         for (const d of devices) {
             let m = this.counts.get(d)
@@ -1036,9 +1188,25 @@ export class StripCache {
             if (!have) this.loaded.set(d, have = new Map())
             for (const c of this.chunks(from, to)) {
                 const end = this.chunk_end(c)
-                if (c < from || end > to) continue
-                if (pending.some(([a, b]) => a < end && b > c)) have.set(c, series.asOf + PENDING_RETRY_MS)
-                else have.set(c, end <= series.asOf ? true : end)
+                const state = pending.some(([a, b]) => a < end && b > c)
+                    ? series.asOf + PENDING_RETRY_MS
+                    : (end <= series.asOf ? true : end)
+                if (!partial) {
+                    if (c >= from && end <= to) have.set(c, state)
+                    continue
+                }
+                const old = chunk_state(have.get(c), c)
+                const reached = end <= hi || hi >= series.asOf
+                const start = Math.max(c, lo)
+                if (reached) {
+                    // Older parts held before stay held.
+                    const held = old.from <= start ? old.from : start
+                    have.set(c, held <= c ? state : { from: held, state })
+                }
+                else if (old.state != null && old.from <= hi && old.from > start) {
+                    // The part before a chunk held from part way: keep its state.
+                    have.set(c, start <= c ? old.state : { from: start, state: old.state })
+                }
             }
         }
     }
@@ -1053,8 +1221,8 @@ export class StripCache {
         const end = Math.min(to, now)
         const out = []
         for (const c of this.chunks(from, end)) {
-            if (have?.has(c)) continue
-            const a = Math.max(c, from), b = Math.min(this.chunk_end(c), end)
+            const held = have?.has(c) ? chunk_state(have.get(c), c).from : Infinity
+            const a = Math.max(c, from), b = Math.min(this.chunk_end(c), end, held)
             if (a >= b) continue
             const last = out[out.length - 1]
             if (last && last[1] >= a) last[1] = b
@@ -1083,6 +1251,15 @@ export class StripCache {
     }
 }
 
+/* A booked chunk as { state, from }: `state` is true (final), a time
+ * to fetch it again, or null (not booked); `from` is where it is held
+ * from (its start, unless booked part way through). */
+function chunk_state (v, c) {
+    if (v == null) return { state: null, from: Infinity }
+    if (typeof v === 'object') return { state: v.state, from: v.from }
+    return { state: v, from: c }
+}
+
 /**
  * A device's windows less the ranges the coverage summary has not
  * reached, so time with no answer yet is neither data nor a gap.
@@ -1108,7 +1285,7 @@ export function usable_windows (windows, pending, from, to) {
 
 /** "08:51" today, "Wed 7 Oct, 08:51" on another day. */
 export function fmt_since (t, now = Date.now()) {
-    return london_date_key(t) === london_date_key(now) ? fmt_clock(t) : fmt_time(t, now)
+    return zone_date_key(t) === zone_date_key(now) ? fmt_clock(t) : fmt_time(t, now)
 }
 
 /**
@@ -1337,7 +1514,7 @@ export function device_metric_labels (metrics) {
 const TICK_STEPS = [MIN, 5 * MIN, 10 * MIN, 15 * MIN, 30 * MIN, HOUR, 2 * HOUR, 3 * HOUR, 6 * HOUR, 12 * HOUR]
 
 /**
- * Ticks for a time axis over [from, to] in London time, at most `n`.
+ * Ticks for a time axis over [from, to] in the calendar zone, at most `n`.
  * Each: { t, frac (0 to 1), label, major }. Midnights are major and
  * show the day.
  */
@@ -1346,36 +1523,37 @@ export function axis_ticks (from, to, n = 8) {
     if (!(span > 0)) return []
     const out = []
     const push = t => {
-        const midnight = london_start_of_day(t) === t
+        const midnight = zone_start_of_day(t) === t
         out.push({ t, frac: (t - from) / span, label: midnight ? fmt_day_short(t) : fmt_clock(t), major: midnight })
     }
     const step = TICK_STEPS.find(s => Math.floor(span / s) + 1 <= n)
     if (step) {
-        // London is a whole number of hours from UTC, so steps up to an
-        // hour align the same in both. Longer steps align to the London clock.
+        // Data Access's zones are a whole number of hours from UTC, so
+        // steps up to an hour align the same in both. Longer steps align
+        // to the zone's clock.
         const base = step <= HOUR ? step : HOUR
         for (let t = Math.ceil(from / base) * base; t <= to; t += base) {
-            if (step > HOUR && london_hour(t) % (step / HOUR)) continue
+            if (step > HOUR && zone_hour(t) % (step / HOUR)) continue
             push(t)
         }
         return out
     }
-    // Days: every k-th London midnight.
+    // Days: every k-th midnight.
     const days = Math.ceil(span / DAY)
     const k = Math.max(1, Math.ceil(days / n))
     let i = 0
-    for (let d = london_start_of_day(from); d <= to; d = london_start_of_day(d + 36 * HOUR), i++) {
+    for (let d = zone_start_of_day(from); d <= to; d = zone_start_of_day(d + 36 * HOUR), i++) {
         if (d >= from && i % k === 0) push(d)
     }
     return out
 }
 
-function london_hour (t) {
+function zone_hour (t) {
     return +fmt_clock(t).slice(0, 2)
 }
 
 function fmt_day_short (t) {
-    return new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(t)).replace(',', '')
+    return new Intl.DateTimeFormat('en-GB', { timeZone: calendar_zone(), weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(t)).replace(',', '')
 }
 
 /* ------------------------------------------------------------------

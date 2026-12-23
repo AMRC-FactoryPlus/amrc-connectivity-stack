@@ -22,6 +22,7 @@ import type { MetricMeta, ObjectTree, Visible } from "./object-tree.js";
 import type { I3xVqt, I3xValueResponse } from "./types/i3x.js";
 import type { InfluxValue } from "./value-cache.js";
 import { Semaphore } from "./semaphore.js";
+import type { AcquireOpts } from "./semaphore.js";
 import { Slicer } from "./slicer.js";
 
 interface HistoryOpts {
@@ -53,6 +54,19 @@ interface HistoryOpts {
      * `semaphore` is given.
      */
     influxConcurrency?: number;
+    /**
+     * Most history counts (see planHistory) allowed to wait for a
+     * query slot. A count past this is refused with QueueFullError
+     * (HTTP 503), so a burst of history requests cannot queue without
+     * end. Other queries always wait. Default 256. Ignored if
+     * `semaphore` is given.
+     */
+    historyQueueMax?: number;
+    /**
+     * Leaves whose history one count query plans (see
+     * planHistoryBatch). Default 20.
+     */
+    historyPlanChunk?: number;
     /** A semaphore to share with other users of InfluxDB. */
     semaphore?: Semaphore;
     /**
@@ -202,13 +216,19 @@ export class History {
     private valueCache?: HistoryOpts["valueCache"];
     /** Most values a history read returns for one leaf. */
     readonly historyMaxValues: number;
+    /** Leaves one count query plans; see planHistoryBatch. */
+    readonly historyPlanChunk: number;
 
     constructor(opts: HistoryOpts) {
         this.historyMaxValues = opts.historyMaxValues ?? 10_000;
+        this.historyPlanChunk = opts.historyPlanChunk ?? 20;
+        if (!(this.historyPlanChunk >= 1))
+            throw new RangeError(`historyPlanChunk must be at least 1, not ${this.historyPlanChunk}`);
         this.bucket = opts.influxBucket;
         this.org = opts.influxOrg;
         this.objectTree = opts.objectTree;
-        this.semaphore = opts.semaphore ?? new Semaphore(opts.influxConcurrency ?? 4);
+        this.semaphore = opts.semaphore ?? new Semaphore(opts.influxConcurrency ?? 4,
+            { maxWaiting: opts.historyQueueMax ?? 256 });
         this.valueCache = opts.valueCache;
         this.bulkChunkSize = opts.bulkChunkSize ?? 100;
         this.bulkConcurrency = opts.bulkConcurrency ?? 4;
@@ -235,8 +255,8 @@ export class History {
     }
 
     /** Run one Flux query, waiting for a slot under the process-wide cap. */
-    private query<T>(flux: string): Promise<T[]> {
-        return this.semaphore.run(() => this.queryApi.collectRows<T>(flux));
+    private query<T>(flux: string, opts: AcquireOpts = {}): Promise<T[]> {
+        return this.semaphore.run(() => this.queryApi.collectRows<T>(flux), opts);
     }
 
     /**
@@ -691,7 +711,10 @@ export class History {
      * reads any value: how many values the range holds, whether that
      * is more than one read returns, and the series they are in.
      * Null for a composition or an id without MetricMeta, which have
-     * no history to read. A failure rejects.
+     * no history to read. A failure rejects, with QueueFullError at
+     * once when too many counts already wait for a query slot: the
+     * count is the first InfluxDB work of a history request, so a
+     * request the server is too busy for is refused before it starts.
      *
      * A leaf has several series when a tag of its values changed over
      * time, such as its unit, its schema or its device's place in the
@@ -703,7 +726,12 @@ export class History {
         const query = this.buildCountQuery(elementId, startTime, endTime);
         if (query === null) return null;
 
-        const rows = await this.query<Record<string, unknown>>(query);
+        const rows = await this.query<Record<string, unknown>>(query, { bounded: true });
+        return this.planOf(rows);
+    }
+
+    /** A leaf's plan from the rows of its count query. */
+    private planOf(rows: Array<Record<string, unknown>>): HistoryPlan {
         /* Every tag any series has, so a filter for one series can say
          * which tags it does not have. */
         const tags = new Set<string>();
@@ -726,6 +754,69 @@ export class History {
             series.push(s);
         }
         return { count, truncated: count > this.historyMaxValues, series };
+    }
+
+    /**
+     * The plans (see planHistory) of up to historyPlanChunk leaves,
+     * made with one count query, so a request for many elements costs
+     * InfluxDB one round trip per chunk rather than one per element.
+     * InfluxDB counts each series apart and labels each count row with
+     * the series' measurement, device and path, which says whose plan
+     * it belongs to. Null for an id planHistory gives null for. A
+     * failure rejects the whole chunk: the caller plans its ids one at
+     * a time instead, so each keeps its own result or error. Waits for
+     * a query slot bounded, as planHistory does.
+     */
+    async planHistoryBatch(
+        elementIds: string[],
+        startTime: string,
+        endTime: string,
+    ): Promise<Map<string, HistoryPlan | null>> {
+        const out = new Map<string, HistoryPlan | null>();
+        /* The leaves to count, by the series key their rows carry. */
+        const leaves = new Map<string, string[]>();
+        const clauses: string[] = [];
+        for (const id of elementIds) {
+            out.set(id, null);
+            if (this.objectTree.getObject(id)?.isComposition) continue;
+            const meta = this.objectTree.getMetricMeta(id);
+            if (!meta) continue;
+            const path = this.seriesPath(meta);
+            if (path === undefined) continue;
+            const measurement = `${meta.metricName}:${meta.typeSuffix}`;
+            const key = seriesKey(measurement, meta.topLevelInstanceUuid, path);
+            if (!leaves.has(key)) {
+                leaves.set(key, []);
+                clauses.push(`(r["_measurement"] == ${fluxString(measurement)}`
+                    + ` and r["topLevelInstance"] == ${fluxString(meta.topLevelInstanceUuid)}`
+                    + ` and r["path"] == ${fluxString(path)})`);
+            }
+            leaves.get(key)!.push(id);
+        }
+        if (!clauses.length) return out;
+
+        const query = [
+            `from(bucket: ${fluxString(this.bucket)})`,
+            `  |> range(start: ${startTime}, stop: ${endTime})`,
+            `  |> filter(fn: (r) => ${clauses.join(" or ")})`,
+            `  |> filter(fn: (r) => r["_field"] == "value")`,
+            `  |> count()`,
+        ].join("\n");
+        const rows = await this.query<Record<string, unknown>>(query, { bounded: true });
+
+        const byKey = new Map<string, Array<Record<string, unknown>>>();
+        for (const row of rows) {
+            const key = seriesKey(String(row._measurement ?? ""),
+                String(row.topLevelInstance ?? ""), String(row.path ?? ""));
+            if (!leaves.has(key)) continue;
+            if (!byKey.has(key)) byKey.set(key, []);
+            byKey.get(key)!.push(row);
+        }
+        for (const [key, ids] of leaves) {
+            const plan = this.planOf(byKey.get(key) ?? []);
+            for (const id of ids) out.set(id, plan);
+        }
+        return out;
     }
 
     /**

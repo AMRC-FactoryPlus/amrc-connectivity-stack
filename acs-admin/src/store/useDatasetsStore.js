@@ -14,7 +14,8 @@ import { useDeviceStore } from '@store/useDeviceStore.js'
 import { useNodeStore } from '@store/useNodeStore.js'
 import { useISA95Store } from '@store/useISA95Store.js'
 import { placement_path } from '@/lib/isa95-placement.js'
-import { merge_datasets, listed_datasets, historised_metrics, display_name, resolve_devices } from '@/lib/datasets/model.js'
+import { merge_datasets, listed_datasets, historised_metrics, display_name, resolve_devices, set_calendar_zone } from '@/lib/datasets/model.js'
+import { fetch_calendar_zone } from '@/lib/datasets/api.js'
 import { DA } from '@/lib/datasets/constants.js'
 import {
     devices_from_tree, merge_device_index, ISA95_LEVEL_TYPE, HAS_CHILDREN, origin_map_from_i3x, with_device_objects,
@@ -39,6 +40,9 @@ let i3xLoad = null
 const I3X_LEVELS_PER_CALL = 500
 // Device object loads in progress, by device UUID, so callers share them.
 const objectLoads = new Map()
+// Data Access has told us its calendar time zone. Asked again on the
+// next start until it has.
+let zoneKnown = false
 // How far below a device to look for objects. Origin maps are a few
 // levels deep; this only stops a loop in a broken tree.
 const MAX_OBJECT_DEPTH = 16
@@ -207,6 +211,7 @@ export const useDatasetsStore = defineStore('datasets', {
                     useDeviceStore().start()
                     useNodeStore().start()
                 }
+                if (!zoneKnown) this.loadZone()
                 // Device sites and areas come from the ISA-95 vocabulary.
                 // Its start is idempotent, and the ISA-95 page stops it
                 // when it leaves, so start it every time.
@@ -254,6 +259,16 @@ export const useDatasetsStore = defineStore('datasets', {
                 this.error = 'Could not load datasets from the Data Access service.'
                 this.running = false
             }
+        },
+
+        /**
+         * Days, weeks and typed times follow Data Access's calendar
+         * time zone, or the browser's when Data Access reports none.
+         */
+        async loadZone () {
+            const zone = await fetch_calendar_zone(useServiceClientStore().client)
+            zoneKnown = zone != null
+            set_calendar_zone(zone)
         },
 
         /**

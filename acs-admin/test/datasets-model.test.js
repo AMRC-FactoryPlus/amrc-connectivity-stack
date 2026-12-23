@@ -18,7 +18,7 @@ import {
     default_dataset_uuid, is_default_dataset, listed_datasets,
     overlapping_devices, dataset_status, structure_tree,
     to_iso, validate_window, quick_window, fmt_duration, fmt_elapsed, fmt_window,
-    london_local_to_ms, ms_to_london_local, london_offset_min,
+    zone_local_to_ms, ms_to_zone_local, zone_offset_min,
     track_range, ticks, historised_metrics, normalise_tags, matches,
 } from '../src/lib/datasets/model.js'
 
@@ -260,12 +260,12 @@ describe('time', () => {
 
     it('converts London wall-clock time in summer and winter', () => {
         // BST: 09:12 London is 08:12 UTC.
-        expect(to_iso(london_local_to_ms('2026-10-07T09:12'))).toBe('2026-10-07T08:12:00.000Z')
+        expect(to_iso(zone_local_to_ms('2026-10-07T09:12'))).toBe('2026-10-07T08:12:00.000Z')
         // GMT: 09:12 London is 09:12 UTC.
-        expect(to_iso(london_local_to_ms('2026-12-07T09:12'))).toBe('2026-12-07T09:12:00.000Z')
-        expect(ms_to_london_local(Date.parse('2026-10-07T08:12:00.000Z'))).toBe('2026-10-07T09:12')
-        expect(london_offset_min(Date.parse('2026-07-01T00:00:00Z'))).toBe(60)
-        expect(london_offset_min(Date.parse('2026-01-01T00:00:00Z'))).toBe(0)
+        expect(to_iso(zone_local_to_ms('2026-12-07T09:12'))).toBe('2026-12-07T09:12:00.000Z')
+        expect(ms_to_zone_local(Date.parse('2026-10-07T08:12:00.000Z'))).toBe('2026-10-07T09:12')
+        expect(zone_offset_min(Date.parse('2026-07-01T00:00:00Z'))).toBe(60)
+        expect(zone_offset_min(Date.parse('2026-01-01T00:00:00Z'))).toBe(0)
     })
 
     it('formats durations, timers and windows', () => {

@@ -70,7 +70,8 @@ export interface RelatedByTypeEntry {
 // Server capabilities matrix from GET /info (mandatory in 1.0 ServerInfo).
 // All fields optional defensively.
 export interface ServerCapabilities {
-  query?: { history?: boolean }
+  // ACS: the history limits are the server's own, beside the i3X 1.0 flags.
+  query?: { history?: boolean; historyMaxValues?: number; historyMaxRangeMs?: number }
   update?: { current?: boolean; history?: boolean }
   subscribe?: { stream?: boolean }
 }

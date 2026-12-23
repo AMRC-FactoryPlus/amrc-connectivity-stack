@@ -14,6 +14,7 @@ export function routes(opts: {
     subscriptions: SubscriptionManager;
     maxDepthCap?: number;
     historyMaxRangeMs?: number;
+    historyBufferValues?: number;
     debug?: any;
 }) {
     const api = new APIv1(opts);

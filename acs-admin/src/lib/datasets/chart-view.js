@@ -9,7 +9,7 @@
  * Nothing here talks to a service. Tested in test/datasets-chart-view.test.js.
  */
 
-import { ZOOMS, centre_label, london_date_key, fmt_clock, fmt_day } from './model.js'
+import { ZOOMS, centre_label, zone_date_key, fmt_clock, fmt_day } from './model.js'
 
 const MIN = 60 * 1000
 const HOUR = 60 * MIN
@@ -117,7 +117,7 @@ export function view_labels (v, width, now = Date.now(), zoom = null) {
     const c = (v.from + v.to) / 2
     const daily = z === 'seconds' || z === 'minutes' || z === 'hours' || z === 'days'
     const at = daily ? Math.min(v.to, now) : c
-    return { zoom: z, label: centre_label(daily ? 'hours' : z, at, now), dateValue: london_date_key(at), span: fmt_span(v.to - v.from) }
+    return { zoom: z, label: centre_label(daily ? 'hours' : z, at, now), dateValue: zone_date_key(at), span: fmt_span(v.to - v.from) }
 }
 
 /** "24 h", "45 min", "3 days". */
@@ -165,14 +165,14 @@ export function default_spark_range (w, now = Date.now()) {
  * ------------------------------------------------------------------ */
 
 /**
- * A range for the drag tooltip, at the zoom's precision, London time:
+ * A range for the drag tooltip, at the zoom's precision, in the calendar zone:
  * seconds at Seconds and Minutes ("Thu 8 Oct 12:41:10 to 12:46:10"),
  * minutes at Hours ("Thu 8 Oct 12:41 to 20:41"), dates at Days and
  * beyond ("Thu 8 Oct to Sat 10 Oct"). The second date shows only when
  * it differs.
  */
 export function fmt_view_range (from, to, zoom) {
-    const sameDay = london_date_key(from) === london_date_key(to)
+    const sameDay = zone_date_key(from) === zone_date_key(to)
     if (zoom === 'days' || zoom === 'weeks' || zoom === 'years') {
         return sameDay ? fmt_day(from) : `${fmt_day(from)} to ${fmt_day(to)}`
     }
@@ -196,7 +196,7 @@ export function fmt_length (ms) {
 /** A selection being dragged: "12:05 to 13:40, 1 h 35 min". */
 export function fmt_selection (from, to) {
     const a = Math.min(from, to), b = Math.max(from, to)
-    const sameDay = london_date_key(a) === london_date_key(b)
+    const sameDay = zone_date_key(a) === zone_date_key(b)
     const span = sameDay
         ? `${fmt_clock(a)} to ${fmt_clock(b)}`
         : `${fmt_day(a)} ${fmt_clock(a)} to ${fmt_day(b)} ${fmt_clock(b)}`

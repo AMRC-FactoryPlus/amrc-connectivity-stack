@@ -9,9 +9,9 @@ import { fetch_series } from '@/lib/datasets/api.js'
 import { useI3xLive } from '@composables/useI3xLive.js'
 import { raw_store, splice_raw, thin_rows } from '@/lib/datasets/raw-history.js'
 import {
-  LIMITS, STEP_MS, SeriesCache, series_request, mean_entry, count_too_long,
+  LIMITS, STEP_MS, SeriesCache, CountBook, COUNT_EVERY, series_request, mean_entry, count_too_long,
   dataset_window, window_is_live, bucket_start, bucket_end, every_for_width,
-  append_live_items, display_rows, live_mode, stray_mean_device, TAIL_REFRESH_MS, bucket_total, serial,
+  append_live_items, display_rows, measured_hold, live_mode, stray_mean_device, TAIL_REFRESH_MS, bucket_total, serial,
   DEVICE_STORE,
 } from '@/lib/datasets/series.js'
 
@@ -22,6 +22,13 @@ const LEAD_BUCKETS = 60
 const SETTLE_MS = 3 * 1000
 const MIN_TAIL_MS = 10 * 1000
 const LOAD_DEBOUNCE_MS = 150
+// How often the newest counts are checked while the view includes now,
+// and how far back each newest read starts before the last answer, for
+// points that land late.
+const COUNT_TAIL_MS = TAIL_REFRESH_MS
+const COUNT_OVERLAP_MS = 60 * 1000
+// Counts are known up to about this long ago; the count tail keeps that edge.
+const COUNT_SLACK_MS = 2 * COUNT_TAIL_MS + COUNT_OVERLAP_MS
 
 /**
  * Pinned metrics over a range, for the Data tab charts, the Overview
@@ -40,7 +47,15 @@ const LOAD_DEBOUNCE_MS = 150
  *    while any charted metric is not streaming, as each newest bucket
  *    closes (at least every 5 minutes).
  * 4. Metrics sent on change hold their value between changes while the
- *    device is sending (display_rows).
+ *    device is sending (display_rows, measured_hold): through every
+ *    hour the device sent in. In its last hour before it stops, the
+ *    line breaks after its last charted data in that hour. Whether a
+ *    device sent anything is read per hour (CountBook), once for the time in view: pins,
+ *    zooms and refreshes of the means do not read it again. While the
+ *    view includes now, the newest hour is read again only while a
+ *    charted device has sent nothing in it yet.
+ * 5. Requests start at the view (less LEAD_BUCKETS) and end at now, so
+ *    a live day reads about a day.
  *
  * @param record   ref or getter: the dataset record. A record with no
  *                 `uuid` reads the entries' devices directly, from the
@@ -93,10 +108,12 @@ export function useChartSeries (record, entries, { view = null, width = 600, str
   let caches = new Map()
   let cachedFor = null
   const tick = ref(0)
+  const book = new CountBook()
   function cacheFor (e) {
     if (cachedFor !== source.value) {
       caches = new Map()
       cachedFor = source.value
+      book.clear()
       priors.value = new Map()
       tails.value = { asOf: -Infinity, every: e, devices: {}, metrics: {} }
     }
@@ -119,26 +136,68 @@ export function useChartSeries (record, entries, { view = null, width = 600, str
       ...(uuid ? { dataset: uuid } : { devices: [...new Set(list.map(x => x.device))], store: DEVICE_STORE }),
       from, to, every: e,
       mean: list.map(x => mean_entry(x.device, { path: x.path, type: x.type })),
-      // Counts tell when a device sent anything, for values sent on change.
-      count: !count_too_long(from, to),
       ...extra,
     })
+  }
+
+  /* Counts tell when a device sent anything, for values sent on change.
+   * A dataset's answer counts all its devices, so it is booked as '*';
+   * device requests are booked per device. */
+  const countKey = device => toValue(record)?.uuid ? '*' : device
+  const countKeys = () => [...new Set(charted.value.map(x => countKey(x.device)))]
+  // The stretch counts are wanted for, or null past the 14 days a count may span.
+  function countSpan (n = Date.now()) {
+    const from = range.value.from - LEAD_BUCKETS * step.value
+    const to = Math.min(range.value.to, n)
+    return to > from && !count_too_long(from, to) ? { from, to } : null
+  }
+  function countRequest (from, to, keys) {
+    const uuid = toValue(record)?.uuid
+    return series_request({
+      ...(uuid ? { dataset: uuid } : { devices: keys, store: DEVICE_STORE }),
+      from, to, every: COUNT_EVERY, count: true,
+    })
+  }
+  // Counts not read yet for the time in view. The newest few minutes
+  // are left to the count tail.
+  async function loadCounts (signal) {
+    const n = Date.now()
+    const want = countSpan(n)
+    if (!want) return
+    const need = book.missing(countKeys(), want.from, Math.min(want.to, n - COUNT_SLACK_MS))
+    if (!need) return
+    const src = source.value
+    const to = Math.min(need.to, bucket_end(bucket_start(n, COUNT_EVERY), COUNT_EVERY))
+    const ans = await fetch_series(sc.client, countRequest(need.from, to, need.keys), { signal })
+    if (src !== source.value || cachedFor !== src) return
+    book.put(need.keys, need.from, to, ans)
+    tick.value++
   }
 
   // One request at a time: a slow one is never stacked under newer ones.
   const loads = serial()
   const load = () => loads.run(loadNow)
+  // Stops the retries of a busy service's refusals once the view
+  // changes, so a waiting retry never holds up the new view's load.
+  let retries = new AbortController()
+  function cancelRetries () {
+    retries.abort()
+    retries = new AbortController()
+  }
 
   let gen = 0
   async function loadNow () {
     const rec = toValue(record)
     const my = ++gen
+    const signal = retries.signal
     if (!rec || !means.value.length) { error.value = null; loadingNow.value = false; return }
     const e = every.value
     const cache = cacheFor(e)
     const s = STEP_MS[e]
-    const from = range.value.from - LEAD_BUCKETS * s
+    const from = bucket_start(range.value.from - LEAD_BUCKETS * s, e)
     const n = Date.now()
+    // Requests end with the bucket now is in, not at their chunk's end.
+    const edgeEnd = bucket_end(bucket_start(n, e), e)
     // Only the metrics this cache has not got for the range.
     const need = cache.missing(from, Math.min(range.value.to, n + s), n, keys.value)
     const fetch = need ? charted.value.filter(x => need.devices.includes(x.key)) : []
@@ -148,7 +207,15 @@ export function useChartSeries (record, entries, { view = null, width = 600, str
     const chunk = cache.chunk_start(from)
     const at = `${e}|${chunk}`
     const noPrior = rec.uuid ? [] : charted.value.filter(x => priors.value.get(x.key)?.at !== at)
-    if (!fetch.length && !gap && !noPrior.length) { loadingNow.value = false; plan(); return }
+    // Counts go alongside the means; a failure shows like any other.
+    const counts = loadCounts(signal).catch(err => err)
+    if (!fetch.length && !gap && !noPrior.length) {
+      const failed = await counts
+      if (failed instanceof Error && !signal.aborted) console.warn('Datasets: counts did not load', failed)
+      loadingNow.value = false
+      plan()
+      return
+    }
     loading.value = true
     try {
       /* Answers are kept even when the view has moved on meanwhile:
@@ -156,7 +223,7 @@ export function useChartSeries (record, entries, { view = null, width = 600, str
        * per metric. A newer load only stops this one going further. */
       // The values before the window go at the same time as the means.
       const leads = noPrior.length
-        ? fetch_series(sc.client, request(chunk, chunk + s, e, { prior: true, count: false }, noPrior)).then(ans => {
+        ? fetch_series(sc.client, request(chunk, chunk + s, e, { prior: true, count: false }, noPrior), { signal }).then(ans => {
             if (cachedFor !== source.value) return
             const next = new Map(priors.value)
             noPrior.forEach((x, i) => next.set(x.key, { at, value: ans?.metrics?.[i]?.prior ?? null }))
@@ -164,27 +231,33 @@ export function useChartSeries (record, entries, { view = null, width = 600, str
           }, err => err)
         : null
       for (const p of need ? cache.pieces(need.from, need.to) : []) {
-        const ans = await fetch_series(sc.client, request(p.from, p.to, e, {}, fetch))
+        // Past now there is nothing yet: the chunk is fetched again once it ends.
+        const to = Math.min(p.to, edgeEnd)
+        if (to <= p.from) continue
+        const ans = await fetch_series(sc.client, request(p.from, to, e, {}, fetch), { signal })
         if (cache !== caches.get(e)) return
-        cache.put(p.from, p.to, ans, { keys: fetch.map(x => x.key), counted: !count_too_long(p.from, p.to) })
+        cache.put(p.from, to, ans, { keys: fetch.map(x => x.key), hi: to < p.to ? Infinity : to })
         tick.value++
         if (my !== gen) return
       }
       const failed = await leads
       if (failed instanceof Error) throw failed
+      const countFailed = await counts
+      if (countFailed instanceof Error && !signal.aborted) console.warn('Datasets: counts did not load', countFailed)
       if (my !== gen) return
       const edge = cache.stale(range.value.to, Date.now())
       for (const p of edge ? cache.pieces(edge.from, edge.to) : []) {
-        const ans = await fetch_series(sc.client, request(p.from, p.to, e))
+        const ans = await fetch_series(sc.client, request(p.from, p.to, e), { signal })
         if (cache !== caches.get(e)) return
-        cache.put(p.from, p.to, ans, { keys: keys.value, final: false, counted: !count_too_long(p.from, p.to) })
+        cache.put(p.from, p.to, ans, { keys: keys.value, final: false })
         tick.value++
         if (my !== gen) return
       }
       error.value = null
     }
     catch (err) {
-      if (my !== gen) return
+      // A changed view stopped this load's retries: the next load runs.
+      if (my !== gen || signal.aborted) return
       // A pinned device left the dataset: chart the rest.
       const d = stray_mean_device(err)
       if (d && !stray.value.has(d)) {
@@ -204,6 +277,7 @@ export function useChartSeries (record, entries, { view = null, width = 600, str
   let timer = null
   function plan () {
     clearTimeout(timer)
+    if (countTimer == null) planCounts()
     if (!mode.value.live || !means.value.length || allStreaming.value) return
     const n = Date.now()
     const close = bucket_end(bucket_start(n, every.value), every.value) + SETTLE_MS
@@ -230,16 +304,62 @@ export function useChartSeries (record, entries, { view = null, width = 600, str
     const from = Math.max(range.value.from - LEAD_BUCKETS * STEP_MS[e], Math.min(bucket_start(cur - 1, e), behind?.from ?? Infinity))
     const to = bucket_end(cur, e)
     if (bucket_total(from, to, e) > LIMITS.buckets - 1) { load(); return }
+    const signal = retries.signal
     try {
-      const ans = await fetch_series(sc.client, request(from, to, e))
+      const ans = await fetch_series(sc.client, request(from, to, e), { signal })
       if (my !== gen || cache !== caches.get(e)) return
-      cache.put(from, to, ans, { keys: keys.value, final: false, counted: true })
+      cache.put(from, to, ans, { keys: keys.value, final: false })
       tick.value++
     }
     catch (err) {
-      console.warn('Datasets: refreshing the newest buckets failed', err)
+      if (!signal.aborted) console.warn('Datasets: refreshing the newest buckets failed', err)
     }
     if (my === gen) plan()
+  }
+
+  /* The newest counts, while the view includes now. At an hour's
+   * resolution a device that has sent in this hour stays sending until
+   * the hour ends, so the newest hour is read again only while a
+   * charted device has sent nothing in it; otherwise what is known just
+   * moves on to now. Each read starts at the last answer, so Data
+   * Access counts only the minutes since. */
+  let countTimer = null
+  let countBusy = false
+  function planCounts () {
+    clearTimeout(countTimer)
+    countTimer = null
+    if (!mode.value.live || !means.value.length) return
+    countTimer = setTimeout(refreshCounts, COUNT_TAIL_MS)
+  }
+  async function refreshCounts () {
+    if (countBusy || hidden() || !mode.value.live || !countSpan()) { planCounts(); return }
+    countBusy = true
+    const n = Date.now()
+    const hour = bucket_start(n, COUNT_EVERY)
+    // Keys whose counts reach the newest edge; the others load with the view.
+    const edge = countKeys().filter(k => book.through(k) >= n - COUNT_SLACK_MS)
+    const quiet = new Set(charted.value.map(x => x.device).filter(d => !book.active(d, hour)))
+    const since = Math.min(...edge.map(k => book.through(k)))
+    const src = source.value
+    if (edge.length && !quiet.size) book.extend(edge, since, n)
+    else if (edge.length) {
+      const ask = toValue(record)?.uuid ? edge : edge.filter(k => quiet.has(k))
+      const from = since - COUNT_OVERLAP_MS
+      const signal = retries.signal
+      try {
+        const ans = await fetch_series(sc.client, countRequest(from, n, ask), { signal })
+        if (src === source.value && cachedFor === src) {
+          book.put(ask, from, n, ans)
+          book.extend(edge.filter(k => !ask.includes(k)), since, n)
+          tick.value++
+        }
+      }
+      catch (err) {
+        if (!signal.aborted) console.warn('Datasets: refreshing the newest counts failed', err)
+      }
+    }
+    countBusy = false
+    planCounts()
   }
 
   /* i3X, only while streaming. */
@@ -278,6 +398,7 @@ export function useChartSeries (record, entries, { view = null, width = 600, str
   const loadingNow = ref(false)
   let debounce = null
   function schedule () {
+    cancelRetries()
     loadingNow.value = true
     clearTimeout(debounce)
     debounce = setTimeout(load, LOAD_DEBOUNCE_MS)
@@ -295,15 +416,20 @@ export function useChartSeries (record, entries, { view = null, width = 600, str
     schedule,
     { immediate: true },
   )
-  watch(() => mode.value.live, live => { if (live) refreshTail(); else clearTimeout(timer) })
+  watch(() => mode.value.live, live => {
+    if (live) { refreshTail(); refreshCounts() }
+    else { clearTimeout(timer); clearTimeout(countTimer); countTimer = null }
+  })
   watch(allStreaming, plan)
   watch([() => mode.value.stream, () => [...byElement.value.keys()].sort().join(',')], ensureLive, { immediate: true })
-  watch(visibility, v => { if (v === 'visible' && mode.value.live) refreshTail() })
+  watch(visibility, v => { if (v === 'visible' && mode.value.live) { refreshTail(); refreshCounts() } })
 
   onBeforeUnmount(() => {
     loads.stop()
     gen++
+    retries.abort()
     clearTimeout(timer)
+    clearTimeout(countTimer)
     clearTimeout(debounce)
   })
 
@@ -338,19 +464,25 @@ export function useChartSeries (record, entries, { view = null, width = 600, str
     if (!m) return { rows: [], step: false }
     const cache = caches.get(s.every)
     const n = now.value
-    // The device's newest data: its newest bucket, raw value or mean.
-    let newest = cache?.newest(m.device) ?? null
+    // The device's newest data and every time it has any, from the
+    // charted metrics' means and raw values: only measured data.
+    let newest = null
+    const times = []
     for (const x of Object.values(s.metrics)) {
       if (x.device !== m.device) continue
+      for (const p of x.points) times.push(p[0])
+      for (const r of x.tail ?? []) times.push(r[0])
       const t = x.tail?.at(-1)?.[0]
       if (t != null && (newest == null || t > newest)) newest = t
       const p = x.points.at(-1)?.[0]
       if (p != null && (newest == null || bucket_end(p, s.every) > newest)) newest = bucket_end(p, s.every)
     }
+    times.sort((a, b) => a - b)
     const until = Math.min(n, range.value.to, newest ?? -Infinity)
-    const counted = cache?.has_counts(range.value.from - LEAD_BUCKETS * step.value, Math.min(range.value.to, n))
+    const counted = book.covered(countKey(m.device), range.value.from - LEAD_BUCKETS * step.value,
+      Math.min(range.value.to, n - COUNT_SLACK_MS))
     const active = counted
-      ? t => cache.active(m.device, t)
+      ? measured_hold(book, m.device, times, s.every)
       : t => newest != null && t < newest
     const from = range.value.from - LEAD_BUCKETS * step.value
     const out = display_rows(m, s.every, { active, until, prior: leadOf(cache, key, from), from })

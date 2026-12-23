@@ -205,11 +205,18 @@ describe("step selection and alignment", () => {
         expect(iso(next_bucket(T("2026-03-23T00:00:00Z"), "1w"))).toBe("2026-03-29T23:00:00.000Z");
     });
 
-    test("calendar queries set the London location and a Monday week offset", () => {
+    test("calendar queries use UTC windows with a Monday week offset", () => {
         const q = count_query({ bucket: "default", devices: [D1],
             windows: [[T(base.from), T(base.to)]], every: "1w" });
-        expect(q).toMatch(/^import "timezone"\noption location = timezone.location\(name: "Europe\/London"\)/);
-        expect(q).toContain("every: 1w, offset: 4d");
+        /* No local location, so InfluxDB makes the windows in storage. */
+        expect(q).not.toContain("timezone");
+        expect(q).not.toContain("location");
+        /* Monday 00:00 BST is Sunday 23:00 UTC: 3d23h after the
+         * epoch's Thursday. In winter it is Monday 00:00 UTC, 4d. */
+        expect(q).toContain("every: 1w, offset: 3d23h");
+        const winter = count_query({ bucket: "default", devices: [D1],
+            windows: [[T("2026-12-01T00:00:00Z"), T("2026-12-20T00:00:00Z")]], every: "1w" });
+        expect(winter).toContain("every: 1w, offset: 4d,");
         const h = count_query({ bucket: "default", devices: [D1],
             windows: [[T(base.from), T(base.to)]], every: "1h" });
         expect(h).not.toContain("timezone");
@@ -784,7 +791,7 @@ describe("series fan-out limits", () => {
         const { api } = make_api({ query_api: hang });
         const reader = api.seriesReader;
         reader.max_queue = 1;
-        reader.limit.concurrency = 1;
+        reader.queue.concurrency = 1;
         const ctl = new AbortController();
         const first = reader.query_rows("a", ctl.signal).catch(() => {});
         const second = reader.query_rows("b", ctl.signal).catch(() => {});

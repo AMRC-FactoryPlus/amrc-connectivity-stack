@@ -214,6 +214,8 @@ export class APIv1 {
 
     api.route("/coverage/status")
       .get(this.coverage_status.bind(this));
+    api.route("/rollup/status")
+      .get(this.rollup_status.bind(this));
 
     api.route("/structure")
       .get(this.structure_list.bind(this))
@@ -1051,14 +1053,21 @@ export class APIv1 {
           `The dataset's devices have more than ${SeriesLimits.groups} distinct window sets.`,
           { limit: SeriesLimits.groups });
 
-      /* `mean` and `last` entries inherit the check of their device. */
+      /* `mean` and `last` entries inherit the check of their device.
+       * `datasets` tags cached answers, so a change to the dataset
+       * drops them. */
       const run = {
         ...parsed,
         mean: parsed.mean.filter(m => scope.windows.has(m.device)),
+        datasets: parsed.dataset ? [parsed.dataset] : [],
       };
 
+      /* The queries wait in the caller's own line of the queue, and
+       * are refused at once if they could not finish before the
+       * request's deadline. */
       const result = await this.seriesReader.run_stores(
-        run, scope.by_store, as_of, ctl.signal, coverage);
+        run, scope.by_store, as_of, ctl.signal, coverage,
+        { caller: req.auth, deadline: ctl.deadline });
 
       const iso = t => new Date(t).toISOString();
       const devices = {};
@@ -1120,6 +1129,12 @@ export class APIv1 {
       res.set("Retry-After", "5");
       return fail(this.log, 503, `Too many series queries waiting`);
     }
+    /* The queries ahead would take longer than the request has left:
+     * say so now, rather than with 504 when the time runs out. */
+    if (reason == "overloaded") {
+      res.set("Retry-After", String(err.retry_after ?? 5));
+      return fail(this.log, 503, `Series queries would not finish in time`);
+    }
 
     /* The InfluxDB client's own timeout. The query was slow, not the
      * historian down: say so. */
@@ -1165,6 +1180,22 @@ export class APIv1 {
     const uns = this.seriesReader.coverages?.[Constants.Store.UNS];
     return res.status(200).json({
       ...coverage.status({ detail }),
+      ...(uns ? { uns: uns.status({ detail }) } : {}),
+    });
+  }
+
+  /** GET. The state of the minute rollups, in the same way as
+   * coverage_status: the top level is the default bucket's rollups,
+   * and `uns` the UNS bucket's. */
+  async rollup_status(req, res) {
+    const rollups = this.seriesReader?.rollups ?? {};
+    const main = rollups[Constants.Store.Sparkplug];
+    if (!main)
+      return res.status(200).json({ enabled: false });
+    const detail = await this.may_read_all_devices(req.auth);
+    const uns = rollups[Constants.Store.UNS];
+    return res.status(200).json({
+      ...main.status({ detail }),
       ...(uns ? { uns: uns.status({ detail }) } : {}),
     });
   }

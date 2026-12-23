@@ -8,7 +8,7 @@ import { ref } from 'vue'
 import { useI3xClient } from '@composables/useI3xClient.js'
 import { good_quality, live_number } from '@/lib/datasets/series.js'
 import { raw_store } from '@/lib/datasets/raw-history.js'
-import { read_back } from '@/lib/datasets/history-reader.js'
+import { i3x_time, read_back } from '@/lib/datasets/history-reader.js'
 
 // History is read in bulk; keep each request modest.
 const PER_CALL = 20
@@ -53,8 +53,8 @@ export function useRawHistory () {
                     max: maxValues, maxRange: maxRangeMs,
                     fetch: (part, lo, hi) => i3x.getHistoryBulk({
                         elementIds: part,
-                        startTime: new Date(lo).toISOString(),
-                        endTime: new Date(hi).toISOString(),
+                        startTime: i3x_time(lo),
+                        endTime: i3x_time(hi),
                     }),
                     onWindow: (results, lo, hi) => {
                         for (const r of results ?? []) {

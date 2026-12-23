@@ -170,6 +170,23 @@ export default class Queries {
         `, [timestamp]);
     }
 
+    /* The nodes whose last session has closed. A node whose device has
+     * since been born at another address is not listed. */
+    async offline_nodes () {
+        const dbr = await this.query(`
+            select adr.group_id, adr.node_id
+            from session ses
+                     join address adr on adr.id = ses.address
+            where adr.device_id = ''
+              and ses.finish is not null
+              and ses.next_for_address is null
+              and ses.next_for_device is null
+            order by adr.group_id, adr.node_id
+        `);
+
+        return dbr.rows;
+    }
+
     /* Schema */
 
     async find_schema_changes(sessid) {

@@ -1,6 +1,7 @@
 /*
  * ACS Directory
- * Tests for alerts and links a device stops and starts publishing
+ * Tests for alerts and links a device stops and starts publishing, and
+ * for finding the nodes which are offline
  * Copyright 2026 University of Sheffield
  */
 
@@ -113,4 +114,35 @@ test("a link a device publishes again is listed again", { skip }, async () => {
     await q.record_link(dev, link);
     await q.record_stale_links(dev, [link.uuid]);
     assert.deepEqual(await q.link_list_by_device(uuid), [link.uuid]);
+});
+
+test("only nodes whose last session has closed are offline", { skip }, async () => {
+    const group = randomUUID();
+    const born = async (name, uuid = randomUUID()) => {
+        const [node, device] = name.split("/");
+        await q.record_birth({
+            devid:      await q.find_or_create("device", uuid),
+            addrid:     await q.find_or_create_address({ group, node, device }),
+            time:       new Date(),
+            top_schema: randomUUID(),
+        });
+        return uuid;
+    };
+    const offline = async () => (await q.offline_nodes())
+        .filter(n => n.group_id == group)
+        .map(n => n.node_id);
+
+    await born("Agent");
+    await born("Agent/Device");
+    await born("Monitor");
+    const moved = await born("Old");
+    assert.deepEqual(await offline(), []);
+
+    /* As when the Directory starts */
+    await q.close_all_sessions(new Date());
+    assert.deepEqual(await offline(), ["Agent", "Monitor", "Old"]);
+
+    await born("Agent");
+    await born("New", moved);
+    assert.deepEqual(await offline(), ["Monitor"]);
 });

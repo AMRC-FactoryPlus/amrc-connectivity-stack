@@ -647,6 +647,28 @@ describe("F. The gateway swap", () => {
     test("F1 passes on the pod restart", () => f1(1042));
     test("F1 fails when the CNC is born without its controller", () => f1(null));
 
+    /* The controller's values come after the birth, once its driver
+     * has subscribed. */
+    const f1_after = (delay: number) => {
+        const S = T0;
+        const cnc = spec.devices.find(d => d.name == CNC)!;
+        const controller = Object.entries(cnc.metrics)
+            .filter(([, x]) => x.Derived === undefined && x.Value === undefined && x.Connection === undefined)
+            .map(([p]) => p);
+        const r = new Rec()
+            .birth(S - 5000, ROBOT, { "Production/Loads": 17 })
+            .node("NDEATH", S + 10_000, "Demo_Cell4_Edge")
+            .node("NBIRTH", S + 60_000, "Demo_Cell4_Edge")
+            .birth(S + 70_000, ROBOT, { "Production/Loads": 0 })
+            .birth(S + 80_000, CNC, all(controller, null))
+            .data(S + 80_000 + delay, CNC, { ...all(controller, 1), "Program/Number": 1042 });
+        const o = r.o({ deployments: [{ at: S + 1000, node: "Demo_Cell4_Edge",
+            deployment: { values: { drivers: { "Cell4-PLC-B": {} } } } }] });
+        return judged("F1", o, ctx(S + 100_000, { start: S }), delay <= 5000 ? "pass" : "fail");
+    };
+    test("F1 passes when the controller's values follow the birth", () => f1_after(70));
+    test("F1 fails when they take longer than 5 s", () => f1_after(9000));
+
     const f2 = (dies: boolean) => {
         const D = T0 + 100_000;
         const b = conn["Cell4-PLC-B"];

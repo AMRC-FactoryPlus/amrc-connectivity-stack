@@ -1334,6 +1334,8 @@ export function judge_e (o: Observed, c: Ctx): Item[] {
 
 /* F. The gateway swap */
 
+const FIRST_VALUES_MS = 5000;
+
 export function judge_f1 (o: Observed, c: Ctx): Item[] {
     const start = need(c.t.start, "start"), now = c.now;
     const items: Item[] = [];
@@ -1360,14 +1362,18 @@ export function judge_f1 (o: Observed, c: Ctx): Item[] {
     const cb = first(msgs(o, "DBIRTH", CNC, nb.at));
     const controller = read_metrics(c, CNC).filter(m =>
         c.spec.devices.find(d => d.name == CNC)!.metrics[m].Connection === undefined);
-    const empty = cb ? controller.filter(m => {
-        const v = value_in(cb, m);
-        return !v || v.value === null;
-    }) : [];
+    /* The birth waits for the connection, and the controller pushes its
+     * values once the driver has subscribed, so they can follow the
+     * birth by a moment. */
+    const late = cb ? controller.filter(m =>
+        !valued(points(o, CNC, m, cb.at, cb.at + FIRST_VALUES_MS)).length) : [];
+    const program = cb && first(valued(points(o, CNC, "Program/Number", cb.at)))?.value;
     items.push(!cb ? wait("CNC waits", "waiting for a CNC_M1 DBIRTH")
-        : empty.length ? bad("CNC waits", `born with no value for ${empty.join(", ")}`)
-        : value_in(cb, "Program/Number")?.value !== 1042 ? bad("CNC waits", "Program/Number is not 1042")
-        : ok("CNC waits", "born with every M1-Controller value and Program/Number 1042"));
+        : late.length ? (now < cb.at + FIRST_VALUES_MS
+            ? wait("CNC waits", `waiting for ${late.join(", ")}`)
+            : bad("CNC waits", `no value within 5 s of the birth for ${late.join(", ")}`))
+        : program !== 1042 ? bad("CNC waits", "Program/Number is not 1042")
+        : ok("CNC waits", "every M1-Controller value within 5 s of the birth, and Program/Number 1042"));
     return items;
 }
 

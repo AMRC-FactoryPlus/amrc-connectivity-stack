@@ -581,14 +581,19 @@ export default class Queries {
             opts.active, opts.stamp]);
     }
 
+    /* A device can stop publishing an alert, which marks it stale, and
+     * publish it again later. It is current again as soon as we see it
+     * in a birth. */
     async update_alert_info (id, opts) {
         await this.query(`
             update alert
             set device = $2, atype = $3, metric = $4, active = $5,
+                stale = false,
                 last_change = case when active != $5
                     then $6::timestamp else last_change end
             where id = $1 and
-                (device != $2 or atype != $3 or metric != $4 or active != $5)
+                (device != $2 or atype != $3 or metric != $4 or active != $5
+                    or stale)
         `, [id, opts.dev_id, opts.type_id, opts.metric,
             opts.active, opts.stamp]);
     }
@@ -662,7 +667,8 @@ export default class Queries {
             insert into link (uuid, device, source, relation, target)
             values ($1, $2, $3, $4, $5)
             on conflict (uuid) do update
-                set device = $2, source = $3, relation = $4, target = $5
+                set device = $2, source = $3, relation = $4, target = $5,
+                    stale = false
                 where link <> excluded 
         `, [opts.uuid, devid, opts.source, relid, opts.target]);
     }
